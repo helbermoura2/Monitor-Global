@@ -1,5 +1,5 @@
 import {writeFile,mkdir} from 'node:fs/promises';
-import {normalizeSurface,normalizeEnsemble,compareSurface} from '../android-mobile/app/src/main/assets/phone-models-advanced.mjs';
+import {normalizeSurface,normalizeEnsemble,compareSurface,normalizeProfile} from '../android-mobile/app/src/main/assets/phone-models-advanced.mjs';
 // Stage 5 research only; bounded, non-commercial evaluation of public Open-Meteo APIs.
 // Forecast valid times are not model initialization times. Never label this data observations.
 const places=[{region:'N',city:'Manaus',lat:-3.119,lon:-60.022},{region:'NE',city:'Recife',lat:-8.0476,lon:-34.877},{region:'CO',city:'Brasília',lat:-15.794,lon:-47.882},{region:'SE',city:'São Paulo',lat:-23.55,lon:-46.633},{region:'S',city:'Porto Alegre',lat:-30.0346,lon:-51.2177}];
@@ -47,6 +47,7 @@ const profile=['surface_pressure','cape','convective_inhibition','lifted_index',
 const profiles=await query('GFS vertical forecast profile',forecast,'/v1/forecast',places,'gfs_seamless',profile);
 if(profiles){
  await writeFile(root+'/profiles.json',JSON.stringify({now,places,rows:profiles}));
+ for(let i=0;i<profiles.length;i++){const p=normalizeProfile(profiles[i],places[i],now);emit({label:'normalized vertical forecast',region:places[i].region,first:p.rows[0],forecastNotSounding:true,runAt:null});}
  for(let i=0;i<profiles.length;i++){
   const row=profiles[i],h=row.hourly,j=h.time.findIndex(t=>t*1000>=now),surface=h.surface_pressure?.[j];
   const usable=levels.filter(p=>Number.isFinite(surface)&&p<=surface&&['temperature','relative_humidity','wind_speed','wind_direction','geopotential_height'].every(v=>Number.isFinite(h[v+'_'+p+'hPa']?.[j])));

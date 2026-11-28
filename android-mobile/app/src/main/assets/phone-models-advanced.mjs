@@ -63,3 +63,49 @@ export function normalizeEnsemble(row,point,now=Date.now()){
  const totals=members.precipitation.map(series=>{const v=series.slice(a.first,a.first+count);return v.length===count&&v.every(valid)?v.reduce((sum,x)=>sum+x,0):null;});
  return {model:'gfs025',grid:a.grid,runAt:null,queriedAt:now,rows,accumulation:{from:a.times[a.first]-HOUR,to:a.times[a.first+count-1],hours:count,summary:summarizeMembers(totals,10)},calibrated:false};
 }
+
+export const PROFILE_LEVELS=Object.freeze([1000,925,850,700,500,300,250]);
+export const PROFILE_FIELDS=Object.freeze({
+ surface_pressure:['hPa',500,1100],cape:['J/kg',0,15000],convective_inhibition:['J/kg',-2000,2000],lifted_index:['',-50,50],
+ ...Object.fromEntries(PROFILE_LEVELS.flatMap(p=>[
+ ['temperature_'+p+'hPa',['°C',-100,65]],['relative_humidity_'+p+'hPa',['%',0,100]],['wind_speed_'+p+'hPa',['km/h',0,400]],['wind_direction_'+p+'hPa',['°',0,360]],['geopotential_height_'+p+'hPa',['m',-500,22000]]
+ ]))
+});
+export function profileUrl(point){
+ const u=new URL(forecastUrl(point,'gfs_seamless'));u.searchParams.set('hourly',Object.keys(PROFILE_FIELDS).join(','));return u.toString();
+}
+// Wind direction is meteorological (where wind comes from). Components in m/s.
+export function windVector(speedKmh,direction){
+ if(!valid(speedKmh)||speedKmh<0||speedKmh>400||!valid(direction)||direction<0||direction>360)return null;
+ const angle=direction*Math.PI/180,speed=speedKmh/3.6;
+ return {u:-speed*Math.sin(angle),v:-speed*Math.cos(angle)};
+}
+// Approximate dew point from temperature and relative humidity over liquid water.
+// Suppress where the approximation is not suitable, notably very cold/ice levels.
+export function approximateDewPoint(t,rh){
+ if(!valid(t)||t< -40||t>60||!valid(rh)||rh<=0||rh>100)return null;
+ const a=17.625,b=243.04,g=Math.log(rh/100)+a*t/(b+t),d=b*g/(a-g);
+ return valid(d)&&d<=t+.001&&d>=-100?Math.min(d,t):null;
+}
+export function pressureLayerShear(lower,upper){
+ if(!lower||!upper||lower.pressureHpa<=upper.pressureHpa||!valid(lower.heightM)||!valid(upper.heightM)||upper.heightM<=lower.heightM)return null;
+ const a=windVector(lower.windKmh,lower.directionDeg),b=windVector(upper.windKmh,upper.directionDeg);if(!a||!b)return null;
+ return {lowerHpa:lower.pressureHpa,upperHpa:upper.pressureHpa,depthM:upper.heightM-lower.heightM,speedMs:Math.hypot(b.u-a.u,b.v-a.v)};
+}
+export function normalizeProfile(row,point,now=Date.now()){
+ const a=axis(row,point,now),fields=Object.fromEntries(Object.entries(PROFILE_FIELDS).map(([k,s])=>[k,field(row,k,s,a.times.length)]));
+ const rows=a.times.slice(a.first,a.first+24).map((time,j)=>{
+  const i=a.first+j,get=k=>fields[k][i],surfacePressure=get('surface_pressure');
+  const levels=[];
+  if(valid(surfacePressure))for(const p of PROFILE_LEVELS){
+   if(p>surfacePressure)continue;
+   const t=get('temperature_'+p+'hPa'),rh=get('relative_humidity_'+p+'hPa'),heightM=get('geopotential_height_'+p+'hPa');
+   if(!valid(heightM)||!valid(t))continue;
+   if(levels.length&&heightM<=levels.at(-1).heightM)continue;
+   levels.push({pressureHpa:p,heightM,temperatureC:t,relativeHumidity:rh,dewPointApproxC:approximateDewPoint(t,rh),windKmh:get('wind_speed_'+p+'hPa'),directionDeg:get('wind_direction_'+p+'hPa')});
+  }
+  const shear=pressureLayerShear(levels.find(x=>x.pressureHpa===850),levels.find(x=>x.pressureHpa===500));
+  return {time,from:time-HOUR,surfacePressure,cape:get('cape'),cin:get('convective_inhibition'),liftedIndex:get('lifted_index'),levels,shear850500:shear};
+ });
+ return {model:'gfs_seamless',grid:a.grid,queriedAt:now,runAt:null,forecastNotSounding:true,rows};
+}
