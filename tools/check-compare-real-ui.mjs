@@ -60,6 +60,7 @@ try{
  });
  await page.goto(origin+prefix+'phone-brazil.html');
  try{await page.waitForFunction(()=>window.__map?.isStyleLoaded()&&window.MonitorMap?.inpeCenter());}catch(e){console.log(JSON.stringify({errors,diagnostics:diagnostics.slice(-30),state:await page.evaluate(()=>({map:!!window.__map,style:window.__map?.isStyleLoaded(),center:window.MonitorMap?.inpeCenter?.(),headline:document.querySelector('#brazil-status')?.textContent}))}));throw e;}
+ await page.locator('#layers-toggle').click();await page.locator('#meteo-history-toggle').click();await page.locator('#meteo-history-enabled').check();await page.locator('#meteo-history-close').click();
  await page.evaluate(p=>window.__map.jumpTo({center:[p.lon,p.lat],zoom:5}),point);
  await page.locator('#layers-toggle').click();await page.locator('#inpe-catalog-toggle').click();await page.locator('#inpe-catalog-search').click();
  const details=page.locator('#inpe-catalog-results details').first();await details.locator('summary').click();await details.getByLabel('Altitude CAPPI').selectOption('3000');await details.getByRole('button',{name:'Exibir no mapa'}).click();
@@ -73,6 +74,8 @@ try{
  await expect(page.locator('#compare-frame-label')).toContainText('Infravermelho');
  const satelliteLabel=await page.locator('#compare-frame-label').textContent(),radarLabel=await page.locator('#inpe-map-label').textContent();
  assert(satelliteCalls>=1);
+ const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('argos-meteo-history-v1')||'[]'));
+ assert(stored.some(x=>x.kind==='radar'&&x.time===sample.time));assert(stored.some(x=>x.kind==='satellite'&&x.time===ir.time));assert(stored.every(x=>!('lat' in x)&&!('lon' in x)&&!('image' in x)));
  const br=t=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t));
  assert(satelliteLabel.includes(br(ir.time)));assert(radarLabel.includes(br(sample.time)));
  await page.evaluate(()=>window.__maps[0].jumpTo({center:[-48,-22],zoom:7}));
@@ -84,5 +87,6 @@ try{
  await expect(page.locator('#compare-status')).toContainText('Câmeras sincronizadas',{timeout:30000});
  await page.evaluate(()=>{window.MonitorMap.pause();window.MonitorMap.resume();});
  await expect(page.locator('#compare-pane')).toBeHidden();assert.equal(await page.locator('#compare-map canvas').count(),0);
- assert.deepEqual(errors,[]);console.log(JSON.stringify({twoMaps:true,bidirectionalCamera:true,closeReleasesCanvas:true,pauseReleasesCanvas:true,realCappi:true,realInfrared:true,radarDownloads,satelliteCalls,radarTime:sample.time,satelliteTime:ir.time,mode:'isolated replay with original observation times'}));
+ await page.locator('#layers-toggle').click();await page.locator('#meteo-history-toggle').click();await expect(page.locator('#meteo-history-list')).toContainText('CAPPI');await expect(page.locator('#meteo-history-list')).toContainText('GOES-19');await page.locator('#meteo-history-filter').selectOption('radar');await expect(page.locator('#meteo-history-list')).not.toContainText('GOES-19');await page.locator('#meteo-history-clear').click();await expect(page.locator('#meteo-history-status')).toContainText('0 registro(s)');
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({historyOptIn:true,historyClear:true,twoMaps:true,bidirectionalCamera:true,closeReleasesCanvas:true,pauseReleasesCanvas:true,realCappi:true,realInfrared:true,radarDownloads,satelliteCalls,radarTime:sample.time,satelliteTime:ir.time,mode:'isolated replay with original observation times'}));
 }finally{await browser.close();}

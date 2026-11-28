@@ -45,6 +45,7 @@ async function showFrame(frame,altitude){
   canvas.getContext('2d').putImageData(new ImageData(decoded.rgba,500,500),0,0);
   const label=frame.radar+' · '+(altitude/1000)+' km · '+clock(frame.time)+' · INPE';
   if(!window.MonitorMap?.showInpe?.(canvas.toDataURL('image/png'),decoded.coordinates,label))throw Error('Mapa indisponível');
+  window.dispatchEvent(new CustomEvent('argos-meteo-history',{detail:{kind:'radar',product:'CAPPI',radar:frame.radar,owner:frame.owner,time:frame.time,altitude}}));
   status.textContent='Refletividade exibida · '+label;
   expiry=setTimeout(()=>{removeLayer();status.textContent='Observação expirada. Consulte novamente.';},Math.max(0,frame.time+MAX_AGE-Date.now()));
  }catch(e){if(ticket===serial){removeLayer();status.textContent='INPE: '+String(e.message||e).slice(0,160)+'. RainViewer continua disponível.';}}
@@ -83,6 +84,7 @@ async function showMotion(frames){
   const count=features.features.filter(f=>f.geometry.type==='Point').length;
   const label='Storm Tracker · '+pair.current.radar+' · '+clock(pair.previous.time)+' → '+clock(pair.current.time)+' · '+count+' deslocamento(s) estimado(s) entre quadros · '+result.unmatched+' núcleo(s) sem associação · não é previsão';
   if(!window.MonitorMap?.showInpe?.(canvas.toDataURL('image/png'),current.coordinates,label,features))throw Error('Mapa indisponível');
+  window.dispatchEvent(new CustomEvent('argos-meteo-history',{detail:{kind:'radar',product:'Storm Tracker',radar:pair.current.radar,owner:pair.current.owner,time:pair.current.time,previousTime:pair.previous.time,altitude:3000,tracks:count}}));
   status.textContent=label;
   expiry=setTimeout(()=>{removeLayer();status.textContent='Observações expiradas. Consulte novamente.';},Math.max(0,pair.previous.time+MAX_AGE-Date.now()));
  }catch(e){if(ticket===serial){removeLayer();status.textContent='Storm Tracker: '+String(e.message||e).slice(0,160)+'. RainViewer continua disponível.';}}

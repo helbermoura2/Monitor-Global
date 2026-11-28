@@ -136,6 +136,7 @@ async function load(kind){
   if(ticket!==serial||panel.hidden)return;
   data=result;CACHE.set(key,result);while(CACHE.size>6)CACHE.delete(CACHE.keys().next().value);
   status.textContent=(kind==='ensemble'?'GEFS · 31 membros esperados':kind==='profile'?'GFS · perfil vertical previsto':result.count+'/3 modelos disponíveis')+' · consulta '+br(now)+' BRT';render();
+  if(result.rows.length)window.dispatchEvent(new CustomEvent('argos-meteo-history',{detail:{kind:'forecast',product:kind,time:now,from:result.rows[0].from,to:result.rows.at(-1).time,count:kind==='comparison'?result.count:null}}));
  }catch(e){if(ticket===serial&&!panel.hidden){reset();status.textContent='Previsão indisponível: '+String(e.message).slice(0,130);}}
  finally{clearTimeout(timeout);if(controller===c){controller=null;compare.disabled=false;ensemble.disabled=false;profile.disabled=false;}}
 }
