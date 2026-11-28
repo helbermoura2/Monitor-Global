@@ -81,7 +81,7 @@ final class PhoneMapView extends FrameLayout {
     @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
      Uri uri=request.getUrl();
      if(localAsset(uri)){WebResourceResponse response=loader.shouldInterceptRequest(uri);if(response!=null&&brazilPage&&(uri.getPath().equals(ASSET_PREFIX+"inpe-radar-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-catalog.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-panel-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-grid.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-layer-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-storm-tracker.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-stations-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-stations-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-rain-gauges.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-models-advanced.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-models-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-map-compare.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-meteo-history.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-meteo-history-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-meteo-ai-contract.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-meteo-explain.mjs")||uri.getPath().equals(ASSET_PREFIX+"vendor/cappi/inpe-cappi-worker.mjs")))response.setMimeType("text/javascript");return response==null?blocked():response;}
-     return tileResource(uri)||(!rainPage&&!brazilPage&&(satelliteResource(uri)||municipalMeshResource(uri)))||(rainPage&&(rainResource(uri)||streetResource(uri)||municipalMeshResource(uri)))||(brazilPage&&(forecastResource(uri)||ensembleResource(uri)||satelliteResource(uri)||mobileGoesResource(uri)||inpeGoesResource(uri)||radarResource(uri)||inpeCatalogResource(uri)||inpeCappiResource(uri)||weatherObservationResource(uri)||inmetStationCatalogResource(uri)||mobileMetarResource(uri)||mobilePluviometersResource(uri)||nationalMeteoAiResource(uri)||municipalMeshResource(uri)))?null:blocked();
+     return tileResource(uri)||(!rainPage&&!brazilPage&&(satelliteResource(uri)||municipalMeshResource(uri)))||(rainPage&&(rainResource(uri)||rainBaseResource(uri)||rainHourlyResource(uri)||streetResource(uri)||municipalMeshResource(uri)))||(brazilPage&&(forecastResource(uri)||ensembleResource(uri)||satelliteResource(uri)||mobileGoesResource(uri)||inpeGoesResource(uri)||radarResource(uri)||inpeCatalogResource(uri)||inpeCappiResource(uri)||weatherObservationResource(uri)||inmetStationCatalogResource(uri)||mobileMetarResource(uri)||mobilePluviometersResource(uri)||nationalMeteoAiResource(uri)||municipalMeshResource(uri)))?null:blocked();
     }
     @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
      if(allowedPage(request.getUrl()))return false;
@@ -166,6 +166,12 @@ final class PhoneMapView extends FrameLayout {
  static boolean rainResource(Uri uri){if(!"https".equalsIgnoreCase(uri.getScheme())||!"black-sky-9ba0.terrestre.workers.dev".equalsIgnoreCase(uri.getHost())||uri.getUserInfo()!=null||uri.getPort()!=-1)return false;String path=uri.getPath();return ("/rainbow-snapshot".equals(path)&&uri.getQuery()==null)||("/tv-rain".equals(path)&&"area=liberdade".equals(uri.getQuery()))||(path!=null&&path.matches("/rainbow-tile/[0-9]+/[0-9]+/[0-7]/[0-9]+/[0-9]+")&&uri.getQuery()==null);}
  static boolean mainPage(Uri uri){return localAsset(uri)&&(ASSET_PREFIX+"phone-map.html").equals(uri.getPath())&&uri.getQuery()==null;}
  static boolean localAsset(Uri uri){return "https".equalsIgnoreCase(uri.getScheme())&&"appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getPath()!=null&&uri.getPath().startsWith(ASSET_PREFIX);}
+ static boolean rainBaseResource(Uri uri){
+  return "https".equalsIgnoreCase(uri.getScheme())&&"server.arcgisonline.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getEncodedPath()!=null&&uri.getEncodedPath().matches("/ArcGIS/rest/services/Canvas/World_Dark_Gray_(Base|Reference)/MapServer/tile/[0-9]{1,2}/[0-9]{1,8}/[0-9]{1,8}");
+ }
+ static boolean rainHourlyResource(Uri uri){
+  return "https".equalsIgnoreCase(uri.getScheme())&&"api.open-meteo.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getFragment()==null&&"/v1/forecast".equals(uri.getPath())&&"latitude=-23.555&longitude=-46.635&hourly=precipitation&timezone=GMT&timeformat=unixtime&forecast_days=2".equals(uri.getEncodedQuery());
+ }
  static boolean streetResource(Uri uri){return "https".equalsIgnoreCase(uri.getScheme())&&"server.arcgisonline.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getPath()!=null&&uri.getPath().startsWith("/ArcGIS/rest/services/World_Street_Map/MapServer/tile/");}
  static boolean tileResource(Uri uri){return "https".equalsIgnoreCase(uri.getScheme())&&"server.arcgisonline.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getPath()!=null&&uri.getPath().startsWith("/ArcGIS/rest/services/World_Imagery/MapServer/tile/");}
  static boolean inpeGoesResource(Uri uri){
@@ -212,6 +218,7 @@ final class PhoneMapView extends FrameLayout {
  private String pendingWeatherMode;
  private java.util.function.Consumer<Boolean> weeklyListener;
  void setWeeklyListener(java.util.function.Consumer<Boolean> listener){weeklyListener=listener;}
+ void showCentral(){requestWeatherMode("showCentral");}
  void showWeekly(){requestWeatherMode("showWeekly");}
  void showForecast(){requestWeatherMode("showForecast");}
  void showSevere(){requestWeatherMode("showSevere");}

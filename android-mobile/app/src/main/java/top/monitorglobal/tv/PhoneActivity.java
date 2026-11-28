@@ -36,7 +36,7 @@ public class PhoneActivity extends Activity {
  private Typeface brand;private PhoneRepository repository;private PhoneRepository.Snapshot snapshot;
  private WeatherBriefingClient briefing;private PhoneMapView map,rainMap,brazilMap;private PhoneUpdater updater;private ExecutorService worker;private SharedPreferences cache;
  private String tab="home",returnTab="home",mapFilter="all",quakeRegion="all",settingsReturnTab="more",advancedReturnTab="more",mapReturnTab="sismos";private Alert selected,mappedEvent;
- private boolean active,destroyed,refreshing,forecastRequested,weeklyRequested,weeklyVisible,focusMappedEvent,detailLoading,dailyExpanded,mapFiltersExpanded;private long nextDetailAttempt,nextDailyAttempt;private int generation;
+ private boolean active,destroyed,refreshing,centralRequested,forecastRequested,weeklyRequested,weeklyVisible,focusMappedEvent,detailLoading,dailyExpanded,mapFiltersExpanded;private long nextDetailAttempt,nextDailyAttempt;private int generation;
  private final Runnable pulse=new Runnable(){public void run(){if(!active||destroyed)return;refresh(false);if(selected==null&&(tab.equals("notices")||tab.equals("home")))refreshCivilAlerts(false);if(selected==null&&tab.equals("home"))refreshDailyRain();main.postDelayed(this,60000);}};
 
  protected PhoneRepository createRepository(){return new PhoneRepository();}
@@ -197,7 +197,8 @@ public class PhoneActivity extends Activity {
   requestDetails(false);heading(page,"Clima");
   copy(page,"Tempo na Liberdade · São Paulo");
   layerButtons(page,"weather");
-  space(page,primaryButton("Abrir mapa de previsão · 24 h",()->openLayer("brazil")),0);
+  Button central=primaryButton("Central Meteorológica · Brasil",()->{centralRequested=true;openLayer("brazil");});central.setTag("open-meteo-center");space(page,central,0);
+  copy(page,"Radar INPE, satélite, estações, modelos, comparação e histórico.");
   Button week=button("Próximos 7 dias",()->{weeklyRequested=true;openLayer("brazil");});
   week.setTag("open-weekly-forecast");space(page,week,8);
   hourlyCard(page);weatherCard(page,true);rainCard(page,true);
@@ -221,7 +222,7 @@ public class PhoneActivity extends Activity {
  }
  private void styleClimateButton(Button button,boolean selected){
   button.setSelected(selected);button.setTextColor(selected?CYAN:MUTED);
-  button.setBackground(ripple(selected?0xff164455:BODY));
+  button.setBackground(ripple(selected?0xff263b40:0xff101010));
  }
  private void showWeeklySelection(boolean visible){
   if(!tab.equals("brazil")||selected!=null)return;
@@ -933,7 +934,7 @@ public class PhoneActivity extends Activity {
  }
  private void brazilPage(){
   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);content.addView(box,new FrameLayout.LayoutParams(-1,-1));layerButtons(box,weeklyVisible?"weather":"brazil");
-  if(brazilMap==null){brazilMap=new PhoneMapView(this,null,false,true);brazilMap.setWeeklyListener(this::showWeeklySelection);}if(brazilMap.getParent()!=null)((ViewGroup)brazilMap.getParent()).removeView(brazilMap);box.addView(brazilMap,new LinearLayout.LayoutParams(-1,0,1));if(active)brazilMap.resume();else brazilMap.pause();if(severeRequested){severeRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showSevere();}else if(weeklyRequested){weeklyRequested=false;forecastRequested=false;brazilMap.showWeekly();}else if(forecastRequested){forecastRequested=false;brazilMap.showForecast();}
+  if(brazilMap==null){brazilMap=new PhoneMapView(this,null,false,true);brazilMap.setWeeklyListener(this::showWeeklySelection);}if(brazilMap.getParent()!=null)((ViewGroup)brazilMap.getParent()).removeView(brazilMap);box.addView(brazilMap,new LinearLayout.LayoutParams(-1,0,1));if(active)brazilMap.resume();else brazilMap.pause();if(centralRequested){centralRequested=false;forecastRequested=false;weeklyRequested=false;showWeeklySelection(false);brazilMap.showCentral();}else if(severeRequested){severeRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showSevere();}else if(weeklyRequested){weeklyRequested=false;forecastRequested=false;brazilMap.showWeekly();}else if(forecastRequested){forecastRequested=false;brazilMap.showForecast();}
  }
  private void showMapEvent(Alert a){
   if(!tab.equals("map")){mappedEvent=a.copy();mapReturnTab=returnTab;}

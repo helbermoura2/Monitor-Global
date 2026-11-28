@@ -117,3 +117,19 @@ p{font-size:10px;line-height:1.38;color:#afcbd9;margin:6px 0 0}
 .rain-app .rain-map-label small{color:#edf8ff;font:600 12px system-ui;letter-spacing:normal}
 .rain-app .liberdade-point{box-shadow:0 0 0 6px #38bdf84d,0 0 16px #40bfff80;border-color:#ebfbff}
 .rain-app .maplibregl-ctrl-attrib{max-width:min(255px,65vw)}
+
+/* OLED only for the interface; preserve the original source colors on the map. */
+html,body,.rain-app{background:#000;color:#f2f2f2;color-scheme:dark}
+.rain-app .map-panel{background:#080808;border-color:#323232}
+.rain-app :is(.timeline,.outlook){background:#0d0d0d;border:1px solid #303030;box-shadow:none}
+.rain-app :is(button,#play,#refresh,#recenter,.rain-map-label,#map-status,.maplibregl-ctrl-group,.admin-boundary-controls){background:#151515;color:#b3e6e8;border-color:#3a3a3a}
+.rain-app .maplibregl-ctrl-group button{background:#151515!important}
+.rain-app .facts .rain-amount{background:#152526;border-color:#365253}
+.rain-app .point-heading,.rain-app #forecast-details summary{color:#c4e1e3}
+.rain-app :is(p,#forecast-source,#map-source){color:#bfc5c5}
+#hourly-fallback{padding:12px 10px;background:#101010;border:1px solid #353535;border-radius:12px;margin-top:12px}
+#hourly-fallback[hidden]{display:none}
+#hourly-fallback>strong{display:block;color:#e6d1a3;font-size:12px;letter-spacing:.04em}
+#hourly-fallback-values{display:grid;gap:6px;margin:8px 0}
+#hourly-fallback-values>div{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#1a1a1a;border-radius:8px;padding:9px;font-size:12px}
+#hourly-fallback small{display:block;font-size:10px;line-height:1.45;color:#b9b9b9}
