@@ -2,7 +2,7 @@ name: Meteo Center — diagnóstico modelos e ensemble
 on:
   push:
     branches: [feat/mobile-meteo-center-inpe-radar]
-    paths: ['tools/probe-mobile-models.mjs','tools/check-models-map-ui.mjs','android-mobile/app/src/main/assets/phone-models-panel.mjs','android-mobile/app/src/main/assets/phone-brazil.html','android-mobile/app/src/main/assets/phone-brazil.js','android-mobile/app/src/main/assets/phone-models-advanced.mjs','tests/unit/phone-models-advanced.test.mjs','tests/unit/phone-vertical-profile.test.mjs','.github/workflows/mobile-models-diagnostic.yml']
+    paths: ['tools/probe-mobile-models.mjs','tools/export-models-reference.mjs','tools/check-models-reference.py','tools/check-models-map-ui.mjs','android-mobile/app/src/main/assets/phone-models-panel.mjs','android-mobile/app/src/main/assets/phone-brazil.html','android-mobile/app/src/main/assets/phone-brazil.js','android-mobile/app/src/main/assets/phone-models-advanced.mjs','tests/unit/phone-models-advanced.test.mjs','tests/unit/phone-vertical-profile.test.mjs','.github/workflows/mobile-models-diagnostic.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +19,10 @@ jobs:
         run: node --test tests/unit/phone-models-advanced.test.mjs tests/unit/phone-vertical-profile.test.mjs
       - name: Verificar modelos globais e membros ensemble nas cinco regiões
         run: node tools/probe-mobile-models.mjs
+      - name: Conferir cálculos contra referência Python independente
+        run: |
+          node tools/export-models-reference.mjs
+          python3 tools/check-models-reference.py
       - name: Validar painel visual de modelos com amostras reais
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
