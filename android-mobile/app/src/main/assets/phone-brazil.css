@@ -411,3 +411,16 @@ body.map-comparing .map-stage .admin-boundary-controls{top:110px}
 #week-days details{background:#111;border-color:#333}
 #week-days .week-chance,#week-days .week-amount{background:#202020;color:#e2e2e2}
 @media(max-width:360px){#layer-menu{padding:9px}.meteo-center-heading strong{font-size:17px}.meteo-center-tools{gap:5px}}
+
+/* Keep observations and independent scientific panels from covering the second map. */
+body.map-comparing .map-stage .map-dock,body.map-comparing .map-stage .map-actions,body.map-comparing #map-city-card{display:none!important}
+body.map-comparing #brazil-map{bottom:50%}
+body.map-comparing #compare-pane{inset:50% 0 0}
+body.map-comparing .map-stage .admin-boundary-controls{top:118px}
+#compare-info:not([hidden]){position:relative;margin:8px 10px;padding:12px;border-radius:12px;background:#101010;border:1px solid #373737}
+.compare-title>div{display:flex;gap:4px;pointer-events:auto}
+#layer-menu{left:0;right:0;margin:auto;width:min(420px,100%);max-height:calc(100dvh - 230px);overflow-y:auto;overscroll-behavior:contain;z-index:20}
+body.meteo-menu-open .map-dock,body.meteo-menu-open .map-actions,body.meteo-menu-open .map-stage .admin-boundary-controls{visibility:hidden}
+#hail-values{display:grid;gap:6px;margin:8px 0}
+#hail-values p{background:#171717;border:1px solid #343434;padding:10px;border-radius:9px}
+#hail-values p[data-hail=true]{border-color:#b39160;color:#f5d8a4}

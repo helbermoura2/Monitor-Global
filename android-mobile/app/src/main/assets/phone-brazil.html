@@ -4,7 +4,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://tilecache.rainviewer.com; connect-src 'self' data: https://server.arcgisonline.com https://api.open-meteo.com https://ensemble-api.open-meteo.com https://data.inpe.br https://apitempo.inmet.gov.br https://black-sky-9ba0.terrestre.workers.dev https://gibs.earthdata.nasa.gov https://api.rainviewer.com https://tilecache.rainviewer.com https://cdn.jsdelivr.net https://raw.githubusercontent.com; worker-src 'self' blob:; child-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Explorar Brasil · Argos Orbis</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="phone-rain.css"><link rel="stylesheet" href="brazil-satellite.css"><link rel="stylesheet" href="phone-brazil.css"><link rel="stylesheet" href="phone-boundaries.css">
-<script defer src="vendor/maplibre-gl.js"></script><script defer src="phone-goes-model.js"></script><script defer src="phone-goes.js"></script><script defer src="phone-boundaries.js"></script><script defer src="phone-brazil-model.js"></script><script defer src="phone-storm-signals.js"></script><script defer src="phone-brazil-radar.js"></script><script defer src="phone-severe-weather.js"></script><script defer src="phone-rain-region.js"></script><script defer src="phone-brazil.js"></script><script type="module" src="inpe-radar-panel.mjs"></script><script type="module" src="phone-stations-panel.mjs"></script><script type="module" src="phone-models-panel.mjs"></script><script type="module" src="phone-map-compare.mjs"></script><script type="module" src="phone-meteo-history-panel.mjs"></script>
+<script defer src="vendor/maplibre-gl.js"></script><script defer src="phone-goes-model.js"></script><script defer src="phone-goes.js"></script><script defer src="phone-boundaries.js"></script><script defer src="phone-brazil-model.js"></script><script defer src="phone-storm-signals.js"></script><script defer src="phone-brazil-radar.js"></script><script defer src="phone-severe-weather.js"></script><script defer src="phone-rain-region.js"></script><script defer src="phone-brazil.js"></script><script type="module" src="inpe-radar-panel.mjs"></script><script type="module" src="phone-stations-panel.mjs"></script><script type="module" src="phone-models-panel.mjs"></script><script type="module" src="phone-map-compare.mjs"></script><script type="module" src="phone-meteo-history-panel.mjs"></script><script type="module" src="phone-hail-panel.mjs"></script>
 </head><body>
 <main class="brazil-main">
  <section id="week-panel" aria-labelledby="week-title" hidden>
@@ -29,6 +29,11 @@
    <p class="meteo-center-hint">Mova o mapa até a região desejada antes de consultar.</p>
    <div class="meteo-center-tools">
     <button type="button" id="inpe-catalog-toggle"><strong>Radar INPE</strong><small>Observações · altitude · dBZ</small></button>
+    <button type="button" id="storm-tracker-toggle"><strong>Storm Tracker</strong><small>Direção e velocidade observadas</small></button>
+    <button type="button" id="hail-toggle"><strong>Granizo</strong><small>Previsão ICON · não é detecção</small></button>
+    <button type="button" id="goes-direct"><strong>Satélite GOES</strong><small>Imagem de nuvens observada</small></button>
+    <button type="button" id="lightning-direct"><strong>Descargas elétricas</strong><small>Raios observados · GOES GLM</small></button>
+    <button type="button" id="severe-direct"><strong>Tempo severo</strong><small>Radar, células e alertas</small></button>
     <button type="button" id="stations-toggle"><strong>Estações meteorológicas</strong><small>INMET · METAR · CEMADEN</small></button>
     <button type="button" id="models-toggle"><strong>Modelos e ensemble</strong><small>GFS · ECMWF · ICON · GEFS</small></button>
     <button type="button" id="compare-toggle"><strong>Comparar mapas</strong><small>Radar e satélite sincronizados</small></button>
@@ -59,7 +64,7 @@
  </section>
  <section class="map-panel brazil-map-panel" aria-label="Mapa meteorológico do Brasil">
   <div id="brazil-map"></div>
-  <section id="compare-pane" aria-label="Segundo mapa meteorológico" hidden><div id="compare-map"></div><div class="compare-title">SATÉLITE · GOES-19 <button type="button" id="compare-close" aria-label="Fechar comparação">Fechar</button></div><small id="compare-frame-label" role="status">Aguardando imagem da fonte</small></section>
+  <section id="compare-pane" aria-label="Segundo mapa meteorológico" hidden><div id="compare-map"></div><div class="compare-title">SATÉLITE · GOES-19 <div><button type="button" id="compare-settings" aria-label="Configurações da comparação">Dados</button> <button type="button" id="compare-close" aria-label="Fechar comparação">Fechar</button></div></div><small id="compare-frame-label" role="status">Aguardando imagem da fonte</small></section>
 
  </section>
  <section id="map-city-card" aria-labelledby="map-city-title" hidden>
@@ -84,7 +89,7 @@
   <button id="region-rain-retry" type="button" hidden>Tentar novamente</button>
  </section>
  <div class="map-dock">
- <section id="compare-info" class="overlay-panel" hidden><strong>COMPARAÇÃO · CÂMERA SINCRONIZADA</strong><p id="compare-status" role="status">Aguardando segundo mapa.</p><div id="compare-controls"></div><small>Horários independentes das fontes. Não implica observação simultânea. Imagens de base: Esri, Maxar, Earthstar Geographics e GIS User Community.</small></section>
+
  <section class="brazil-controls" aria-label="Variáveis da previsão">
   <strong class="forecast-caption">Previsão municipal · até 24 horas</strong>
  </section>
@@ -116,6 +121,7 @@
   <button id="map-details" type="button" aria-controls="map-details-panel">ⓘ Previsão e fontes</button>
  </div>
  </div>
+ <section id="compare-info" class="overlay-panel" hidden><strong>COMPARAÇÃO · CÂMERA SINCRONIZADA</strong><p id="compare-status" role="status">Aguardando segundo mapa.</p><div id="compare-controls"></div><small>Horários independentes das fontes. Não implica observação simultânea. Imagens de base: Esri, Maxar, Earthstar Geographics e GIS User Community.</small></section>
  <section id="map-details-panel" aria-label="Detalhes da previsão e das observações">
   <button id="map-week" type="button">Próximos 7 dias</button>
   <button id="map-return" type="button">↑ Voltar ao mapa</button>
@@ -146,9 +152,16 @@
  <details id="models-explain" hidden><summary>Entender esta previsão · análise local</summary><div id="models-explain-content"></div><small>Interpretação por regras, sem chamadas adicionais automáticas. Não substitui alertas oficiais.</small><button type="button" id="models-ai-order" disabled>Organizar análise com IA</button><small>Envia apenas categorias, sem coordenadas ou valores. A IA organiza a leitura, não calcula previsão.</small><p id="models-ai-status" role="status"></p></details>
  <small>Fonte: Open-Meteo · NOAA GFS/GEFS, ECMWF e DWD ICON. Uso não comercial. Horário válido da previsão; rodada do modelo não informada. Faixas ensemble não calibradas.</small>
  </section>
+ <section id="hail-panel" class="severe-panel" aria-label="Previsão de granizo" hidden>
+ <div class="severe-heading"><strong>GRANIZO · PREVISÃO</strong><button id="hail-close" type="button">Fechar</button></div>
+ <p id="hail-point"></p><button id="hail-query" type="button">Consultar previsão ICON para este ponto</button>
+ <p id="hail-status" role="status">Selecione a consulta.</p><div id="hail-values"></div>
+ <small>Os códigos 96 e 99 do modelo indicam previsão de tempestade com granizo. Não indicam observação, diâmetro, probabilidade calibrada ou alerta oficial. A ausência desses códigos não exclui granizo.</small>
+ <small>Detecção de granizo observado: sem fonte nacional validada integrada. Consulte alertas da Defesa Civil e informações oficiais.</small>
+ </section>
  <section id="inpe-catalog" class="severe-panel" aria-label="Radares oficiais INPE" hidden>
-  <div class="severe-heading"><strong>RADARES OFICIAIS · INPE</strong><button type="button" id="inpe-catalog-close">Fechar</button></div>
-  <p>Consulta manual da região central do mapa. Aproxime o zoom para selecionar outra região.</p>
+  <div class="severe-heading"><strong id="inpe-panel-title">RADARES OFICIAIS · INPE</strong><button type="button" id="inpe-catalog-close">Fechar</button></div>
+  <p id="inpe-mode-description">Consulta manual da região central do mapa. Aproxime o zoom para selecionar outra região.</p>
   <button type="button" id="inpe-catalog-search">Consultar radares desta região</button>
   <p id="inpe-catalog-status" role="status">Selecione uma região no mapa e consulte.</p>
   <div id="inpe-catalog-results"></div>

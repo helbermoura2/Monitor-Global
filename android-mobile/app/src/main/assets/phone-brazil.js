@@ -215,6 +215,7 @@ function openCityCard(){
  $('map-city-title').focus({preventScroll:true});
 }
 function setLayerMenu(open){
+ document.body.classList.toggle('meteo-menu-open',open);
  $('layer-menu').hidden=!open;
  $('layers-toggle').setAttribute('aria-expanded',String(open));
 }
@@ -224,6 +225,11 @@ $('layers-toggle').addEventListener('click',()=>{
  setLayerMenu(open);
 });
 $('meteo-center-close').addEventListener('click',()=>{setLayerMenu(false);$('layers-toggle').focus();});
+function closeScientificPanels(){for(const event of ['argos-hail-pause','argos-history-pause','argos-models-pause','argos-stations-pause','argos-compare-pause'])window.dispatchEvent(new Event(event));closeSelection();closeCityCard();setLayerMenu(false);}
+$('goes-direct').addEventListener('click',()=>{closeScientificPanels();if(severeOn)setSevere(false);showSatellite();});
+$('severe-direct').addEventListener('click',()=>{closeScientificPanels();showSevere();});
+$('lightning-direct').addEventListener('click',()=>{closeScientificPanels();showSevere();if($('severe-lightning').getAttribute('aria-pressed')==='false')$('severe-lightning').click();$('severe-panel').scrollIntoView({block:'start'});});
+
 $('layer-menu').addEventListener('keydown',event=>{
  if(event.key==='Escape'){setLayerMenu(false);$('layers-toggle').focus();}
 });
@@ -368,7 +374,7 @@ async function load(force=false){
  }catch(e){if(active&&!closed&&ticket===requestId)note(forecast?'Sem atualização. Mantendo a previsão válida anterior.':'Previsão indisponível. Confira a conexão e tente novamente.');}
  finally{clearTimeout(timeout);if(controller===c){controller=null;loading=false;renderWeek();}}
 }
-function pause(){window.dispatchEvent(new Event('argos-history-pause'));window.dispatchEvent(new Event('argos-compare-pause'));window.dispatchEvent(new Event('argos-models-pause'));window.dispatchEvent(new Event('argos-stations-pause'));window.dispatchEvent(new Event('argos-inpe-pause'));active=false;comparison?.abort();regional.setActive(false);document.body.classList.add('is-paused');stop();requestId++;controller?.abort();satellite?.setActive(false);radar?.setActive(false);severe?.setActive(false);boundaries?.setActive(false);map?.stop();}
+function pause(){window.dispatchEvent(new Event('argos-hail-pause'));window.dispatchEvent(new Event('argos-history-pause'));window.dispatchEvent(new Event('argos-compare-pause'));window.dispatchEvent(new Event('argos-models-pause'));window.dispatchEvent(new Event('argos-stations-pause'));window.dispatchEvent(new Event('argos-inpe-pause'));active=false;comparison?.abort();regional.setActive(false);document.body.classList.add('is-paused');stop();requestId++;controller?.abort();satellite?.setActive(false);radar?.setActive(false);severe?.setActive(false);boundaries?.setActive(false);map?.stop();}
 function resume(){if(closed)return;active=true;regional.setActive(true);document.body.classList.remove('is-paused');map?.resize();satellite?.setActive(true);radar?.setActive(true);severe?.setActive(true);boundaries?.setActive(true);syncOverlays();if(!forecast||Date.now()-lastSuccess>=CACHE_MS||weekly&&!forecast.series[0].week.length)load(false);}
 function close(){if(closed)return;pause();regional.close();closed=true;mapSize?.disconnect();boundaries?.destroy();boundaries=null;satellite?.destroy();radar?.destroy();severe?.destroy();for(const m of markers)m.remove();markers=[];map?.remove();map=null;}
 function advance(){if(!active||!forecast)return;step=(step+1)%25;showValues();playTimer=setTimeout(advance,1300);}
@@ -540,6 +546,7 @@ function clearStations(){
  if(map?.getSource('br-inmet-stations'))map.removeSource('br-inmet-stations');
 }
 function stationClick(e){
+ closeCityCard();closeSelection();
  const id=e.features?.[0]?.properties?.id;
  if(typeof id==='string'&&/^(?:INMET:[A-Z0-9]{4,5}|METAR:SB[A-Z]{2}|CEMADEN:[0-9]{1,15})$/.test(id))window.dispatchEvent(new CustomEvent('argos-station-select',{detail:id}));
 }
@@ -552,7 +559,7 @@ function showStations(geo){
   map.on('click','br-inmet-stations',stationClick);return true;
  }catch{clearStations();return false;}
 }
-window.MonitorMap={comparisonMap:()=>ready&&active&&!closed?map:null,clearStations,showStations,closeStationMenu:()=>{setLayerMenu(false);closeSelection();closeCityCard();},clearInpe,showInpe,pause,resume,close,showSatellite,showSevere,showForecast,showWeekly,showCentral,inpeCenter:()=>ready&&active&&!closed&&map?{lon:map.getCenter().lng,lat:map.getCenter().lat}:null,openInpeCatalog:()=>{setLayerMenu(false);closeSelection();closeCityCard();$('inpe-catalog').hidden=false;$('inpe-catalog').scrollIntoView({block:'start'});}};window.addEventListener('pagehide',close);
+window.MonitorMap={comparisonMap:()=>ready&&active&&!closed?map:null,clearStations,showStations,closeScientificPanels,closeStationMenu:()=>{setLayerMenu(false);closeSelection();closeCityCard();},clearInpe,showInpe,pause,resume,close,showSatellite,showSevere,showForecast,showWeekly,showCentral,inpeCenter:()=>ready&&active&&!closed&&map?{lon:map.getCenter().lng,lat:map.getCenter().lat}:null,openInpeCatalog:()=>{setLayerMenu(false);closeSelection();closeCityCard();$('inpe-catalog').hidden=false;$('inpe-catalog').scrollIntoView({block:'start'});}};window.addEventListener('pagehide',close);
 initMap();restore();load(false);loadCities();
 })();
 

@@ -31,6 +31,7 @@ function start(){
  if(open){close();return;}
  const map=window.MonitorMap?.comparisonMap?.();if(!map||!window.maplibregl||!window.BrazilSatellite){$('compare-toggle').title='Mapa indisponível';return;}
  primary=map;const initial=cameraState(primary);if(!initial){primary=null;return;}
+ window.dispatchEvent(new Event('argos-stations-pause'));window.dispatchEvent(new Event('argos-models-pause'));window.dispatchEvent(new Event('argos-hail-pause'));window.dispatchEvent(new Event('argos-history-pause'));
  open=true;const ticket=++serial;pane.hidden=false;info.hidden=false;document.body.classList.add('map-comparing');
  $('compare-toggle').setAttribute('aria-pressed','true');status.textContent='Carregando mapa de satélite…';window.MonitorMap.closeStationMenu();
  try{
@@ -54,5 +55,5 @@ function start(){
   loadTimer=setTimeout(()=>{if(open&&serial===ticket)close('Segundo mapa não carregou. Tente novamente.');},30000);
  }catch{close('Segundo mapa indisponível neste aparelho.');}
 }
-$('compare-toggle').setAttribute('aria-pressed','false');$('compare-toggle').addEventListener('click',start);$('compare-close').addEventListener('click',()=>close());
+$('compare-toggle').setAttribute('aria-pressed','false');$('compare-toggle').addEventListener('click',start);$('compare-close').addEventListener('click',()=>close());$('compare-settings').addEventListener('click',()=>info.scrollIntoView({block:'start'}));
 window.addEventListener('argos-compare-pause',()=>close());window.addEventListener('pagehide',()=>close());
