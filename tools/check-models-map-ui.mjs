@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 const base=resolve('android-mobile/app/src/main/assets');
 const origin='https://appassets.androidplatform.net',prefix='/assets/v66/';
-const root='/tmp/argos-mobile-models',ids=['gfs_seamless','ecmwf_ifs025','icon_global','ensemble'];
+const root='/tmp/argos-mobile-models',ids=['gfs_seamless','ecmwf_ifs025','icon_global','ensemble','profiles'];
 const samples=Object.fromEntries(await Promise.all(ids.map(async id=>[id,JSON.parse(await readFile(root+'/'+id+'.json','utf8'))])));
 const now=samples.gfs_seamless.now,point=samples.gfs_seamless.places[3];
 function png(rain,w=256){
@@ -22,7 +22,7 @@ const dirs=[base,resolve('js'),resolve('css'),resolve('vendor'),resolve('data'),
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:390,height:760},deviceScaleFactor:1});
- let forecastCalls=0,ensembleCalls=0;const errors=[],diagnostics=[];
+ let forecastCalls=0,ensembleCalls=0,profileCalls=0;const errors=[],diagnostics=[];
  page.on('pageerror',e=>{errors.push(e.message);console.log('pageerror:',e.message);});
  page.on('console',m=>{if(['error','warning'].includes(m.type()))diagnostics.push(m.text().slice(0,300));});
  page.on('requestfailed',r=>diagnostics.push(r.url().slice(0,200)+' '+r.failure()?.errorText));
@@ -39,6 +39,7 @@ try{
    }
    diagnostics.push('Missing fixture asset: '+name);return route.fulfill({status:404,body:'unavailable fixture asset'});
   }
+  if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('hourly')?.includes('temperature_250hPa')){profileCalls++;return route.fulfill({headers:cors,json:samples.profiles.rows[3]});}
   if(u.hostname==='api.open-meteo.com'&&u.searchParams.has('models')){forecastCalls++;const id=u.searchParams.get('models');assert(Math.abs(Number(u.searchParams.get('latitude'))-point.lat)<.002);return route.fulfill({headers:cors,json:samples[id].rows[3]});}
   if(u.hostname==='ensemble-api.open-meteo.com'){ensembleCalls++;return route.fulfill({headers:cors,json:samples.ensemble.rows[3]});}
   if(u.hostname==='server.arcgisonline.com'||u.hostname==='tilecache.rainviewer.com')return route.fulfill({headers:cors,contentType:'image/png',body:blank});
@@ -69,6 +70,17 @@ try{
  await page.locator('#models-compare').click();await expect(page.locator('#models-status')).toContainText('cache');assert.equal(forecastCalls,3);
  await expect.poll(()=>page.locator('#models-variable option[value=cape]').evaluate(el=>el.disabled)).toBe(false);
  await page.locator('#models-variable').selectOption('cape');await expect(page.locator('#models-values')).toContainText('J/kg');
+ await page.evaluate(()=>{window.__testNow+=16000;});
+ await page.locator('#models-profile').click();
+ await expect(page.locator('#models-status')).toContainText('perfil vertical previsto');
+ await expect(page.locator('#models-chart svg')).toHaveCount(2);
+ await expect(page.locator('#models-chart svg[aria-label^="Hodógrafo"]')).toBeVisible();
+ await expect(page.locator('#models-values')).toContainText('Cisalhamento 850–500 hPa');
+ await expect(page.locator('#models-values')).not.toContainText('1000 hPa ·');
+ await expect(page.locator('#models-variable-label')).toBeHidden();
+ await page.locator('#models-hour').selectOption({index:1});
+ assert.equal(profileCalls,1);
+ await page.locator('#models-profile').click();await expect(page.locator('#models-status')).toContainText('cache');assert.equal(profileCalls,1);
  await page.evaluate(()=>{window.MonitorMap.pause();window.MonitorMap.resume();});await expect(page.locator('#models-panel')).toBeHidden();
- assert.deepEqual(errors,[]);console.log(JSON.stringify({forecastCalls,ensembleCalls,chart:true,selection:true,cache:true,paused:true,mode:'isolated real forecast replay'}));
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({forecastCalls,ensembleCalls,profileCalls,profileCharts:true,chart:true,selection:true,cache:true,paused:true,mode:'isolated real forecast replay'}));
 }finally{await browser.close();}

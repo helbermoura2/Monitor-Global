@@ -97,9 +97,9 @@
  <div class="severe-heading"><strong>MODELOS · ENSEMBLE</strong><button type="button" id="models-close">Fechar</button></div>
  <p>Previsões para um ponto escolhido no mapa. Não são observações nem alertas.</p>
  <p id="models-point"></p>
- <div><button type="button" id="models-compare">Comparar GFS · ECMWF · ICON</button><button type="button" id="models-ensemble">Consultar GEFS · 31 membros</button></div>
+ <div><button type="button" id="models-compare">Comparar GFS · ECMWF · ICON</button><button type="button" id="models-ensemble">Consultar GEFS · 31 membros</button><button type="button" id="models-profile">Perfil vertical · GFS</button></div>
  <p id="models-status" role="status">Escolha uma consulta.</p>
- <label>Variável <select id="models-variable" aria-label="Variável meteorológica"><option value="temperature_2m">Temperatura · °C</option><option value="precipitation">Chuva horária · mm</option><option value="wind_speed_10m">Vento · km/h</option><option value="wind_gusts_10m">Rajadas · km/h</option><option value="surface_pressure">Pressão na superfície · hPa</option><option value="cape">CAPE · J/kg</option></select></label>
+ <label id="models-variable-label">Variável <select id="models-variable" aria-label="Variável meteorológica"><option value="temperature_2m">Temperatura · °C</option><option value="precipitation">Chuva horária · mm</option><option value="wind_speed_10m">Vento · km/h</option><option value="wind_gusts_10m">Rajadas · km/h</option><option value="surface_pressure">Pressão na superfície · hPa</option><option value="cape">CAPE · J/kg</option></select></label>
  <div id="models-chart" aria-label="Gráfico de previsão"></div>
  <label>Horário (Brasília) <select id="models-hour" aria-label="Horário da previsão" disabled></select></label>
  <div id="models-values"></div>
