@@ -1,50 +1,77 @@
-import {normalizeInmetCatalog,stationFeatures} from './phone-stations-model.mjs';
-const $=id=>document.getElementById(id),panel=$('stations-readout'),status=$('stations-status'),detail=$('stations-detail'),refresh=$('stations-refresh');
-const TTL=60*60000,MAX=1024*1024;let controller=null,serial=0,saved=null,enabled=false,lastAttempt=0,stations=new Map();
-function cancel(){serial++;controller?.abort();controller=null;refresh.disabled=false;}
-function clear(){enabled=false;cancel();panel.hidden=true;detail.hidden=true;detail.replaceChildren();window.MonitorMap?.clearStations?.();}
-async function read(type,signal){
- const r=await fetch('https://apitempo.inmet.gov.br/estacoes/'+type,{signal,credentials:'omit',redirect:'error',headers:{Accept:'application/json'}});
- if(!r.ok||!r.body||Number(r.headers.get('content-length')||0)>MAX)throw Error('Catálogo indisponível');
+import {normalizeInmetCatalog,normalizeMetar,stationFeatures,METAR_IDS,MAX_METAR_AGE} from './phone-stations-model.mjs';
+const $=id=>document.getElementById(id),panel=$('stations-readout'),status=$('stations-status'),detail=$('stations-detail'),refresh=$('stations-refresh'),source=$('stations-source'),legend=$('stations-legend'),note=$('stations-note');
+const MAX=1024*1024;let controller=null,serial=0,enabled=false,stations=new Map(),expiry=0;
+const cache=new Map(),attempts=new Map(),clock=ms=>new Date(ms).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' BRT';
+function cancel(){serial++;controller?.abort();controller=null;refresh.disabled=false;clearTimeout(expiry);}
+function clearLayer(){detail.hidden=true;detail.replaceChildren();stations.clear();window.MonitorMap?.clearStations?.();}
+function clear(){enabled=false;cancel();panel.hidden=true;clearLayer();}
+async function read(url,signal){
+ const r=await fetch(url,{signal,credentials:'omit',redirect:'error',headers:{Accept:'application/json'}});
+ if(!r.ok||!r.body||Number(r.headers.get('content-length')||0)>MAX)throw Error('Fonte indisponível');
  const reader=r.body.getReader(),parts=[];let size=0;
- try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>MAX){await reader.cancel();throw Error('Catálogo excede o limite');}parts.push(value);}}finally{reader.releaseLock();}
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>MAX){await reader.cancel();throw Error('Resposta excede o limite');}parts.push(value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(size);let off=0;for(const p of parts){bytes.set(p,off);off+=p.length;}
- return normalizeInmetCatalog(JSON.parse(new TextDecoder().decode(bytes)),type);
+ return JSON.parse(new TextDecoder().decode(bytes));
 }
-function show(data){
- stations=new Map(data.items.map(s=>[s.id,s]));detail.hidden=true;detail.replaceChildren();
- const geo=stationFeatures(data.items,[-75,-35,-28,6]);
- if(!window.MonitorMap?.showStations?.(geo))throw Error('Mapa ainda indisponível');
- const automatic=data.items.filter(s=>s.kind==='automatic').length,conventional=data.items.length-automatic;
- status.textContent=automatic+' automáticas · '+conventional+' convencionais · '+(data.partial?'catálogo parcial · ':'')+'consulta '+new Date(data.at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' BRT · sem medições';
+function show(data,kind){
+ clearTimeout(expiry);clearLayer();
+ const now=Date.now(),items=kind==='metar'?data.items.filter(s=>s.observedAt<=now+60000&&now-s.observedAt<MAX_METAR_AGE):data.items;
+ if(!items.length){status.textContent='Nenhuma observação recente disponível. Consulte novamente.';return;}
+ stations=new Map(items.map(s=>[s.id,s]));
+ if(!window.MonitorMap?.showStations?.(stationFeatures(items,[-75,-35,-28,6])))throw Error('Mapa ainda indisponível');
+ if(kind==='metar'){
+  status.textContent=items.length+'/'+METAR_IDS.length+' aeroportos · observações de até 2 h · consulta '+clock(data.at);
+  expiry=setTimeout(()=>{if(enabled&&source.value==='metar')show(data,kind);},Math.max(1,Math.min(...items.map(s=>s.observedAt+MAX_METAR_AGE))-now+1));
+ }else{
+  const automatic=items.filter(s=>s.kind==='automatic').length;
+  status.textContent=automatic+' automáticas · '+(items.length-automatic)+' convencionais · '+(data.partial?'catálogo parcial · ':'')+'consulta '+clock(data.at)+' · sem medições';
+ }
 }
-async function load(force=false){
- if(!enabled||controller)return;const now=Date.now();
- if(saved&&now-saved.at<TTL){try{show(saved);}catch(e){status.textContent=e.message;}return;}
- if(now-lastAttempt<30000){status.textContent='Nova consulta disponível após 30 segundos.';return;}
- lastAttempt=now;const c=new AbortController(),ticket=++serial;controller=c;refresh.disabled=true;status.textContent='Consultando catálogo INMET…';
- window.MonitorMap?.clearStations?.();detail.hidden=true;
+function appearance(){
+ const metar=source.value==='metar';
+ legend.textContent=metar?'● Verde · aeroportos METAR':'● Azul · automáticas · ● Dourado · convencionais';
+ legend.style.color=metar?'#73e1a3':'';
+ note.textContent=metar?'NOAA Aviation Weather Center · observações aeroportuárias, não previsão nem pluviometria.':'Localização cadastral. Não representa temperatura ou chuva atual.';
+}
+async function load(){
+ if(!enabled||controller)return;
+ const kind=source.value,now=Date.now(),saved=cache.get(kind),ttl=kind==='metar'?5*60000:60*60000;
+ if(saved&&now-saved.at<ttl){try{show(saved,kind);}catch(e){status.textContent=e.message;}return;}
+ if(now-(attempts.get(kind)||0)<30000){status.textContent='Nova consulta disponível após 30 segundos.';return;}
+ attempts.set(kind,now);const c=new AbortController(),ticket=++serial;controller=c;refresh.disabled=true;status.textContent='Consultando '+(kind==='metar'?'METAR…':'catálogo INMET…');clearLayer();
  const timer=setTimeout(()=>c.abort(),20000);
  try{
-  const outcomes=await Promise.allSettled([read('T',c.signal),read('M',c.signal)]);
-  if(ticket!==serial||!enabled)return;
-  const items=outcomes.flatMap(x=>x.status==='fulfilled'?x.value:[]);
-  if(!items.length)throw Error('Nenhuma estação confirmada nesta consulta');
-  const data={items,at:Date.now(),partial:outcomes.some(x=>x.status==='rejected')};
-  saved=data;show(data);
- }catch(e){if(ticket===serial&&enabled){window.MonitorMap?.clearStations?.();status.textContent='INMET: '+String(e.message).slice(0,160)+'. Nenhuma medição inferida.';}}
+  let data;
+  if(kind==='metar'){
+   const raw=await read('https://black-sky-9ba0.terrestre.workers.dev/metar-observed?ids='+METAR_IDS.join(',')+'&format=mobile-v1',c.signal);
+   if(raw?.version!=='mobile-v1'||raw.source!=='NOAA Aviation Weather Center')throw Error('Serviço de observações móvel ainda indisponível');
+   data={items:normalizeMetar(raw.reports),at:Date.now(),partial:false};
+  }else{
+   const outcomes=await Promise.allSettled(['T','M'].map(async type=>normalizeInmetCatalog(await read('https://apitempo.inmet.gov.br/estacoes/'+type,c.signal),type)));
+   data={items:outcomes.flatMap(x=>x.status==='fulfilled'?x.value:[]),at:Date.now(),partial:outcomes.some(x=>x.status==='rejected')};
+  }
+  if(ticket!==serial||!enabled||source.value!==kind)return;
+  if(!data.items.length)throw Error('Nenhum dado recente confirmado');
+  cache.set(kind,data);show(data,kind);
+ }catch(e){if(ticket===serial&&enabled){clearLayer();status.textContent=(kind==='metar'?'METAR':'INMET')+': '+String(e.message).slice(0,160)+'. Nenhuma medição inferida.';}}
  finally{clearTimeout(timer);if(controller===c){controller=null;refresh.disabled=false;}}
 }
-function open(){
- if(enabled){clear();return;}
- enabled=true;panel.hidden=false;window.MonitorMap?.closeStationMenu?.();load();
-}
-$('stations-toggle').addEventListener('click',open);$('stations-close').addEventListener('click',clear);refresh.addEventListener('click',()=>load(true));
+function open(){if(enabled){clear();return;}enabled=true;panel.hidden=false;window.MonitorMap?.closeStationMenu?.();appearance();load();}
+$('stations-toggle').addEventListener('click',open);$('stations-close').addEventListener('click',clear);refresh.addEventListener('click',load);
+source.addEventListener('change',()=>{cancel();clearLayer();appearance();load();});
 window.addEventListener('argos-stations-pause',clear);
 window.addEventListener('argos-station-select',e=>{
  if(!enabled)return;const s=stations.get(e.detail);if(!s)return;
- detail.replaceChildren();const title=document.createElement('strong');title.textContent=s.name+' · '+s.uf+' · '+s.code;
- const text=document.createElement('p');text.textContent=(s.kind==='automatic'?'Automática':'Convencional')+' · situação no cadastro: operante · '+s.lat.toFixed(4)+', '+s.lon.toFixed(4)+(s.altitudeM===null?'':' · '+Math.round(s.altitudeM)+' m');
- const note=document.createElement('small');note.textContent='Fonte: INMET. Medições recentes não disponíveis nesta camada; chuva e temperatura não informadas.';
- detail.append(title,text,note);detail.hidden=false;detail.scrollIntoView({block:'nearest'});
+ if(s.kind==='airport'&&Date.now()-s.observedAt>=MAX_METAR_AGE){const saved=cache.get('metar');if(saved)show(saved,'metar');return;}
+ detail.replaceChildren();const title=document.createElement('strong'),text=document.createElement('p'),foot=document.createElement('small');
+ title.textContent=s.name+' · '+(s.uf?s.uf+' · ':'')+s.code;
+ if(s.kind==='airport'){
+  const m=s.measurements,fmt=(n,unit)=>n===null?'não informado':n.toLocaleString('pt-BR',{maximumFractionDigits:1})+' '+unit;
+  text.textContent='Observado '+clock(s.observedAt)+' · Temperatura '+fmt(m.temperatureC,'°C')+' · Orvalho '+fmt(m.dewPointC,'°C')+' · Vento '+fmt(m.windKmh,'km/h')+' · Direção '+fmt(m.windDirectionDeg,'°')+' · Rajada '+fmt(m.gustKmh,'km/h')+' · QNH '+fmt(m.pressureSeaLevelHpa,'hPa');
+  const raw=document.createElement('p');raw.textContent=s.raw;foot.textContent='Fonte: NOAA AWC · '+(s.quality==='provider_qc_zero'?'QC sem marcação':'qualidade não confirmada')+' · chuva acumulada não informada.';detail.append(title,text,raw,foot);
+ }else{
+  text.textContent=(s.kind==='automatic'?'Automática':'Convencional')+' · situação no cadastro: operante · '+s.lat.toFixed(4)+', '+s.lon.toFixed(4)+(s.altitudeM===null?'':' · '+Math.round(s.altitudeM)+' m');
+  foot.textContent='Fonte: INMET. Medições recentes não disponíveis nesta camada; chuva e temperatura não informadas.';detail.append(title,text,foot);
+ }
+ detail.hidden=false;detail.scrollIntoView({block:'nearest'});
 });

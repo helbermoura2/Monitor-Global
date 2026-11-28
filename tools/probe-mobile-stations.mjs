@@ -1,3 +1,5 @@
+import {writeFile,mkdir} from 'node:fs/promises';
+import {handleWeatherObservations} from '../weather-observations-worker.mjs';
 import {normalizeInmetCatalog,normalizeMetar,stationFeatures} from '../android-mobile/app/src/main/assets/phone-stations-model.mjs';
 // Read-only stage 4 survey. No credentials, challenge bypass, proxy deployment or publication.
 const now=Date.now(),today=new Date(now).toISOString().slice(0,10),yesterday=new Date(now-86400000).toISOString().slice(0,10);
@@ -17,9 +19,11 @@ async function get(label,url,max=4*1024*1024){
   return data;
  }catch(e){emit({label,error:String(e.message).slice(0,200)});return null;}
 }
+const root='/tmp/argos-mobile-stations';await mkdir(root,{recursive:true});
 const stations=await get('INMET automatic catalog candidate','https://apitempo.inmet.gov.br/estacoes/T');
 const conventional=await get('INMET conventional catalog candidate','https://apitempo.inmet.gov.br/estacoes/M');
 for(const [type,data] of [['T',stations],['M',conventional]])if(Array.isArray(data)){
+ await writeFile(root+'/inmet-'+type+'.json',JSON.stringify(data));
  const normalized=normalizeInmetCatalog(data,type);
  emit({label:'INMET normalized catalog',type,operating:normalized.length,byRegion:Object.fromEntries(['N','NE','CO','SE','S'].map(r=>[r,normalized.filter(x=>x.region===r).length])),observations:0});
 }
@@ -28,11 +32,17 @@ const regions={N:['SBEG','SBBE','SBPV','SBRB','SBMQ','SBBV','SBPJ'],NE:['SBSV','
 const ids=Object.values(regions).flat(),url='https://aviationweather.gov/api/data/metar?ids='+ids.join(',')+'&format=json';
 const metars=await get('AWC METAR national sample',url);
 if(Array.isArray(metars)){
- const normalized=normalizeMetar(metars,now);
+ const response=await handleWeatherObservations(new URL('https://black-sky-9ba0.terrestre.workers.dev/metar-observed?ids='+ids.join(',')+'&format=mobile-v1'),async()=>Response.json(metars));
+ if(!response.ok)throw Error('Mobile METAR handler rejected real source fixture');
+ const mobile=await response.json();
+ await writeFile(root+'/metar.json',JSON.stringify({at:now,body:mobile}));
+ const normalized=normalizeMetar(mobile.reports,now);
  emit({label:'METAR normalized observations',count:normalized.length,withTemperature:normalized.filter(x=>x.measurements.temperatureC!==null).length,withWind:normalized.filter(x=>x.measurements.windKmh!==null).length,withPressure:normalized.filter(x=>x.measurements.pressureSeaLevelHpa!==null).length,withRain:normalized.filter(x=>x.measurements.precipitationMm!==null).length,geojson:stationFeatures(normalized,[-75,-35,-28,6]).features.length});
  const usable=metars.filter(x=>ids.includes(x.icaoId)&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)&&Number.isFinite(x.obsTime)&&x.obsTime*1000<=now+60000&&now-x.obsTime*1000<=2*3600000);
  emit({label:'AWC recent coverage',byRegion:Object.fromEntries(Object.entries(regions).map(([r,codes])=>[r,usable.filter(x=>codes.includes(x.icaoId)).length])),recent:usable.length,requested:ids.length,fields:[...new Set(usable.flatMap(Object.keys))].sort()});
 }
+const deployed=await get('Existing Worker mobile METAR contract','https://black-sky-9ba0.terrestre.workers.dev/metar-observed?ids='+ids.join(',')+'&format=mobile-v1');
+emit({label:'Worker deployment compatibility',ready:deployed?.version==='mobile-v1',note:'Read-only probe; no deployment performed'});
 await get('Cemaden public map candidate: accumulation 24h','https://resources.cemaden.gov.br/dados/311_24.json',12*1024*1024);
 const ped=await get('Cemaden official PED contract','https://sws.cemaden.gov.br/PED/api/ui/swagger.json');
 if(ped?.paths)emit({label:'Cemaden PED access requirements',paths:Object.entries(ped.paths).slice(0,30).map(([path,methods])=>({path,token:Object.values(methods).some(m=>m?.parameters?.some(p=>p.name==='token'))}))});

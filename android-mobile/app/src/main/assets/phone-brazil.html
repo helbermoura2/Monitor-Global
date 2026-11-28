@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://tilecache.rainviewer.com; connect-src 'self' https://server.arcgisonline.com https://api.open-meteo.com https://data.inpe.br https://apitempo.inmet.gov.br https://gibs.earthdata.nasa.gov https://api.rainviewer.com https://tilecache.rainviewer.com https://cdn.jsdelivr.net https://raw.githubusercontent.com; worker-src 'self' blob:; child-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://tilecache.rainviewer.com; connect-src 'self' https://server.arcgisonline.com https://api.open-meteo.com https://data.inpe.br https://apitempo.inmet.gov.br https://black-sky-9ba0.terrestre.workers.dev https://gibs.earthdata.nasa.gov https://api.rainviewer.com https://tilecache.rainviewer.com https://cdn.jsdelivr.net https://raw.githubusercontent.com; worker-src 'self' blob:; child-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Explorar Brasil · Argos Orbis</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="phone-rain.css"><link rel="stylesheet" href="brazil-satellite.css"><link rel="stylesheet" href="phone-brazil.css"><link rel="stylesheet" href="phone-boundaries.css">
 <script defer src="vendor/maplibre-gl.js"></script><script defer src="phone-goes-model.js"></script><script defer src="phone-goes.js"></script><script defer src="phone-boundaries.js"></script><script defer src="phone-brazil-model.js"></script><script defer src="phone-storm-signals.js"></script><script defer src="phone-brazil-radar.js"></script><script defer src="phone-severe-weather.js"></script><script defer src="phone-brazil.js"></script><script type="module" src="inpe-radar-panel.mjs"></script><script type="module" src="phone-stations-panel.mjs"></script>
@@ -19,7 +19,7 @@
   <div id="layer-menu" class="layer-menu" aria-label="Mais camadas" hidden>
    <button type="button" id="model-toggle" data-layer="temperature" aria-pressed="true">Temperatura</button>
    <button type="button" id="inpe-catalog-toggle">Radares oficiais · INPE</button>
-   <button type="button" id="stations-toggle">Estações meteorológicas · INMET</button>
+   <button type="button" id="stations-toggle">Estações meteorológicas</button>
    <button type="button" data-layer="pressure" aria-pressed="false">Pressão</button>
    <button type="button" data-layer="humidity" aria-pressed="false">Umidade</button>
    <button type="button" data-layer="gusts" aria-pressed="false">Rajadas</button>
@@ -70,13 +70,14 @@
  </section>
  <section id="inpe-map-readout" class="overlay-panel" hidden><strong id="inpe-map-label"></strong><p>Refletividade observada · dBZ</p><div id="inpe-map-legend" aria-label="Escala de refletividade"></div><small>Transparente: dado ausente ou fora da faixa exibida; não equivale a ausência de chuva.</small><div><button type="button" id="inpe-map-return">Radar / altitude / horário</button><button type="button" id="inpe-map-clear">Remover camada</button></div></section>
  <div id="radar-mini-key" hidden aria-label="Escala aproximada em milímetros por hora"></div>
- <section id="stations-readout" class="overlay-panel" aria-label="Estações INMET" hidden>
- <div class="severe-heading"><strong>ESTAÇÕES · INMET</strong><button type="button" id="stations-close">Remover camada</button></div>
- <p><span style="color:#65d9ed">●</span> Automáticas · <span style="color:#e5bd75">●</span> Convencionais</p>
+ <section id="stations-readout" class="overlay-panel" aria-label="Estações meteorológicas" hidden>
+ <div class="severe-heading"><strong>ESTAÇÕES METEOROLÓGICAS</strong><button type="button" id="stations-close">Remover camada</button></div>
+ <label>Fonte <select id="stations-source" aria-label="Fonte das estações"><option value="inmet">INMET · cadastro</option><option value="metar">METAR · observações</option></select></label>
+ <p id="stations-legend"><span style="color:#65d9ed">●</span> Automáticas · <span style="color:#e5bd75">●</span> Convencionais</p>
  <small id="stations-status" role="status">Consulte o catálogo oficial.</small>
  <div id="stations-detail" hidden></div>
- <p><button type="button" id="stations-refresh">Consultar catálogo</button></p>
- <small>Localização cadastral. Não representa temperatura ou chuva atual.</small>
+ <p><button type="button" id="stations-refresh">Atualizar estações</button></p>
+ <small id="stations-note">Localização cadastral. Não representa temperatura ou chuva atual.</small>
  </section>
  <section id="overlay-panel" class="overlay-panel" aria-label="Configurações da camada de imagem" hidden></section>
  </div>

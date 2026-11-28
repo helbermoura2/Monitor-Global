@@ -81,7 +81,7 @@ final class PhoneMapView extends FrameLayout {
     @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
      Uri uri=request.getUrl();
      if(localAsset(uri)){WebResourceResponse response=loader.shouldInterceptRequest(uri);if(response!=null&&brazilPage&&(uri.getPath().equals(ASSET_PREFIX+"inpe-radar-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-catalog.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-panel-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-grid.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-layer-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-storm-tracker.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-stations-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-stations-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"vendor/cappi/inpe-cappi-worker.mjs")))response.setMimeType("text/javascript");return response==null?blocked():response;}
-     return tileResource(uri)||(!rainPage&&!brazilPage&&(satelliteResource(uri)||municipalMeshResource(uri)))||(rainPage&&(rainResource(uri)||streetResource(uri)||municipalMeshResource(uri)))||(brazilPage&&(forecastResource(uri)||satelliteResource(uri)||mobileGoesResource(uri)||inpeGoesResource(uri)||radarResource(uri)||inpeCatalogResource(uri)||inpeCappiResource(uri)||weatherObservationResource(uri)||inmetStationCatalogResource(uri)||municipalMeshResource(uri)))?null:blocked();
+     return tileResource(uri)||(!rainPage&&!brazilPage&&(satelliteResource(uri)||municipalMeshResource(uri)))||(rainPage&&(rainResource(uri)||streetResource(uri)||municipalMeshResource(uri)))||(brazilPage&&(forecastResource(uri)||satelliteResource(uri)||mobileGoesResource(uri)||inpeGoesResource(uri)||radarResource(uri)||inpeCatalogResource(uri)||inpeCappiResource(uri)||weatherObservationResource(uri)||inmetStationCatalogResource(uri)||mobileMetarResource(uri)||municipalMeshResource(uri)))?null:blocked();
     }
     @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
      if(allowedPage(request.getUrl()))return false;
@@ -131,6 +131,9 @@ final class PhoneMapView extends FrameLayout {
   return uri.getPath()!=null&&uri.getPath().matches(
    "/gh/henriquemalvar/br-geojson@a4680c128c23c90fde346334fd5888a3b2997d29/dist/municipios/"
    +"(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)[.]geojson");
+ }
+ static boolean mobileMetarResource(Uri uri){
+  return "https".equalsIgnoreCase(uri.getScheme())&&"black-sky-9ba0.terrestre.workers.dev".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getFragment()==null&&"/metar-observed".equals(uri.getPath())&&uri.getQueryParameterNames().size()==2&&uri.getQueryParameters("ids").size()==1&&uri.getQueryParameters("format").size()==1&&"mobile-v1".equals(uri.getQueryParameter("format"))&&"SBEG,SBBE,SBPV,SBRB,SBMQ,SBBV,SBPJ,SBSV,SBRF,SBFZ,SBNT,SBSL,SBJP,SBMO,SBTE,SBAR,SBBR,SBGO,SBCY,SBCG,SBSP,SBGR,SBMT,SBGL,SBRJ,SBCF,SBVT,SBCT,SBFL,SBPA".equals(uri.getQueryParameter("ids"));
  }
  static boolean inmetStationCatalogResource(Uri uri){
   return "https".equalsIgnoreCase(uri.getScheme())&&"apitempo.inmet.gov.br".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&("/estacoes/T".equals(uri.getPath())||"/estacoes/M".equals(uri.getPath()));
