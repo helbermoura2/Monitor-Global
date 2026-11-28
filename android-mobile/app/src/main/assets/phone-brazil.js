@@ -403,14 +403,14 @@ function clearStations(){
 }
 function stationClick(e){
  const id=e.features?.[0]?.properties?.id;
- if(typeof id==='string'&&/^(?:INMET:[A-Z0-9]{4,5}|METAR:SB[A-Z]{2})$/.test(id))window.dispatchEvent(new CustomEvent('argos-station-select',{detail:id}));
+ if(typeof id==='string'&&/^(?:INMET:[A-Z0-9]{4,5}|METAR:SB[A-Z]{2}|CEMADEN:[0-9]{1,15})$/.test(id))window.dispatchEvent(new CustomEvent('argos-station-select',{detail:id}));
 }
 function showStations(geo){
- if(!ready||!active||closed||!map||geo?.type!=='FeatureCollection'||!Array.isArray(geo.features)||geo.features.length>2000)return false;
+ if(!ready||!active||closed||!map||geo?.type!=='FeatureCollection'||!Array.isArray(geo.features)||geo.features.length>10000)return false;
  clearStations();
  try{
-  map.addSource('br-inmet-stations',{type:'geojson',data:geo,attribution:'INMET / NOAA Aviation Weather Center'});
-  map.addLayer({id:'br-inmet-stations',type:'circle',source:'br-inmet-stations',paint:{'circle-color':['match',['get','kind'],'automatic','#65d9ed','airport','#73e1a3','#e5bd75'],'circle-radius':['interpolate',['linear'],['zoom'],2,2.5,6,4,10,6],'circle-stroke-width':1,'circle-stroke-color':'#101010','circle-opacity':.95}});
+  map.addSource('br-inmet-stations',{type:'geojson',data:geo,attribution:'INMET / NOAA Aviation Weather Center / CEMADEN'});
+  map.addLayer({id:'br-inmet-stations',type:'circle',source:'br-inmet-stations',paint:{'circle-color':['match',['get','kind'],'automatic','#65d9ed','airport','#73e1a3','rain_gauge',['match',['get','rainBand'],'missing','#7d8795','zero','#b4d8e8','light','#48cae4','moderate','#69d17c','high','#f0b84b','very_high','#ef6666','#7d8795'],'#e5bd75'],'circle-radius':['interpolate',['linear'],['zoom'],2,2.5,6,4,10,6],'circle-stroke-width':1,'circle-stroke-color':'#101010','circle-opacity':.95}});
   map.on('click','br-inmet-stations',stationClick);return true;
  }catch{clearStations();return false;}
 }

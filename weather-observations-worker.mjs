@@ -33,3 +33,18 @@ export async function handleMobileMetar(url,fetcher=fetch){
   return Response.json({version:'mobile-v1',source:'NOAA Aviation Weather Center',reports},{headers});
  }catch{return fail('Observações METAR indisponíveis',502);}finally{clearTimeout(timer);}
 }
+
+export async function handleMobilePluviometers(url,fetcher=fetch){
+ const headers={'Access-Control-Allow-Origin':'*','X-Content-Type-Options':'nosniff','Cache-Control':'public, max-age=120'};
+ const fail=(message,status)=>Response.json({error:message},{status,headers:{...headers,'Cache-Control':'no-store'}});
+ if(url.search||url.hash)return fail('Consulta pluviométrica inválida',400);
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),15000),limit=4*1024*1024;
+ try{
+  const r=await fetcher('https://resources.cemaden.gov.br/dados/311_24.json',{signal:c.signal,redirect:'error',cf:{cacheEverything:true,cacheTtl:120}});
+  if(!r.ok||!r.body||Number(r.headers.get('content-length')||0)>limit||!/^application\/json\b/i.test(r.headers.get('content-type')||''))throw Error('Invalid upstream');
+  const reader=r.body.getReader(),parts=[];let size=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('Oversized upstream');}parts.push(value);}}finally{reader.releaseLock();}
+  // Send data as inert text, never as executable JSONP. Validation is on device.
+  return new Response(new Blob(parts),{headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
+ }catch{return fail('Pluviômetros indisponíveis',502);}finally{clearTimeout(timer);}
+}

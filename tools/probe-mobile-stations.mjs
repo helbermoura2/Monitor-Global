@@ -1,3 +1,5 @@
+import {normalizeRainGauges} from '../android-mobile/app/src/main/assets/phone-rain-gauges.mjs';
+import {handleMobilePluviometers} from '../weather-observations-worker.mjs';
 import {parseCemadenPayload,MAX_CEMADEN_BYTES} from './cemaden-data-envelope.mjs';
 import {writeFile,mkdir} from 'node:fs/promises';
 import {handleWeatherObservations} from '../weather-observations-worker.mjs';
@@ -44,8 +46,14 @@ if(Array.isArray(metars)){
 }
 const deployed=await get('Existing Worker mobile METAR contract','https://black-sky-9ba0.terrestre.workers.dev/metar-observed?ids='+ids.join(',')+'&format=mobile-v1');
 emit({label:'Worker deployment compatibility',ready:deployed?.version==='mobile-v1',note:'Read-only probe; no deployment performed'});
-const pluviometers=await get('Cemaden public map data-only JSONP','https://resources.cemaden.gov.br/dados/311_24.json',MAX_CEMADEN_BYTES,parseCemadenPayload);
+let cemadenText;
+const pluviometers=await get('Cemaden public map data-only JSONP','https://resources.cemaden.gov.br/dados/311_24.json',MAX_CEMADEN_BYTES,text=>{cemadenText=text;return parseCemadenPayload(text);});
 if(pluviometers){
+ const at=Date.now(),gauges=normalizeRainGauges(pluviometers,at);
+ const relay=await handleMobilePluviometers(new URL('https://black-sky-9ba0.terrestre.workers.dev/mobile-pluviometers'),async()=>new Response(cemadenText,{headers:{'Content-Type':'application/json'}}));
+ if(!relay.ok)throw Error('CEMADEN relay rejected real data');
+ const raw=await relay.text();await writeFile(root+'/cemaden.json',JSON.stringify({at,raw}));
+ emit({label:'CEMADEN normalized',count:gauges.items.length,available:gauges.items.filter(x=>x.rain24Mm!==null).length,missing:gauges.items.filter(x=>x.rain24Mm===null).length,zero:gauges.items.filter(x=>x.rain24Mm===0).length,positive:gauges.items.filter(x=>x.rain24Mm>0).length,individualTimestamp:false,ageMinutes:(at-gauges.snapshotAt)/60000,geojson:stationFeatures(gauges.items,[-75,-35,-28,6]).features.length});
  const rows=pluviometers.estacao;
  const keys=[...new Set(rows.slice(0,300).filter(x=>x&&typeof x==='object').flatMap(Object.keys))].sort();
  const pick=rows.filter(x=>x&&typeof x==='object').slice(0,3);

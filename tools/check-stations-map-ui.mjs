@@ -9,6 +9,9 @@ const base=resolve('android-mobile/app/src/main/assets');
 const origin='https://appassets.androidplatform.net',prefix='/assets/v66/';
 const root='/tmp/argos-mobile-stations';
 const auto=JSON.parse(await readFile(root+'/inmet-T.json','utf8')),manual=JSON.parse(await readFile(root+'/inmet-M.json','utf8')),metar=JSON.parse(await readFile(root+'/metar.json','utf8')),now=metar.at;
+const cemaden=JSON.parse(await readFile(root+'/cemaden.json','utf8'));
+const {parseCemadenPayload,normalizeRainGauges}=await import('../android-mobile/app/src/main/assets/phone-rain-gauges.mjs');
+const gauges=normalizeRainGauges(parseCemadenPayload(cemaden.raw),cemaden.at);
 const {normalizeInmetCatalog,normalizeMetar}=await import('../android-mobile/app/src/main/assets/phone-stations-model.mjs');
 const catalogs=[...normalizeInmetCatalog(auto,'T'),...normalizeInmetCatalog(manual,'M')],reports=normalizeMetar(metar.body.reports,now);
 assert(catalogs.length>100&&reports.length>0);
@@ -24,7 +27,7 @@ const dirs=[base,resolve('js'),resolve('css'),resolve('vendor'),resolve('data'),
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:390,height:760},deviceScaleFactor:1});
- let catalogCalls=0,downloads=0;const errors=[],diagnostics=[];
+ let catalogCalls=0,downloads=0,rainCalls=0;const errors=[],diagnostics=[];
  page.on('pageerror',e=>{errors.push(e.message);console.log('pageerror:',e.message);});
  page.on('console',m=>{if(['error','warning'].includes(m.type()))diagnostics.push(m.text().slice(0,300));});
  page.on('requestfailed',r=>diagnostics.push(r.url().slice(0,200)+' '+r.failure()?.errorText));
@@ -43,6 +46,7 @@ try{
   }
   if(u.hostname==='apitempo.inmet.gov.br'){catalogCalls++;return route.fulfill({headers:cors,json:u.pathname.endsWith('/T')?auto:manual});}
   if(u.hostname==='black-sky-9ba0.terrestre.workers.dev'&&u.pathname==='/metar-observed'){downloads++;assert.equal(u.searchParams.get('format'),'mobile-v1');return route.fulfill({headers:cors,json:metar.body});}
+  if(u.hostname==='black-sky-9ba0.terrestre.workers.dev'&&u.pathname==='/mobile-pluviometers'){rainCalls++;return route.fulfill({headers:cors,contentType:'text/plain',body:cemaden.raw});}
   if(u.hostname==='server.arcgisonline.com'||u.hostname==='tilecache.rainviewer.com')return route.fulfill({headers:cors,contentType:'image/png',body:blank});
   if(u.hostname==='api.rainviewer.com')return route.fulfill({headers:cors,json:{version:'2.0',host:'https://tilecache.rainviewer.com',radar:{past:[]}}});
   if(u.hostname==='api.open-meteo.com'){
@@ -75,6 +79,16 @@ try{
  await expect(page.locator('#stations-detail')).toContainText('QNH');
  await expect(page.locator('#stations-detail')).toContainText('chuva acumulada não informada');
  assert.equal(downloads,1);
+ await page.evaluate(at=>{window.__testNow=at;},cemaden.at);
+ await page.locator('#stations-source').selectOption('cemaden');
+ await expect(page.locator('#stations-status')).toContainText('pluviômetros');
+ await page.waitForFunction(()=>window.__map.getLayer('br-inmet-stations')&&window.__map.isSourceLoaded('br-inmet-stations'));
+ const isolated=s=>!gauges.items.some(x=>x.id!==s.id&&Math.hypot(x.lon-s.lon,x.lat-s.lat)<.02);
+ const positive=gauges.items.find(s=>s.rain24Mm>0&&isolated(s)),missing=gauges.items.find(s=>s.rain24Mm===null&&isolated(s));
+ assert(positive&&missing,'real positive and missing gauges required');
+ await select(positive);await expect(page.locator('#stations-detail')).toContainText('Acumulado 24 h:');await expect(page.locator('#stations-detail')).toContainText('Horário individual');
+ await select(missing);await expect(page.locator('#stations-detail')).toContainText('Sem dado de chuva');
+ assert.equal(rainCalls,1);
  await page.locator('#stations-source').selectOption('inmet');
  await expect(page.locator('#stations-status')).toContainText('sem medições');assert.equal(catalogCalls,2);
  await page.locator('#stations-close').click();assert.equal(await page.evaluate(()=>!!window.__map.getLayer('br-inmet-stations')),false);
@@ -82,5 +96,5 @@ try{
  await page.locator('#stations-source').selectOption('metar');await expect(page.locator('#stations-status')).toContainText('aeroportos');assert.equal(downloads,1);
  await page.evaluate(()=>{window.MonitorMap.pause();window.MonitorMap.resume();});await expect(page.locator('#stations-readout')).toBeHidden();
  assert.equal(await page.evaluate(()=>!!window.__map.getLayer('br-inmet-stations')),false);
- assert.deepEqual(errors,[]);console.log(JSON.stringify({catalogs:catalogs.length,reports:reports.length,selected:true,cache:true,clear:true,paused:true,mode:'real-data isolated replay; Worker not deployed'}));
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({catalogs:catalogs.length,reports:reports.length,gauges:gauges.items.length,rainCalls,selected:true,cache:true,clear:true,paused:true,mode:'real-data isolated replay; Worker not deployed'}));
 }finally{await browser.close();}

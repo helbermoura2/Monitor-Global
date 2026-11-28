@@ -44,7 +44,7 @@ export function normalizeMetar(data,now=Date.now(),ids=METAR_IDS){
  return [...map.values()].sort((a,b)=>a.code.localeCompare(b.code));
 }
 export function stationFeatures(stations,bounds){
- if(!Array.isArray(stations)||stations.length>2000||!Array.isArray(bounds)||bounds.length!==4||!bounds.every(finite)||bounds[0]>=bounds[2]||bounds[1]>=bounds[3])throw Error('Invalid station viewport');
+ if(!Array.isArray(stations)||stations.length>10000||!Array.isArray(bounds)||bounds.length!==4||!bounds.every(finite)||bounds[0]>=bounds[2]||bounds[1]>=bounds[3])throw Error('Invalid station viewport');
  const [w,s,e,n]=bounds;
- return {type:'FeatureCollection',features:stations.filter(x=>x&&typeof x.id==='string'&&coords(x.lon,x.lat)&&x.lon>=w&&x.lon<=e&&x.lat>=s&&x.lat<=n).map(x=>({type:'Feature',id:x.id,geometry:{type:'Point',coordinates:[Number(x.lon),Number(x.lat)]},properties:{id:x.id,name:x.name,code:x.code,kind:x.kind,source:x.source,observedAt:x.observedAt,hasObservation:finite(x.observedAt)&&x.measurements!==null}}))};
+ return {type:'FeatureCollection',features:stations.filter(x=>x&&typeof x.id==='string'&&coords(x.lon,x.lat)&&x.lon>=w&&x.lon<=e&&x.lat>=s&&x.lat<=n).map(x=>({type:'Feature',id:x.id,geometry:{type:'Point',coordinates:[Number(x.lon),Number(x.lat)]},properties:{id:x.id,name:x.name,code:x.code,kind:x.kind,source:x.source,observedAt:x.observedAt,hasObservation:finite(x.observedAt)&&x.measurements!==null,...(x.kind==='rain_gauge'?{rainBand:x.rainBand,rain24Mm:x.rain24Mm,snapshotAt:x.snapshotAt}:{})}}))};
 }

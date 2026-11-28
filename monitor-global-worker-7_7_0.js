@@ -36,7 +36,7 @@ import {selectImageRefreshes, telegramCardVersion, TUAL_CARD_VERSION} from "./te
 import {handleRuptureShaking} from "./rupture-shaking-worker.mjs";
 import {handleCgeBulletins} from "./cge-bulletins-worker.mjs";
 import {handleOfficialWeatherAlerts} from "./official-weather-alerts-worker.mjs";
-import {handleWeatherObservations} from "./weather-observations-worker.mjs";
+import {handleWeatherObservations,handleMobilePluviometers} from "./weather-observations-worker.mjs";
 import {clampFdsnParams} from "./worker/fdsn-policy.mjs";
 import {DAILY_SUMMARY_DESIGN} from "./daily-summary-renderer.mjs";
 import {DAILY_REPOST_REQUEST,requestedDailyRepostReady,dailyRepostOnce,dailyRepostMarker} from "./worker/telegram-daily-repost.mjs";
@@ -2198,6 +2198,7 @@ async function handleWorkerRequest(request,env,ctx){
         if (reqUrl.pathname === '/weatherapi') return await handleWeatherApi(reqUrl, env);
         if (reqUrl.pathname === '/cge-bulletins') return await handleCgeBulletins();
         if (reqUrl.pathname === '/official-weather-alerts') return await handleOfficialWeatherAlerts(reqUrl,fetch,env.SHARED_SOURCE_INTERNAL?null:globalThis.caches?.default);
+        if (reqUrl.pathname === '/mobile-pluviometers' && request.method === 'GET') return await handleMobilePluviometers(reqUrl);
         if (reqUrl.pathname === '/metar-observed') return await handleWeatherObservations(reqUrl);
         if (reqUrl.pathname === '/redemet-metar') return await handleRedemet(reqUrl, env);
 
