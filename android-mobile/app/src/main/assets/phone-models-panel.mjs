@@ -1,10 +1,11 @@
+import {explainForecast} from './phone-meteo-explain.mjs';
 import {MODELS,SURFACE_FIELDS,HOUR,forecastUrl,normalizeSurface,normalizeEnsemble,compareSurface,profileUrl,normalizeProfile,windVector} from './phone-models-advanced.mjs';
 const $=id=>document.getElementById(id),panel=$('models-panel'),status=$('models-status'),variable=$('models-variable'),hour=$('models-hour'),chart=$('models-chart'),values=$('models-values'),compare=$('models-compare'),ensemble=$('models-ensemble'),profile=$('models-profile');
 const MAX=512*1024,TTL=10*60000,COLORS=['#65d9ed','#e5bd75','#73e1a3'],CACHE=new Map();
 let point=null,controller=null,serial=0,data=null,lastAttempt=0,timer=0,sessionCount=0;
 const fmt=(x,unit='')=>Number.isFinite(x)?x.toLocaleString('pt-BR',{maximumFractionDigits:2})+(unit?' '+unit:''):'—';
 const br=t=>new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-function reset(){data=null;chart.replaceChildren();values.replaceChildren();hour.replaceChildren();hour.disabled=true;$('models-variable-label').hidden=false;clearTimeout(timer);}
+function reset(){$('models-explain').hidden=true;$('models-explain-content').replaceChildren();data=null;chart.replaceChildren();values.replaceChildren();hour.replaceChildren();hour.disabled=true;$('models-variable-label').hidden=false;clearTimeout(timer);}
 function cancel(){serial++;controller?.abort();controller=null;compare.disabled=false;ensemble.disabled=false;profile.disabled=false;clearTimeout(timer);}
 function close(){cancel();reset();panel.hidden=true;point=null;}
 function open(){
@@ -86,7 +87,8 @@ function drawProfile(row){
 }
 function currentRows(){return data?.rows.filter(r=>r.from>=Date.now())??[];}
 function renderValues(){
- values.replaceChildren();const rows=currentRows(),row=rows.find(r=>String(r.time)===hour.value);if(!row)return;
+ values.replaceChildren();const rows=currentRows(),row=rows.find(r=>String(r.time)===hour.value);const box=$('models-explain'),content=$('models-explain-content');content.replaceChildren();box.hidden=true;if(!row)return;
+ const explanation=explainForecast(data,row.time,variable.value);if(explanation){box.hidden=false;addLine(content,explanation.source+' · '+br(explanation.validAt)+' BRT');for(const line of [...explanation.lines,...explanation.notes])addLine(content,line);}
  if(data.kind==='profile'){
   drawProfile(row);
   addLine(values,'Perfil previsto GFS · '+br(row.time)+' BRT');

@@ -59,10 +59,11 @@ try{
  await expect(page.locator('#models-chart svg')).toBeVisible();
  await expect(page.locator('#models-values')).toContainText('ECMWF');
  await page.locator('#models-variable').selectOption('precipitation');await expect(page.locator('#models-values')).toContainText('Intervalo:');
+ await page.locator('#models-explain summary').click();await expect(page.locator('#models-explain-content')).toContainText('Amplitude entre');await expect(page.locator('#models-explain-content')).toContainText('não é observação');
  await page.locator('#models-hour').selectOption({index:1});assert.equal(forecastCalls,3);
  await page.evaluate(()=>{window.__testNow+=16000;});
  await page.locator('#models-ensemble').click();await expect(page.locator('#models-status')).toContainText('GEFS');
- await expect(page.locator('#models-values')).toContainText('membros válidos');await expect(page.locator('#models-chart svg')).toBeVisible();assert.equal(ensembleCalls,1);
+ await expect(page.locator('#models-values')).toContainText('membros válidos');await expect(page.locator('#models-explain-content')).toContainText('GEFS');await expect(page.locator('#models-explain-content')).toContainText('dispersão dos membros');await expect(page.locator('#models-chart svg')).toBeVisible();assert.equal(ensembleCalls,1);
  // Playwright's disabled matcher does not recognize this native option reliably.
  await expect.poll(()=>page.locator('#models-variable option[value=cape]').evaluate(el=>el.disabled)).toBe(true);
  await expect.poll(()=>page.locator('#models-variable option[value=precipitation]').evaluate(el=>el.disabled)).toBe(false);
@@ -75,12 +76,12 @@ try{
  await expect(page.locator('#models-status')).toContainText('perfil vertical previsto');
  await expect(page.locator('#models-chart svg')).toHaveCount(2);
  await expect(page.locator('#models-chart svg[aria-label^="Hodógrafo"]')).toBeVisible();
- await expect(page.locator('#models-values')).toContainText('Cisalhamento 850–500 hPa');
+ await expect(page.locator('#models-values')).toContainText('Cisalhamento 850–500 hPa');await expect(page.locator('#models-explain-content')).toContainText('CAPE');await expect(page.locator('#models-explain-content')).toContainText('não determinam');
  await expect(page.locator('#models-values')).not.toContainText('1000 hPa ·');
  await expect(page.locator('#models-variable-label')).toBeHidden();
  await page.locator('#models-hour').selectOption({index:1});
  assert.equal(profileCalls,1);
  await page.locator('#models-profile').click();await expect(page.locator('#models-status')).toContainText('cache');assert.equal(profileCalls,1);
  await page.evaluate(()=>{window.MonitorMap.pause();window.MonitorMap.resume();});await expect(page.locator('#models-panel')).toBeHidden();
- assert.deepEqual(errors,[]);console.log(JSON.stringify({forecastCalls,ensembleCalls,profileCalls,profileCharts:true,chart:true,selection:true,cache:true,paused:true,mode:'isolated real forecast replay'}));
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({forecastCalls,ensembleCalls,profileCalls,profileCharts:true,localExplanation:true,chart:true,selection:true,cache:true,paused:true,mode:'isolated real forecast replay'}));
 }finally{await browser.close();}
