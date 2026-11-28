@@ -223,6 +223,7 @@ $('layers-toggle').addEventListener('click',()=>{
  if(open)closeCityCard();
  setLayerMenu(open);
 });
+$('meteo-center-close').addEventListener('click',()=>{setLayerMenu(false);$('layers-toggle').focus();});
 $('layer-menu').addEventListener('keydown',event=>{
  if(event.key==='Escape'){setLayerMenu(false);$('layers-toggle').focus();}
 });
@@ -484,6 +485,7 @@ $('severe-toggle').addEventListener('click',()=>{
  setSevere(!severeOn);setLayerMenu(false);
 });
 function showSatellite(){dismissInpe();if(regional.opened)regional.close();setWeeklyMode(false);pendingSatellite=true;if(!ready||!satellite)return;pendingSatellite=false;if(radar?.enabled)radar.toggle(false);if(!satellite.state.enabled)satelliteCheckbox()?.click();syncOverlays();}
+function showCentral(){showForecast();closeCityCard();setLayerMenu(true);$('meteo-center-close').focus({preventScroll:true});}
 function showForecast(){
  if(regional.opened)regional.close();
  setWeeklyMode(false);
@@ -550,7 +552,7 @@ function showStations(geo){
   map.on('click','br-inmet-stations',stationClick);return true;
  }catch{clearStations();return false;}
 }
-window.MonitorMap={comparisonMap:()=>ready&&active&&!closed?map:null,clearStations,showStations,closeStationMenu:()=>{setLayerMenu(false);closeSelection();closeCityCard();},clearInpe,showInpe,pause,resume,close,showSatellite,showSevere,showForecast,showWeekly,inpeCenter:()=>ready&&active&&!closed&&map?{lon:map.getCenter().lng,lat:map.getCenter().lat}:null,openInpeCatalog:()=>{setLayerMenu(false);closeSelection();closeCityCard();$('inpe-catalog').hidden=false;$('inpe-catalog').scrollIntoView({block:'start'});}};window.addEventListener('pagehide',close);
+window.MonitorMap={comparisonMap:()=>ready&&active&&!closed?map:null,clearStations,showStations,closeStationMenu:()=>{setLayerMenu(false);closeSelection();closeCityCard();},clearInpe,showInpe,pause,resume,close,showSatellite,showSevere,showForecast,showWeekly,showCentral,inpeCenter:()=>ready&&active&&!closed&&map?{lon:map.getCenter().lng,lat:map.getCenter().lat}:null,openInpeCatalog:()=>{setLayerMenu(false);closeSelection();closeCityCard();$('inpe-catalog').hidden=false;$('inpe-catalog').scrollIntoView({block:'start'});}};window.addEventListener('pagehide',close);
 initMap();restore();load(false);loadCities();
 })();
 

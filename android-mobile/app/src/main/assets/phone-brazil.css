@@ -382,3 +382,32 @@ body.map-comparing .map-dock{max-height:36vh;overflow:auto}
 body.map-comparing .map-stage .admin-boundary-controls{top:110px}
 
 #compare-frame-label{position:absolute;z-index:4;top:41px;left:7px;right:7px;background:#000d;color:#eee;border-radius:6px;font:600 10px/1.3 system-ui;padding:4px 6px;pointer-events:none}
+
+/* Meteo Center OLED: scientific values remain legible, controls stay touch sized. */
+#layers-toggle{color:#d4f4f4;background:#143536;font-weight:800}
+#layer-menu{width:min(430px,calc(100vw - 20px));max-height:65vh;padding:12px;gap:8px;border:1px solid #353535;border-radius:18px;background:#080808f7}
+.meteo-center-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.meteo-center-heading small{display:block;font-size:10px;font-weight:700;letter-spacing:.1em;color:#83d7db}
+.meteo-center-heading strong{display:block;font-size:19px;line-height:1.2;color:#f4f4f4}
+#layer-menu #meteo-center-close{min-width:44px;width:44px;font-size:23px;background:#191919}
+.meteo-center-hint,.meteo-center-subtitle,.meteo-center-tools{grid-column:1/-1}
+.meteo-center-hint{margin:0;color:#aaa;font-size:11px;line-height:1.4}
+.meteo-center-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#layer-menu .meteo-center-tools button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-height:76px;padding:10px;text-align:left;border:1px solid #343434;background:#141414;border-radius:12px;white-space:normal}
+#layer-menu .meteo-center-tools button strong{font-size:13px;color:#e9eeee;line-height:1.2}
+#layer-menu .meteo-center-tools button small{font-size:10px;line-height:1.3;color:#9bbdc1}
+.meteo-center-subtitle{font-size:11px;color:#bcbcbc;font-weight:700;margin-top:4px}
+.brazil-main :is(.severe-panel,.overlay-panel,#week-panel,#region-rain-panel){background:#0c0c0c;color:#eee;border-color:#323232}
+.brazil-main :is(.severe-panel,.overlay-panel,#week-panel,#region-rain-panel) :is(button,select){background:#171717;color:#eaeaea;border:1px solid #444;min-height:44px;border-radius:10px}
+.brazil-main :is(.severe-panel,.overlay-panel) :is(p,small){color:#bfc5c5}
+#models-panel>div:first-of-type{display:flex;justify-content:space-between;align-items:center}
+#models-panel>div:nth-of-type(2){display:grid;gap:7px}
+#models-chart{background:#080808;border:1px solid #2d2d2d;border-radius:12px;padding:8px;margin:8px 0}
+#models-values{display:grid;gap:2px}
+#models-values p{padding:8px;margin:0;background:#151515;border-radius:8px;line-height:1.45}
+#models-explain{padding:12px;background:#121212;border:1px solid #343434;border-radius:12px;margin-top:10px}
+#models-explain summary{font-size:14px;color:#a8e8e9}
+#models-explain-content p{line-height:1.5}
+#week-days details{background:#111;border-color:#333}
+#week-days .week-chance,#week-days .week-amount{background:#202020;color:#e2e2e2}
+@media(max-width:360px){#layer-menu{padding:9px}.meteo-center-heading strong{font-size:17px}.meteo-center-tools{gap:5px}}

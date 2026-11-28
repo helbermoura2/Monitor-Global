@@ -27,5 +27,13 @@ function frames(data,now=Date.now()){
  return [-60,-40,-20,0,20,40,60,80,100,120].map(offset=>({offset,snapshot:data.snapshot+Math.min(0,offset)*60,forecast:Math.max(0,offset)*60,time:(data.snapshot+offset*60)*1000}));
 }
 function mapExpiresAt(data){if(!data||!Number.isSafeInteger(data.snapshot))return 0;const maximum=data.snapshot*1000+1800000;return Number.isFinite(data.expiresAt)?Math.min(maximum,data.expiresAt):maximum;}
-const model={forecast,frames,mapExpiresAt};if(typeof module!=='undefined'&&module.exports)module.exports=model;else root.PhoneRainModel=model;
+function hourlyFallback(data,now=Date.now()){
+ if(!data||!Number.isFinite(now)||!Number.isFinite(data.latitude)||!Number.isFinite(data.longitude)||Math.abs(data.latitude+23.555)>.25||Math.abs(data.longitude+46.635)>.25||data.utc_offset_seconds!==0||data.hourly_units?.precipitation!=='mm'||data.hourly_units?.time!=='unixtime')return null;
+ const times=data.hourly?.time,amounts=data.hourly?.precipitation;
+ if(!Array.isArray(times)||!Array.isArray(amounts)||times.length!==amounts.length||times.length<3||times.length>72||times.some((t,i)=>!Number.isSafeInteger(t)||t%3600!==0||i>0&&t-times[i-1]!==3600))return null;
+ const rows=times.map((t,i)=>({from:t*1000-3600000,to:t*1000,mm:amounts[i]})).filter(r=>r.from>=now&&r.from<now+3*3600000).slice(0,2);
+ if(rows.length!==2||rows.some(r=>!Number.isFinite(r.mm)||r.mm<0||r.mm>500)||rows[0].from-now>=3600000)return null;
+ return rows;
+}
+const model={forecast,frames,mapExpiresAt,hourlyFallback};if(typeof module!=='undefined'&&module.exports)module.exports=model;else root.PhoneRainModel=model;
 })(typeof window==='undefined'?globalThis:window);

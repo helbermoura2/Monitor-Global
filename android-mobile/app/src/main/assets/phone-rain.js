@@ -3,6 +3,25 @@
 const API='https://black-sky-9ba0.terrestre.workers.dev',M=window.PhoneRainModel,$=id=>document.getElementById(id),CENTER=[-46.635,-23.555];
 let map=null,boundaries=null,loaded=false,active=true,closed=false,epoch=0,metadata=null,rawForecast=null,frames=[],index=3,currentSource='',playing=false,playTimer=0,frameTimer=0,expiryTimer=0,lastLoad=0,loading=false,detailsChosen=false,detailsInitialized=false,refreshAfter=0,baseFailed=false;
 const requests=new Set(),sources=new Set(),failedSources=new Set();
+let hourlyCache=null,hourlyAt=0,hourlyAttempt=0,hourlyLoading=false,pointReason='';
+const HOURLY='https://api.open-meteo.com/v1/forecast?latitude=-23.555&longitude=-46.635&hourly=precipitation&timezone=GMT&timeformat=unixtime&forecast_days=2';
+function reasonText(reason){return ({authentication:'Configuração da fonte pendente.',no_coverage:'A fonte não oferece cobertura por minuto neste momento.',provider_limit:'Limite de consultas da fonte atingido.',provider_unavailable:'Fonte temporariamente indisponível.',limited:'Limite de consultas atingido.',quota:'Limite de consultas atingido.',expired:'Dados sem validade suficiente.',network:'Não foi possível conectar à fonte.'})[reason]||'A fonte não forneceu uma previsão válida.';}
+function hideHourly(){$('hourly-fallback').hidden=true;$('hourly-fallback-values').replaceChildren();}
+function renderHourly(){
+ if(M.forecast(rawForecast)){hideHourly();return;}
+ $('hourly-fallback').hidden=false;const target=$('hourly-fallback-values');target.replaceChildren();
+ const rows=Date.now()-hourlyAt<600000?M.hourlyFallback(hourlyCache):null;
+ $('hourly-fallback-status').textContent=rows?'Próximas duas horas completas · consulta '+time(hourlyAt):hourlyLoading?'Consultando previsão horária…':'Previsão horária também indisponível.';
+ if(rows)for(const row of rows){const div=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');label.textContent=time(row.from)+' – '+time(row.to);value.textContent=number(row.mm)+' mm';div.append(label,value);target.append(div);}
+}
+async function loadHourly(token){
+ if(M.forecast(rawForecast)||token!==epoch||!active||closed)return;
+ if(hourlyLoading||Date.now()-hourlyAttempt<300000){renderHourly();return;}
+ hourlyAttempt=Date.now();hourlyLoading=true;renderHourly();
+ const controller=new AbortController();requests.add(controller);const timeout=setTimeout(()=>controller.abort(),10000);
+ try{const response=await fetch(HOURLY,{signal:controller.signal,credentials:'omit',redirect:'error'});if(!response.ok)throw Error('source');const text=await response.text();if(text.length>32000)throw Error('size');const data=JSON.parse(text);if(token!==epoch||!active||closed)return;if(!M.hourlyFallback(data))throw Error('invalid');hourlyCache=data;hourlyAt=Date.now();}
+ catch{}finally{clearTimeout(timeout);requests.delete(controller);hourlyLoading=false;if(token===epoch&&active&&!closed)renderHourly();}
+}
 function message(value){$('map-status').textContent=value;$('map-status').hidden=!value;}
 function time(value){return new Date(value).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'})+' BRT';}
 function number(value){return value.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});}
@@ -22,10 +41,11 @@ function shortDuration(minutes){
 function clearGraph(text){
  $('headline').textContent=text;$('chart').replaceChildren();$('facts').replaceChildren();
  $('peak-info').textContent='';$('selected-point').textContent='';$('forecast-details').hidden=true;
- $('forecast-source').textContent='Previsão por minuto indisponível para este ponto.';
+ $('forecast-source').textContent='Previsão por minuto · Rainbow Weather. '+(pointReason?reasonText(pointReason):'Consultando a fonte.');$('horizon').textContent='—';
 }
 function renderForecast(){
  const value=M.forecast(rawForecast);if(!value){clearGraph('Previsão da Liberdade indisponível');return;}
+ hideHourly();pointReason='';
  // Show a short headline without claiming certainty beyond the forecast model.
  const headline=value.increase>0?'Chuva pode aumentar em '+shortDuration(value.increase):
   value.arrival>0?'Chuva prevista em cerca de '+shortDuration(value.arrival):value.headline;
@@ -88,7 +108,7 @@ async function json(path,token){
 }
 function scheduleExpiry(){
  clearTimeout(expiryTimer);if(!active||closed)return;const now=Date.now(),times=[metadata?M.mapExpiresAt(metadata):Infinity,rawForecast?rawForecast.expiresAt:Infinity,refreshAfter>now?refreshAfter:Infinity],next=Math.min(...times.filter(t=>t>now));
- if(Number.isFinite(next))expiryTimer=setTimeout(()=>{if(!active||closed)return;renderForecast();if(metadata&&!M.frames(metadata).length){halt();removeFrames();metadata=null;frames=[];$('frame').disabled=true;$('play').disabled=true;$('frame-label').textContent='Atualizando mapa…';}load();},Math.max(100,next-now+50));
+ if(Number.isFinite(next))expiryTimer=setTimeout(()=>{if(!active||closed)return;renderForecast();if(!M.forecast(rawForecast))renderHourly();if(metadata&&!M.frames(metadata).length){halt();removeFrames();metadata=null;frames=[];$('frame').disabled=true;$('play').disabled=true;$('frame-label').textContent='Atualizando mapa…';}load();},Math.max(100,next-now+50));
  else if(refreshAfter>now)expiryTimer=setTimeout(()=>load(),refreshAfter-now);
 }
 async function load(force=false){
@@ -97,10 +117,10 @@ async function load(force=false){
  const needMap=force||!M.frames(metadata).length,needForecast=force||!M.forecast(rawForecast);
  const jobs=[];
  if(needMap){message('Consultando quadros de chuva…');jobs.push(json('/rainbow-snapshot',token).then(data=>{const list=M.frames(data);if(!list.length)throw Error('metadata');removeFrames();metadata=data;frames=list;index=3;$('frame').disabled=false;$('play').disabled=false;showFrame(index);}).catch(()=>{if(token===epoch&&active){refreshAfter=Date.now()+300000;removeFrames();metadata=null;frames=[];$('frame').disabled=true;$('play').disabled=true;$('frame-label').textContent='Mapa indisponível';message('Mapa de chuva indisponível. Atualize para tentar novamente.');}}));}
- if(needForecast){if(!M.forecast(rawForecast))clearGraph('Atualizando previsão da Liberdade…');jobs.push(json('/tv-rain?area=liberdade',token).then(data=>{if(!M.forecast(data))throw Error('forecast');rawForecast=data;renderForecast();}).catch(()=>{if(token===epoch&&active){refreshAfter=Date.now()+300000;rawForecast=null;clearGraph('Previsão da Liberdade indisponível');}}));}
- await Promise.allSettled(jobs);if(token!==epoch||closed||!active)return;loading=false;$('refresh').disabled=false;if(!needMap)showFrame(index);if(!needForecast)renderForecast();scheduleExpiry();
+ if(needForecast){if(!M.forecast(rawForecast))clearGraph('Atualizando previsão da Liberdade…');jobs.push(json('/tv-rain?area=liberdade',token).then(data=>{if(!M.forecast(data)){pointReason=data?.ok===false?String(data.reason||'unavailable'):'expired';throw Error('forecast');}rawForecast=data;renderForecast();}).catch(()=>{if(token===epoch&&active){refreshAfter=Date.now()+300000;if(M.forecast(rawForecast)){renderForecast();return;}pointReason=pointReason||'network';rawForecast=null;clearGraph('Previsão por minuto indisponível');return loadHourly(token);}}));}
+ await Promise.allSettled(jobs);if(token!==epoch||closed||!active)return;loading=false;$('refresh').disabled=false;if(!needMap)showFrame(index);if(!needForecast)renderForecast();if(!M.forecast(rawForecast))renderHourly();scheduleExpiry();
 }
-function pause(){active=false;epoch++;loading=false;halt();clearTimeout(frameTimer);clearTimeout(expiryTimer);for(const request of requests)request.abort();requests.clear();hideRain();boundaries?.setActive(false);if(map)map.stop();}
+function pause(){active=false;epoch++;loading=false;hourlyLoading=false;halt();clearTimeout(frameTimer);clearTimeout(expiryTimer);for(const request of requests)request.abort();requests.clear();hideRain();boundaries?.setActive(false);if(map)map.stop();}
 function resume(){if(closed)return;active=true;if(map)map.resize();boundaries?.setActive(true);load();}
 function close(){if(closed)return;pause();closed=true;boundaries?.destroy();boundaries=null;removeFrames();if(map){map.remove();map=null;}loaded=false;metadata=null;rawForecast=null;frames=[];}
 window.MonitorMap={pause,resume,close};

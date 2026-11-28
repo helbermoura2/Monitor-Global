@@ -26,6 +26,13 @@ public class PhoneMapViewTest {
   PhoneMapView view=new PhoneMapView(RuntimeEnvironment.getApplication(),null,true);try{assertEquals(PhoneMapView.RAIN_PAGE,((WebView)field(view,"web")).getUrl());androidx.webkit.WebViewAssetLoader loader=(androidx.webkit.WebViewAssetLoader)field(view,"loader");for(String name:Arrays.asList("phone-rain.html","phone-rain.js","phone-rain.css","phone-rain-model.js")){android.webkit.WebResourceResponse r=loader.shouldInterceptRequest(Uri.parse("https://appassets.androidplatform.net"+PhoneMapView.ASSET_PREFIX+name));assertNotNull(name,r);assertNotNull(name,r.getData());r.getData().close();}}finally{view.close();}assertNull(field(view,"web"));
  }
  private Object field(Object object,String name)throws Exception{Field f=object.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(object);}
+ @Test public void rainGrayCartographyAndHourlyFallbackAreStrictlyAllowed(){
+  String base="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
+  for(String layer:List.of("World_Dark_Gray_Base","World_Dark_Gray_Reference"))assertTrue(PhoneMapView.rainBaseResource(Uri.parse(base+layer+"/MapServer/tile/7/72/47")));
+  for(String url:List.of(base+"World_Dark_Gray_Base/MapServer/tile/7/72/47?x=1",base+"Other/MapServer/tile/7/72/47",base+"World_Dark_Gray_Base/MapServer/tile/7/72/47#x",base.replace("server.arcgisonline.com","example.com")+"World_Dark_Gray_Base/MapServer/tile/7/72/47"))assertFalse(url,PhoneMapView.rainBaseResource(Uri.parse(url)));
+  String hourly="https://api.open-meteo.com/v1/forecast?latitude=-23.555&longitude=-46.635&hourly=precipitation&timezone=GMT&timeformat=unixtime&forecast_days=2";
+  assertTrue(PhoneMapView.rainHourlyResource(Uri.parse(hourly)));assertFalse(PhoneMapView.rainHourlyResource(Uri.parse(hourly+"&apikey=x")));assertFalse(PhoneMapView.rainHourlyResource(Uri.parse(hourly.replace("-23.555","0"))));
+ }
  @Test public void radarAcceptsProviderOpaqueIdsAndRejectsForeignOrMalformedResources(){
   assertTrue(PhoneMapView.radarResource(Uri.parse("https://api.rainviewer.com/public/weather-maps.json")));
   for(String id:Arrays.asList("1794582600","ead16661a2c1","Hash-Key_42"))assertTrue(PhoneMapView.radarResource(Uri.parse("https://tilecache.rainviewer.com/v2/radar/"+id+"/256/7/47/72/2/1_1.png")));
