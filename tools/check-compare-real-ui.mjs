@@ -70,7 +70,8 @@ try{
  await expect(page.locator('#compare-pane')).toBeVisible();
  await expect(page.locator('#compare-status')).toContainText('Câmeras sincronizadas',{timeout:30000});
  assert.equal(await page.evaluate(()=>window.__maps.length),2);
- await page.waitForFunction(()=>window.__maps[0].getLayer('br-inpe-cappi-layer')&&window.__maps[1].getLayer('br-satellite-layer')&&window.__maps[1].isSourceLoaded('br-satellite-source'),{},{timeout:60000});
+ try{await page.waitForFunction(()=>window.__maps[0].getLayer('br-inpe-cappi-layer')&&window.__maps[1].getLayer('br-satellite-layer')&&window.__maps[1].isSourceLoaded('br-satellite-source'),{},{timeout:60000});}
+ catch(error){console.log(JSON.stringify({radarDownloads,satelliteCalls,errors,diagnostics:diagnostics.slice(-20),state:await page.evaluate(()=>({radar:!!window.__maps?.[0]?.getLayer('br-inpe-cappi-layer'),satellite:!!window.__maps?.[1]?.getLayer('br-satellite-layer'),status:document.querySelector('#compare-frame-label')?.textContent,radarLabel:document.querySelector('#inpe-map-label')?.textContent}))}));throw error;}
  await expect(page.locator('#compare-frame-label')).toContainText('Infravermelho');
  const satelliteLabel=await page.locator('#compare-frame-label').textContent(),radarLabel=await page.locator('#inpe-map-label').textContent();
  assert(satelliteCalls>=1);
