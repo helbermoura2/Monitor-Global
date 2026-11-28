@@ -1,7 +1,7 @@
 // Dual view, local controllers, explicit independent observation times.
 // No additional credentials, no third map, no copied external comparison library.
 const $=id=>document.getElementById(id),pane=$('compare-pane'),info=$('compare-info'),status=$('compare-status'),host=$('compare-controls');
-let primary=null,secondary=null,satellite=null,observer=null,open=false,lock=false,serial=0,loadTimer=0;
+let primary=null,secondary=null,satellite=null,observer=null,frameObserver=null,open=false,lock=false,serial=0,loadTimer=0;
 export function cameraState(map){
  const c=map.getCenter(),zoom=map.getZoom(),bearing=map.getBearing(),pitch=map.getPitch();
  if(![c.lng,c.lat,zoom,bearing,pitch].every(Number.isFinite))return null;
@@ -19,7 +19,7 @@ function sync(from,to){
 }
 const fromPrimary=()=>sync(primary,secondary),fromSecondary=()=>sync(secondary,primary);
 function close(message){
- serial++;open=false;clearTimeout(loadTimer);observer?.disconnect();observer=null;
+ serial++;open=false;clearTimeout(loadTimer);observer?.disconnect();observer=null;frameObserver?.disconnect();frameObserver=null;$('compare-frame-label').textContent='Aguardando imagem da fonte';
  primary?.off('move',fromPrimary);secondary?.off('move',fromSecondary);
  try{satellite?.destroy();}catch{}satellite=null;
  try{secondary?.remove();}catch{}secondary=null;
@@ -43,6 +43,9 @@ function start(){
    if(!open||ticket!==serial)return;clearTimeout(loadTimer);
    try{
     satellite=window.BrazilSatellite.create({map:secondary,host,enabled:true});
+    const sourceStatus=host.querySelector('.br-satellite-status');
+    const syncLabel=()=>{$('compare-frame-label').textContent=sourceStatus?.textContent||'Aguardando imagem da fonte';};
+    syncLabel();if(sourceStatus&&typeof MutationObserver==='function'){frameObserver=new MutationObserver(syncLabel);frameObserver.observe(sourceStatus,{childList:true,characterData:true,subtree:true});}
     status.textContent='Câmeras sincronizadas · mapa superior independente · consulte o horário do satélite abaixo.';
     sync(primary,secondary);
    }catch{close('Não foi possível iniciar o satélite da comparação.');}

@@ -338,3 +338,5 @@ body.map-comparing #compare-pane{position:absolute;inset:50% 0 0;background:#000
 #compare-controls .brazil-satellite-control{margin:0}
 body.map-comparing .map-dock{max-height:36vh;overflow:auto}
 body.map-comparing .map-stage .admin-boundary-controls{top:110px}
+
+#compare-frame-label{position:absolute;z-index:4;top:41px;left:7px;right:7px;background:#000d;color:#eee;border-radius:6px;font:600 10px/1.3 system-ui;padding:4px 6px;pointer-events:none}
