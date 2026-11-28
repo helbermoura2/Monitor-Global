@@ -54,5 +54,6 @@ export function explainForecast(data,time,field,now=Date.now()){
   lines.push(sh?.lowerHpa===850&&sh?.upperHpa===500&&number(sh.speedMs,0,225)&&number(sh.depthM,1,23000)?'Cisalhamento 850–500 hPa: '+f(sh.speedMs)+' m/s em '+f(sh.depthM)+' m de espessura geopotencial. Não é cisalhamento 0–6 km AGL.':'Cisalhamento 850–500 hPa indisponível.');
   notes.push('Índices isolados não determinam ocorrência, intensidade ou localização de tempestades. Perfil previsto, não radiossondagem.');
  }else return null;
- return {source,validAt:row.time,intervalFrom:row.from,lines,notes,mode:'rules-local',officialAlert:false,calibrated:false};
+ const ids=data.kind==='profile'?['cape','cin','lifted_index','shear']:data.kind==='comparison'?['coverage',...(lines.length>1?['spread']:[]),...(lines.length>2?['rain_members']:[])]:['quantiles',...(lines.some(l=>l.includes('membros preveem pelo menos'))?['member_frequency']:[]),...(lines.some(l=>l.startsWith('Acumulado '))?['accumulation']:[])];
+ return {source,validAt:row.time,intervalFrom:row.from,lines,notes,items:ids.length===lines.length?ids.map((id,i)=>({id,text:lines[i]})):[],mode:'rules-local',officialAlert:false,calibrated:false};
 }

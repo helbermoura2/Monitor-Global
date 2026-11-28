@@ -1,11 +1,14 @@
+import {categoryRequest,validateCategoryOrder,orderVerifiedLines,NATIONAL_AI_POLICY} from './phone-meteo-ai-contract.mjs';
 import {explainForecast} from './phone-meteo-explain.mjs';
 import {MODELS,SURFACE_FIELDS,HOUR,forecastUrl,normalizeSurface,normalizeEnsemble,compareSurface,profileUrl,normalizeProfile,windVector} from './phone-models-advanced.mjs';
 const $=id=>document.getElementById(id),panel=$('models-panel'),status=$('models-status'),variable=$('models-variable'),hour=$('models-hour'),chart=$('models-chart'),values=$('models-values'),compare=$('models-compare'),ensemble=$('models-ensemble'),profile=$('models-profile');
 const MAX=512*1024,TTL=10*60000,COLORS=['#65d9ed','#e5bd75','#73e1a3'],CACHE=new Map();
-let point=null,controller=null,serial=0,data=null,lastAttempt=0,timer=0,sessionCount=0;
+let point=null,controller=null,serial=0,data=null,lastAttempt=0,timer=0,sessionCount=0,aiController=null,aiTicket=0;
+const aiButton=$('models-ai-order'),aiStatus=$('models-ai-status');
+function cancelAi(){aiTicket++;aiController?.abort();aiController=null;aiButton.disabled=true;aiStatus.textContent='';}
 const fmt=(x,unit='')=>Number.isFinite(x)?x.toLocaleString('pt-BR',{maximumFractionDigits:2})+(unit?' '+unit:''):'—';
 const br=t=>new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-function reset(){$('models-explain').hidden=true;$('models-explain-content').replaceChildren();data=null;chart.replaceChildren();values.replaceChildren();hour.replaceChildren();hour.disabled=true;$('models-variable-label').hidden=false;clearTimeout(timer);}
+function reset(){cancelAi();$('models-explain').hidden=true;$('models-explain-content').replaceChildren();data=null;chart.replaceChildren();values.replaceChildren();hour.replaceChildren();hour.disabled=true;$('models-variable-label').hidden=false;clearTimeout(timer);}
 function cancel(){serial++;controller?.abort();controller=null;compare.disabled=false;ensemble.disabled=false;profile.disabled=false;clearTimeout(timer);}
 function close(){cancel();reset();panel.hidden=true;point=null;}
 function open(){
@@ -87,8 +90,8 @@ function drawProfile(row){
 }
 function currentRows(){return data?.rows.filter(r=>r.from>=Date.now())??[];}
 function renderValues(){
- values.replaceChildren();const rows=currentRows(),row=rows.find(r=>String(r.time)===hour.value);const box=$('models-explain'),content=$('models-explain-content');content.replaceChildren();box.hidden=true;if(!row)return;
- const explanation=explainForecast(data,row.time,variable.value);if(explanation){box.hidden=false;addLine(content,explanation.source+' · '+br(explanation.validAt)+' BRT');for(const line of [...explanation.lines,...explanation.notes])addLine(content,line);}
+ cancelAi();values.replaceChildren();const rows=currentRows(),row=rows.find(r=>String(r.time)===hour.value);const box=$('models-explain'),content=$('models-explain-content');content.replaceChildren();box.hidden=true;if(!row)return;
+ const explanation=explainForecast(data,row.time,variable.value);if(explanation){box.hidden=false;addLine(content,explanation.source+' · '+br(explanation.validAt)+' BRT');for(const line of [...explanation.lines,...explanation.notes])addLine(content,line);aiButton.disabled=explanation.items.length<2;}
  if(data.kind==='profile'){
   drawProfile(row);
   addLine(values,'Perfil previsto GFS · '+br(row.time)+' BRT');
@@ -142,4 +145,26 @@ async function load(kind){
  }catch(e){if(ticket===serial&&!panel.hidden){reset();status.textContent='Previsão indisponível: '+String(e.message).slice(0,130);}}
  finally{clearTimeout(timeout);if(controller===c){controller=null;compare.disabled=false;ensemble.disabled=false;profile.disabled=false;}}
 }
+aiButton.addEventListener('click',async()=>{
+ if(aiController||!data||panel.hidden)return;
+ const explanation=explainForecast(data,Number(hour.value),variable.value),req=explanation&&categoryRequest(data.kind,explanation.items.map(i=>i.id));
+ if(!req||req.ids.length<2)return;
+ const ticket=++aiTicket,c=new AbortController();aiController=c;aiButton.disabled=true;aiStatus.textContent='Consultando ordem editorial…';
+ const timeout=setTimeout(()=>c.abort(),19000);
+ try{
+  const query=new URLSearchParams({kind:req.kind,ids:req.ids.join(',')});
+  const r=await fetch('https://black-sky-9ba0.terrestre.workers.dev/mobile-meteo-ai-order?'+query,{signal:c.signal,credentials:'omit',redirect:'error'});
+  if(!r.ok)throw Error('unavailable');
+  const text=await r.text();if(text.length>1024)throw Error('size');
+  const result=JSON.parse(text);
+  const latest=data&&explainForecast(data,Number(hour.value),variable.value);
+  if(ticket!==aiTicket||panel.hidden||!latest||latest.validAt!==explanation.validAt)return;
+  const order=result.policy===NATIONAL_AI_POLICY&&result.kind===req.kind&&['gemini','workers-ai'].includes(result.mode)&&validateCategoryOrder(req,result.ids);
+  if(!order)throw Error('local');
+  const lines=orderVerifiedLines(req.kind,latest.items,order);if(!lines)throw Error('invalid');
+  const content=$('models-explain-content');content.replaceChildren();addLine(content,latest.source+' · '+br(latest.validAt)+' BRT');for(const line of [...lines,...latest.notes])addLine(content,line);
+  aiStatus.textContent='Ordem editorial: '+(result.mode==='gemini'?'Gemini':'Cloudflare')+' · valores e análise continuam locais.';
+ }catch{if(ticket===aiTicket&&!panel.hidden)aiStatus.textContent='IA indisponível ou limite gratuito; análise local preservada.';}
+ finally{clearTimeout(timeout);if(aiController===c){aiController=null;aiButton.disabled=false;}}
+});
 $('models-toggle').addEventListener('click',open);$('models-close').addEventListener('click',close);compare.addEventListener('click',()=>load('comparison'));ensemble.addEventListener('click',()=>load('ensemble'));profile.addEventListener('click',()=>load('profile'));variable.addEventListener('change',render);hour.addEventListener('change',renderValues);window.addEventListener('argos-models-pause',close);
