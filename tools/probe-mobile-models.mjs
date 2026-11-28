@@ -1,3 +1,5 @@
+import {writeFile,mkdir} from 'node:fs/promises';
+import {normalizeSurface,normalizeEnsemble,compareSurface} from '../android-mobile/app/src/main/assets/phone-models-advanced.mjs';
 // Stage 5 research only; bounded, non-commercial evaluation of public Open-Meteo APIs.
 // Forecast valid times are not model initialization times. Never label this data observations.
 const places=[{region:'N',city:'Manaus',lat:-3.119,lon:-60.022},{region:'NE',city:'Recife',lat:-8.0476,lon:-34.877},{region:'CO',city:'Brasília',lat:-15.794,lon:-47.882},{region:'SE',city:'São Paulo',lat:-23.55,lon:-46.633},{region:'S',city:'Porto Alegre',lat:-30.0346,lon:-51.2177}];
@@ -29,13 +31,22 @@ async function query(label,host,path,ps,model,hourly,extra={}){
  }catch(e){emit({label,model,error:String(e.message).slice(0,240)});return null;}
 }
 const forecast='https://api.open-meteo.com',surface=['temperature_2m','precipitation','wind_speed_10m','wind_gusts_10m','surface_pressure','cape'];
+const root='/tmp/argos-mobile-models';await mkdir(root,{recursive:true});const datasets=[];
 for(const model of ['gfs_seamless','ecmwf_ifs025','icon_global']){
- await query('national surface forecast',forecast,'/v1/forecast',places,model,surface);
+ const rows=await query('national surface forecast',forecast,'/v1/forecast',places,model,surface);
+ if(rows){datasets.push({model,rows});await writeFile(root+'/'+model+'.json',JSON.stringify({now,places,rows}));}
+}
+for(let i=0;i<places.length;i++){
+ const sets=datasets.map(d=>normalizeSurface(d.rows[i],places[i],d.model,now));
+ if(!sets.length)continue;
+ const comparison=compareSurface(sets);
+ emit({label:'normalized model comparison',region:places[i].region,models:sets.map(x=>x.model),hours:comparison.length,first:comparison[0],runAt:null});
 }
 const levels=[1000,925,850,700,500,300,250];
 const profile=['surface_pressure','cape','convective_inhibition','lifted_index',...levels.flatMap(p=>['temperature','relative_humidity','wind_speed','wind_direction','geopotential_height'].map(v=>v+'_'+p+'hPa'))];
 const profiles=await query('GFS vertical forecast profile',forecast,'/v1/forecast',places,'gfs_seamless',profile);
 if(profiles){
+ await writeFile(root+'/profiles.json',JSON.stringify({now,places,rows:profiles}));
  for(let i=0;i<profiles.length;i++){
   const row=profiles[i],h=row.hourly,j=h.time.findIndex(t=>t*1000>=now),surface=h.surface_pressure?.[j];
   const usable=levels.filter(p=>Number.isFinite(surface)&&p<=surface&&['temperature','relative_humidity','wind_speed','wind_direction','geopotential_height'].every(v=>Number.isFinite(h[v+'_'+p+'hPa']?.[j])));
@@ -44,6 +55,8 @@ if(profiles){
 }
 const ensemble=await query('GEFS ensemble members','https://ensemble-api.open-meteo.com','/v1/ensemble',places,'gfs025',['precipitation','temperature_2m']);
 if(ensemble){
+ await writeFile(root+'/ensemble.json',JSON.stringify({now,places,rows:ensemble}));
+ for(let i=0;i<ensemble.length;i++){const e=normalizeEnsemble(ensemble[i],places[i],now);emit({label:'normalized ensemble',region:places[i].region,first:e.rows[0],accumulation:e.accumulation,calibrated:e.calibrated});}
  for(let i=0;i<ensemble.length;i++){
   const row=ensemble[i],h=row.hourly,j=h.time.findIndex(t=>t*1000>=now);
   const members=Object.keys(h).filter(k=>/^precipitation(?:_member\d+)?$/.test(k));
