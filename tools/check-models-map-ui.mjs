@@ -62,8 +62,13 @@ try{
  await page.evaluate(()=>{window.__testNow+=16000;});
  await page.locator('#models-ensemble').click();await expect(page.locator('#models-status')).toContainText('GEFS');
  await expect(page.locator('#models-values')).toContainText('membros válidos');await expect(page.locator('#models-chart svg')).toBeVisible();assert.equal(ensembleCalls,1);
- await expect(page.locator('#models-variable option[value=cape]')).toBeDisabled();
+ // Playwright's disabled matcher does not recognize this native option reliably.
+ await expect.poll(()=>page.locator('#models-variable option[value=cape]').evaluate(el=>el.disabled)).toBe(true);
+ await expect.poll(()=>page.locator('#models-variable option[value=precipitation]').evaluate(el=>el.disabled)).toBe(false);
+ assert.equal(await page.locator('#models-variable').inputValue(),'precipitation');
  await page.locator('#models-compare').click();await expect(page.locator('#models-status')).toContainText('cache');assert.equal(forecastCalls,3);
+ await expect.poll(()=>page.locator('#models-variable option[value=cape]').evaluate(el=>el.disabled)).toBe(false);
+ await page.locator('#models-variable').selectOption('cape');await expect(page.locator('#models-values')).toContainText('J/kg');
  await page.evaluate(()=>{window.MonitorMap.pause();window.MonitorMap.resume();});await expect(page.locator('#models-panel')).toBeHidden();
  assert.deepEqual(errors,[]);console.log(JSON.stringify({forecastCalls,ensembleCalls,chart:true,selection:true,cache:true,paused:true,mode:'isolated real forecast replay'}));
 }finally{await browser.close();}
