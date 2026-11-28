@@ -1,10 +1,11 @@
+import {parseCemadenPayload,MAX_CEMADEN_BYTES} from './cemaden-data-envelope.mjs';
 import {writeFile,mkdir} from 'node:fs/promises';
 import {handleWeatherObservations} from '../weather-observations-worker.mjs';
 import {normalizeInmetCatalog,normalizeMetar,stationFeatures} from '../android-mobile/app/src/main/assets/phone-stations-model.mjs';
 // Read-only stage 4 survey. No credentials, challenge bypass, proxy deployment or publication.
 const now=Date.now(),today=new Date(now).toISOString().slice(0,10),yesterday=new Date(now-86400000).toISOString().slice(0,10);
 const emit=x=>console.log(JSON.stringify(x));
-async function get(label,url,max=4*1024*1024){
+async function get(label,url,max=4*1024*1024,parser=JSON.parse){
  try{
   const r=await fetch(url,{signal:AbortSignal.timeout(25000),redirect:'error',headers:{'User-Agent':'ArgosOrbis-station-diagnostic/1.0','Accept':'application/json','Origin':'https://appassets.androidplatform.net'}});
   const info={label,status:r.status,cors:r.headers.get('access-control-allow-origin'),corp:r.headers.get('cross-origin-resource-policy'),type:r.headers.get('content-type')};
@@ -13,7 +14,7 @@ async function get(label,url,max=4*1024*1024){
   const reader=r.body.getReader(),parts=[];let n=0;
   try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw Error('response exceeds budget');}parts.push(value);}}finally{reader.releaseLock();}
   const bytes=new Uint8Array(n);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
-  let data;try{data=JSON.parse(new TextDecoder().decode(bytes));}catch{emit({...info,bytes:n,error:'not JSON; no attempt to bypass access controls'});return null;}
+  let data;const body=new TextDecoder().decode(bytes);try{data=parser(body);}catch(e){emit({...info,bytes:n,error:String(e.message).slice(0,160),prefix:body.slice(0,100),suffix:body.slice(-60)});return null;}
   const rows=Array.isArray(data)?data:Array.isArray(data?.features)?data.features:Array.isArray(data?.data)?data.data:null;
   emit({...info,bytes:n,rows:rows?.length??null,rootKeys:Object.keys(data??{}).slice(0,30),first:rows?.[0]??null});
   return data;
@@ -43,7 +44,20 @@ if(Array.isArray(metars)){
 }
 const deployed=await get('Existing Worker mobile METAR contract','https://black-sky-9ba0.terrestre.workers.dev/metar-observed?ids='+ids.join(',')+'&format=mobile-v1');
 emit({label:'Worker deployment compatibility',ready:deployed?.version==='mobile-v1',note:'Read-only probe; no deployment performed'});
-await get('Cemaden public map candidate: accumulation 24h','https://resources.cemaden.gov.br/dados/311_24.json',12*1024*1024);
+const pluviometers=await get('Cemaden public map data-only JSONP','https://resources.cemaden.gov.br/dados/311_24.json',MAX_CEMADEN_BYTES,parseCemadenPayload);
+if(pluviometers){
+ const rows=pluviometers.estacao;
+ const keys=[...new Set(rows.slice(0,300).filter(x=>x&&typeof x==='object').flatMap(Object.keys))].sort();
+ const pick=rows.filter(x=>x&&typeof x==='object').slice(0,3);
+ const summary=Object.fromEntries(keys.map(key=>{
+  const values=rows.map(x=>x?.[key]),nonnull=values.filter(v=>v!==null&&v!==undefined&&v!=='');
+  return [key,{present:nonnull.length,types:[...new Set(nonnull.slice(0,300).map(v=>typeof v))],examples:nonnull.slice(0,3)}];
+ }));
+ emit({label:'Cemaden JSONP schema',updated:pluviometers.atualizado,stations:rows.length,keys,first:pick,summary});
+ await writeFile(root+'/cemaden-schema-sample.json',JSON.stringify({updated:pluviometers.atualizado,keys,first:pick,summary}));
+}
+const alternative=await get('INMET national hourly candidate','https://apitempo.inmet.gov.br/estacao/dados/'+today,4*1024*1024);
+if(Array.isArray(alternative))emit({label:'INMET hourly schema candidate',rows:alternative.length,keys:Object.keys(alternative[0]||{}),first:alternative[0]||null});
 const ped=await get('Cemaden official PED contract','https://sws.cemaden.gov.br/PED/api/ui/swagger.json');
 if(ped?.paths)emit({label:'Cemaden PED access requirements',paths:Object.entries(ped.paths).slice(0,30).map(([path,methods])=>({path,token:Object.values(methods).some(m=>m?.parameters?.some(p=>p.name==='token'))}))});
 emit({status:'research_only',productionReady:false,note:'No assumed license, field units, observation time, authentication or CORS. Empty/missing data is not zero rain.'});
