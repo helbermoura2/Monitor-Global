@@ -1,3 +1,4 @@
+import {normalizeInmetCatalog,normalizeMetar,stationFeatures} from '../android-mobile/app/src/main/assets/phone-stations-model.mjs';
 // Read-only stage 4 survey. No credentials, challenge bypass, proxy deployment or publication.
 const now=Date.now(),today=new Date(now).toISOString().slice(0,10),yesterday=new Date(now-86400000).toISOString().slice(0,10);
 const emit=x=>console.log(JSON.stringify(x));
@@ -17,12 +18,18 @@ async function get(label,url,max=4*1024*1024){
  }catch(e){emit({label,error:String(e.message).slice(0,200)});return null;}
 }
 const stations=await get('INMET automatic catalog candidate','https://apitempo.inmet.gov.br/estacoes/T');
-await get('INMET conventional catalog candidate','https://apitempo.inmet.gov.br/estacoes/M');
+const conventional=await get('INMET conventional catalog candidate','https://apitempo.inmet.gov.br/estacoes/M');
+for(const [type,data] of [['T',stations],['M',conventional]])if(Array.isArray(data)){
+ const normalized=normalizeInmetCatalog(data,type);
+ emit({label:'INMET normalized catalog',type,operating:normalized.length,byRegion:Object.fromEntries(['N','NE','CO','SE','S'].map(r=>[r,normalized.filter(x=>x.region===r).length])),observations:0});
+}
 await get('INMET observed station A701 candidate','https://apitempo.inmet.gov.br/estacao/'+yesterday+'/'+today+'/A701');
 const regions={N:['SBEG','SBBE','SBPV','SBRB','SBMQ','SBBV','SBPJ'],NE:['SBSV','SBRF','SBFZ','SBNT','SBSL','SBJP','SBMO','SBTE','SBAR'],CO:['SBBR','SBGO','SBCY','SBCG'],SE:['SBSP','SBGR','SBMT','SBGL','SBRJ','SBCF','SBVT'],S:['SBCT','SBFL','SBPA']};
 const ids=Object.values(regions).flat(),url='https://aviationweather.gov/api/data/metar?ids='+ids.join(',')+'&format=json';
 const metars=await get('AWC METAR national sample',url);
 if(Array.isArray(metars)){
+ const normalized=normalizeMetar(metars,now);
+ emit({label:'METAR normalized observations',count:normalized.length,withTemperature:normalized.filter(x=>x.measurements.temperatureC!==null).length,withWind:normalized.filter(x=>x.measurements.windKmh!==null).length,withPressure:normalized.filter(x=>x.measurements.pressureSeaLevelHpa!==null).length,withRain:normalized.filter(x=>x.measurements.precipitationMm!==null).length,geojson:stationFeatures(normalized,[-75,-35,-28,6]).features.length});
  const usable=metars.filter(x=>ids.includes(x.icaoId)&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)&&Number.isFinite(x.obsTime)&&x.obsTime*1000<=now+60000&&now-x.obsTime*1000<=2*3600000);
  emit({label:'AWC recent coverage',byRegion:Object.fromEntries(Object.entries(regions).map(([r,codes])=>[r,usable.filter(x=>codes.includes(x.icaoId)).length])),recent:usable.length,requested:ids.length,fields:[...new Set(usable.flatMap(Object.keys))].sort()});
 }

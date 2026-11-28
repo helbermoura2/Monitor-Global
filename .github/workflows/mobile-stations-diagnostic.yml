@@ -2,7 +2,7 @@ name: Meteo Center — diagnóstico estações Brasil
 on:
   push:
     branches: [feat/mobile-meteo-center-inpe-radar]
-    paths: ['tools/probe-mobile-stations.mjs','.github/workflows/mobile-stations-diagnostic.yml']
+    paths: ['tools/probe-mobile-stations.mjs','android-mobile/app/src/main/assets/phone-stations-model.mjs','tests/unit/phone-stations-model.test.mjs','.github/workflows/mobile-stations-diagnostic.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,5 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validar modelo de observações e catálogo
+        run: node --test tests/unit/phone-stations-model.test.mjs
       - name: Inspecionar fontes reais, esquema, atualidade e acesso
         run: node tools/probe-mobile-stations.mjs
