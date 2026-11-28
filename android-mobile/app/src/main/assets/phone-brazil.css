@@ -326,3 +326,15 @@ body.map-expanded .map-stage .maplibregl-ctrl-top-right{top:0}
 body.is-paused .argos-tap-marker{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){.argos-tap-marker{animation:none!important}}
 @media(prefers-reduced-motion:no-preference){#map-city-card{animation:argos-card-in .16s ease-out}@keyframes argos-card-in{from{opacity:0}to{opacity:1}}}
+
+/* Meteo Center dual view: one existing map and one disposable comparison map. */
+#compare-pane[hidden],#compare-info[hidden]{display:none!important}
+body.map-comparing #brazil-map{bottom:50%}
+body.map-comparing #compare-pane{position:absolute;inset:50% 0 0;background:#000;border-top:2px solid #c59c65}
+#compare-map{position:absolute;inset:0}
+.compare-title{position:absolute;z-index:4;top:5px;left:7px;right:7px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;color:#eee;font:700 11px system-ui;text-shadow:0 1px 3px #000;background:#000b;padding:4px 7px;border-radius:7px}
+.compare-title button{pointer-events:auto;background:#161616;color:#eee;border:0;padding:6px 10px;border-radius:8px}
+#compare-info{max-height:28vh;overflow:auto;background:#0b0b0bee}
+#compare-controls .brazil-satellite-control{margin:0}
+body.map-comparing .map-dock{max-height:36vh;overflow:auto}
+body.map-comparing .map-stage .admin-boundary-controls{top:110px}

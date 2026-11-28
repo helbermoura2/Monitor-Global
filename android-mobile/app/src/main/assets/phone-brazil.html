@@ -4,7 +4,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://tilecache.rainviewer.com; connect-src 'self' https://server.arcgisonline.com https://api.open-meteo.com https://ensemble-api.open-meteo.com https://data.inpe.br https://apitempo.inmet.gov.br https://black-sky-9ba0.terrestre.workers.dev https://gibs.earthdata.nasa.gov https://api.rainviewer.com https://tilecache.rainviewer.com https://cdn.jsdelivr.net https://raw.githubusercontent.com; worker-src 'self' blob:; child-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Explorar Brasil · Argos Orbis</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="phone-rain.css"><link rel="stylesheet" href="brazil-satellite.css"><link rel="stylesheet" href="phone-brazil.css"><link rel="stylesheet" href="phone-boundaries.css">
-<script defer src="vendor/maplibre-gl.js"></script><script defer src="phone-goes-model.js"></script><script defer src="phone-goes.js"></script><script defer src="phone-boundaries.js"></script><script defer src="phone-brazil-model.js"></script><script defer src="phone-storm-signals.js"></script><script defer src="phone-brazil-radar.js"></script><script defer src="phone-severe-weather.js"></script><script defer src="phone-brazil.js"></script><script type="module" src="inpe-radar-panel.mjs"></script><script type="module" src="phone-stations-panel.mjs"></script><script type="module" src="phone-models-panel.mjs"></script>
+<script defer src="vendor/maplibre-gl.js"></script><script defer src="phone-goes-model.js"></script><script defer src="phone-goes.js"></script><script defer src="phone-boundaries.js"></script><script defer src="phone-brazil-model.js"></script><script defer src="phone-storm-signals.js"></script><script defer src="phone-brazil-radar.js"></script><script defer src="phone-severe-weather.js"></script><script defer src="phone-brazil.js"></script><script type="module" src="inpe-radar-panel.mjs"></script><script type="module" src="phone-stations-panel.mjs"></script><script type="module" src="phone-models-panel.mjs"></script><script type="module" src="phone-map-compare.mjs"></script>
 </head><body>
 <main class="brazil-main">
  <div class="map-stage">
@@ -21,6 +21,7 @@
    <button type="button" id="inpe-catalog-toggle">Radares oficiais · INPE</button>
    <button type="button" id="stations-toggle">Estações meteorológicas</button>
    <button type="button" id="models-toggle">Modelos e ensemble</button>
+   <button type="button" id="compare-toggle">Comparar mapas</button>
    <button type="button" data-layer="pressure" aria-pressed="false">Pressão</button>
    <button type="button" data-layer="humidity" aria-pressed="false">Umidade</button>
    <button type="button" data-layer="gusts" aria-pressed="false">Rajadas</button>
@@ -44,6 +45,7 @@
  </section>
  <section class="map-panel brazil-map-panel" aria-label="Mapa meteorológico do Brasil">
   <div id="brazil-map"></div>
+  <section id="compare-pane" aria-label="Segundo mapa meteorológico" hidden><div id="compare-map"></div><div class="compare-title">SATÉLITE · GOES-19 <button type="button" id="compare-close" aria-label="Fechar comparação">Fechar</button></div></section>
 
  </section>
  <section id="map-city-card" aria-labelledby="map-city-title" hidden>
@@ -56,6 +58,7 @@
   </details>
  </section>
  <div class="map-dock">
+ <section id="compare-info" class="overlay-panel" hidden><strong>COMPARAÇÃO · CÂMERA SINCRONIZADA</strong><p id="compare-status" role="status">Aguardando segundo mapa.</p><div id="compare-controls"></div><small>Horários independentes das fontes. Não implica observação simultânea. Imagens de base: Esri, Maxar, Earthstar Geographics e GIS User Community.</small></section>
  <section class="brazil-controls" aria-label="Variáveis da previsão">
   <strong class="forecast-caption">Previsão municipal · até 24 horas</strong>
  </section>
