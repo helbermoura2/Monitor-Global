@@ -77,7 +77,14 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  });
  await page.goto(origin+prefix+'phone-brazil.html');await page.waitForFunction(()=>window.__map?.isStyleLoaded()&&document.querySelector('#headline').textContent.includes('22'));
  const mapHeight=(await page.locator('#brazil-map').boundingBox()).height;
- assert.ok(mapHeight>=page.viewportSize().height*.95,'map fills the first viewport');
+ assert.ok(mapHeight>=page.viewportSize().height*.58,'map takes most of first viewport, controls remain outside');
+ const initialMap=await page.locator('#brazil-map').boundingBox(),initialToolbar=await page.locator('.brazil-toolbar').boundingBox(),initialActions=await page.locator('.map-actions').boundingBox();
+ assert.ok(initialToolbar.y+initialToolbar.height<=initialMap.y+2,'toolbar must not overlap map');
+ assert.ok(initialActions.y>=initialMap.y+initialMap.height-2,'footer must not overlap map');
+ assert.equal(await page.locator('.map-stage .map-dock').count(),0,'detail controls must live outside map stage');
+ assert.equal(await page.locator('.map-stage #map-city-card').count(),0);
+ await page.locator('#layers-toggle').click();assert.equal(await page.locator('#brazil-map').isVisible(),false,'Central is its own screen');
+ await page.locator('#meteo-center-close').click();assert.equal(await page.locator('#brazil-map').isVisible(),true);
  await page.locator('#map-details').click();
  assert.ok(await page.locator('#map-return').evaluate(el=>el===document.activeElement));
  assert.equal(forecastCalls,0,'Map 24 h can still use a compatible three-day cache');
@@ -250,7 +257,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  const compactHeight=(await page.locator('#brazil-map').boundingBox()).height;
  await page.locator('#map-expand').click();
  assert.equal(await page.locator('.brazil-toolbar').isVisible(),false);
- assert.equal((await page.locator('#brazil-map').boundingBox()).height,compactHeight);
+ assert.ok((await page.locator('#brazil-map').boundingBox()).height>=compactHeight,'only-map mode frees toolbar space');
  assert.equal(await page.locator('.map-dock').isVisible(),false);
  await page.locator('#map-expand').click();
  assert.equal(await page.locator('.brazil-toolbar').isVisible(),true);

@@ -93,8 +93,10 @@ public class PhoneActivity extends Activity {
  }
  void applySnapshot(PhoneRepository.Snapshot next){snapshot=next;if(briefing!=null&&active){briefing.prefetch("hourly",next.weather,null);}if(selected!=null)for(Alert latest:next.events)if(latest.id.equals(selected.id)){selected=latest.copy();break;}render();}
  private void rememberScroll(){if(visibleScroll==null||displayedRoute.isEmpty())return;scrollPositions.put(displayedRoute,visibleScroll.getScrollY());while(scrollPositions.size()>64)scrollPositions.remove(scrollPositions.keySet().iterator().next());}
+ private boolean climateTheme(){return selected==null&&(tab.equals("weather")||tab.equals("rain")||tab.equals("brazil"));}
  private void render(){
-  if(content==null||destroyed)return;rememberScroll();visibleScroll=null;String previousRoute=displayedRoute;displayedRoute=selected==null?"tab:"+tab:"event:"+selected.id;if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();content.removeAllViews();clearFlags();updateStatus();renderNavigation();
+  if(content==null||destroyed)return;
+  boolean oled=climateTheme();root.setBackgroundColor(oled?0xff000000:BACK);header.setBackground(oled?surface(0xff101010,0xff000000,0xff303030,0):surface(0xff132733,BACK,0xff233744,0));navigation.setBackground(oled?surface(0xff101010,0xff000000,0xff303030,0):surface(0xff11232f,BACK,0xff233744,0));for(int k=2;k<header.getChildCount();k++)header.getChildAt(k).setBackground(ripple(oled?0xff141414:BODY));rememberScroll();visibleScroll=null;String previousRoute=displayedRoute;displayedRoute=selected==null?"tab:"+tab:"event:"+selected.id;if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();content.removeAllViews();clearFlags();updateStatus();renderNavigation();
   if(!previousRoute.isEmpty()&&!previousRoute.equals(displayedRoute)&&!tab.equals("map")&&!tab.equals("rain")&&!tab.equals("brazil")&&android.animation.ValueAnimator.areAnimatorsEnabled()){content.animate().cancel();content.setAlpha(.65f);content.animate().alpha(1f).setDuration(150).start();}
   if(selected!=null){LinearLayout page=page();eventPage(page,selected);return;}
   if(tab.equals("map")){mapPage();return;}
@@ -125,7 +127,7 @@ public class PhoneActivity extends Activity {
    String target=ids[i];boolean current=target.equals(shown);int color=current?AMBER:MUTED;
    LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);item.setMinimumHeight(dp(60));item.setPadding(0,dp(5),0,dp(5));
    item.setTag("tab-"+target);item.setContentDescription(labels[i]);item.setSelected(current);item.setFocusable(true);
-   item.setBackground(ripple(BODY,false));
+   item.setBackground(ripple(climateTheme()?0xff0b0b0b:BODY,false));
    FrameLayout indicator=new FrameLayout(this);
    if(current){
     indicator.setBackground(surface(0xff34302a,0xff24252a,0xff5d4d38,14));
@@ -151,7 +153,7 @@ public class PhoneActivity extends Activity {
   shape.setCornerRadius(dp(radius));if(edge!=0)shape.setStroke(dp(1),edge);
   return shape;
  }
- private android.graphics.drawable.Drawable glass(){return surface(0xff142936,0xff0c1a25,0xff293e49,18);}
+ private android.graphics.drawable.Drawable glass(){return climateTheme()?surface(0xff131313,0xff080808,0xff333333,18):surface(0xff142936,0xff0c1a25,0xff293e49,18);}
  private LinearLayout card(LinearLayout page,String caption){Panel panel=new Panel(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setBackground(glass());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(16);page.addView(panel,lp);TextView h=text(caption,12,AMBER,3);h.setLetterSpacing(.06f);h.setPadding(dp(16),dp(16),dp(16),0);panel.addView(h,new LinearLayout.LayoutParams(-1,-2));return panel;}
  private LinearLayout section(LinearLayout card){LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(12),dp(16),dp(16));card.addView(body,new LinearLayout.LayoutParams(-1,-2));return body;}
  private void footer(LinearLayout card,String value){TextView t=text(value,13,MUTED,10);t.setBackgroundColor(0x25000000);t.setPadding(dp(16),dp(10),dp(16),dp(12));card.addView(t,new LinearLayout.LayoutParams(-1,-2));}

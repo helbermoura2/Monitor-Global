@@ -69,7 +69,7 @@ async function load(){
  }catch(e){if(ticket===serial&&enabled){clearLayer();status.textContent=(kind==='metar'?'METAR':kind==='cemaden'?'CEMADEN':'INMET')+': '+String(e.message).slice(0,160)+'. Nenhuma medição inferida.';}}
  finally{clearTimeout(timer);if(controller===c){controller=null;refresh.disabled=false;}}
 }
-function open(){if(enabled){clear();return;}enabled=true;panel.hidden=false;window.MonitorMap?.closeStationMenu?.();appearance();load();document.getElementById('map-context')?.scrollIntoView({block:'start'});}
+function open(){if(enabled){clear();return;}enabled=true;panel.hidden=false;window.MonitorMap?.closeStationMenu?.();appearance();load();window.MonitorMap?.returnToMap?.();}
 $('stations-toggle').addEventListener('click',open);$('stations-close').addEventListener('click',clear);refresh.addEventListener('click',load);
 source.addEventListener('change',()=>{cancel();clearLayer();appearance();load();});
 window.addEventListener('argos-stations-pause',clear);

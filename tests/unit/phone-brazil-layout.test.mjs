@@ -27,3 +27,12 @@ test('all navigation, forecast controls and accessibility identifiers are retain
  assert.ok(html.includes('aria-live="polite"'));
  assert.ok(html.includes('<details id="forecast-details">'));
 });
+
+test('context controls and city card are physically outside the map stage',()=>{
+ const stage=html.slice(html.indexOf('<div class="map-stage">'),html.indexOf('<section id="map-context"'));
+ for(const id of ['map-city-card','stations-readout','overlay-panel','inpe-map-readout'])assert.ok(!stage.includes('id="'+id+'"'),id);
+ assert.match(css,/\.map-stage \.brazil-map-panel\{position:relative;inset:auto;flex:1 1 0/);
+ assert.match(css,/body\.meteo-menu-open \.map-stage :is\(\.brazil-map-panel/);
+ assert.match(html,/id="context-return"/);
+ assert.match(js,/\$\('map-context-toggle'\)\.addEventListener/);
+});

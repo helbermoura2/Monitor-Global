@@ -124,7 +124,7 @@ async function query(){
  const bounds=regionBounds(point);
  if(!bounds){clear();status.textContent='Centralize o mapa em uma região do Brasil.';return;}
  $('inpe-query-point').textContent=point.name||('Centro: '+point.lat.toFixed(2)+', '+point.lon.toFixed(2));
- const now=Date.now(),key=bounds.join(','),saved=cache.get(key);
+ const now=Date.now(),key=bounds.join(',')+'|'+String(trackingMode),saved=cache.get(key);
  if(saved&&now-saved.at<5*60000){display(saved);return;}
  if(now-lastAttempt<10000){status.textContent='Nova consulta disponível em alguns segundos.';return;}
  const today=new Date(now).toISOString().slice(0,10);
@@ -133,14 +133,14 @@ async function query(){
  used++;try{localStorage.setItem('argos-inpe-budget-v1',JSON.stringify({day,used}));}catch{}
  lastAttempt=now;const ticket=++serial,c=new AbortController();controller=c;search.disabled=true;clear();
  status.textContent='Consultando catálogo oficial…';
- const timeout=setTimeout(()=>c.abort(),15000);
+ const timeout=setTimeout(()=>c.abort(),25000);
  try{
   let data=await discover(bounds,{now,signal:c.signal});
   if(serial!==ticket||panel.hidden)return;
   const needWider=!data.radars.length||(trackingMode&&!data.radars.some(r=>selectTrackingPair(r.frames)));
   if(needWider&&used<30&&!c.signal.aborted){
    used++;try{localStorage.setItem('argos-inpe-budget-v1',JSON.stringify({day,used}));}catch{}
-   const wider=regionBounds(point,5);if(wider)try{const alt=await discover(wider,{now,signal:c.signal});if(alt.radars.length||!data.radars.length)data={...alt,expanded:true};}catch{}
+   const wider=regionBounds(point,5);if(wider)try{const alt=await discover(wider,{now,signal:c.signal});if(!data.radars.length||(trackingMode&&alt.radars.some(r=>selectTrackingPair(r.frames))))data={...alt,expanded:true};}catch{}
   }
   if(serial!==ticket||panel.hidden)return;
   cache.set(key,data);if(cache.size>8)cache.delete(cache.keys().next().value);
