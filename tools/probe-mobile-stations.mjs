@@ -1,0 +1,32 @@
+// Read-only stage 4 survey. No credentials, challenge bypass, proxy deployment or publication.
+const now=Date.now(),today=new Date(now).toISOString().slice(0,10),yesterday=new Date(now-86400000).toISOString().slice(0,10);
+const emit=x=>console.log(JSON.stringify(x));
+async function get(label,url,max=4*1024*1024){
+ try{
+  const r=await fetch(url,{signal:AbortSignal.timeout(25000),redirect:'error',headers:{'User-Agent':'ArgosOrbis-station-diagnostic/1.0','Accept':'application/json','Origin':'https://appassets.androidplatform.net'}});
+  const info={label,status:r.status,cors:r.headers.get('access-control-allow-origin'),corp:r.headers.get('cross-origin-resource-policy'),type:r.headers.get('content-type')};
+  if(!r.ok||r.status===204||!r.body){emit(info);return null;}
+  if(Number(r.headers.get('content-length'))>max){emit({...info,error:'response exceeds budget'});return null;}
+  const reader=r.body.getReader(),parts=[];let n=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw Error('response exceeds budget');}parts.push(value);}}finally{reader.releaseLock();}
+  const bytes=new Uint8Array(n);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
+  let data;try{data=JSON.parse(new TextDecoder().decode(bytes));}catch{emit({...info,bytes:n,error:'not JSON; no attempt to bypass access controls'});return null;}
+  const rows=Array.isArray(data)?data:Array.isArray(data?.features)?data.features:Array.isArray(data?.data)?data.data:null;
+  emit({...info,bytes:n,rows:rows?.length??null,rootKeys:Object.keys(data??{}).slice(0,30),first:rows?.[0]??null});
+  return data;
+ }catch(e){emit({label,error:String(e.message).slice(0,200)});return null;}
+}
+const stations=await get('INMET automatic catalog candidate','https://apitempo.inmet.gov.br/estacoes/T');
+await get('INMET conventional catalog candidate','https://apitempo.inmet.gov.br/estacoes/M');
+await get('INMET observed station A701 candidate','https://apitempo.inmet.gov.br/estacao/'+yesterday+'/'+today+'/A701');
+const regions={N:['SBEG','SBBE','SBPV','SBRB','SBMQ','SBBV','SBPJ'],NE:['SBSV','SBRF','SBFZ','SBNT','SBSL','SBJP','SBMO','SBTE','SBAR'],CO:['SBBR','SBGO','SBCY','SBCG'],SE:['SBSP','SBGR','SBMT','SBGL','SBRJ','SBCF','SBVT'],S:['SBCT','SBFL','SBPA']};
+const ids=Object.values(regions).flat(),url='https://aviationweather.gov/api/data/metar?ids='+ids.join(',')+'&format=json';
+const metars=await get('AWC METAR national sample',url);
+if(Array.isArray(metars)){
+ const usable=metars.filter(x=>ids.includes(x.icaoId)&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)&&Number.isFinite(x.obsTime)&&x.obsTime*1000<=now+60000&&now-x.obsTime*1000<=2*3600000);
+ emit({label:'AWC recent coverage',byRegion:Object.fromEntries(Object.entries(regions).map(([r,codes])=>[r,usable.filter(x=>codes.includes(x.icaoId)).length])),recent:usable.length,requested:ids.length,fields:[...new Set(usable.flatMap(Object.keys))].sort()});
+}
+await get('Cemaden public map candidate: accumulation 24h','https://resources.cemaden.gov.br/dados/311_24.json',12*1024*1024);
+const ped=await get('Cemaden official PED contract','https://sws.cemaden.gov.br/PED/api/ui/swagger.json');
+if(ped?.paths)emit({label:'Cemaden PED access requirements',paths:Object.entries(ped.paths).slice(0,30).map(([path,methods])=>({path,token:Object.values(methods).some(m=>m?.parameters?.some(p=>p.name==='token'))}))});
+emit({status:'research_only',productionReady:false,note:'No assumed license, field units, observation time, authentication or CORS. Empty/missing data is not zero rain.'});
