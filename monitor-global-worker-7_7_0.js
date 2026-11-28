@@ -1,6 +1,7 @@
 import {readBoundedText} from "./worker/http.mjs";
 import {proxyTarget,proxyText,proxyHeaders,proxyContentType,hardenResponse} from "./worker/proxy-security.mjs";
 import {TV_TARGET_POLICY} from "./worker/tv-target-areas.mjs";
+import {handleNationalMeteo,handleNationalMeteoInObject} from "./worker/national-meteo-ai.mjs";
 import {handleWeatherBriefing,handleWeatherBriefingInObject,BRIEFING_POLICY,BRIEFING_MODEL,BRIEFING_PRIMARY_MODEL,BRIEFING_LIMITS} from "./worker/weather-briefing.mjs";
 import {handleRainOutlook,handleSeismicInsight,handleSeismicInsightInObject} from "./worker/ai-science.mjs";
 import {handleTvBrent} from "./worker/tv-brent.mjs";
@@ -36,7 +37,7 @@ import {selectImageRefreshes, telegramCardVersion, TUAL_CARD_VERSION} from "./te
 import {handleRuptureShaking} from "./rupture-shaking-worker.mjs";
 import {handleCgeBulletins} from "./cge-bulletins-worker.mjs";
 import {handleOfficialWeatherAlerts} from "./official-weather-alerts-worker.mjs";
-import {handleWeatherObservations} from "./weather-observations-worker.mjs";
+import {handleWeatherObservations,handleMobilePluviometers} from "./weather-observations-worker.mjs";
 import {clampFdsnParams} from "./worker/fdsn-policy.mjs";
 import {DAILY_SUMMARY_DESIGN} from "./daily-summary-renderer.mjs";
 import {DAILY_REPOST_REQUEST,requestedDailyRepostReady,dailyRepostOnce,dailyRepostMarker} from "./worker/telegram-daily-repost.mjs";
@@ -1225,6 +1226,7 @@ export class EarthquakeAlertDelivery {
             if(new URL(request.url).pathname==='/tts')return handleTts(new URL(request.url),measuredEnv,this.state.storage);
             if(new URL(request.url).pathname.startsWith('/telegram-image/'))return serveTelegramOriginal(request,this.state.storage);
             if(/^\/(?:rain-weather|rainbow-snapshot|rainbow-tile)(?:\/|$)/.test(new URL(request.url).pathname))return handleRainbowProductInObject(request,measuredEnv,this.state.storage);
+            if(new URL(request.url).pathname==='/mobile-meteo-ai-order')return handleNationalMeteoInObject(request,measuredEnv,this.state.storage);
             if(new URL(request.url).pathname==='/weather-briefing')return handleWeatherBriefingInObject(request,measuredEnv,this.state.storage,{waitUntil:job=>this.state.waitUntil(job)});
             if(new URL(request.url).pathname==='/__seismic-insight-catalogue'){
                 const catalogueRequest=new Request('https://internal/tv-alerts?policy=telegram-v1');
@@ -1996,6 +1998,7 @@ async function handleWorkerRequest(request,env,ctx){
             if(env.EARTHQUAKE_ALERTS){const id=env.EARTHQUAKE_ALERTS.idFromName('portuguese-translations-v1');return env.EARTHQUAKE_ALERTS.get(id).fetch(request);}
             return handlePortugueseTranslation(request,env);
         }
+        if (reqUrl.pathname === '/mobile-meteo-ai-order') return handleNationalMeteo(request,env);
         if (reqUrl.pathname === '/weather-briefing') return handleWeatherBriefing(request,env);
         if (reqUrl.pathname === '/weather-outlook') return handleRainOutlook(request,env);
         if (reqUrl.pathname === '/seismic-insight') return handleSeismicInsight(request,env);
@@ -2198,6 +2201,7 @@ async function handleWorkerRequest(request,env,ctx){
         if (reqUrl.pathname === '/weatherapi') return await handleWeatherApi(reqUrl, env);
         if (reqUrl.pathname === '/cge-bulletins') return await handleCgeBulletins();
         if (reqUrl.pathname === '/official-weather-alerts') return await handleOfficialWeatherAlerts(reqUrl,fetch,env.SHARED_SOURCE_INTERNAL?null:globalThis.caches?.default);
+        if (reqUrl.pathname === '/mobile-pluviometers' && request.method === 'GET') return await handleMobilePluviometers(reqUrl);
         if (reqUrl.pathname === '/metar-observed') return await handleWeatherObservations(reqUrl);
         if (reqUrl.pathname === '/redemet-metar') return await handleRedemet(reqUrl, env);
 

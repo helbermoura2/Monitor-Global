@@ -1,0 +1,21 @@
+name: Meteo Center — comparação de mapas
+on:
+  push:
+    branches: [feat/mobile-meteo-center-inpe-radar]
+    paths: ['tools/check-compare-map-ui.mjs','android-mobile/app/src/main/assets/phone-map-compare.mjs','android-mobile/app/src/main/assets/phone-brazil.html','android-mobile/app/src/main/assets/phone-brazil.js','android-mobile/app/src/main/assets/phone-brazil.css','.github/workflows/mobile-compare-diagnostic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar duas câmeras e descarte do segundo mapa
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node tools/check-compare-map-ui.mjs

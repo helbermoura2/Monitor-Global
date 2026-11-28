@@ -1,0 +1,25 @@
+name: Meteo Center — diagnóstico estações Brasil
+on:
+  push:
+    branches: [feat/mobile-meteo-center-inpe-radar]
+    paths: ['tools/probe-mobile-stations.mjs','tools/cemaden-data-envelope.mjs','android-mobile/app/src/main/assets/phone-rain-gauges.mjs','tests/unit/phone-rain-gauges.test.mjs','tests/unit/cemaden-data-envelope.test.mjs','tools/check-stations-map-ui.mjs','weather-observations-worker.mjs','android-mobile/app/src/main/assets/phone-stations-panel.mjs','android-mobile/app/src/main/assets/phone-brazil.js','android-mobile/app/src/main/assets/phone-brazil.html','android-mobile/app/src/main/assets/phone-stations-model.mjs','tests/unit/phone-stations-model.test.mjs','.github/workflows/mobile-stations-diagnostic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  survey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar modelo de observações e catálogo
+        run: node --test tests/unit/phone-stations-model.test.mjs tests/unit/cemaden-data-envelope.test.mjs tests/unit/phone-rain-gauges.test.mjs
+      - name: Inspecionar fontes reais, esquema, atualidade e acesso
+        run: node tools/probe-mobile-stations.mjs
+      - name: Validar catálogo e METAR no mapa com dados reais em replay isolado
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node tools/check-stations-map-ui.mjs
