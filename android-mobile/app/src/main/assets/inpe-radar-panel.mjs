@@ -90,8 +90,9 @@ async function showMotion(frames){
  }catch(e){if(ticket===serial){removeLayer();status.textContent='Storm Tracker: '+String(e.message||e).slice(0,160)+'. RainViewer continua disponível.';}}
  finally{clearTimeout(timer);if(controller===c){controller=null;search.disabled=false;}}
 }
+let trackingMode=false;
 function display(data){
- clear();
+ clear();let availablePairs=0;
  for(const radar of data.radars){
   const info=describeRadar(radar);
   if(!info)continue;
@@ -107,10 +108,12 @@ function display(data){
    button.addEventListener('click',()=>showFrame(frames[Number(times.value)],Number(levels.value)));
    item.append(row('p','Horário e altitude observados'),times,levels,button);
    const motion=row('button','Storm Tracker · deslocamento observado');motion.type='button';motion.disabled=!selectTrackingPair(radar.frames);motion.addEventListener('click',()=>showMotion(radar.frames));item.append(motion,row('small','Comparação de dois quadros a 3 km. Direção e velocidade estimadas; sem projeção futura ou alerta oficial.'));
+   if(!motion.disabled)availablePairs++;
+   if(trackingMode){item.open=true;for(const control of [times,levels,button])control.hidden=true;}
   }else item.append(row('small','Sem grade NetCDF utilizável nesta consulta; a miniatura não será sobreposta sem georreferenciamento verificado.'));
   results.append(item);
  }
- status.textContent=data.radars.length?data.radars.length+' radares retornados'+(data.partial?' · resultado parcial':''):'Nenhum radar recente retornado para esta área. Isso não indica ausência de chuva.';
+ status.textContent=trackingMode?(availablePairs?availablePairs+' radar(es) com pares comparáveis. Escolha um para rastrear.':'Nenhum par recente comparável nesta região. Mova o mapa ou tente mais tarde. Isso não indica ausência de tempestade.'):(data.radars.length?data.radars.length+' radares retornados'+(data.partial?' · resultado parcial':''):'Nenhum radar recente retornado para esta área. Isso não indica ausência de chuva.');
 }
 async function query(){
  if(controller||panel.hidden)return;
@@ -135,7 +138,16 @@ async function query(){
  }catch{if(serial===ticket&&!panel.hidden)status.textContent='Catálogo INPE indisponível nesta consulta. O RainViewer continua disponível.';}
  finally{clearTimeout(timeout);if(controller===c){controller=null;search.disabled=false;}}
 }
-$('inpe-catalog-toggle').addEventListener('click',()=>{window.MonitorMap?.openInpeCatalog?.();});
+function openMode(tracking){
+ cancel();removeLayer();clear();trackingMode=tracking;
+ window.MonitorMap?.closeScientificPanels?.();window.MonitorMap?.openInpeCatalog?.();
+ $('inpe-panel-title').textContent=tracking?'STORM TRACKER · INPE':'RADARES OFICIAIS · INPE';
+ $('inpe-mode-description').textContent=tracking?'Rastreamento observado entre dois quadros CAPPI recentes de um mesmo radar. Não extrapola trajetória futura.':'Consulta manual da região central do mapa. Mova o mapa para selecionar outra região.';
+ search.textContent=tracking?'Buscar pares para rastrear tempestades':'Consultar radares desta região';
+ status.textContent=tracking?'Consulte os radares disponíveis nesta região.':'Selecione uma região no mapa e consulte.';
+}
+$('inpe-catalog-toggle').addEventListener('click',()=>openMode(false));
+$('storm-tracker-toggle').addEventListener('click',()=>openMode(true));
 $('inpe-catalog-close').addEventListener('click',()=>{cancel();removeLayer();panel.hidden=true;});
 search.addEventListener('click',query);
 window.addEventListener('argos-inpe-pause',()=>{cancel();removeLayer();panel.hidden=true;});
