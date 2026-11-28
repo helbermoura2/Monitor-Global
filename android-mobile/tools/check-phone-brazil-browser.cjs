@@ -23,7 +23,23 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  const launch={headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']};if(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)launch.executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;else launch.channel='chrome';browser=await chromium.launch(launch);
  const page=await browser.newPage({viewport:{width:390,height:760},deviceScaleFactor:1});let mode='hold',metadataCalls=0,releaseFirst;const errors=[],tiles=[],unexpected=[],base=png(false),rain=png(true),now=Date.now(),stamp=Math.floor(now/600000)*600;
  const metadata={version:'2.0',host:'https://tilecache.rainviewer.com',radar:{past:[{time:stamp-600,path:'/v2/radar/9a4fd3f6a0e5'},{time:stamp,path:'/v2/radar/ead16661a2c1'}]}};
- const day=new Date(now-3*3600000).toISOString().slice(0,10),start=Date.parse(day+'T00:00:00Z'),hours=Array.from({length:72},(_,i)=>new Date(start+i*3600000).toISOString().slice(0,16));const forecast={latitude:-23.555,longitude:-46.635,timezone:'America/Sao_Paulo',hourly:{time:hours,temperature_2m:hours.map(()=>22),wind_speed_10m:hours.map(()=>9),wind_direction_10m:hours.map(()=>90),precipitation:hours.map(()=>.1),pressure_msl:hours.map(()=>1013)}};
+ const day=new Date(now-3*3600000).toISOString().slice(0,10),start=Date.parse(day+'T00:00:00Z'),hours=Array.from({length:168},(_,i)=>new Date(start+i*3600000).toISOString().slice(0,16));const forecast={latitude:-23.555,longitude:-46.635,timezone:'America/Sao_Paulo',hourly:{time:hours,temperature_2m:hours.map(()=>22),wind_speed_10m:hours.map(()=>9),wind_direction_10m:hours.map(()=>90),precipitation:hours.map(()=>.1),pressure_msl:hours.map(()=>1013)}};
+ forecast.hourly.precipitation_probability=hours.map(()=>55);
+ forecast.daily={time:hours.filter((_,i)=>i%24===0).map(value=>value.slice(0,10)),
+  temperature_2m_min:Array(7).fill(18),temperature_2m_max:Array(7).fill(28),weather_code:Array(7).fill(61),
+  precipitation_sum:Array(7).fill(8.5),precipitation_probability_max:Array(7).fill(55),wind_speed_10m_max:Array(7).fill(18)};
+ const legacy={...forecast,hourly:Object.fromEntries(Object.entries(forecast.hourly).map(([key,values])=>[key,values.slice(0,72)]))};
+ delete legacy.daily;
+ let forecastCalls=0;
+ await page.addInitScript(({legacy,day,now})=>{
+  if(location.hostname!=='appassets.androidplatform.net')return;
+  localStorage.setItem('mg-brazil-city-v2',JSON.stringify({entries:{3550308:{at:now-1000,payload:legacy}}}));
+  localStorage.setItem('mg-brazil-last-attempt-v1',JSON.stringify({day,cities:{3550308:now-1000}}));
+  localStorage.setItem('mg-brazil-budget-v1',JSON.stringify({day,used:1}));
+ },{legacy,day,now});
+ page.on('console',message=>{
+  if(message.type()==='error'&&message.text().includes('data:image/png;base64,'))errors.push('Regional rain raster was blocked');
+ });
  page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(()=>{window.__radarOffset=0;const NativeDate=Date;window.Date=class extends NativeDate {static now(){return NativeDate.now()+window.__radarOffset;}};let library;Object.defineProperty(window,'maplibregl',{configurable:true,get:()=>library,set:value=>{library=value;const Original=value.Map;value.Map=class extends Original{constructor(o){super(o);window.__map=this;}};}});});
  await page.route('**/*',async route=>{const u=new URL(route.request().url()),cors={'Access-Control-Allow-Origin':'*'};
   if(u.origin===origin&&u.pathname==='/favicon.ico')return route.fulfill({status:204});
@@ -44,7 +60,17 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/cemaden-alerts.json'))return route.fulfill({headers:cors,json:{
    version:1,source:'https://painelalertas.cemaden.gov.br/wsAlertas2',checkedAt:now,alerts:[{status:1,lat:-23.55,lng:-46.63,city:'São Paulo',uf:'SP',level:'Alto',event:'Risco hidrológico'}]
   }});
-  if(u.hostname==='api.open-meteo.com')return route.fulfill({headers:cors,contentType:'application/json',body:JSON.stringify(forecast)});
+  if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('models')==='gfs_global'){
+   const times=Array.from({length:192},(_,i)=>new Date(start+i*3600000).toISOString().slice(0,16));
+   const lat=u.searchParams.get('latitude').split(',').map(Number),lon=u.searchParams.get('longitude').split(',').map(Number);
+   return route.fulfill({headers:cors,json:lat.map((latitude,i)=>({latitude,longitude:lon[i],timezone:'America/Sao_Paulo',
+    hourly:{time:times,precipitation:times.map((_,h)=>i===0?null:(h%8)+i/10)}}))});
+  }
+  if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('models')==='best_match,gfs_global,icon_global,ecmwf_ifs025'){
+   return route.fulfill({headers:cors,json:{latitude:-23.555,longitude:-46.635,timezone:'America/Sao_Paulo',daily:{time:forecast.daily.time,
+    precipitation_sum_best_match:Array(7).fill(81.6),precipitation_sum_gfs_global:Array(7).fill(3.9),precipitation_sum_icon_global:Array(7).fill(9.4),precipitation_sum_ecmwf_ifs025:Array(7).fill(72.2)}}});
+  }
+  if(u.hostname==='api.open-meteo.com'){forecastCalls++;return route.fulfill({headers:cors,contentType:'application/json',body:JSON.stringify(forecast)});}
   if(u.hostname==='api.rainviewer.com'){metadataCalls++;if(mode==='hold'&&metadataCalls===1)await new Promise(r=>releaseFirst=r);try{return await route.fulfill({status:mode==='fail'?503:200,headers:cors,contentType:'application/json',body:JSON.stringify(mode==='empty'?{...metadata,radar:{past:[]}}:metadata)});}catch{return;}}
   if(u.hostname==='tilecache.rainviewer.com'){assert.match(u.pathname,/^\/v2\/radar\/[A-Za-z0-9_-]{1,64}\/256\/[0-7]\/\d{1,3}\/\d{1,3}\/2\/1_1\.png$/);tiles.push(u.pathname);return route.fulfill({headers:cors,contentType:'image/png',body:rain});}
   unexpected.push(u.hostname+u.pathname);return route.abort();
@@ -54,6 +80,42 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.ok(mapHeight>=page.viewportSize().height*.95,'map fills the first viewport');
  await page.locator('#map-details').click();
  assert.ok(await page.locator('#map-return').evaluate(el=>el===document.activeElement));
+ assert.equal(forecastCalls,0,'Map 24 h can still use a compatible three-day cache');
+ await page.evaluate(()=>{window.weeklyModes=[];window.MonitorMapBridge={weeklyVisible:value=>window.weeklyModes.push(value)};});
+ await page.locator('#map-week').click();
+ await expect(page.locator('#week-days details')).toHaveCount(7);
+ assert.equal(forecastCalls,1,'Weekly view refreshes legacy cache even if it was just populated');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mg-brazil-budget-v1')).used),2);
+ const firstDay=page.locator('#week-days details').first();
+ assert.match(await firstDay.locator('.week-temperatures').innerText(),/Mín. 18° · Máx. 28°/);
+ assert.equal(await firstDay.locator('.week-chance').innerText(),'55% de chance');
+ assert.equal(await firstDay.locator('.week-amount').innerText(),'8,5 mm previstos');
+ assert.equal(await firstDay.getAttribute('open'),null);
+ await firstDay.locator('summary').click();
+ assert.notEqual(await firstDay.getAttribute('open'),null);
+ assert.match(await page.locator('#week-days details').first().innerText(),/8,5 mm.*18 km\/h/s);
+ await firstDay.getByRole('button',{name:'Comparar modelos'}).click();
+ await expect(firstDay.locator('.week-comparison-result')).toContainText('ECMWF: 72,2 mm');
+ await expect(firstDay.locator('.week-comparison-result')).toContainText('3,9 a 81,6 mm');
+ await expect(firstDay.locator('.week-comparison-result')).toContainText('Grande divergência');
+ await expect(firstDay.locator('.week-comparison-result')).toContainText('Consulta anterior do cartão: 8,5 mm');
+ await firstDay.getByRole('button',{name:'Ver chuva no mapa'}).click();
+ await page.waitForFunction(()=>{const source=window.__map.getSource('argos-regional-rain');return source?.image&&window.__map.isSourceLoaded('argos-regional-rain');});
+ const regionalDay=page.locator('#region-rain-day'),regionalFrame=page.locator('#region-rain-frame');
+ assert.equal(await regionalDay.locator('option').count(),7);
+ await regionalDay.selectOption(forecast.daily.time.at(-1));
+ await regionalFrame.evaluate(el=>{el.value='23';el.dispatchEvent(new Event('input'));});
+ await expect(page.locator('#region-rain-status')).toContainText('23:00–24:00 BRT');
+ await expect(page.locator('#region-rain-status')).toContainText('cobertura parcial');
+ assert.equal(await page.evaluate(()=>window.__map.getStyle().sources['argos-regional-rain'].type),'image');
+ assert.match(await page.locator('.region-rain-marker .value').innerText(),/mm$/);
+ assert.equal(await regionalFrame.getAttribute('max'),'23');
+ await page.locator('#region-rain-play').click();
+ await expect(regionalFrame).toHaveValue('0');
+ await page.locator('#region-rain-back').click();
+ await page.locator('#week-map').click();
+ assert.deepEqual(await page.evaluate(()=>window.weeklyModes),[true,false,true,false]);
+ await page.locator('#map-details').click();
  await page.locator('#map-return').click();
  assert.equal(await page.locator('.brazil-main').evaluate(el=>el.scrollTop),0);
  await page.screenshot({path:path.join(output,'full-weather-map-fixture.png')});

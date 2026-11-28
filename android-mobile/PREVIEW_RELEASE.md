@@ -1,3 +1,35 @@
+# Argos Orbis Celular · 0.1.74
+
+- Ativação opcional da captura local de alertas severos e extremos da Defesa Civil em Mais → Informações técnicas → Captura local · Defesa Civil.
+
+# Argos Orbis Celular · 0.1.73
+
+- A previsão semanal inclui o ECMWF IFS na comparação dos acumulados diários de chuva.
+
+# Argos Orbis Celular · 0.1.72
+
+- A comparação de chuva consulta a seleção automática, GFS e ICON juntos, e indica divergências e a hora da consulta.
+
+# Argos Orbis Celular · 0.1.71
+
+- O mapa de chuva semanal mostra manchas em uma grade de 0,25°, quadros de uma hora e o volume previsto no ponto marcado.
+
+# Argos Orbis Celular · 0.1.70
+
+- A previsão semanal abre um mapa regional animado de chuva em blocos de três horas e permite comparar os acumulados de GFS e ICON.
+
+# Argos Orbis Celular · 0.1.69
+
+- A previsão semanal destaca a aba Previsão e separa mínima, máxima, chance de chuva e volume em cartões expansíveis.
+
+# Argos Orbis Celular · 0.1.68
+
+- A previsão semanal atualiza o cache anterior de três dias ao abrir o painel.
+
+# Argos Orbis Celular · 0.1.67
+
+- Clima mostra a previsão para os próximos sete dias no município selecionado no mapa.
+
 # Argos Orbis Celular · 0.1.64 de teste
 
 - Notificações opcionais da previsão de hoje e amanhã para a Liberdade, com horários de referência às 11h30 e 23h45 BRT.

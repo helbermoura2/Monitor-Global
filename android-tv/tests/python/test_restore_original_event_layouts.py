@@ -9,7 +9,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "app" / "src" / "main" / "java" / "top" / "monitorglobal" / "tv"
 WEATHER = (ROOT / "TvBroadcastInfoView.java").read_text(encoding="utf-8")
 SEISMIC = (ROOT / "NewsBannerView.java").read_text(encoding="utf-8")
-CHROME = (ROOT / "BroadcastVisuals.java").read_text(encoding="utf-8")
+CORE = pathlib.Path(__file__).resolve().parents[3] / "android-core" / "src" / "main" / "java" / "top" / "monitorglobal" / "tv"
+CHROME = (CORE / "BroadcastVisuals.java").read_text(encoding="utf-8")
 BANNER = (ROOT / "Banner.java").read_text(encoding="utf-8")
 
 
@@ -56,7 +57,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         for piece in (
             'eventCategory(c,"SATÉLITE","GOES-EAST")',
             'primary(c,frame==null?"IMAGEM INDISPONÍVEL":"GOES-EAST · SUDESTE",142,28,',
-            'eventCategory(c,"CONSULTA","POR VOZ")',
+            'eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ")',
             'primary(c,voiceTitle,170,27,',
             'label(c,voiceDetail,170,88,16,',
         ):
@@ -77,7 +78,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         self.assertIn("EVENT_CENTER_X=68f,EVENT_MAGNITUDE_BASELINE=72f", CHROME)
         self.assertIn('BroadcastVisuals.eventCategory(c,p,brand,title,caption', WEATHER)
         self.assertIn('BroadcastVisuals.eventCategory(c,paint,brand,"TSUNAMI"', SEISMIC)
-        for phrase in ('eventCategory(c,"TEMPO"', 'eventCategory(c,"SATÉLITE"', 'eventCategory(c,"CONSULTA"', 'eventCategory(c,facts.topic,'):
+        for phrase in ('eventCategory(c,"TEMPO"', 'eventCategory(c,"SATÉLITE"', 'eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA"', 'eventCategory(c,facts.topic,'):
             self.assertIn(phrase, WEATHER)
         self.assertIn("YAHOO · USD/BRL · CÂMBIO", WEATHER)
         self.assertNotIn("MarketDOLWidget", WEATHER)
@@ -86,7 +87,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         self.assertIn('BREAKING_WIDTH=190f,FOOTER_TOP=94f,FOOTER_HEIGHT=32f', CHROME)
         self.assertNotIn('newsroomBody(', CHROME)
         self.assertIn('OledNewsChrome.base(c,p)', WEATHER)
-        skin=(ROOT / "OledNewsChrome.java").read_text(encoding="utf-8")
+        skin=(CORE / "OledNewsChrome.java").read_text(encoding="utf-8")
         self.assertIn('static final int OLED=Color.BLACK', skin)
         self.assertIn('static final float LEFT=8f', skin)
         self.assertIn('p.y=dp(32)-dp(TRAVEL_DP)', BANNER)

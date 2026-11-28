@@ -14,8 +14,8 @@ android {
   // Cotação horária Yahoo BRL=X: painel nativo, sem WebView nem sobreposição externa.
   // Câmbio internacional e Brent possuem consultas/sessões independentes.
   // Fim de semana no Brasil não é confundido com abertura da referência global.
-  versionCode 10149
-  versionName '1.0.149'
+  versionCode 10159
+  versionName '1.0.159'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
@@ -34,6 +34,7 @@ android {
 }
 // QR encoding is local; no camera permission or remote QR service.
 dependencies {
+ implementation project(':core')
  implementation 'com.google.zxing:core:3.5.3'
  testImplementation 'junit:junit:4.13.2'
  testImplementation 'org.json:json:20240303'

@@ -22,7 +22,7 @@ final class RainOverlay {
  private int generation;
  RainOverlay(Context c){context=c;banner=new Banner(c);}
  boolean showing(){return current!=null;}
- void satelliteSource(java.util.function.Supplier<WeatherSatelliteClient.Frame> source){if(current instanceof ViewGroup){ViewGroup group=(ViewGroup)current;for(int i=0;i<group.getChildCount();i++)if(group.getChildAt(i) instanceof TvBroadcastInfoView)((TvBroadcastInfoView)group.getChildAt(i)).satelliteSource(source);}}
+ void satelliteSource(java.util.function.Supplier<WeatherSatelliteClient.Frame> source,java.util.function.BooleanSupplier loading){if(current instanceof ViewGroup){ViewGroup group=(ViewGroup)current;for(int i=0;i<group.getChildCount();i++)if(group.getChildAt(i) instanceof TvBroadcastInfoView)((TvBroadcastInfoView)group.getChildAt(i)).satelliteSource(source,loading);}}
  void refreshBriefing(){
   if(current instanceof ViewGroup){
    ViewGroup group=(ViewGroup)current;
@@ -56,10 +56,11 @@ final class RainOverlay {
   if(duration<=0||!Settings.canDrawOverlays(context))return false;
   // Retain the existing optional rain atmosphere, but put its transparent
   // full-screen effect window BELOW the news strip, so no text is obscured.
-  if(effect&&TvEffectsController.wet(rain)&&TvEffectsController.selected(context)==TvEffectsController.EffectsMode.FULL&&TvEffectsController.enabled(context)){
+  if(effect&&RainVisualPolicy.decorativeAllowed(rain,demo,System.currentTimeMillis())&&TvEffectsController.selected(context)==TvEffectsController.EffectsMode.FULL&&TvEffectsController.enabled(context)){
    boolean preview=demo&&stormPreview;
    previewRain=new PreviewRain(context,preview?WeatherPreviewOptions.style(context):2,
-    preview?WeatherPreviewOptions.level(context):RainVisualPolicy.level(rain.rate,weather!=null&&weather.stormForecast));
+    preview?WeatherPreviewOptions.level(context):RainVisualPolicy.level(rain.rate,weather!=null&&weather.stormForecast),
+    preview?0f:RainVisualPolicy.windSpeedKmh(weather));
    effectHost=new FrameLayout(context);
    effectHost.addView(previewRain,new FrameLayout.LayoutParams(-1,-1));
    WindowManager.LayoutParams screen=new WindowManager.LayoutParams(-1,-1,

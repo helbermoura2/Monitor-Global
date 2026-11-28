@@ -327,6 +327,48 @@ body.is-paused .argos-tap-marker{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){.argos-tap-marker{animation:none!important}}
 @media(prefers-reduced-motion:no-preference){#map-city-card{animation:argos-card-in .16s ease-out}@keyframes argos-card-in{from{opacity:0}to{opacity:1}}}
 
+body.weekly-mode :is(.map-stage,#map-details-panel){display:none}
+#week-panel[hidden]{display:none}
+#week-panel{width:min(100%,610px);margin:0 auto;padding:10px 6px;color:#edf7ff}
+.week-heading{display:flex;gap:8px;justify-content:space-between;align-items:center}
+.week-heading h1{margin:0;font-size:24px}
+.week-heading button,#week-retry{min-height:42px;border:1px solid #416475;border-radius:9px;background:#132c3b;color:#eff8ff;padding:0 11px}
+#week-place{color:#9fdae9;font-weight:600}
+#week-days{display:grid;gap:6px}
+#week-days details{border:1px solid #284658;background:#101f2a;border-radius:10px}
+#week-days summary{display:grid;grid-template-columns:22px 1fr auto auto;align-items:center;gap:3px 7px;padding:9px 11px;cursor:pointer;list-style:none}
+#week-days summary::-webkit-details-marker{display:none}
+.week-icon{font-size:17px;grid-row:1/3;align-self:center;color:#f6d28d}
+.week-temperatures{font-size:12px;color:#edf7ff}
+.week-chevron{width:7px;height:7px;border:solid #add6e7;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 3px 4px}
+#week-days details[open] .week-chevron{transform:rotate(225deg);margin:4px 3px 0}
+.week-condition{grid-column:2/-1;color:#bdd5e3;font-size:13px}
+.week-chance,.week-amount{font-size:12px;font-weight:600;padding:3px 6px;border-radius:5px;width:max-content;background:#142d3a;color:#bde8fb}
+.week-chance{grid-column:2;grid-row:3}
+.week-amount{grid-column:3/-1;grid-row:3;justify-self:end;background:#33291e;color:#f4d4a0}
+#week-days details p{margin:0;padding:0 12px 10px;color:#d3e8f4;font-size:13px}
+.week-credit,.week-credit a{font-size:12px;color:#a8cbdc}
+
+.week-rain-map,#region-rain-panel button,#region-rain-day{min-height:40px;padding:3px 10px;border:1px solid #375a70;border-radius:8px;background:#132a38;color:#e2f4ff}
+.week-rain-map{margin:0 12px 10px}
+#region-rain-panel[hidden]{display:none}
+.regional-rain-mode :is(.brazil-toolbar,.map-dock,.map-actions,#map-details-panel,.admin-boundary-controls){display:none!important}
+#region-rain-panel{position:absolute;z-index:8;bottom:8px;left:8px;right:8px;padding:9px 11px;border:1px solid #314d63;border-radius:12px;background:#0b1b28f5;color:#e8f5ff}
+.region-rain-heading,.region-rain-controls{display:flex;align-items:center;gap:8px}
+.region-rain-heading{justify-content:space-between}
+.region-rain-heading strong,.region-rain-heading small{display:block}
+#region-rain-panel p{margin:3px 0 6px;font-size:13px}
+#region-rain-panel small{font-size:11px;color:#b8d5e7}
+#region-rain-frame{min-width:0;flex:1;accent-color:#75d7ee}
+#region-rain-scale{display:flex;gap:4px;margin:5px 0 2px;text-align:center;font-size:10px}
+#region-rain-scale span{flex:1}
+#region-rain-scale i{display:block;height:5px;border-radius:2px}
+#week-days .week-comparison-result{white-space:pre-line}
+#week-days .week-comparison-result:empty{display:none}
+
+.region-rain-marker .arrow{display:none!important}
+.region-rain-marker .value{max-width:none}
+
 /* Meteo Center dual view: one existing map and one disposable comparison map. */
 #compare-pane[hidden],#compare-info[hidden]{display:none!important}
 body.map-comparing #brazil-map{bottom:50%}

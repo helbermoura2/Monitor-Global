@@ -122,20 +122,24 @@ public class TvBroadcastInfoViewTest {
   Bitmap b=render(replay,"civil-replay");try{assertEquals(126,b.getHeight());}
   finally{b.recycle();}
  }
- @Test public void satelliteAndSeismicMapShareOneStableVisualAnchor()throws Exception{
-  assertEquals(615f,MapInset.FRAME_X,0);
-  assertEquals(310f,MapInset.FRAME_WIDTH,0);
-  assertEquals(176f,MapInset.FRAME_HEIGHT,0);
-  assertEquals("Every event map must finish at the banner right edge",
-   OledNewsChrome.RIGHT,MapInset.FRAME_X+MapInset.FRAME_WIDTH,0);
+ @Test public void portraitWeatherAndSeismicMapsShareRightEdge()throws Exception{
+  assertEquals(200f,MapInset.FRAME_WIDTH,0);
+  assertEquals(250f,MapInset.FRAME_HEIGHT,0);
+  assertEquals(.8f,MapInset.FRAME_WIDTH/MapInset.FRAME_HEIGHT,0);
+  assertEquals(Banner.insetDp(c),TvBroadcastInfoView.weatherInsetDp(c));
   WeatherForecast.Summary weather=new WeatherForecast.Summary(
     "22°C","Nublado","12 km/h","74%","Modelo horário",System.currentTimeMillis()+600000,false,
     "22°C","22°C","74%","12 km/h","17 km/h","Cloudy");
   TvBroadcastInfoView v=TvBroadcastInfoView.weather(c,null,weather,false);
   Bitmap full=render(v,"aligned-weather-inset");
   try{
-   assertTrue("Map starts at the shared x615 anchor",Color.alpha(full.getPixel(620,10))>160);
-   assertEquals("No map protrudes left of the shared anchor",0,Color.alpha(full.getPixel(600,10)));
+   // All event maps share the same physical 4:5 placement.
+   int left=Math.round(OledNewsChrome.RIGHT-(v.mapSpace-4)*.8f);
+   assertTrue("Portrait map starts at its calculated left edge",Color.alpha(full.getPixel(left+6,10))>160);
+   assertEquals("No map protrudes left of the portrait frame",0,Color.alpha(full.getPixel(left-8,10)));
+   int first=-1,last=-1;for(int x=0;x<full.getWidth();x++)if(Color.alpha(full.getPixel(x,10))>160){if(first<0)first=x;last=x;}
+   assertTrue("Rendered portrait bounds",first>=left-1&&first<=left+3);
+   assertEquals("Rendered width follows 4:5 ratio",.8f,(last-first+1)/(float)(v.mapSpace-4),.035f);
    assertTrue("Map ends at the banner right edge",Color.alpha(full.getPixel(921,10))>160);
    assertEquals("No map may overflow the ticker right edge",0,Color.alpha(full.getPixel(935,10)));
   }finally{full.recycle();}
