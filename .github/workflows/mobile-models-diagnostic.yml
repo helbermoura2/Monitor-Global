@@ -2,14 +2,14 @@ name: Meteo Center — diagnóstico modelos e ensemble
 on:
   push:
     branches: [feat/mobile-meteo-center-inpe-radar]
-    paths: ['tools/probe-mobile-models.mjs','android-mobile/app/src/main/assets/phone-models-advanced.mjs','tests/unit/phone-models-advanced.test.mjs','.github/workflows/mobile-models-diagnostic.yml']
+    paths: ['tools/probe-mobile-models.mjs','tools/check-models-map-ui.mjs','android-mobile/app/src/main/assets/phone-models-panel.mjs','android-mobile/app/src/main/assets/phone-brazil.html','android-mobile/app/src/main/assets/phone-brazil.js','android-mobile/app/src/main/assets/phone-models-advanced.mjs','tests/unit/phone-models-advanced.test.mjs','.github/workflows/mobile-models-diagnostic.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   survey:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,3 +19,7 @@ jobs:
         run: node --test tests/unit/phone-models-advanced.test.mjs
       - name: Verificar modelos globais e membros ensemble nas cinco regiões
         run: node tools/probe-mobile-models.mjs
+      - name: Validar painel visual de modelos com amostras reais
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node tools/check-models-map-ui.mjs

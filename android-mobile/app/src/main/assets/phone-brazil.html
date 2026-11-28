@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="pt-BR"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://tilecache.rainviewer.com; connect-src 'self' https://server.arcgisonline.com https://api.open-meteo.com https://data.inpe.br https://apitempo.inmet.gov.br https://black-sky-9ba0.terrestre.workers.dev https://gibs.earthdata.nasa.gov https://api.rainviewer.com https://tilecache.rainviewer.com https://cdn.jsdelivr.net https://raw.githubusercontent.com; worker-src 'self' blob:; child-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://tilecache.rainviewer.com; connect-src 'self' https://server.arcgisonline.com https://api.open-meteo.com https://ensemble-api.open-meteo.com https://data.inpe.br https://apitempo.inmet.gov.br https://black-sky-9ba0.terrestre.workers.dev https://gibs.earthdata.nasa.gov https://api.rainviewer.com https://tilecache.rainviewer.com https://cdn.jsdelivr.net https://raw.githubusercontent.com; worker-src 'self' blob:; child-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Explorar Brasil · Argos Orbis</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="phone-rain.css"><link rel="stylesheet" href="brazil-satellite.css"><link rel="stylesheet" href="phone-brazil.css"><link rel="stylesheet" href="phone-boundaries.css">
-<script defer src="vendor/maplibre-gl.js"></script><script defer src="phone-goes-model.js"></script><script defer src="phone-goes.js"></script><script defer src="phone-boundaries.js"></script><script defer src="phone-brazil-model.js"></script><script defer src="phone-storm-signals.js"></script><script defer src="phone-brazil-radar.js"></script><script defer src="phone-severe-weather.js"></script><script defer src="phone-brazil.js"></script><script type="module" src="inpe-radar-panel.mjs"></script><script type="module" src="phone-stations-panel.mjs"></script>
+<script defer src="vendor/maplibre-gl.js"></script><script defer src="phone-goes-model.js"></script><script defer src="phone-goes.js"></script><script defer src="phone-boundaries.js"></script><script defer src="phone-brazil-model.js"></script><script defer src="phone-storm-signals.js"></script><script defer src="phone-brazil-radar.js"></script><script defer src="phone-severe-weather.js"></script><script defer src="phone-brazil.js"></script><script type="module" src="inpe-radar-panel.mjs"></script><script type="module" src="phone-stations-panel.mjs"></script><script type="module" src="phone-models-panel.mjs"></script>
 </head><body>
 <main class="brazil-main">
  <div class="map-stage">
@@ -20,6 +20,7 @@
    <button type="button" id="model-toggle" data-layer="temperature" aria-pressed="true">Temperatura</button>
    <button type="button" id="inpe-catalog-toggle">Radares oficiais · INPE</button>
    <button type="button" id="stations-toggle">Estações meteorológicas</button>
+   <button type="button" id="models-toggle">Modelos e ensemble</button>
    <button type="button" data-layer="pressure" aria-pressed="false">Pressão</button>
    <button type="button" data-layer="humidity" aria-pressed="false">Umidade</button>
    <button type="button" data-layer="gusts" aria-pressed="false">Rajadas</button>
@@ -92,6 +93,18 @@
    <p>Mapa © Esri, Maxar, Earthstar Geographics e GIS User Community.</p>
    <p>Radar: RainViewer. Satélite e descargas: NASA GIBS e NOAA GOES-19. Alertas municipais: Cemaden.</p>
   </details>
+ <section id="models-panel" class="severe-panel" aria-label="Modelos meteorológicos e ensemble" hidden>
+ <div class="severe-heading"><strong>MODELOS · ENSEMBLE</strong><button type="button" id="models-close">Fechar</button></div>
+ <p>Previsões para um ponto escolhido no mapa. Não são observações nem alertas.</p>
+ <p id="models-point"></p>
+ <div><button type="button" id="models-compare">Comparar GFS · ECMWF · ICON</button><button type="button" id="models-ensemble">Consultar GEFS · 31 membros</button></div>
+ <p id="models-status" role="status">Escolha uma consulta.</p>
+ <label>Variável <select id="models-variable" aria-label="Variável meteorológica"><option value="temperature_2m">Temperatura · °C</option><option value="precipitation">Chuva horária · mm</option><option value="wind_speed_10m">Vento · km/h</option><option value="wind_gusts_10m">Rajadas · km/h</option><option value="surface_pressure">Pressão na superfície · hPa</option><option value="cape">CAPE · J/kg</option></select></label>
+ <div id="models-chart" aria-label="Gráfico de previsão"></div>
+ <label>Horário (Brasília) <select id="models-hour" aria-label="Horário da previsão" disabled></select></label>
+ <div id="models-values"></div>
+ <small>Fonte: Open-Meteo · NOAA GFS/GEFS, ECMWF e DWD ICON. Uso não comercial. Horário válido da previsão; rodada do modelo não informada. Faixas ensemble não calibradas.</small>
+ </section>
  <section id="inpe-catalog" class="severe-panel" aria-label="Radares oficiais INPE" hidden>
   <div class="severe-heading"><strong>RADARES OFICIAIS · INPE</strong><button type="button" id="inpe-catalog-close">Fechar</button></div>
   <p>Consulta manual da região central do mapa. Aproxime o zoom para selecionar outra região.</p>
