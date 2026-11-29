@@ -114,6 +114,10 @@ public class PhoneActivityTest {
   Alert b=new Alert("nc125","earthquake","v","M1,2","","earthquake",origin.eventTime+2000,origin.eventTime+2000,false);
   b.source="USGS";b.provider="USGS";b.officialEventId=b.id;b.originLongitude=a.originLongitude;b.originLatitude=a.originLatitude;b.magnitude=1.2;b.depth=6;
   PhoneQuakeVolume v=new PhoneQuakeVolume(activity,origin,java.util.Arrays.asList(a,b,a.copy()));assertEquals(2,v.nearby().size());
+  assertEquals(2,v.nearbyCount());assertTrue(v.displayRadius()<v.radius());
+  v.addNearby(java.util.Arrays.asList(a,b));assertEquals(2,v.nearbyCount());
+  assertEquals(2,v.verticalScale());v.cycleVertical();assertEquals(3,v.verticalScale());v.cycleVertical();assertEquals(1,v.verticalScale());
+  assertEquals(a.originLongitude,v.nearby().get(0).originLongitude,0.0000001);
  }
  @Test public void quakeVolumePanelCanChangeProjectionAndClose()throws Exception{
   activity.applySnapshot(data());root().findViewWithTag("event-sample").performClick();
@@ -136,8 +140,8 @@ public class PhoneActivityTest {
   assertTrue(hasCardInk(card,95,183,680,285,0xffe6c897));
   assertTrue(hasCardInk(card,95,282,1030,386,0xffddbf8d));
   assertTrue(hasCardInk(card,76,1510,1016,1599,0xfff5e8cf));
-  assertEquals(0xff0b1821,card.getPixel(16,580)); // No regional inset.
-  assertEquals(0xff0b1821,card.getPixel(16,1250)); // No compass.
+  assertTrue(android.graphics.Color.red(card.getPixel(16,580))<45); // Dark stage, no regional inset.
+  assertTrue(android.graphics.Color.red(card.getPixel(16,1250))<45); // Dark stage, no compass.
   Bitmap first=Bitmap.createBitmap(720,1280,Bitmap.Config.ARGB_8888);
   Bitmap last=Bitmap.createBitmap(720,1280,Bitmap.Config.ARGB_8888);
   try(PhoneVolumeShare frame=new PhoneVolumeShare(volume,quake(),Typeface.DEFAULT_BOLD,720,1280)){
@@ -184,7 +188,10 @@ public class PhoneActivityTest {
   Bitmap start=Bitmap.createBitmap(1080,1920,Bitmap.Config.ARGB_8888);
   try(PhoneVolumeShare frame=new PhoneVolumeShare(volume,event,Typeface.DEFAULT_BOLD,1080,1920)){
    frame.draw(new Canvas(start),0);
-   assertTrue(png.sameAs(start));
+    assertFalse("Tour starts at a distinct overhead view",png.sameAs(start));
+    assertEquals("Header stays unchanged during tour",png.getPixel(540,70),start.getPixel(540,70));
+    frame.draw(new Canvas(start),1);
+    assertTrue("Final frame matches the premium still",png.sameAs(start));
   }finally{start.recycle();}
   try(java.io.FileOutputStream out=new java.io.FileOutputStream(
    new java.io.File(System.getProperty("java.io.tmpdir"),"monitor-phone-carhuamayo-share.png"))){

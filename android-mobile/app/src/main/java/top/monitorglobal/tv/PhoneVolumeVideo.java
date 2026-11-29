@@ -18,9 +18,9 @@ import java.util.function.IntConsumer;
 
 /** Offline, deterministic MP4 encoding of the same card used for PNG sharing. */
 final class PhoneVolumeVideo {
- static final int WIDTH=720,HEIGHT=1280,FPS=20;
- private static final int FRAMES=180,TOUR_FRAMES=140;
- private static final long TIMEOUT=TimeUnit.SECONDS.toNanos(55);
+ static final int WIDTH=1080,HEIGHT=1920,FPS=20;
+ private static final int FRAMES=300,TOUR_FRAMES=280;
+ private static final long TIMEOUT=TimeUnit.SECONDS.toNanos(150);
  private PhoneVolumeVideo(){}
 
  static Uri record(Context context,PhoneVolumeShare frame,IntConsumer progress)throws IOException{
@@ -34,7 +34,7 @@ final class PhoneVolumeVideo {
  private static void encode(File file,PhoneVolumeShare frame,IntConsumer progress)throws IOException{
   MediaFormat format=MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,WIDTH,HEIGHT);
   format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-  format.setInteger(MediaFormat.KEY_BIT_RATE,2_400_000);
+  format.setInteger(MediaFormat.KEY_BIT_RATE,5_000_000);
   format.setInteger(MediaFormat.KEY_FRAME_RATE,FPS);
   format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
   MediaCodec codec=MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);

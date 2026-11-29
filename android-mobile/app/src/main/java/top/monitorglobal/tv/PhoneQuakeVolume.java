@@ -7,7 +7,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import java.util.*;
 
-/** Rotatable geographic block. Vertical and horizontal axes use the same kilometre scale. */
+/** Geographic hypocentres with explicitly labelled vertical exaggeration; no inferred geology. */
 final class PhoneQuakeVolume extends View {
  private static final int GOLD=0xffffce77;
  private static final float PERSPECTIVE_YAW=-.68f,PERSPECTIVE_TILT=.59f;
@@ -15,10 +15,13 @@ final class PhoneQuakeVolume extends View {
  private final Alert origin;
  private final double kmPerLat=111.2,kmPerLon;
  private double half;
+ private final double searchRadius;
+ private int vertical=2,foundCount;
+ private float tourProgress=1;
  private MapFrame frame;
  private List<List<double[]>> rupture=Collections.emptyList();
  static final int MAX_NEARBY=100;
- private final List<Alert> nearby=new ArrayList<>();
+ private final List<Alert> nearby=new ArrayList<>(),allNearby=new ArrayList<>();
  private Bitmap terrain;
  private float yaw=PERSPECTIVE_YAW,tilt=PERSPECTIVE_TILT,lastX,lastY,focus;
  private boolean forShare;
@@ -28,7 +31,8 @@ final class PhoneQuakeVolume extends View {
  PhoneQuakeVolume(Context context,Alert event,List<Alert> candidates){
   super(context);origin=event;
   kmPerLon=kmPerLat*Math.max(.04,Math.cos(Math.toRadians(event.originLatitude)));
-  half=Math.max(55,depth(event)*.64);
+  searchRadius=Math.max(55,depth(event)*.64);
+  half=Math.max(5,depth(event)*.35);
   updateFrame();
   addNearby(candidates);
   setContentDescription("Bloco sísmico 3D. Arraste para girar. Use os botões para mudar a vista.");
@@ -47,25 +51,35 @@ final class PhoneQuakeVolume extends View {
  }
  boolean hasRupture(){return !rupture.isEmpty();}
  MapFrame frame(){return frame;}
- double radius(){return half;}
+ double radius(){return searchRadius;}
+ double displayRadius(){return half;}
+ int nearbyCount(){return foundCount;}
+ int verticalScale(){return vertical;}
+ void cycleVertical(){stop();vertical=vertical==3?1:vertical+1;invalidate();}
  void setTerrain(Bitmap bitmap){terrain=bitmap;invalidate();}
  List<Alert> nearby(){return new ArrayList<>(nearby);}
  void addNearby(List<Alert> candidates){
   for(Alert a:candidates){
    if(!"earthquake".equals(a.kind)||PhoneQuakeData.sameEvent(a,origin)||!MapFrame.located(a.originLongitude,a.originLatitude)||!known(a))continue;
    double distance=PhoneQuakeData.distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude);
-   if(distance<=half&&Math.abs(a.eventTime-origin.eventTime)<=7*86400000L&&nearby.stream().noneMatch(b->PhoneQuakeData.sameEvent(a,b)))nearby.add(a);
+   if(distance<=searchRadius&&Math.abs(a.eventTime-origin.eventTime)<=7*86400000L&&allNearby.stream().noneMatch(b->PhoneQuakeData.sameEvent(a,b)))allNearby.add(a);
   }
+  nearby.clear();nearby.addAll(allNearby);
   nearby.sort(Comparator.comparingDouble(a->PhoneQuakeData.distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude)));
+  foundCount=allNearby.size();
   if(nearby.size()>MAX_NEARBY)nearby.subList(MAX_NEARBY,nearby.size()).clear();
+  double extent=Math.max(5,depth(origin)*.35);
+  for(Alert a:nearby)extent=Math.max(extent,1.25*Math.max(Math.abs(frame.longitude(a.originLongitude)-origin.originLongitude)*kmPerLon,Math.abs(a.originLatitude-origin.originLatitude)*kmPerLat));
+  for(List<double[]> ring:rupture)for(double[] v:ring)extent=Math.max(extent,1.16*Math.max(Math.abs(frame.longitude(v[0])-origin.originLongitude)*kmPerLon,Math.abs(v[1]-origin.originLatitude)*kmPerLat));
+  if(Math.abs(extent-half)>.05){half=extent;updateFrame();terrain=null;}
   invalidate();
  }
  private static boolean known(Alert a){return Double.isFinite(a.depth)&&a.depth>=0&&a.depth<=780;}
  private static double depth(Alert a){return known(a)?a.depth:0;}
  boolean canDescend(){return known(origin);}
- void view(boolean top){stop();focus=0;yaw=top?0:-.52f;tilt=top?1.57f:.08f;invalidate();}
+ void view(boolean top){stop();tourProgress=1;focus=0;yaw=top?0:-.52f;tilt=top?1.57f:.08f;invalidate();}
  void setTourListener(java.util.function.Consumer<String> listener){tourListener=listener;}
- void stop(){if(tour!=null){tour.removeAllListeners();tour.cancel();tour=null;}paused=false;tourListener.accept("Iniciar tour");}
+ void stop(){tourProgress=1;if(tour!=null){tour.removeAllListeners();tour.cancel();tour=null;}paused=false;tourListener.accept("Iniciar tour");}
  boolean toggleTour(){
   if(tour!=null&&tour.isRunning()){
    if(paused)tour.resume();else tour.pause();
@@ -73,8 +87,8 @@ final class PhoneQuakeVolume extends View {
   }
   yaw=0;tilt=1.56f;focus=0;
   if(!ValueAnimator.areAnimatorsEnabled()){tilt=.55f;focus=known(origin)?1:0;invalidate();return false;}
-  tour=ValueAnimator.ofFloat(0,1);tour.setDuration(7000);
-  tour.addUpdateListener(value->{float p=(float)value.getAnimatedValue();yaw=-.68f*p;tilt=1.56f-1.04f*p;focus=known(origin)?Math.max(0,(p-.30f)/.70f):0;invalidate();});
+  tour=ValueAnimator.ofFloat(0,1);tour.setDuration(15000);
+  tour.addUpdateListener(value->{exportTourPose((float)value.getAnimatedValue());invalidate();});
   tour.addListener(new android.animation.AnimatorListenerAdapter(){
    @Override public void onAnimationEnd(android.animation.Animator animation){tour=null;tourListener.accept("Repetir tour");}
   });
@@ -95,79 +109,136 @@ final class PhoneQuakeVolume extends View {
  PhoneQuakeVolume exportCopy(){
   PhoneQuakeVolume copy=new PhoneQuakeVolume(getContext(),origin,Collections.emptyList());
   copy.half=half;copy.frame=frame;copy.rupture=rupture;copy.terrain=terrain;
-  copy.nearby.addAll(nearby);copy.forShare=true;
-  copy.layout(0,0,600,560);
+  copy.nearby.addAll(nearby);copy.allNearby.addAll(allNearby);copy.foundCount=foundCount;copy.vertical=vertical;copy.forShare=true;
+  copy.layout(0,0,720,650);
   return copy;
  }
  void exportTourPose(float progress){
-  float p=(float)(.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,progress))));
-  yaw=PERSPECTIVE_YAW-.27f*(float)Math.sin(Math.PI*p);
-  tilt=PERSPECTIVE_TILT+.32f*(float)Math.sin(Math.PI*p);
-  focus=known(origin)?p*.72f:0;
+  tourProgress=Math.max(0,Math.min(1,progress));
+  if(tourProgress>=1f){yaw=PERSPECTIVE_YAW;tilt=PERSPECTIVE_TILT;return;}
+  float tiltPhase=smooth((tourProgress-.12f)/.24f);
+  yaw=PERSPECTIVE_YAW*tiltPhase-.40f*(float)Math.sin(Math.PI*smooth((tourProgress-.62f)/.30f));
+  tilt=1.56f+(PERSPECTIVE_TILT-1.56f)*tiltPhase;
  }
- private float[] vertex(double east,double south,double depth,double scale){
+ private static float smooth(float v){v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);}
+ private float[] vertex(double east,double south,double depth,double scale,double bottom){
   double sin=Math.sin(yaw),cos=Math.cos(yaw);
   double x=east*cos-south*sin,y=east*sin+south*cos;
-  return new float[]{getWidth()*.50f+(float)(x*scale),
-   getHeight()*(forShare?.38f:.47f)+(float)((y*Math.sin(tilt)+(depth-depth(origin)*focus)*Math.cos(tilt))*scale)};
+  float top=(float)(getHeight()*.51-bottom*vertical*Math.cos(tilt)*scale/2);
+  return new float[]{getWidth()*.45f+(float)(x*scale),
+   top+(float)((y*Math.sin(tilt)+depth*vertical*Math.cos(tilt))*scale)};
+ }
+ private Path polygon(float[]... points){
+  Path p=new Path();p.moveTo(points[0][0],points[0][1]);
+  for(int i=1;i<points.length;i++)p.lineTo(points[i][0],points[i][1]);p.close();return p;
  }
  private void face(Canvas canvas,int fill,float[]... points){
-  Path polygon=new Path();polygon.moveTo(points[0][0],points[0][1]);for(int i=1;i<points.length;i++)polygon.lineTo(points[i][0],points[i][1]);polygon.close();
-  paint.setColor(fill);paint.setStyle(Paint.Style.FILL);canvas.drawPath(polygon,paint);
-  paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff987e52);paint.setStrokeWidth(1);canvas.drawPath(polygon,paint);paint.setStyle(Paint.Style.FILL);
+  Path path=polygon(points);paint.setColor(fill);paint.setStyle(Paint.Style.FILL);canvas.drawPath(path,paint);
+  paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff756b55);paint.setStrokeWidth(1);canvas.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
  }
- @Override protected void onDraw(Canvas canvas){
-  super.onDraw(canvas);
-  drawExport(canvas);
+ @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);drawExport(canvas);}
+ private float unit(){return Math.max(.65f,getWidth()/720f);}
+ private void line(Canvas canvas,float[] a,float[] b,int color,float width){
+  paint.setColor(color);paint.setStrokeWidth(width);canvas.drawLine(a[0],a[1],b[0],b[1],paint);
  }
  void drawExport(Canvas canvas){
+  float w=getWidth(),h=getHeight(),u=unit();if(w<=0||h<=0)return;
   canvas.drawColor(0xff0b1821);
-  paint.setColor(0xff1b303b);paint.setStrokeWidth(1);
-  for(int x=16;x<getWidth();x+=24)canvas.drawLine(x,0,x,getHeight(),paint);
-  for(int y=16;y<getHeight();y+=24)canvas.drawLine(0,y,getWidth(),y,paint);
+  paint.setShader(new RadialGradient(w*.45f,h*.45f,Math.max(w,h)*.7f,new int[]{0xff142b36,0xff0b1821},null,Shader.TileMode.CLAMP));
+  canvas.drawRect(0,0,w,h,paint);paint.setShader(null);
+  paint.setColor(0x283d6575);paint.setStrokeWidth(1);
+  for(float x=18*u;x<w;x+=34*u)canvas.drawLine(x,45*u,x,h-65*u,paint);
+  for(float y=48*u;y<h-55*u;y+=34*u)canvas.drawLine(12*u,y,w-12*u,y,paint);
   double faultDepth=rupture.stream().flatMap(Collection::stream).mapToDouble(v->v[2]).max().orElse(0);
   double nearbyDepth=nearby.stream().mapToDouble(PhoneQuakeVolume::depth).max().orElse(0);
-  double bottom=Math.max(half*.62,Math.max(faultDepth,Math.max(depth(origin),nearbyDepth))*1.15);
-  double scale=Math.min(getWidth()/(half*3.15),getHeight()/(half*2.25+bottom*1.3))*(1+.18*focus)*(forShare?1.10:1);
-  float[][] top=new float[4][],base=new float[4][];
-  int[] xs={-1,1,1,-1},ys={-1,-1,1,1};
-  for(int i=0;i<4;i++){top[i]=vertex(xs[i]*half,ys[i]*half,0,scale);base[i]=vertex(xs[i]*half,ys[i]*half,bottom,scale);}
+  double bottom=Math.max(3,Math.max(faultDepth,Math.max(depth(origin),nearbyDepth))*1.18);
+  double span=2*half*(Math.abs(Math.cos(yaw))+Math.abs(Math.sin(yaw)));
+  double scale=Math.min(w*.77/span,(h-105*u)/(span*Math.sin(tilt)+bottom*vertical*Math.cos(tilt)));
+  float[][] top=new float[4][],base=new float[4][];int[] xs={-1,1,1,-1},ys={-1,-1,1,1};
+  for(int i=0;i<4;i++){top[i]=vertex(xs[i]*half,ys[i]*half,0,scale,bottom);base[i]=vertex(xs[i]*half,ys[i]*half,bottom,scale,bottom);}
   Integer[] order={0,1,2,3};Arrays.sort(order,Comparator.comparingDouble(i->top[i][1]+top[(i+1)%4][1]));
-  for(int i:order){int next=(i+1)%4;face(canvas,i%2==0?0xaa34333c:0xaa1d3b47,top[i],top[next],base[next],base[i]);}
-  face(canvas,0xff17424a,top);
-  if(terrain!=null){
-   Matrix matrix=new Matrix();matrix.setPolyToPoly(new float[]{0,0,terrain.getWidth(),0,0,terrain.getHeight()},0,
-    new float[]{top[0][0],top[0][1],top[1][0],top[1][1],top[3][0],top[3][1]},0,3);
+  for(int i:order){
+   int j=(i+1)%4;Path p=polygon(top[i],top[j],base[j],base[i]);
+   paint.setShader(new LinearGradient(0,Math.min(top[i][1],top[j][1]),0,Math.max(base[i][1],base[j][1])+1,new int[]{0x9a285464,0xe307141f},null,Shader.TileMode.CLAMP));
+   canvas.drawPath(p,paint);paint.setShader(null);
+   paint.setColor(0x887d9fa6);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(u);canvas.drawPath(p,paint);paint.setStyle(Paint.Style.FILL);
+  }
+  for(int k=1;k<=4;k++){
+   double level=bottom*k/4;float[][] z=new float[4][];
+   for(int i=0;i<4;i++)z[i]=vertex(xs[i]*half,ys[i]*half,level,scale,bottom);
+   paint.setPathEffect(new DashPathEffect(new float[]{4*u,5*u},0));
+   for(int i=0;i<4;i++)line(canvas,z[i],z[(i+1)%4],0x554f899d,u);
+   paint.setPathEffect(null);
+  }
+  face(canvas,0xff28474f,top);
+  if(terrain!=null&&!terrain.isRecycled()){
+   Matrix matrix=new Matrix();matrix.setPolyToPoly(new float[]{0,0,terrain.getWidth(),0,0,terrain.getHeight()},0,new float[]{top[0][0],top[0][1],top[1][0],top[1][1],top[3][0],top[3][1]},0,3);
    paint.setColor(Color.WHITE);canvas.drawBitmap(terrain,matrix,paint);
+   paint.setColor(0x60203445);canvas.drawPath(polygon(top),paint);
   }
-  for(int i=0;i<=3;i++){
-   double level=bottom*i/3;float[] tick=vertex(half,half,level,scale);
-   label(canvas,String.format(Locale.ROOT,"%.0f km",level),tick[0]+5,tick[1],0xffb9cad0,11);
+  int right=0;for(int i=1;i<4;i++)if(top[i][0]>top[right][0])right=i;
+  if(Math.cos(tilt)>.25){
+   for(int i=0;i<=4;i++){
+    double level=bottom*i/4;float[] tick=vertex(xs[right]*half,ys[right]*half,level,scale,bottom);
+    line(canvas,tick,new float[]{tick[0]+9*u,tick[1]},0xff8ba7af,u);
+    label(canvas,String.format(Locale.forLanguageTag("pt-BR"),bottom<12?"%.1f":"%.0f",level)+" km",tick[0]+12*u,tick[1]+4*u,0xffb9cdd5,13*u);
+   }
   }
-  float[] north=vertex(0,-half,0,scale);label(canvas,"N",north[0],north[1]-7,GOLD,13);
+  float[] north=vertex(0,-half,0,scale,bottom);label(canvas,"N",north[0],north[1]-9*u,GOLD,16*u);
   for(List<double[]> ring:rupture){
-   float[][] polygon=ring.stream().map(v->vertex((frame.longitude(v[0])-origin.originLongitude)*kmPerLon,
-    (origin.originLatitude-v[1])*kmPerLat,v[2],scale)).toArray(float[][]::new);
-   face(canvas,0x79ffa34d,polygon);
+   if(ring.size()<3)continue;
+   float[][] p=ring.stream().map(v->vertex((frame.longitude(v[0])-origin.originLongitude)*kmPerLon,(origin.originLatitude-v[1])*kmPerLat,v[2],scale,bottom)).toArray(float[][]::new);
+   face(canvas,0x79ffa34d,p);
   }
-  if(!rupture.isEmpty())label(canvas,"Ruptura publicada · USGS",14,getHeight()-34,GOLD,11);
-  for(Alert a:nearby)drawEvent(canvas,a,scale,false);
-  drawEvent(canvas,origin,scale,true);
-  label(canvas,terrain==null?"Grade geográfica":"Relevo: Esri",14,getHeight()-14,0xffa6c3d3,11);
+  List<Alert> chronological=new ArrayList<>(nearby);chronological.sort(Comparator.comparingLong(a->a.eventTime));
+  int visible=tourProgress>=.68f?chronological.size():Math.min(chronological.size(),Math.round(chronological.size()*smooth((tourProgress-.37f)/.31f)));
+  List<float[]> points=new ArrayList<>();List<Integer> counts=new ArrayList<>();
+  float[] primary=eventPoint(origin,scale,bottom,depth(origin)*smooth((tourProgress-.26f)/.18f));
+  for(int i=0;i<visible;i++){
+   Alert a=chronological.get(i);float[] q=eventPoint(a,scale,bottom,depth(a));
+   int color=a.eventTime<origin.eventTime?0xff89a9c1:0xff4ae3f5;
+   drawEvent(canvas,a,q,scale,bottom,color,false);
+   int group=-1;for(int j=0;j<points.size();j++)if(Math.hypot(q[0]-points.get(j)[0],q[1]-points.get(j)[1])<18*u){group=j;break;}
+   if(group<0){points.add(q);counts.add(1);}else counts.set(group,counts.get(group)+1);
+  }
+  drawEvent(canvas,origin,primary,scale,bottom,GOLD,true);
+  // Count collocated projections without moving the scientific coordinates.
+  int hidden=0;for(int i=0;i<points.size();i++){
+   float[] q=points.get(i);int n=counts.get(i);
+   if(Math.hypot(q[0]-primary[0],q[1]-primary[1])<24*u){hidden+=n;continue;}
+   if(n>1)badge(canvas,"×"+n,q[0]+7*u,q[1]-9*u,0xff7deafa);
+  }
+  if(hidden>0)badge(canvas,"+"+hidden,primary[0]+12*u,primary[1]-18*u,0xff7deafa);
+  paint.setColor(0xe20a1720);canvas.drawRoundRect(12*u,8*u,w-12*u,42*u,7*u,7*u,paint);
+  label(canvas,"SEQUÊNCIA  /  "+visible+" DE "+foundCount+" PRÓXIMOS",22*u,30*u,0xffd6e7e9,16*u);
+  label(canvas,"Z ×"+vertical,w-82*u,30*u,GOLD,15*u);
+  String metric=PhoneActivity.magnitude(origin)+(known(origin)?String.format(Locale.forLanguageTag("pt-BR"),"  ·  %.1f km",origin.depth):"  ·  profundidade não informada");
+  label(canvas,metric,18*u,h-40*u,GOLD,20*u);
+  label(canvas,(terrain==null?"Grade geográfica":"Relevo: Esri")+"  ·  "+(hasRupture()?"ruptura USGS":"sem inferência geológica"),18*u,h-16*u,0xffa6c3d3,13*u);
  }
- private void drawEvent(Canvas canvas,Alert event,double scale,boolean primary){
-  double east=(frame.longitude(event.originLongitude)-origin.originLongitude)*kmPerLon;
-  double south=(origin.originLatitude-event.originLatitude)*kmPerLat;
-  float[] top=vertex(east,south,0,scale),point=vertex(east,south,depth(event),scale);
-  paint.setColor(primary?GOLD:0xff63c9d5);paint.setStrokeWidth(primary?2:1);
-  if(known(event))canvas.drawLine(top[0],top[1],point[0],point[1],paint);
-  canvas.drawCircle(point[0],point[1],primary?7:4,paint);
-  if(primary)
-   label(canvas,PhoneActivity.magnitude(event)+(known(event)?String.format(Locale.ROOT," · %.1f km",event.depth):" · profundidade indisponível"),
-    point[0]+10,point[1]-9,primary?GOLD:0xffa6e8e8,12);
+ private float[] eventPoint(Alert a,double scale,double bottom,double d){
+  return vertex((frame.longitude(a.originLongitude)-origin.originLongitude)*kmPerLon,(origin.originLatitude-a.originLatitude)*kmPerLat,d,scale,bottom);
+ }
+ private void drawEvent(Canvas canvas,Alert a,float[] q,double scale,double bottom,int color,boolean primary){
+  float u=unit();float[] top=eventPoint(a,scale,bottom,0);
+  if(known(a)){
+   paint.setPathEffect(new DashPathEffect(new float[]{4*u,3*u},0));
+   line(canvas,top,q,primary?0xe8ffce77:0x665bd4e5,primary?2*u:u);paint.setPathEffect(null);
+  }
+  float r=(primary?10:Math.max(4.5f,Math.min(9f,4.5f+(float)(Double.isFinite(a.magnitude)?Math.max(0,a.magnitude):0))))*u;
+  paint.setColor((color&0xffffff)|0x24000000);canvas.drawCircle(q[0],q[1],r*1.7f,paint);
+  paint.setShader(new RadialGradient(q[0]-r*.25f,q[1]-r*.25f,r*1.35f,new int[]{0xfff5ffff,color,0xff153d50},null,Shader.TileMode.CLAMP));
+  canvas.drawCircle(q[0],q[1],r,paint);paint.setShader(null);
+  paint.setColor(0xffe5f9f8);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(primary?1.8f*u:u);canvas.drawCircle(q[0],q[1],r,paint);paint.setStyle(Paint.Style.FILL);
+ }
+ private void badge(Canvas canvas,String value,float x,float y,int color){
+  float u=unit();paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize(13*u);float width=paint.measureText(value)+10*u;
+  x=Math.max(3,Math.min(x,getWidth()-width-3));y=Math.max(45*u,y);
+  paint.setColor(0xff091b24);canvas.drawRoundRect(x,y-15*u,x+width,y+4*u,5*u,5*u,paint);
+  label(canvas,value,x+5*u,y,color,13*u);
  }
  private void label(Canvas canvas,String text,float x,float y,int color,float size){
-  paint.setTextSize(size*getResources().getDisplayMetrics().scaledDensity);paint.setColor(color);
+  paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));paint.setTextSize(size);paint.setColor(color);
   canvas.drawText(text,Math.max(5,Math.min(x,getWidth()-paint.measureText(text)-6)),y,paint);
  }
 }
