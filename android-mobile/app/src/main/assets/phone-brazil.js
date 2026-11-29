@@ -452,7 +452,10 @@ $('map-details').addEventListener('click',()=>{
  $('map-details-panel').scrollIntoView({block:'start'});
  $('map-return').focus({preventScroll:true});
 });
-function returnToMap(){document.querySelector('.brazil-main').scrollTop=0;requestAnimationFrame(()=>map?.resize());}
+function returnToMap(afterResize){
+ document.querySelector('.brazil-main').scrollTop=0;
+ requestAnimationFrame(()=>{map?.resize();afterResize?.();});
+}
 $('map-context-toggle').addEventListener('click',()=>{$('map-context').scrollIntoView({block:'start'});$('context-return').focus({preventScroll:true});});
 $('context-return').addEventListener('click',()=>{returnToMap();$('map-context-toggle').focus({preventScroll:true});});
 $('map-return').addEventListener('click',()=>{
@@ -567,7 +570,16 @@ function showInpe(url,coordinates,label,motion=null){
   }
   inpeOn=true;$('inpe-map-label').textContent=label;$('inpe-map-readout').hidden=false;
   if(document.body.classList.contains('map-expanded'))setExpanded(false);
-  syncOverlays();returnToMap();return true;
+  syncOverlays();
+  const overlay=map.getSource('br-inpe-cappi');
+  returnToMap(()=>{
+   if(!motion||!active||closed||!inpeOn||map.getSource('br-inpe-cappi')!==overlay)return;
+   const positions=(motion.features||[]).flatMap(({geometry})=>geometry.type==='Point'?[geometry.coordinates]:geometry.type==='LineString'?geometry.coordinates:[]);
+   const points=positions.length?positions:coordinates;
+   const bounds=points.reduce((box,point)=>box.extend(point),new maplibregl.LngLatBounds());
+   map.fitBounds(bounds,{padding:36,maxZoom:positions.length?8:7,duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:550});
+  });
+  return true;
  }catch{clearInpe();return false;}
 }
 function clearStations(){

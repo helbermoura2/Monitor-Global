@@ -99,6 +99,20 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.match(nationalDetail,/GFS \(sinal isolado\)/);
  assert.match(nationalDetail,/Contorno azul: dados CAPPI disponíveis, não confirma tempestade/);
  await page.locator('#national-monitor-close').click();assert.equal(await page.evaluate(()=>!!window.__map.getSource('national-weather-monitor')),false);
+ const showStorm=async features=>page.evaluate(features=>{
+  const m=window.__map,image=document.createElement('canvas').toDataURL('image/png');
+  m.jumpTo({center:[-53,-15],zoom:2.65});
+  return window.MonitorMap.showInpe(image,[[-43,-21],[-40,-21],[-40,-24],[-43,-24]],'Storm Tracker QA',{type:'FeatureCollection',features});
+ },features);
+ const motion=[{type:'Feature',geometry:{type:'LineString',coordinates:[[-42.2,-22.2],[-41.8,-22.4]]},properties:{}},
+  {type:'Feature',geometry:{type:'Point',coordinates:[-41.8,-22.4]},properties:{label:'40 km/h · L'}}];
+ assert.equal(await showStorm(motion),true);
+ await expect.poll(()=>page.evaluate(()=>window.__map.getZoom())).toBeGreaterThan(5);
+ await expect.poll(()=>page.evaluate(()=>Math.abs(window.__map.getCenter().lng+42))).toBeLessThan(.2);
+ assert.equal(await page.evaluate(()=>document.querySelector('.brazil-main').scrollTop),0);
+ assert.equal(await showStorm([]),true);
+ await expect.poll(()=>page.evaluate(()=>Math.abs(window.__map.getCenter().lng+41.5))).toBeLessThan(.2);
+ await page.evaluate(()=>{window.MonitorMap.clearInpe();window.__map.jumpTo({center:[-53,-15],zoom:2.65});});
  await page.locator('#map-details').click();
  assert.ok(await page.locator('#map-return').evaluate(el=>el===document.activeElement));
  assert.equal(forecastCalls,0,'Map 24 h can still use a compatible three-day cache');
