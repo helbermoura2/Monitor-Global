@@ -457,3 +457,24 @@ body.regional-rain-mode #region-rain-panel:not([hidden]){position:relative;inset
 #inpe-region{display:block;width:100%;margin:5px 0 8px}
 .inpe-alternatives{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .inpe-alternatives button{flex:1 1 120px}
+
+/* 0.1.80: content-sized details; no artificial empty viewport between sections. */
+#map-context,#map-details-panel{min-height:0!important;flex:none;overflow:visible;padding:10px}
+#map-context .map-dock{margin:0;overflow:visible;max-height:none}
+html,body{overflow:hidden}
+main.brazil-main{height:100%;min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+.context-heading{position:relative;top:auto;background:#000}
+#map-city-card{scroll-margin-top:8px}
+#map-context #map-city-card{padding:12px;margin-bottom:8px}
+#map-context #map-city-grip{display:none}
+.map-playback{flex:none;display:flex;align-items:center;gap:8px;background:#0b0b0b;padding:5px 8px;border-top:1px solid #252525;min-height:50px}
+.map-playback[hidden]{display:none!important}
+.map-playback button{flex:none;width:42px;height:42px;min-width:42px;border-radius:10px;background:#181818;border:1px solid #363636;color:#eac687;font-size:18px}
+.map-playback button:disabled{opacity:.4}
+.quick-frame{flex:1;min-width:0;display:grid;gap:4px}
+#quick-time{font-size:10px;line-height:1.2;color:#ddd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#quick-frame{width:100%;min-width:0;accent-color:#d5aa75;margin:0}
+body:is(.map-expanded,.map-comparing,.meteo-menu-open,.regional-rain-mode) .map-playback{display:none!important}
+#inpe-advanced{margin:8px 0;color:#aaa}
+#inpe-advanced summary{cursor:pointer;min-height:36px;padding:8px 0}
+#inpe-query-point{color:#a9d7db}

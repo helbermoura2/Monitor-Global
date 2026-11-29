@@ -80,6 +80,9 @@
   <small>mm por hora · Grade de 0,25° com transição de cores interpolada · NOAA GFS via Open-Meteo · Mapa © Esri e colaboradores</small>
   <button id="region-rain-retry" type="button" hidden>Tentar novamente</button>
  </section>
+ <div class="map-playback" id="map-playback" hidden aria-label="Animação da camada">
+  <button id="quick-play" type="button" disabled aria-label="Animar camada">▶</button><div class="quick-frame"><small id="quick-time" aria-live="off">Aguardando dados</small><input id="quick-frame" type="range" min="0" max="24" value="0" aria-label="Quadro da camada" disabled></div><button id="quick-refresh" type="button" aria-label="Atualizar camada">↻</button>
+ </div>
  <div class="map-actions">
   <button id="map-expand" type="button" aria-pressed="false">⛶ Só mapa</button>
   <button id="map-context-toggle" type="button" aria-controls="map-context">Controles</button><button id="map-details" type="button" aria-controls="map-details-panel">Dados</button>
@@ -90,7 +93,7 @@
   <section id="map-city-card" aria-labelledby="map-city-title" hidden>
   <button id="map-city-grip" type="button" aria-label="Expandir ou recolher previsão" aria-controls="map-city-more"></button><div class="map-city-head"><strong id="map-city-title" tabindex="-1"></strong><button id="map-city-close" type="button" aria-label="Fechar resumo do município">×</button></div>
   <div id="map-city-facts" class="map-city-facts"></div><p id="map-city-total" role="status"></p>
-  <p id="map-city-peak"></p>
+  <p id="map-city-peak"></p><button type="button" id="city-request" hidden>Consultar previsão deste município</button>
   <details id="map-city-more" hidden>
    <summary>Gráfico e possíveis efeitos</summary>
    <div id="map-city-chart"></div>
@@ -166,7 +169,7 @@
  <section id="inpe-catalog" class="severe-panel" aria-label="Radares oficiais INPE" hidden>
   <div class="severe-heading"><strong id="inpe-panel-title">RADARES OFICIAIS · INPE</strong><button type="button" id="inpe-catalog-close">Fechar</button></div>
   <p id="inpe-mode-description">Consulta manual da região central do mapa. Aproxime o zoom para selecionar outra região.</p>
-  <label for="inpe-region">Região de busca</label><select id="inpe-region"><option value="center">Centro do mapa</option><option value="city">Município selecionado</option></select><p id="inpe-query-point"></p><button type="button" id="inpe-catalog-search">Consultar radares desta região</button>
+  <p id="inpe-query-point"></p><details id="inpe-advanced"><summary>Alterar região de busca</summary><label for="inpe-region">Região</label><select id="inpe-region"><option value="center">Centro do mapa</option><option value="city">Município selecionado</option></select></details><button type="button" id="inpe-catalog-search">Tentar novamente</button>
   <p id="inpe-catalog-status" role="status">Selecione uma região no mapa e consulte.</p>
   <div id="inpe-catalog-results"></div><div class="inpe-alternatives"><button id="inpe-alternate-radar" type="button">Radar principal</button><button id="inpe-alternate-goes" type="button">Satélite GOES</button><button id="inpe-return-map" type="button">Escolher outra região</button></div>
   <small>Catálogo oficial INPE · CC BY 4.0. A disponibilidade de produtos não equivale à cobertura integral. Refletividade observada, não previsão nem alerta oficial.</small>

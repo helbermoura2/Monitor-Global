@@ -56,9 +56,9 @@ try{
  await page.evaluate(([w,s,e,n])=>window.__map.jumpTo({center:[(w+e)/2,(s+n)/2],zoom:5}),sample.bounds);
  await page.locator('#layers-toggle').click();
  await page.locator('#inpe-catalog-toggle').click();
- await page.locator('#inpe-catalog-search').click();
+ 
  const details=page.locator('#inpe-catalog-results details').first();
- await details.locator('summary').click();
+ await details.waitFor();if(await details.getAttribute('open')===null)await details.locator('summary').click();
  const levels=details.getByLabel('Altitude CAPPI');
  await expect(levels.locator('option')).toHaveCount(15);
  await levels.selectOption('3000');

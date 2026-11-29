@@ -111,6 +111,7 @@ function display(data){
    if(!motion.disabled)availablePairs++;
    if(trackingMode){item.open=true;for(const control of [times,levels,button])control.hidden=true;}
   }else item.append(row('small','Sem grade NetCDF utilizável nesta consulta; a miniatura não será sobreposta sem georreferenciamento verificado.'));
+  if(!trackingMode&&frames.length&&results.children.length===0)item.open=true;
   results.append(item);
  }
  status.textContent=trackingMode?(availablePairs?availablePairs+' radar(es) com pares comparáveis. Escolha um para rastrear.':'Sem pares recentes comparáveis. Isso não indica ausência de tempestade.'):(data.radars.length?data.radars.length+' radares retornados'+(data.partial?' · resultado parcial':''):'Sem radar INPE recente para esta área. Isso não indica ausência de chuva.');
@@ -126,7 +127,7 @@ async function query(){
  $('inpe-query-point').textContent=point.name||('Centro: '+point.lat.toFixed(2)+', '+point.lon.toFixed(2));
  const now=Date.now(),key=bounds.join(',')+'|'+String(trackingMode),saved=cache.get(key);
  if(saved&&now-saved.at<5*60000){display(saved);return;}
- if(now-lastAttempt<10000){status.textContent='Nova consulta disponível em alguns segundos.';return;}
+ if(now-lastAttempt<10000){status.textContent='Consulta recente. Aguarde alguns segundos e tente novamente.';return;}
  const today=new Date(now).toISOString().slice(0,10);
  if(day!==today){day=today;used=0;try{const old=JSON.parse(localStorage.getItem('argos-inpe-budget-v1')||'null');if(old?.day===day&&Number.isInteger(old.used)&&old.used>=0)used=old.used;}catch{}}
  if(used>=30){clear();status.textContent='Limite diário de consultas deste aparelho atingido.';return;}
@@ -151,16 +152,16 @@ async function query(){
 function openMode(tracking){
  cancel();removeLayer();clear();trackingMode=tracking;
  window.MonitorMap?.closeScientificPanels?.();window.MonitorMap?.openInpeCatalog?.();
- const center=window.MonitorMap?.inpeCenter?.();$('inpe-region').value=center?.zoom>=5?'center':'city';$('inpe-query-point').textContent='';
+ const center=window.MonitorMap?.inpeCenter?.();$('inpe-region').value=center?.zoom>=5?'center':'city';$('inpe-advanced').open=false;$('inpe-query-point').textContent='';
  $('inpe-panel-title').textContent=tracking?'STORM TRACKER · INPE':'RADARES OFICIAIS · INPE';
  $('inpe-mode-description').textContent=tracking?'Rastreamento observado entre dois quadros CAPPI recentes de um mesmo radar. Não extrapola trajetória futura.':'Consulta manual da região central do mapa. Mova o mapa para selecionar outra região.';
- search.textContent=tracking?'Buscar pares para rastrear tempestades':'Consultar radares desta região';
- status.textContent=tracking?'Consulte os radares disponíveis nesta região.':'Selecione uma região no mapa e consulte.';
+ search.textContent='Tentar novamente';
+ status.textContent='Buscando observações recentes…';query();
 }
 $('inpe-catalog-toggle').addEventListener('click',()=>openMode(false));
 $('storm-tracker-toggle').addEventListener('click',()=>openMode(true));
-$('inpe-catalog-close').addEventListener('click',()=>{cancel();removeLayer();panel.hidden=true;});
-search.addEventListener('click',query);
+$('inpe-catalog-close').addEventListener('click',()=>{cancel();removeLayer();panel.hidden=true;window.MonitorMap?.returnToMap?.();});
+search.addEventListener('click',query);$('inpe-region').addEventListener('change',()=>{cancel();clear();lastAttempt=0;query();});
 window.addEventListener('argos-inpe-pause',()=>{cancel();removeLayer();panel.hidden=true;});
 
 $('inpe-map-return').addEventListener('click',()=>window.MonitorMap?.openInpeCatalog?.());

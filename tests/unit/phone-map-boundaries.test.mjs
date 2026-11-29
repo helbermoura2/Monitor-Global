@@ -53,8 +53,9 @@ test('three maps share boundary overlays and explicit source modes',()=>{
  assert.match(map,/ArgosBoundaries\.create/);
  assert.match(brazil,/ArgosBoundaries\.create/);
  assert.match(rain,/ArgosBoundaries\.create/);
- assert.match(brazil,/selectCity\(local,false\)/);
- assert.match(brazil,/function selectCity\(p,recenter=true\)/);
+ assert.match(brazil,/selectCity\(local,false,!observed\)/);
+ assert.match(brazil,/function selectCity\(p,recenter=true,requestForecast=true\)/);
+ assert.match(brazil,/else if\(requestForecast\)\{load\(false\);\}/);
  assert.match(brazil,/if\(map&&recenter\)/);
 });
 

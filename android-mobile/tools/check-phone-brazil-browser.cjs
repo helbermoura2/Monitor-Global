@@ -35,7 +35,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   if(location.hostname!=='appassets.androidplatform.net')return;
   localStorage.setItem('mg-brazil-city-v2',JSON.stringify({entries:{3550308:{at:now-1000,payload:legacy}}}));
   localStorage.setItem('mg-brazil-last-attempt-v1',JSON.stringify({day,cities:{3550308:now-1000}}));
-  localStorage.setItem('mg-brazil-budget-v1',JSON.stringify({day,used:1}));
+  localStorage.setItem('mg-brazil-budget-v1',JSON.stringify({day,used:8}));
  },{legacy,day,now});
  page.on('console',message=>{
   if(message.type()==='error'&&message.text().includes('data:image/png;base64,'))errors.push('Regional rain raster was blocked');
@@ -77,12 +77,15 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  });
  await page.goto(origin+prefix+'phone-brazil.html');await page.waitForFunction(()=>window.__map?.isStyleLoaded()&&document.querySelector('#headline').textContent.includes('22'));
  const mapHeight=(await page.locator('#brazil-map').boundingBox()).height;
- assert.ok(mapHeight>=page.viewportSize().height*.58,'map takes most of first viewport, controls remain outside');
+ assert.ok(mapHeight>=page.viewportSize().height*.55,'map takes most of first viewport, controls remain outside');
  const initialMap=await page.locator('#brazil-map').boundingBox(),initialToolbar=await page.locator('.brazil-toolbar').boundingBox(),initialActions=await page.locator('.map-actions').boundingBox();
  assert.ok(initialToolbar.y+initialToolbar.height<=initialMap.y+2,'toolbar must not overlap map');
  assert.ok(initialActions.y>=initialMap.y+initialMap.height-2,'footer must not overlap map');
  assert.equal(await page.locator('.map-stage .map-dock').count(),0,'detail controls must live outside map stage');
  assert.equal(await page.locator('.map-stage #map-city-card').count(),0);
+ assert.ok(await page.locator('#map-context').evaluate(el=>parseFloat(getComputedStyle(el).minHeight)===0),'context must not force an empty viewport');
+ assert.ok(await page.locator('#map-details-panel').evaluate(el=>parseFloat(getComputedStyle(el).minHeight)===0));
+ assert.ok((await page.locator('#map-playback').boundingBox()).y>=initialMap.y+initialMap.height-2,'playback outside map');
  await page.locator('#layers-toggle').click();assert.equal(await page.locator('#brazil-map').isVisible(),false,'Central is its own screen');
  await page.locator('#meteo-center-close').click();assert.equal(await page.locator('#brazil-map').isVisible(),true);
  await page.locator('#map-details').click();
@@ -92,7 +95,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await page.locator('#map-week').click();
  await expect(page.locator('#week-days details')).toHaveCount(7);
  assert.equal(forecastCalls,1,'Weekly view refreshes legacy cache even if it was just populated');
- assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mg-brazil-budget-v1')).used),2);
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mg-brazil-budget-v1')).used),9);
  const firstDay=page.locator('#week-days details').first();
  assert.match(await firstDay.locator('.week-temperatures').innerText(),/Mín. 18° · Máx. 28°/);
  assert.equal(await firstDay.locator('.week-chance').innerText(),'55% de chance');
@@ -240,10 +243,13 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   return map.getLayer('argos-uf-hit')&&map.queryRenderedFeatures(point,{layers:['argos-uf-hit']}).length;
  });
  await page.locator('#brazil-map').scrollIntoViewIfNeeded();
+ const callsBeforeObservedTap=forecastCalls;
  const region=await page.evaluate(()=>window.__map.project([-47.0608,-22.9056]));
  const regionBounds=await page.locator('#brazil-map').boundingBox();
  await page.mouse.click(regionBounds.x+region.x,regionBounds.y+region.y);
  await page.locator('#map-city-title').filter({hasText:'Campinas'}).waitFor();
+ assert.equal(forecastCalls,callsBeforeObservedTap,'navigating observed radar must not consume forecast requests');
+ assert.equal(await page.locator('#city-request').isVisible(),true);
  assert.equal(await page.locator('#map-city-card').isVisible(),true);
  assert.equal(await selection.isVisible(),false);
  assert.equal(await page.locator('#brazil-map .maplibregl-popup').count(),0);
