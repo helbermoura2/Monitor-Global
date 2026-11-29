@@ -6,8 +6,8 @@ final class WeatherSatelliteSequence implements AutoCloseable {
  static final InfraredPlan.Scope RADAR_REGION=new InfraredPlan.Scope("SP/RJ",-50,-27,-40,-18);
  interface Loader {WeatherSatelliteClient.Frame load()throws Exception;void close();default void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){}}
  private final Context context;private final BooleanSupplier allowed;private final Banner banner;private final Handler main=new Handler(Looper.getMainLooper());private final Handler delivery=new Handler(Looper.getMainLooper());private final java.util.function.Supplier<Loader> factory;private ExecutorService worker;private Loader reader;private WeatherSatelliteClient.Frame frame;private WeatherSatelliteCard card;private FrameLayout current;private int generation;private boolean closed,pending,armed,failed,rendered,flipExpected,waitingShown;private long showAt;
- static final long RADAR_BUDGET=24000,PARALLEL_BUDGET=28000;
- WeatherSatelliteSequence(Context c,BooleanSupplier allowed){this(c,allowed,()->{WeatherSatelliteClient client=new WeatherSatelliteClient(c);WeatherSatelliteClient geography=new WeatherSatelliteClient(c);RadarMapClient radar=new RadarMapClient();return new Loader(){
+ static final long RADAR_BUDGET=14000,FALLBACK_BUDGET=12000,PARALLEL_BUDGET=30000;
+ WeatherSatelliteSequence(Context c,BooleanSupplier allowed){this(c,allowed,()->{WeatherSatelliteClient client=new WeatherSatelliteClient(c);WeatherSatelliteClient geography=new WeatherSatelliteClient(c);RadarMapClient radar=new RadarMapClient();RainViewerTvRadar fallback=new RainViewerTvRadar(c);return new Loader(){
   private volatile boolean stopped;
   private java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver;
   public void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){this.receiver=receiver;}
@@ -28,7 +28,10 @@ final class WeatherSatelliteSequence implements AutoCloseable {
        if(stopped)image.recycle();else primary=WeatherSatelliteClient.Frame.radar(image,observed,RADAR_REGION);
       }
      }catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Radar automático indisponível",error);}
-     finally{radar.close();geography.close();finish.accept(0,primary);}
+     finally{radar.close();}
+     try{if(primary==null&&!stopped)primary=fallback.latest(geography,RADAR_REGION,FALLBACK_BUDGET);}
+     catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Radar alternativo RainViewer indisponível",error);}
+     finally{fallback.close();geography.close();finish.accept(0,primary);}
     });
     tasks.execute(()->{WeatherSatelliteClient.Frame satellite=null;
      try{if(!stopped){satellite=client.latest(RADAR_REGION,System.currentTimeMillis());
@@ -46,10 +49,10 @@ final class WeatherSatelliteSequence implements AutoCloseable {
     }
    }finally{
     synchronized(gate){accepting[0]=false;for(WeatherSatelliteClient.Frame result:results)if(result!=null)result.close();}
-    tasks.shutdownNow();radar.close();geography.close();client.close();
+    tasks.shutdownNow();radar.close();fallback.close();geography.close();client.close();
    }
   }
-  public void close(){stopped=true;radar.close();geography.close();client.close();}
+  public void close(){stopped=true;radar.close();fallback.close();geography.close();client.close();}
  };});}
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Supplier<Loader> factory){context=c;this.allowed=allowed;this.factory=factory;banner=new Banner(c);}
  void prepare(){if(closed||pending)return;pending=true;flipExpected=false;waitingShown=false;int token=++generation;Prefs.get(context).edit().putString("satelliteStatus","Mapa: consultando radar e satélite do Sudeste").apply();
@@ -60,7 +63,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
    if(reader==operation){operation.close();reader=null;}
    if(ready!=null)acceptFrame(token,ready);
    if(frame==null){failed=true;Prefs.get(context).edit().putString("satelliteStatus","Radar e infravermelho: sem imagem recente disponível nesta consulta").apply();}
-   else if(!frame.isRadar())Prefs.get(context).edit().putString("satelliteStatus","Radar INPE indisponível · infravermelho disponível · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())).apply();
+   else if(!frame.isRadar())Prefs.get(context).edit().putString("satelliteStatus","Radares indisponíveis · infravermelho disponível · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())).apply();
    if(armed&&SystemClock.uptimeMillis()>=showAt)show(token);
   });});
  }

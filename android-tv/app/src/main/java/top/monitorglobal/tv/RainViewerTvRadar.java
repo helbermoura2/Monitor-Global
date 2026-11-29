@@ -1,0 +1,107 @@
+package top.monitorglobal.tv;
+
+import android.content.Context;
+import android.graphics.*;
+import android.os.SystemClock;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.json.*;
+
+/** Personal-use observed radar fallback. No synthetic rain, predictions or unstamped images. */
+final class RainViewerTvRadar implements AutoCloseable {
+ static final String META="https://api.rainviewer.com/public/weather-maps.json",HOST="https://tilecache.rainviewer.com";
+ static final long MAX_AGE=60*60000L,CACHE_TTL=10*60000L;
+ static final int Z=5,SIZE=256,WORLD=SIZE*(1<<Z);
+ static final int MISSING=0xff51565a;
+ interface Reader {byte[] read(String url,int limit,long deadline)throws Exception;default void close(){}}
+ static final class Stamp {final long at;final String path;Stamp(long at,String path){this.at=at;this.path=path;}}
+ private final Reader reader;
+ private volatile boolean closed;
+ private static Bitmap cached;private static long cachedAt,cachedQuery,lastAttempt;private static final Object LOCK=new Object();
+ RainViewerTvRadar(Context ignored){this(new Network());}
+ RainViewerTvRadar(Reader reader){this.reader=reader;}
+ static Stamp newest(String json,long now)throws JSONException{
+  if(json==null||json.length()>30000)return null;
+  JSONObject root=new JSONObject(json);
+  if(!HOST.equals(root.optString("host")))return null;
+  JSONArray past=root.getJSONObject("radar").getJSONArray("past");if(past.length()>40)return null;
+  Stamp newest=null;
+  for(int i=0;i<past.length();i++){JSONObject f=past.optJSONObject(i);if(f==null)continue;
+   long seconds=f.optLong("time",-1);String path=f.optString("path");
+   if(seconds<=0||seconds>now/1000||now-seconds*1000>MAX_AGE||!path.matches("/v2/radar/[A-Za-z0-9_-]{1,64}"))continue;
+   long at=seconds*1000;if(newest==null||at>newest.at)newest=new Stamp(at,path);
+  }return newest;
+ }
+ static String tile(Stamp frame,int x,int y){return HOST+frame.path+"/256/"+Z+"/"+x+"/"+y+"/2/0_0.png";}
+ static String mask(int x,int y){return HOST+"/v2/coverage/0/256/"+Z+"/"+x+"/"+y+"/0/0_0.png";}
+ static double worldX(double lon){return (lon+180)/360*WORLD;}
+ static double worldY(double lat){return (1-InfraredPlan.merc(lat)/Math.PI)*WORLD/2;}
+ static boolean covered(int maskPixel){return Color.alpha(maskPixel)<32;}
+ static int overlayPixel(int radarPixel,int maskPixel){return covered(maskPixel)?radarPixel:MISSING;}
+ private void check(long deadline)throws IOException{if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)throw new IOException("Tempo de radar esgotado");}
+ private Bitmap png(String url,long deadline)throws Exception{
+  check(deadline);byte[] bytes=reader.read(url,512*1024,deadline);
+  if(bytes.length<24||(bytes[0]&255)!=137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71)throw new IOException("Radar não é PNG");
+  BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+  if(opts.outWidth!=SIZE||opts.outHeight!=SIZE)throw new IOException("Dimensão de radar inválida");
+  Bitmap b=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(b==null)throw new IOException("Radar inválido");return b;
+ }
+ private static WeatherSatelliteClient.Frame cached(long now,InfraredPlan.Scope scope,boolean recentOnly){
+  synchronized(LOCK){if(cached==null||cached.isRecycled()||cachedAt>now||now-cachedAt>MAX_AGE){if(cached!=null)cached.recycle();cached=null;return null;}
+   if(recentOnly&&now-cachedQuery>CACHE_TTL)return null;
+   Bitmap copy=cached.copy(Bitmap.Config.ARGB_8888,false);return copy==null?null:WeatherSatelliteClient.Frame.rainViewer(copy,cachedAt,scope);}
+ }
+ WeatherSatelliteClient.Frame latest(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
+  if(scope!=WeatherSatelliteSequence.RADAR_REGION)throw new IOException("Região alternativa não validada");
+  long now=System.currentTimeMillis(),deadline=SystemClock.elapsedRealtime()+budget;check(deadline);
+  WeatherSatelliteClient.Frame recent=cached(now,scope,true);if(recent!=null)return recent;
+  synchronized(LOCK){if(now-lastAttempt<120000)return cached(now,scope,false);lastAttempt=now;}
+  try{
+   Stamp stamp=newest(new String(reader.read(META,30000,deadline),StandardCharsets.UTF_8),now);if(stamp==null)throw new IOException("Sem quadros recentes RainViewer");
+   Bitmap image=render(geography,scope,stamp,deadline);
+   if(closed){image.recycle();return null;}
+   if(System.currentTimeMillis()-stamp.at>MAX_AGE){image.recycle();return null;}
+   synchronized(LOCK){if(cached!=null)cached.recycle();cached=image.copy(Bitmap.Config.ARGB_8888,false);cachedAt=stamp.at;cachedQuery=System.currentTimeMillis();}
+   return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope);
+  }catch(Exception failure){if(closed||Thread.currentThread().isInterrupted())throw failure;WeatherSatelliteClient.Frame prior=cached(System.currentTimeMillis(),scope,false);if(prior!=null)return prior;throw failure;}
+ }
+ Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline)throws Exception{
+  int left=(int)Math.floor(worldX(scope.west)/SIZE),right=(int)Math.floor(worldX(scope.east)/SIZE);
+  int top=(int)Math.floor(worldY(scope.north)/SIZE),bottom=(int)Math.floor(worldY(scope.south)/SIZE);
+  int cols=right-left+1,rows=bottom-top+1;if(cols<1||rows<1||cols*rows>6)throw new IOException("Região radar extensa");
+  int[][] radar=new int[cols*rows][],masks=new int[cols*rows][];
+  for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){int index=(y-top)*cols+x-left;
+   Bitmap coverage=png(mask(x,y),deadline);try{masks[index]=new int[SIZE*SIZE];coverage.getPixels(masks[index],0,SIZE,0,0,SIZE,SIZE);}finally{coverage.recycle();}
+   Bitmap echo=png(tile(stamp,x,y),deadline);try{radar[index]=new int[SIZE*SIZE];echo.getPixels(radar[index],0,SIZE,0,0,SIZE,SIZE);}finally{echo.recycle();}
+  }
+  int w=InfraredPlan.WIDTH,h=scope.height,count=0;int[] pixels=new int[w*h];double x0=worldX(scope.west),x1=worldX(scope.east),y0=worldY(scope.north),y1=worldY(scope.south);
+  for(int y=0;y<h;y++){if((y&63)==0)check(deadline);int gy=(int)(y0+(y+.5)*(y1-y0)/h);
+   for(int x=0;x<w;x++){int gx=(int)(x0+(x+.5)*(x1-x0)/w),idx=(gy/SIZE-top)*cols+gx/SIZE-left,offset=(gy%SIZE)*SIZE+gx%SIZE;
+    int coverage=masks[idx][offset];if(covered(coverage))count++;pixels[y*w+x]=overlayPixel(radar[idx][offset],coverage);
+   }}
+  if(count<w*h/20)throw new IOException("Cobertura insuficiente na região");
+  Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+  try{Canvas canvas=new Canvas(out);canvas.drawColor(0xff101316);Path outline=geography.outline(scope);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(0xff20262b);canvas.drawPath(outline,p);
+   Bitmap layer=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);try{canvas.drawBitmap(layer,0,0,null);}finally{layer.recycle();}
+   p.setStyle(Paint.Style.STROKE);p.setColor(0xffb6c4c8);p.setStrokeWidth(2);canvas.drawPath(outline,p);WeatherBroadcastCartography.states(geography.contextForMap(),canvas,scope);
+   p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(24);p.setShadowLayer(3,0,1,Color.BLACK);
+   geography.city(canvas,p,scope,-46.63,-23.55,"São Paulo");geography.city(canvas,p,scope,-43.20,-22.90,"Rio de Janeiro");geography.city(canvas,p,scope,-43.94,-19.92,"Belo Horizonte");return out;
+  }catch(Exception|OutOfMemoryError error){out.recycle();throw error;}
+ }
+ public void close(){closed=true;reader.close();}
+ private static final class Network implements Reader {
+  private volatile boolean closed;private volatile HttpURLConnection active;
+  public byte[] read(String address,int limit,long deadline)throws Exception{
+   if(closed||Thread.currentThread().isInterrupted())throw new IOException("Cancelado");
+   URI uri=URI.create(address);if(!META.equals(address)&&!("https".equals(uri.getScheme())&&"tilecache.rainviewer.com".equals(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getPath().matches("/v2/(?:radar/[A-Za-z0-9_-]{1,64}/256/5/[0-9]{1,2}/[0-9]{1,2}/2/0_0|coverage/0/256/5/[0-9]{1,2}/[0-9]{1,2}/0/0_0)[.]png")))throw new IOException("Fonte inválida");
+   long left=deadline-SystemClock.elapsedRealtime();if(left<=0)throw new IOException("Tempo esgotado");
+   HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();active=c;c.setInstanceFollowRedirects(false);c.setConnectTimeout((int)Math.min(3000,left));c.setReadTimeout((int)Math.min(4000,left));c.setRequestProperty("User-Agent","ArgosOrbisTV/"+BuildConfig.VERSION_NAME);
+   try{if(closed||c.getResponseCode()!=200||c.getContentLengthLong()>limit)throw new IOException("Fonte indisponível");ByteArrayOutputStream out=new ByteArrayOutputStream();
+    try(InputStream in=c.getInputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1){if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>deadline||out.size()+n>limit)throw new IOException("Limite de leitura");out.write(buffer,0,n);}}return out.toByteArray();
+   }finally{if(active==c)active=null;c.disconnect();}
+  }
+  public void close(){closed=true;HttpURLConnection c=active;if(c!=null)c.disconnect();}
+ }
+}

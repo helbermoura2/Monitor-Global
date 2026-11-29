@@ -1,5 +1,6 @@
 """Broadcast lower-third regressions for TV weather, satellite and Brent + USD."""
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -61,7 +62,15 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("NÃO É RADAR DE CHUVA", info)
         self.assertIn("WeatherSatelliteSequence.displayFrame", info)
         self.assertIn("radar.latestWithin(now,RADAR_BUDGET)", satellite)
-        self.assertIn("RADAR_BUDGET=24000,PARALLEL_BUDGET=28000", satellite)
+        budgets = re.search(r"RADAR_BUDGET=(\d+),FALLBACK_BUDGET=(\d+),PARALLEL_BUDGET=(\d+)", satellite)
+        self.assertIsNotNone(budgets)
+        radar_ms, fallback_ms, total_ms = map(int, budgets.groups())
+        self.assertGreaterEqual(radar_ms, 10000)
+        self.assertGreaterEqual(fallback_ms, 10000)
+        self.assertLessEqual(radar_ms + fallback_ms, total_ms)
+        self.assertLessEqual(total_ms, 33000)
+        self.assertIn("if(primary==null&&!stopped)primary=fallback.latest(geography,RADAR_REGION,FALLBACK_BUDGET)", satellite)
+        self.assertIn("fallback.close()", satellite)
         self.assertIn("Executors.newFixedThreadPool(2)", satellite)
         self.assertIn("complete.await(PARALLEL_BUDGET,TimeUnit.MILLISECONDS)", satellite)
         self.assertIn("tentando observação anterior", source("RadarMapClient.java"))
