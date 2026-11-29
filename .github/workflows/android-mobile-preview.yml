@@ -189,7 +189,7 @@ jobs:
         id: service
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          if git diff --quiet HEAD^ HEAD -- rainbow-products-worker.mjs monitor-global-worker-7_7_0.js worker/weather-briefing.mjs worker/tv-rain.mjs worker/rain-evidence.mjs; then
+          if git diff --quiet HEAD^ HEAD -- rainbow-products-worker.mjs monitor-global-worker-7_7_0.js worker/weather-briefing.mjs worker/national-weather-monitor.mjs worker/tv-rain.mjs worker/rain-evidence.mjs; then
             echo 'deploy=false' >> "$GITHUB_OUTPUT"
           else
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
@@ -209,6 +209,7 @@ jobs:
         run: |
           python android-mobile/tools/probe-phone-rain.py
           python tools/probe-weather-briefing.py
+          python tools/probe-national-weather.py
   publish-preview:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'helbermoura2/Monitor-Global'
     needs: [build, rain-service]

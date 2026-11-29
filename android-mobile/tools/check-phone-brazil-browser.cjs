@@ -70,6 +70,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    return route.fulfill({headers:cors,json:{latitude:-23.555,longitude:-46.635,timezone:'America/Sao_Paulo',daily:{time:forecast.daily.time,
     precipitation_sum_best_match:Array(7).fill(81.6),precipitation_sum_gfs_global:Array(7).fill(3.9),precipitation_sum_icon_global:Array(7).fill(9.4),precipitation_sum_ecmwf_ifs025:Array(7).fill(72.2)}}});
   }
+  if(u.pathname==='/national-weather-monitor')return route.fulfill({headers:cors,json:{policy:'national-meteo-v1',forecast:{at:now,status:'sampled',valid:2,total:2,samples:[{lat:-30,lon:-51,signals:[{at:now+3600000,code:96}]},{lat:-3,lon:-60,signals:[{at:now+3600000,code:95}]}]},radar:{at:now,status:'partial',pairs:[{radar:'fixture',bounds:[-52,-31,-50,-29],at:now-600000}]}}});
   if(u.hostname==='api.open-meteo.com'){forecastCalls++;return route.fulfill({headers:cors,contentType:'application/json',body:JSON.stringify(forecast)});}
   if(u.hostname==='api.rainviewer.com'){metadataCalls++;if(mode==='hold'&&metadataCalls===1)await new Promise(r=>releaseFirst=r);try{return await route.fulfill({status:mode==='fail'?503:200,headers:cors,contentType:'application/json',body:JSON.stringify(mode==='empty'?{...metadata,radar:{past:[]}}:metadata)});}catch{return;}}
   if(u.hostname==='tilecache.rainviewer.com'){assert.match(u.pathname,/^\/v2\/radar\/[A-Za-z0-9_-]{1,64}\/256\/[0-7]\/\d{1,3}\/\d{1,3}\/2\/1_1\.png$/);tiles.push(u.pathname);return route.fulfill({headers:cors,contentType:'image/png',body:rain});}
@@ -88,6 +89,11 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.ok((await page.locator('#map-playback').boundingBox()).y>=initialMap.y+initialMap.height-2,'playback outside map');
  await page.locator('#layers-toggle').click();assert.equal(await page.locator('#brazil-map').isVisible(),false,'Central is its own screen');
  await page.locator('#meteo-center-close').click();assert.equal(await page.locator('#brazil-map').isVisible(),true);
+ await page.locator('#layers-toggle').click();await page.locator('#national-monitor-toggle').click();
+ await page.waitForFunction(()=>window.__map.getLayer('national-monitor-points')&&window.__map.getLayer('national-monitor-pairs'));
+ assert.match(await page.locator('#national-monitor-status').innerText(),/2\/2 pontos válidos/);
+ assert.match(await page.locator('#national-monitor-detail').innerText(),/Granizo previsto: 1/);
+ await page.locator('#national-monitor-close').click();assert.equal(await page.evaluate(()=>!!window.__map.getSource('national-weather-monitor')),false);
  await page.locator('#map-details').click();
  assert.ok(await page.locator('#map-return').evaluate(el=>el===document.activeElement));
  assert.equal(forecastCalls,0,'Map 24 h can still use a compatible three-day cache');

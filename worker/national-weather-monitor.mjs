@@ -30,9 +30,10 @@ export function forecastUrl(points){
 export function forecastPoint(data,point,now){
  const checked=normalizeHail(data,point,now);if(!checked||!checked.available)return null;
  const start=Math.ceil(now/3600000)*3600000,end=start+6*3600000;
- const hours=data.hourly.time,codes=data.hourly.weather_code,signals=[];
- for(let i=0;i<hours.length;i++){const at=hours[i]*1000,code=codes[i];if(Number.isSafeInteger(hours[i])&&at>=start&&at<end&&[95,96,99].includes(code))signals.push({at,code});}
- return {...point,validHours:checked.available,signals:signals.slice(0,6)};
+ const hours=checked.rows.filter(r=>r.time>=start&&r.time<end),validHours=hours.filter(r=>r.code!==null).length;
+ if(!validHours)return null;
+ const signals=hours.filter(r=>[95,96,99].includes(r.code)).map(r=>({at:r.time,code:r.code}));
+ return {...point,validHours,signals:signals.slice(0,6)};
 }
 async function forecastBatch(points,now,fetcher){
  const data=await boundedJSON(forecastUrl(points),fetcher),rows=Array.isArray(data)?data:[data];
