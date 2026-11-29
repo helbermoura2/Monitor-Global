@@ -114,8 +114,29 @@ final class NewsBannerView extends View {
   if(paint.measureText(value)>max){while(shown.length()>0&&paint.measureText(shown+"…")>max)shown=shown.substring(0,shown.offsetByCodePoints(shown.length(),-1));shown+="…";}
   text(c,shown,x,y,size,color,font,max);
  }
+ private long seismicStripMs,seismicTailMs,tailStarted;
+ private boolean seismicMapOnly;
+ void configureSeismic(long strip,long tail){seismicStripMs=strip;seismicTailMs=tail;}
+ boolean seismicMapOnly(){return seismicMapOnly;}
+ boolean enterSeismicMapOnly(){
+  if(seismicTailMs<=0||mapSpace<=0||mapBelow||mapInset==null)return false;
+  seismicMapOnly=true;tailStarted=SystemClock.uptimeMillis();mapReveal=1;invalidate();return true;
+ }
+ private float seismicProgress(long elapsed){return seismicStripMs>0&&motionEnabled()?SeismicInsetModel.progress(elapsed,seismicStripMs,seismicTailMs):1f;}
+ private void drawSeismicMapOnly(Canvas c){
+  long now=SystemClock.uptimeMillis(),elapsed=Math.max(0,now-started),tailAge=Math.max(0,now-tailStarted);
+  float slide=TvEffectsController.ease(Math.min(1,tailAge/(float)SeismicInsetModel.SLIDE_MS));
+  float fade=Math.max(0,Math.min(1,(seismicTailMs-tailAge)/350f));
+  int outer=c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
+  c.translate(0,126f*slide);
+  int placement=MapInset.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,false,1f,false);
+  int layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*fade));
+  mapInset.draw(c,root,brand,accent,1f,seismicProgress(elapsed));
+  c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
+  if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
+ }
  @Override protected void onDraw(Canvas c){
-  super.onDraw(c);if(started==0)return;long drawStarted=SystemClock.elapsedRealtimeNanos();long elapsed=SystemClock.uptimeMillis()-started;c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
+  super.onDraw(c);if(started==0)return;if(seismicMapOnly){drawSeismicMapOnly(c);return;}long drawStarted=SystemClock.elapsedRealtimeNanos();long elapsed=SystemClock.uptimeMillis()-started;c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
   c.save();c.translate(0,mapBelow?0:mapSpace);
   OledNewsChrome.base(c,paint);
   breaking(c,elapsed);
@@ -182,7 +203,7 @@ final class NewsBannerView extends View {
   else{
    long markerElapsed=Math.max(0,elapsed-(regional?1650:0));
    float marker=regional&&motionEnabled()&&elapsed>=1650?TvEffectsController.phase(markerElapsed,550):1f;
-   mapInset.draw(c,pages[index].alert,brand,accent,marker);
+   mapInset.draw(c,pages[index].alert,brand,accent,marker,seismicProgress(elapsed));
   }
   c.restoreToCount(mapLayer);c.restoreToCount(placement);
  }
