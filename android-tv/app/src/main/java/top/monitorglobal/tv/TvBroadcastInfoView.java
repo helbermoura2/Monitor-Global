@@ -490,7 +490,7 @@ final class TvBroadcastInfoView extends View {
  }
  private boolean mapLoading(){return weatherMapLoading.getAsBoolean()||kind==SATELLITE&&satelliteStatus.startsWith("Consultando");}
  private void drawSatelliteNews(Canvas c,WeatherSatelliteClient.Frame frame){
-  if(frame!=null&&frame.isStorm()){eventCategory(c,"STORM","INPE / CAPPI");primary(c,"NÚCLEO INTENSO · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),142,28,foreground,705);label(c,"Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.storm.movement()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis()),142,88,16,0xffb8d2df,data,705);return;}
+  if(frame!=null&&frame.isStorm()){eventCategory(c,"STORM","INPE / CAPPI");primary(c,(frame.storm.hailPossible()?"GRANIZO POSSÍVEL · ":"NÚCLEO INTENSO · ")+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),142,28,foreground,705);label(c,"Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.storm.movement()+" · "+(frame.storm.hailPossible()?"NÃO CONFIRMADO · ":"")+InfraredPlan.timing(frame.at,System.currentTimeMillis()),142,88,16,0xffb8d2df,data,705);return;}
   if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());primary(c,"RADAR OBSERVADO · "+frame.scope.name,142,28,foreground,705);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
   eventCategory(c,"SATÉLITE","GOES-EAST");
   primary(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,28,foreground,705);
@@ -524,7 +524,7 @@ final class TvBroadcastInfoView extends View {
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,displayed.storm.movement()+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
-   label(c,"INPE · deslocamento observado",8,232,9,0xffd3d7da,data,184);
+   label(c,displayed.storm.hailPossible()?"GRANIZO POSSÍVEL · NÃO CONFIRMADO":"INPE · deslocamento observado",8,232,8,0xffd3d7da,data,184);
   }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
    label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
