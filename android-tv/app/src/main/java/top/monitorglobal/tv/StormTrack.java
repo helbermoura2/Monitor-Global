@@ -1,18 +1,19 @@
 package top.monitorglobal.tv;
 import java.util.*;
 
-/** Conservative object tracking of actual reflectivity; no extrapolation, hail or official warning. */
+/** Conservative object tracking of actual reflectivity; no extrapolation or official warning; high reflectivity is only a hail-possibility indicator. */
 final class StormTrack {
  static final int MIN_PIXELS=9,MAX_OBJECTS=80;
  static final long MAX_AGE=45*60000L,MIN_INTERVAL=3*60000L,MAX_INTERVAL=20*60000L;
  static final double MAX_SPEED=150,THRESHOLD=40,NOTICE_PEAK=50;
- final double previousLon,previousLat,lon,lat,peak,speed,bearing,area;final long at,previousAt;
+ final double previousLon,previousLat,lon,lat,peak,previousPeak,speed,bearing,area;final long at,previousAt;
  StormTrack(Cell a,Cell b,long previousAt,long at){
-  previousLon=a.lon;previousLat=a.lat;lon=b.lon;lat=b.lat;peak=b.peak;area=b.area;this.at=at;this.previousAt=previousAt;
+  previousLon=a.lon;previousLat=a.lat;lon=b.lon;lat=b.lat;peak=b.peak;previousPeak=a.peak;area=b.area;this.at=at;this.previousAt=previousAt;
   double d=distance(a.lat,a.lon,b.lat,b.lon);speed=d*3600000/(at-previousAt);
   double p=Math.toRadians(a.lat),q=Math.toRadians(b.lat),l=Math.toRadians(b.lon-a.lon);
   bearing=d<.5?Double.NaN:(Math.toDegrees(Math.atan2(Math.sin(l)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(l)))+360)%360;
  }
+ boolean hailPossible(){return peak>=60&&previousPeak>=60;}
  String direction(){return Double.isFinite(bearing)?new String[]{"N","NE","L","SE","S","SO","O","NO"}[(int)Math.round(bearing/45)%8]:"indefinida";}
  String movement(){return String.format(Locale.ROOT,"%.0f km/h · %s",speed,direction());}
  boolean fresh(long now){return at<=now&&now-at<=MAX_AGE&&previousAt>0&&at-previousAt>=MIN_INTERVAL&&at-previousAt<=MAX_INTERVAL;}
