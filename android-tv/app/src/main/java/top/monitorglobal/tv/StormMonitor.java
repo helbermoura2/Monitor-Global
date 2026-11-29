@@ -5,9 +5,9 @@ import android.provider.Settings;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 
-/** One candidate per 30 minutes; no competing overlays, no forecast-triggered warning. */
+/** Bounded national rotation; no competing overlays, no forecast-triggered warning. */
 final class StormMonitor implements AutoCloseable {
- static final long INTERVAL=30*60000L,COOLDOWN=60*60000L,DURATION=15000;
+ static final long INTERVAL=15*60000L,COOLDOWN=60*60000L,GLOBAL_GAP=5*60000L,DURATION=15000;
  private final Context c;private final BooleanSupplier allowed;private final Handler main=new Handler(Looper.getMainLooper());private final Banner banner;
  private ExecutorService worker;private NationalStormClient client;private WeatherSatelliteClient.Frame frame;private boolean closed,started,busy;private int generation;private final Runnable pulse=()->tick();
  StormMonitor(Context c,BooleanSupplier allowed){this.c=c;this.allowed=allowed;banner=new Banner(c);}
@@ -29,16 +29,17 @@ final class StormMonitor implements AutoCloseable {
     if(ready==null){Prefs.get(c).edit().putString("stormStatus","Catálogo nacional indisponível · sem conclusão sobre tempestades").apply();return;}
     Prefs.get(c).edit().putString("stormCursor",ready.cursor).putString("stormStatus",ready.status).apply();
     if(ready.frame==null)return;
-    long current=System.currentTimeMillis(),delivered=Prefs.get(c).getLong("stormNoticeAt",0);String id=ready.cursor+"|"+ready.frame.at;
-    if(!enabled()||!allowed.getAsBoolean()||!ready.frame.storm.fresh(current)||id.equals(Prefs.get(c).getString("stormNoticeKey",""))||delivered<=current&&current-delivered<COOLDOWN){ready.frame.close();return;}
+    long current=System.currentTimeMillis(),delivered=Prefs.get(c).getLong("stormNoticeAt",0);String id=ready.cursor+"|"+ready.frame.at;String radarKey="stormNoticeAt:"+ready.cursor;long radarDelivered=Prefs.get(c).getLong(radarKey,0);
+    if(!enabled()||!allowed.getAsBoolean()||!ready.frame.storm.fresh(current)||id.equals(Prefs.get(c).getString("stormNoticeKey",""))||!canNotify(current,delivered,radarDelivered)){ready.frame.close();return;}
     frame=ready.frame;
     if(!banner.showSatellite(frame,"",DURATION,this::hide)){hide();return;}
-    Prefs.get(c).edit().putString("stormNoticeKey",id).putLong("stormNoticeAt",current).apply();
+    Prefs.get(c).edit().putString("stormNoticeKey",id).putLong("stormNoticeAt",current).putLong(radarKey,current).apply();
     // The banner also dismisses normally; this bounds ownership even if drawing never starts.
     main.postDelayed(()->{if(frame==ready.frame)hide();},DURATION+3000);
    });
   });
  }
+ static boolean canNotify(long now,long lastAny,long lastRadar){return (lastAny<=0||lastAny>now||now-lastAny>=GLOBAL_GAP)&&(lastRadar<=0||lastRadar>now||now-lastRadar>=COOLDOWN);}
  void hide(){generation++;if(client!=null){client.close();client=null;busy=false;}banner.hide();if(frame!=null){frame.close();frame=null;}}
  public void close(){closed=true;main.removeCallbacksAndMessages(null);hide();if(worker!=null)worker.shutdownNow();}
 }
