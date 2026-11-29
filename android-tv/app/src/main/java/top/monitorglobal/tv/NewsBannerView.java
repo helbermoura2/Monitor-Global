@@ -198,7 +198,7 @@ final class NewsBannerView extends View {
   if(mapInset==null||mapReveal<=0||mapSpace==0)return;
   int placement=MapInset.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,mapBelow,mapReveal,effects.full());
   int mapLayer=mapReveal<1?c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
-  boolean fading=effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS;
+  boolean fading=root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS;
   if(fading){float t=effects.pageProgress(fadeElapsed);int layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,(int)(255*(1-t)));mapInset.draw(c,pages[(index+pages.length-1)%pages.length].alert,brand,accent);c.restoreToCount(layer);layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,(int)(255*t));mapInset.draw(c,pages[index].alert,brand,accent);c.restoreToCount(layer);}
   else{
    long markerElapsed=Math.max(0,elapsed-(regional?1650:0));
