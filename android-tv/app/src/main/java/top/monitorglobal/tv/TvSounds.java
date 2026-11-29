@@ -97,7 +97,7 @@ final class TvSounds {
   PowerManager power=context.getSystemService(PowerManager.class);
   if(power!=null&&!power.isInteractive())return;
   if(!TvSoundPattern.canReplace(active,preview,cue,test))return;
-  clear();preview=test;active=cue;
+  TvNarration.interruptPlaying();clear();preview=test;active=cue;
   final int token=generation;
   if(manager==null||manager.getStreamVolume(AudioManager.STREAM_MUSIC)==0){
    status("Som: volume de mídia da TV está zerado ou indisponível.");

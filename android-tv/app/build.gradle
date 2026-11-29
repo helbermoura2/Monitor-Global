@@ -14,8 +14,8 @@ android {
   // Cotação horária Yahoo BRL=X: painel nativo, sem WebView nem sobreposição externa.
   // Câmbio internacional e Brent possuem consultas/sessões independentes.
   // Fim de semana no Brasil não é confundido com abertura da referência global.
-  versionCode 10170
-  versionName '1.0.170'
+  versionCode 10171
+  versionName '1.0.171'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
@@ -30,6 +30,8 @@ android {
   release { minifyEnabled false; debuggable false; resValue 'string', 'app_name', 'Argos Orbis TV' }
  }
  sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/weatherSatellite')
+ sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/newsNarration')
+ androidResources { noCompress += ['wav'] }
  lint { abortOnError true }
 }
 // QR encoding is local; no camera permission or remote QR service.
@@ -67,3 +69,12 @@ tasks.named('preBuild').configure { dependsOn 'prepareWeatherSatellite' }
 
 
 
+
+tasks.register('prepareNewsNarration', Exec) {
+ def script = file('../tools/generate_news_narration.py')
+ def output = layout.buildDirectory.dir('generated/newsNarration/narration')
+ inputs.file(script)
+ outputs.dir(output)
+ commandLine 'python3', script.absolutePath, output.get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn 'prepareNewsNarration' }
