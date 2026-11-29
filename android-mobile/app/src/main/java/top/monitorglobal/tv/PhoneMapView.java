@@ -206,7 +206,7 @@ final class PhoneMapView extends FrameLayout {
 
  void setEvents(List<Alert> values){
   if(closed)return;events.clear();JSONArray payload=new JSONArray();int accepted=0;
-  if(values!=null)for(Alert event:values){if(event==null||event.id==null||event.id.isEmpty()||event.id.length()>1400)continue;if(accepted++>=120)break;events.put(event.id,event.copy());}
+  if(values!=null)for(Alert event:values){if(event==null||event.id==null||event.id.isEmpty()||event.id.length()>1400)continue;if(accepted++>=600)break;events.put(event.id,event.copy());}
   for(Alert event:events.values()){if(!MapFrame.located(event.originLongitude,event.originLatitude))continue;
    try{payload.put(new JSONObject().put("id",event.id).put("kind",event.kind).put("state",event.state).put("issuedAt",event.issuedAt).put("title",event.title).put("longitude",event.originLongitude).put("latitude",event.originLatitude).put("magnitude",Double.isFinite(event.magnitude)?event.magnitude:JSONObject.NULL).put("depth",Double.isFinite(event.depth)?event.depth:JSONObject.NULL).put("eventTime",event.eventTime).put("source",event.source).put("countryCode",event.countryCode));}catch(JSONException ignored){}
   }

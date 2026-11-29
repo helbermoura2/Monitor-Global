@@ -107,6 +107,14 @@ public class PhoneActivityTest {
   }
   activity.onBackPressed();assertTrue(texts(root()).contains("Monitoramento agora"));
  }
+ @Test public void quakeVolumeRetainsDistinctNearbyUsgsEvents()throws Exception{
+  Alert origin=quake();origin.source="USGS";origin.provider="USGS";origin.officialEventId="nc123";
+  Alert a=new Alert("nc124","earthquake","v","M1,1","","earthquake",origin.eventTime+1000,origin.eventTime+1000,false);
+  a.source="USGS";a.provider="USGS";a.officialEventId=a.id;a.originLongitude=origin.originLongitude+.001;a.originLatitude=origin.originLatitude;a.magnitude=1.1;a.depth=5;
+  Alert b=new Alert("nc125","earthquake","v","M1,2","","earthquake",origin.eventTime+2000,origin.eventTime+2000,false);
+  b.source="USGS";b.provider="USGS";b.officialEventId=b.id;b.originLongitude=a.originLongitude;b.originLatitude=a.originLatitude;b.magnitude=1.2;b.depth=6;
+  PhoneQuakeVolume v=new PhoneQuakeVolume(activity,origin,java.util.Arrays.asList(a,b,a.copy()));assertEquals(2,v.nearby().size());
+ }
  @Test public void quakeVolumePanelCanChangeProjectionAndClose()throws Exception{
   activity.applySnapshot(data());root().findViewWithTag("event-sample").performClick();
   named(root(),"Subsolo 3D").performClick();

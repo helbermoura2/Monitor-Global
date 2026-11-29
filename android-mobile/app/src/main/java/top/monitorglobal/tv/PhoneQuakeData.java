@@ -35,7 +35,11 @@ final class PhoneQuakeData {
   return new JSONObject(new String(read(url,1_500_000),StandardCharsets.UTF_8));
  }
  static List<Alert> catalog(String url)throws IOException,JSONException{
-  JSONArray features=json(url).getJSONArray("features");List<Alert> events=new ArrayList<>();
+  return parseCatalog(json(url));
+ }
+ static List<Alert> parseCatalog(JSONObject root)throws JSONException{
+  if(!"FeatureCollection".equals(root.optString("type")))throw new JSONException("Catálogo inválido");
+  JSONArray features=root.getJSONArray("features");if(features.length()>2000)throw new JSONException("Catálogo extenso");List<Alert> events=new ArrayList<>();
   for(int i=0;i<features.length();i++){
    JSONObject feature=features.optJSONObject(i);
    if(feature==null)continue;
@@ -46,13 +50,29 @@ final class PhoneQuakeData {
    double lon=coords.optDouble(0),lat=coords.optDouble(1),mag=properties.optDouble("mag");
    long time=properties.optLong("time");
    String id=feature.optString("id");
-   if(!id.matches("[a-zA-Z0-9]{3,40}")||!MapFrame.located(lon,lat)||!Double.isFinite(mag)||time<=0)continue;
+   if(!id.matches("[a-zA-Z0-9]{3,40}")||!MapFrame.located(lon,lat)||!Double.isFinite(mag)||mag< -3||mag>10||time<=0)continue;
    String place=properties.isNull("place")?"Localização do catálogo USGS":properties.optString("place");
-   Alert event=new Alert(id,"earthquake",Long.toString(properties.optLong("updated",time)),place,"","earthquake",time,time,true);
-   event.source="USGS";event.officialEventId=id;event.originLongitude=lon;event.originLatitude=lat;
+   Alert event=new Alert(id,"earthquake",Long.toString(properties.optLong("updated",time)),String.format(Locale.forLanguageTag("pt-BR"),"M%.1f · %s",mag,place),"","earthquake",time,time,false);
+   event.source="USGS";event.provider="USGS";event.officialEventId=id;event.aliases.add("USGS:"+id);event.originTime=time;event.originLongitude=lon;event.originLatitude=lat;
    event.depth=coords.optDouble(2);event.magnitude=mag;events.add(event);
   }
   return events;
+ }
+ static String usgsId(Alert a){
+  for(String alias:a.aliases)if(alias.startsWith("USGS:")&&alias.substring(5).matches("[A-Za-z0-9]{3,40}"))return alias.substring(5);
+  if(("USGS".equalsIgnoreCase(a.provider)||"USGS".equalsIgnoreCase(a.source))&&a.officialEventId.matches("[A-Za-z0-9]{3,40}"))return a.officialEventId;
+  if(a.id.startsWith("USGS:")&&a.id.substring(5).matches("[A-Za-z0-9]{3,40}"))return a.id.substring(5);
+  return "";
+ }
+ static boolean sameEvent(Alert a,Alert b){
+  if(!a.kind.equals(b.kind))return false;
+  if(a.id.equals(b.id))return true;
+  String x=usgsId(a),y=usgsId(b);
+  if(!x.isEmpty()&&!y.isEmpty())return x.equals(y);
+  for(String id:a.aliases)if(!id.isEmpty()&&b.aliases.contains(id))return true;
+  if(!MapFrame.located(a.originLongitude,a.originLatitude)||!MapFrame.located(b.originLongitude,b.originLatitude)||!Double.isFinite(a.magnitude)||!Double.isFinite(b.magnitude))return false;
+  if(!a.provider.isEmpty()&&a.provider.equalsIgnoreCase(b.provider))return false;
+  return Math.abs(a.eventTime-b.eventTime)<=10000L&&Math.abs(a.magnitude-b.magnitude)<=.3&&distance(a.originLatitude,a.originLongitude,b.originLatitude,b.originLongitude)<=8;
  }
  // ShakeMap rupture files encode depth in kilometres, positive down.
  static List<List<double[]>> rupture(Alert origin,List<Alert> matches)throws IOException,JSONException{

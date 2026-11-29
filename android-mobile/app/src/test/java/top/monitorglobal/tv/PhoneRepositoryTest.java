@@ -70,6 +70,17 @@ public class PhoneRepositoryTest {
   assertEquals(1,Collections.frequency(f.paths,PhoneRepository.SKY));
   assertNull(repository.snapshot(now+75*60000L).sky);
  }
+ private JSONObject usgs(String id,double mag,long at)throws Exception{
+  return new JSONObject().put("id",id).put("properties",new JSONObject().put("type","earthquake").put("mag",mag).put("time",at).put("place","California")).put("geometry",new JSONObject().put("coordinates",new JSONArray(Arrays.asList(-120,35,8))));
+ }
+ @Test public void globalM5CatalogIsIndependentAndRetainsDistinctCloseEvents()throws Exception{
+  Fake f=ready();f.put(PhoneRepository.GLOBAL,new JSONObject().put("type","FeatureCollection").put("features",new JSONArray().put(usgs("nc123",5,now-86400000)).put(usgs("nc124",5.1,now-86400000+1000)).put(usgs("nc125",4.9,now-60000)).put(usgs("nc126",5.3,now-8*86400000L))));
+  PhoneRepository repo=new PhoneRepository(f,true);PhoneRepository.Snapshot snapshot=repo.refresh(now);
+  assertEquals(3,snapshot.events.size());assertTrue(snapshot.events.stream().anyMatch(a->a.id.equals("nc123")&&!a.eligible));assertTrue(snapshot.events.stream().anyMatch(a->a.id.equals("nc124")));assertFalse(snapshot.events.stream().anyMatch(a->a.id.equals("nc125")));assertTrue(snapshot.feedStatus.contains("USGS M5+ atualizado"));
+  repo.refresh(now+60000);assertEquals(1,Collections.frequency(f.paths,PhoneRepository.GLOBAL));
+  PhoneRepository restored=new PhoneRepository(new Fake(),true);restored.importCache(repo.exportCache(),now+60000);assertEquals(3,restored.snapshot(now+60000).events.size());assertTrue(restored.snapshot(now+60000).feedStatus.contains("USGS M5+ salvo"));
+  assertEquals(1,restored.snapshot(now+8*86400000L).events.size());
+ }
  @Test public void etagHeaderRejectsNewlines()throws Exception{
   assertEquals("",new PhoneRepository.Response(200,"{}","bad\r\nvalue").etag);
   try{new PhoneRepository.HttpTransport().get("https://untrusted.example", "",100);fail("route restriction");}catch(IOException expected){}
