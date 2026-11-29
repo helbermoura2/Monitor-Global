@@ -262,7 +262,7 @@ jobs:
 
 
   publish-stable:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_stable == true && github.repository == 'helbermoura2/Monitor-Global'
+    if: github.ref == 'refs/heads/main' && github.repository == 'helbermoura2/Monitor-Global' && ((github.event_name == 'workflow_dispatch' && inputs.publish_stable == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-mobile-stable]')))
     needs: [build, rain-service]
     runs-on: ubuntu-latest
     permissions:
@@ -301,7 +301,7 @@ jobs:
           notes='Argos Orbis para Android — canal estável. Atualização pelo próprio aplicativo, com validação de pacote, versão, SHA-256 e certificado. A instalação sempre depende da confirmação do Android.\n'
           pathlib.Path('stable-notes.md').write_text(notes)
           PY
-      - name: Publish stable release only after explicit manual dispatch
+      - name: Publish stable release only after explicit release authorization
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
