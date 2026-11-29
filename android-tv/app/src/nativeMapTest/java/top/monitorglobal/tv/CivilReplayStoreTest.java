@@ -35,6 +35,16 @@ public class CivilReplayStoreTest {
   assertEquals("severity-2",CivilReplayStore.last(context,"Extreme").id);
   assertEquals("severity-1",CivilReplayStore.last(context,"Severe").id);
  }
+ @Test public void delayedOfficialNoticeCannotReplaceNewerHistory(){
+  long now=System.currentTimeMillis();
+  for(String severity:new String[]{"Severe","Extreme"}){
+   String issuer="Defesa Civil Estadual de São Paulo";
+   String text="Alerta de chuva intensa recebido no monitoramento oficial";
+   CivilReplayStore.remember(context,new DefesaCivilSp.Notice("newer",issuer,text,severity,now-1000,now+10000));
+   CivilReplayStore.remember(context,new DefesaCivilSp.Notice("delayed",issuer,text,severity,now-2000,now+10000));
+   assertEquals("newer",CivilReplayStore.last(context,severity).id);
+  }
+ }
  @Test public void expiredRecordCanReplayOnlyAsHistoryUpToSevenDays()throws Exception{
   long now=System.currentTimeMillis(),sent=now-3600_000;
   JSONObject old=new JSONObject().put("id","old-severe")

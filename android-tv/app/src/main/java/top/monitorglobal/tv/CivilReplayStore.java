@@ -25,6 +25,8 @@ final class CivilReplayStore {
  static void remember(Context c,DefesaCivilSp.Notice n){
   long now=System.currentTimeMillis();
   if(!realOfficial(n,now))return;
+  DefesaCivilSp.Notice previous=last(c,n.severity);
+  if(previous!=null&&previous.sent>n.sent)return;
   try{
    JSONObject data=new JSONObject();
    data.put("id",n.id);data.put("issuer",n.issuer);data.put("message",n.message);

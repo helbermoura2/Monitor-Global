@@ -480,7 +480,7 @@ public final class MonitorService extends Service {
    for(TvCivilPhoneRelay.Event e:events){
     if(e.expiresAt<=now+5000||now-e.receivedAt>5*60000||seen.contains(e.id))continue;
     long duration=Math.min(20000,e.expiresAt-now-1000);
-    if(banner.showCivilPhone(e.notice,duration,()->{activeUntil=0;drain();tryTarget();tryDaily();},e.test,e.firstDevice)){
+    if(banner.showCivilPhone(e.notice,duration,()->{activeUntil=0;drain();tryTarget();tryDaily();},e.test)){
      TvSounds.play(this,TvSoundPattern.civil(e.notice.severity,e.test,false));
      activeUntil=android.os.SystemClock.uptimeMillis()+duration+1000;
      seen.add(e.id);
