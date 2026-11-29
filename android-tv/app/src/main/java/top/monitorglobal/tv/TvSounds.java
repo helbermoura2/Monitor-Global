@@ -43,7 +43,8 @@ final class TvSounds {
   Context app=c.getApplicationContext();
   MAIN.post(()->{if(instance==null)instance=new TvSounds(app);instance.start(cue,test);});
  }
- static void stop(){MAIN.post(()->{if(instance!=null)instance.clear();});}
+ static boolean playing(){return instance!=null&&instance.active!=null;}
+ static void stop(){MAIN.post(()->{TvNarration.stop();if(instance!=null)instance.clear();});}
  static void stopPreview(){MAIN.post(()->{if(instance!=null&&instance.preview)instance.clear();});}
  private void status(String s){Prefs.get(context).edit().putString("soundStatus",s).apply();}
 
