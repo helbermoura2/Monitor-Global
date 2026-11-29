@@ -24,11 +24,13 @@ final class PhoneVolumeShare implements AutoCloseable {
   canvas.drawColor(0xff091722);
   android.content.res.AssetManager assets=view.getContext().getAssets();
   Typeface serif=font(assets,"CormorantGaramond",700,brand);
-  Typeface countryFont=font(assets,"CormorantGaramond",600,serif);
+  Typeface locality=font(assets,"Inter",600,Typeface.DEFAULT_BOLD);
+  Typeface countryFont=font(assets,"Inter",500,Typeface.DEFAULT);
+  Typeface mono=Typeface.create("monospace",Typeface.NORMAL);
   Typeface inter=font(assets,"Inter",500,Typeface.DEFAULT);
   Typeface interBold=font(assets,"Inter",700,Typeface.DEFAULT_BOLD);
   // Georgia resolves to the system serif when unavailable in Android WebView.
-  Typeface magnitudeFont=Typeface.create(Typeface.create("serif",Typeface.NORMAL),700,false);
+  Typeface magnitudeFont=font(assets,"Inter",800,Typeface.DEFAULT_BOLD);
   Bitmap art=null;
   try(InputStream stream=view.getContext().getAssets().open("share/img/argos-share-engraving.webp")){
    art=BitmapFactory.decodeStream(stream);
@@ -52,23 +54,26 @@ final class PhoneVolumeShare implements AutoCloseable {
   canvas.drawRoundRect(706,177,1020,263,13,13,paint);paint.setStyle(Paint.Style.FILL);
   String mag=PhoneActivity.magnitude(event);
   centered(canvas,mag,863,222,70,0xff21170f,magnitudeFont);
-  centered(canvas,"SUBSOLO 3D",95,236,75,GOLD,serif,Paint.Align.LEFT);
-  drawLocation(canvas,PhoneActivity.location(event),serif,countryFont);
+  centered(canvas,"SUBSOLO 3D",95,222,68,GOLD,serif,Paint.Align.LEFT);
+  label(canvas,"OBSERVATÓRIO SISMOLÓGICO",97,256,17,MUTED,interBold,1,570);
+  drawLocation(canvas,PhoneActivity.location(event),locality,countryFont);
 
   String date=BrDates.dateTime(event.eventTime);
   label(canvas,date,76,1430,28,TEXT,interBold,1,480);
   rule(canvas,paint,565,1425,567,1470);
   label(canvas,PhoneActivity.source(event),595,1424,25,TEXT,interBold,2,410);
   rule(canvas,paint,69,1492,1008,1494);
-  label(canvas,PhoneActivity.depth(event).replace("Profundidade: ",""),76,1520,29,TEXT,inter,2,420);
+  label(canvas,Double.isFinite(event.depth)&&event.depth>=0?String.format(Locale.forLanguageTag("pt-BR"),"%.1f km",event.depth):"Não informada",76,1514,43,TEXT,interBold,2,420);
   label(canvas,"PROFUNDIDADE",76,1600,18,MUTED,interBold,1,420);
   rule(canvas,paint,565,1519,567,1621);
   String[] coordinates=coordinates(event).split("  ·  ");
-  label(canvas,coordinates[0],595,1520,29,TEXT,inter,1,410);
-  label(canvas,coordinates[1],595,1557,29,TEXT,inter,1,410);
+  label(canvas,coordinates[0],595,1520,29,TEXT,mono,1,410);
+  label(canvas,coordinates[1],595,1557,29,TEXT,mono,1,410);
   label(canvas,"COORDENADAS",595,1600,18,MUTED,interBold,1,410);
-  label(canvas,"Dourado: sismo selecionado  ·  Azul: sismos próximos",70,1636,18,MUTED,inter,1,940);
-  if(volume.hasRupture())label(canvas,"Geometria da ruptura · USGS",70,1657,15,MUTED,inter,1,940);
+  paint.setColor(0xffffce77);canvas.drawCircle(80,1645,6,paint);label(canvas,"Selecionado",94,1635,19,MUTED,inter,1,240);
+  paint.setColor(0xff4ae3f5);canvas.drawCircle(335,1645,6,paint);label(canvas,"Posteriores",349,1635,19,MUTED,inter,1,245);
+  paint.setColor(0xff89a9c1);canvas.drawCircle(590,1645,6,paint);label(canvas,"Anteriores",604,1635,19,MUTED,inter,1,220);
+  label(canvas,"Proximidade não confirma réplicas"+(volume.hasRupture()?" · Ruptura USGS":""),70,1657,14,MUTED,inter,1,940);
   rule(canvas,paint,69,1674,1008,1676);
   label(canvas,"argosorbis.com.br",78,1711,29,TEXT,interBold,1,400);
   rule(canvas,paint,485,1699,487,1762);
