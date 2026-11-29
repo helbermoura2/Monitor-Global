@@ -31,26 +31,28 @@ final class MapInset {
  static float mapY(MapFrame f,RectF area,double lat){return area.top+f.y(lat)*area.height()/150f;}
  static float slideY(boolean below,float slide){return below?4f-slide:slide;}
  private static float[][] land;
- private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+ private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper()),retries=new android.os.Handler(android.os.Looper.getMainLooper());
  private final ExecutorService worker=Executors.newSingleThreadExecutor(),science=Executors.newSingleThreadExecutor();
  private final IdentityHashMap<Alert,Drawing> ready=new IdentityHashMap<>();
- private volatile boolean closed;private final SatelliteImage satellite=new SatelliteImage();
+ private volatile boolean closed;private final SatelliteImage satellite=new SatelliteImage();private final ShakeMapGrid.Client shakeMap=new ShakeMapGrid.Client();
  private final Context context;private final Runnable invalidate;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Path clip=new Path();
  private static final class Stroke {Path path;int color;Stroke(Path p,int c){path=p;color=c;}}
  private static final int PAINT_STEPS=48,RASTER_WIDTH=200,RASTER_HEIGHT=180;
+ private static final String[] MMI_LABELS={"I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"};
  private static final class Drawing {MapFrame frame;RectF area;Bitmap image;Path land;Bitmap shaking;Path[] reveal;boolean official;int strongest=-1;List<Stroke> shores=new ArrayList<>();Float x,y;boolean partial,tsunami,located;String heading,note;}
  MapInset(Context context,Runnable invalidate){this.context=context.getApplicationContext();this.invalidate=invalidate;clip.addRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,Path.Direction.CW);}
  private void submit(Runnable task){if(closed)return;try{worker.execute(task);}catch(RejectedExecutionException closedDuringSubmit){if(!closed)throw closedDuringSubmit;}}
- void prepare(Alert a){submit(()->{
-  Drawing drawing;try{drawing=build(a,null);}catch(Exception e){drawing=new Drawing();drawing.tsunami=a.kind.equals("tsunami");drawing.partial=true;}
+ void prepare(Alert a){prepare(a,true);}
+ void prepare(Alert a,boolean intensity){submit(()->{
+  Drawing drawing;try{drawing=build(a,null,intensity);}catch(Exception e){drawing=new Drawing();drawing.tsunami=a.kind.equals("tsunami");drawing.partial=true;}
   drawing.heading=a.kind.equals("weather")?"MAPA · LIBERDADE / SP":a.kind.equals("tsunami")?NewsBannerView.tsunamiLabel(a.state).split(" · ")[0]:a.compact?"EPICENTRO · SISMO REGIONAL":"LOCAL DO EPICENTRO";
   drawing.note=!drawing.located?"Localização indisponível":a.kind.equals("weather")?"Local de referência · sem dados de radar":drawing.tsunami?(drawing.partial?"Referência parcial · consulte o boletim":"Costas citadas · não representa inundação"):"Referência geográfica · Natural Earth";
   Drawing value=drawing;main.post(()->{
    if(closed){recycle(value.shaking);return;}
    install(a,value);
    if(value.frame!=null)loadBasemap(a,value);
-   if(SeismicInsetModel.valid(a)&&!ShakeMapGrid.eventId(a).isEmpty())requestOfficial(a,0);
+   if(intensity&&SeismicInsetModel.valid(a)&&!ShakeMapGrid.eventId(a).isEmpty())requestOfficial(a,0);
   });
  });}
  private void install(Alert a,Drawing value){
@@ -69,8 +71,8 @@ final class MapInset {
  private void requestOfficial(Alert a,int attempt){
   if(closed||!ready.containsKey(a))return;
   try{science.execute(()->{
-   ShakeMapGrid grid=ShakeMapGrid.load(a);Drawing result=null;
-   if(grid!=null&&!closed)try{result=build(a,grid);}catch(Exception ignored){}
+   ShakeMapGrid grid=shakeMap.load(a);Drawing result=null;
+   if(grid!=null&&!closed)try{result=build(a,grid,true);}catch(Exception ignored){}
    Drawing value=result;
    main.post(()->{
     if(closed||!ready.containsKey(a)){if(value!=null)recycle(value.shaking);return;}
@@ -79,7 +81,7 @@ final class MapInset {
      install(a,value);loadBasemap(a,value);
     }else{
      if(value!=null)recycle(value.shaking);
-     if(attempt==0)main.postDelayed(()->requestOfficial(a,1),12000);
+     if(attempt==0)retries.postDelayed(()->requestOfficial(a,1),12000);
     }
    });
   });}catch(RejectedExecutionException ignored){}
@@ -91,7 +93,7 @@ final class MapInset {
   for(int i=0;i<out.length;i++){JSONArray pts=rings.getJSONArray(i);out[i]=new float[pts.length()*2];for(int j=0;j<pts.length();j++){out[i][j*2]=(float)pts.getJSONArray(j).getDouble(0);out[i][j*2+1]=(float)pts.getJSONArray(j).getDouble(1);}}
   land=out;return out;
  }
- private Drawing build(Alert a,ShakeMapGrid grid) throws Exception {
+ private Drawing build(Alert a,ShakeMapGrid grid,boolean intensity) throws Exception {
   Drawing d=new Drawing();d.tsunami=a.kind.equals("tsunami");MapFrame f=null;JSONObject map=null;
   if(d.tsunami&&!a.mapJson.isEmpty())map=new JSONObject(a.mapJson);
   else if(d.tsunami&&a.id.startsWith("demo-")){
@@ -125,7 +127,7 @@ final class MapInset {
    d.shores.add(new Stroke(path,Color.parseColor(line.getString("color"))));
   }}
   if(d.tsunami&&d.shores.isEmpty())d.partial=true;
-  if(SeismicInsetModel.valid(a))prepareShaking(d,a,grid);
+  if(intensity&&SeismicInsetModel.valid(a))prepareShaking(d,a,grid);
   return d;
  }
  private static void prepareShaking(Drawing d,Alert a,ShakeMapGrid grid){
@@ -192,9 +194,8 @@ final class MapInset {
   fit(c,intensity?(d.official?(mode.isEmpty()?"USGS SHAKEMAP · MMI":mode+" · SHAKEMAP"):(mode.isEmpty()?"INTENSIDADE EST. · MMI":mode+" · MMI EST.")):d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
   String note=d==null?"Preparando mapa…":d.note;
   if(intensity){
-   final String[] labels={"I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"};
    int n=Math.max(2,Math.min(12,d.strongest+1));float w=184f/(n-1);
-   for(int i=1;i<n;i++){paint.setColor(SeismicInsetModel.mmiColor(i+1)|0xff000000);c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);fit(c,labels[i],8+(i-1)*w,226,8,font,Color.WHITE,w);}
+   for(int i=1;i<n;i++){paint.setColor(SeismicInsetModel.mmiColor(i+1)|0xff000000);c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);fit(c,MMI_LABELS[i],8+(i-1)*w,226,8,font,Color.WHITE,w);}
 
    fit(c,a.title,8,238,10,font,0xffd3d7da,184);
    fit(c,(d.official?"USGS · distribuição oficial":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,247,8,font,0xffd3d7da,184);
@@ -213,5 +214,5 @@ final class MapInset {
   paint.setColor(core);paint.setStrokeWidth(.65f);c.drawPath(s.path,paint);
   paint.setAlpha(255);paint.setStrokeCap(Paint.Cap.BUTT);paint.setStrokeJoin(Paint.Join.MITER);
  }
- void close(){closed=true;satellite.close();worker.shutdownNow();science.shutdownNow();for(Drawing d:ready.values()){recycle(d.shaking);recycle(d.image);}ready.clear();}
+ void close(){if(closed)return;closed=true;retries.removeCallbacksAndMessages(null);shakeMap.close();satellite.close();worker.shutdownNow();science.shutdownNow();for(Drawing d:ready.values()){recycle(d.shaking);recycle(d.image);}ready.clear();}
 }
