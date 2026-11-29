@@ -4,13 +4,20 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -36,28 +43,63 @@ final class SeismicReplayPreview {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(activity, 28), dp(activity, 16), dp(activity, 28), dp(activity, 12));
-        root.setBackgroundColor(0xff071522);
-        addText(root, "TESTE DE REPLAY  ·  YELIZOVO, RÚSSIA  ·  M6,7", 26, Color.WHITE);
-        addText(root, "28/11/2026 · 10:15 BRT   |   Profundidade de 191 km", 18, 0xffbbcad9);
+        root.setBackgroundColor(0xff030405);
+        LinearLayout header = new LinearLayout(activity);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        root.addView(header);
+        ImageView brand = new ImageView(activity);
+        brand.setImageResource(R.drawable.ic_monitor);
+        header.addView(brand, new LinearLayout.LayoutParams(dp(activity, 38), dp(activity, 38)));
+        LinearLayout titles = new LinearLayout(activity);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(activity, 10), 0, 0, 0);
+        header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+        addText(titles, "ARGOS ORBIS", 22, 0xffe0be85);
+        addText(titles, "REPLAY SÍSMICO  ·  TESTE", 14, 0xffaab3bf);
+
+        LinearLayout body = new LinearLayout(activity);
+        LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        bodyParams.topMargin = dp(activity, 12);
+        root.addView(body, bodyParams);
         ReplayMap map = new ReplayMap(activity);
-        root.addView(map, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView status = addText(root, "Carregando a reprodução…", 18, Color.WHITE);
+        map.setBackground(surface(activity, 0xff0a1621, 0xff364457));
+        map.setClipToOutline(true);
+        body.addView(map, new LinearLayout.LayoutParams(0, -1, 1));
+
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 10));
+        panel.setBackground(surface(activity, 0xff0e1219, 0xff34373e));
+        LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(dp(activity, 240), -1);
+        panelParams.leftMargin = dp(activity, 12);
+        body.addView(panel, panelParams);
+        addText(panel, "MAGNITUDE", 13, 0xffb6beca);
+        addText(panel, "M6,7", 40, 0xffe0be85).setTypeface(Typeface.DEFAULT_BOLD);
+        addText(panel, "Yelizovo, Rússia", 22, Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
+        addText(panel, "28/11/2026 · 10:15 BRT", 15, 0xffc0c8d1);
+        addText(panel, "Profundidade de 191 km", 15, 0xffc0c8d1);
+        TextView clock = addText(panel, "Preparando replay…", 21, Color.WHITE);
+        clock.setPadding(0, dp(activity, 12), 0, 0);
+        TextView status = addText(panel, "Carregando modelo", 14, 0xffb6beca);
+        addText(panel, "●  Onda P estimada", 14, P_COLOR);
+        addText(panel, "●  Onda S estimada", 14, S_COLOR);
+
         LinearLayout controls = new LinearLayout(activity);
+        controls.setGravity(android.view.Gravity.END);
         root.addView(controls);
-        Button restart = new Button(activity);
-        restart.setText("Recomeçar");
+        Button restart = action(controls, "Recomeçar");
         restart.setEnabled(false);
-        restart.setOnClickListener(view -> map.restart());
-        controls.addView(restart);
-        Button close = new Button(activity);
-        close.setText("Fechar");
+        restart.setOnClickListener(view -> map.startAt(0));
+        Button skip = action(controls, "Ir às ondas");
+        skip.setEnabled(false);
+        skip.setOnClickListener(view -> map.startAt(map.firstArrival()));
+        Button close = action(controls, "Fechar");
         close.setOnClickListener(view -> dialog.dismiss());
-        controls.addView(close);
         dialog.setContentView(root);
         dialog.setOnDismissListener(unused -> map.stop());
         dialog.show();
         close.requestFocus();
-        map.prepare(status, restart);
+        map.prepare(clock, status, restart, skip);
     }
 
     private static TextView addText(LinearLayout root, String label, int size, int color) {
@@ -69,6 +111,33 @@ final class SeismicReplayPreview {
         return text;
     }
 
+    private static GradientDrawable surface(Context context, int fill, int border) {
+        GradientDrawable surface = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fill, 0xff050609});
+        surface.setCornerRadius(dp(context, 11));
+        surface.setStroke(dp(context, 1), border);
+        return surface;
+    }
+
+    private static Button action(LinearLayout row, String title) {
+        Context context = row.getContext();
+        Button button = new Button(context);
+        button.setText(title);
+        button.setAllCaps(false);
+        button.setTextColor(0xfff2eee8);
+        button.setBackgroundTintList(null);
+        button.setStateListAnimator(null);
+        button.setPadding(dp(context, 15), 0, dp(context, 15), 0);
+        button.setMinHeight(dp(context, 42));
+        button.setBackground(surface(context, 0xff17191e, 0xff414149));
+        button.setOnFocusChangeListener((view, focused) -> view.setBackground(surface(context,
+                focused ? 0xff39291a : 0xff17191e, focused ? 0xffe0be85 : 0xff414149)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.setMargins(dp(context, 8), dp(context, 7), 0, 0);
+        row.addView(button, params);
+        return button;
+    }
+
     private static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
@@ -78,18 +147,24 @@ final class SeismicReplayPreview {
         private final Path coastline = new Path();
         private final Path front = new Path();
         private final MapFrame frame = new MapFrame(147, 170, 48, 59.34);
-        private TextView status;
+        private final SatelliteImage satellite = new SatelliteImage();
+        private final Handler main = new Handler(Looper.getMainLooper());
+        private final RectF area = new RectF();
+        private final RectF imageArea = new RectF();
+        private Bitmap image;
+        private TextView clock, status;
         private long startedAt;
         private int shownSecond = -1;
         private float[][] radii;
-        private boolean stopped;
+        private volatile boolean stopped;
         private float scaleX, scaleY;
 
         ReplayMap(Context context) {
             super(context);
         }
 
-        void prepare(TextView status, Button restart) {
+        void prepare(TextView clock, TextView status, Button restart, Button skip) {
+            this.clock = clock;
             this.status = status;
             Context app = getContext().getApplicationContext();
             new Thread(() -> {
@@ -101,15 +176,24 @@ final class SeismicReplayPreview {
                     JSONObject fixture = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
                     float[][] samples = {readSamples(fixture.getJSONArray("p")), readSamples(fixture.getJSONArray("s"))};
                     float[][] land = MapInset.land(app);
-                    post(() -> {
+                    main.post(() -> {
                         if (stopped) return;
                         buildCoastline(land);
                         radii = samples;
                         restart.setEnabled(true);
-                        restart();
+                        skip.setEnabled(true);
+                        startAt(0);
+                    });
+                    Bitmap basemap = satellite.load(frame);
+                    if (basemap != null) main.post(() -> {
+                        if (stopped) basemap.recycle();
+                        else {
+                            image = basemap;
+                            invalidate();
+                        }
                     });
                 } catch (Exception failure) {
-                    post(() -> {
+                    main.post(() -> {
                         if (!stopped) status.setText("Modelo do teste indisponível.");
                     });
                 }
@@ -151,46 +235,89 @@ final class SeismicReplayPreview {
             }
         }
 
-        void restart() {
-            startedAt = SystemClock.elapsedRealtime();
+        int firstArrival() {
+            for (int second = 0; second < SECONDS; second++) {
+                if (Float.isFinite(radii[0][second])) return second;
+            }
+            return 0;
+        }
+
+        void startAt(int second) {
+            startedAt = SystemClock.elapsedRealtime() - second * 1000L;
             shownSecond = -1;
             invalidate();
         }
 
         void stop() {
             stopped = true;
+            satellite.close();
+            if (image != null) {
+                image.recycle();
+                image = null;
+            }
         }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            canvas.drawColor(0xff0b273b);
+            canvas.drawColor(0xff08121c);
             if (radii == null || stopped) return;
 
             float time = Math.min(SECONDS, (SystemClock.elapsedRealtime() - startedAt) / 1000f);
             boolean animations = ValueAnimator.areAnimatorsEnabled();
             float displayTime = animations ? time : SECONDS;
-            scaleX = getWidth() / 310f;
-            scaleY = getHeight() / 150f;
+            // Match geographic scale at the epicenter so a circular front
+            // does not stretch with the aspect ratio of the television.
+            double ratio = (frame.east - frame.west) * Math.cos(Math.toRadians(LATITUDE))
+                    / (frame.north - frame.south);
+            float width = (float) Math.min(getWidth(), getHeight() * ratio);
+            float height = (float) (width / ratio);
+            area.set((getWidth() - width) / 2, (getHeight() - height) / 2,
+                    (getWidth() + width) / 2, (getHeight() + height) / 2);
+            scaleX = width / 310f;
+            scaleY = height / 150f;
             canvas.save();
-            canvas.scale(scaleX, scaleY);
+            canvas.clipRect(area);
+            canvas.translate(area.left, area.top);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xff315345);
-            canvas.drawPath(coastline, paint);
-            canvas.restore();
+            if (image != null) {
+                paint.setFilterBitmap(true);
+                imageArea.set(0, 0, width, height);
+                canvas.drawBitmap(image, null, imageArea, paint);
+            } else {
+                canvas.save();
+                canvas.scale(scaleX, scaleY);
+                paint.setColor(0xff242e37);
+                canvas.drawPath(coastline, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(.4f);
+                paint.setColor(0xff465463);
+                canvas.drawPath(coastline, paint);
+                canvas.restore();
+            }
             drawWave(canvas, radiusAt(radii[0], displayTime), P_COLOR);
             drawWave(canvas, radiusAt(radii[1], displayTime), S_COLOR);
             paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xffe0be85);
+            float x = frame.x(LONGITUDE) * scaleX, y = frame.y(LATITUDE) * scaleY;
+            canvas.drawCircle(x, y, dp(getContext(), 5), paint);
             paint.setColor(Color.WHITE);
-            canvas.drawCircle(frame.x(LONGITUDE) * scaleX, frame.y(LATITUDE) * scaleY,
-                    dp(getContext(), 5), paint);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(dp(getContext(), 15));
+            paint.setShadowLayer(dp(getContext(), 3), 0, 0, Color.BLACK);
+            canvas.drawText("Epicentro", x + dp(getContext(), 10), y - dp(getContext(), 8), paint);
+            paint.setTextSize(dp(getContext(), 11));
+            canvas.drawText(image != null ? "Cartografia Esri" : "Cartografia Natural Earth",
+                    dp(getContext(), 8), height - dp(getContext(), 8), paint);
+            paint.clearShadowLayer();
+            canvas.restore();
 
             int second = (int) displayTime;
             if (second != shownSecond) {
                 shownSecond = second;
                 String stage = second == SECONDS ? "Quadro final" : Float.isNaN(radii[0][second])
                         ? "Aguardando a chegada estimada à superfície" : "Ondas estimadas";
-                status.setText(String.format(Locale.ROOT, "+%02d s  ·  %s  |  P azul-claro  ·  S lilás",
-                        second, stage));
+                clock.setText(String.format(Locale.ROOT, "+%02d s", second));
+                status.setText(stage);
             }
             if (animations && time < SECONDS) postInvalidateDelayed(40);
         }
