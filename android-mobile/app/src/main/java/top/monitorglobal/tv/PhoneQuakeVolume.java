@@ -115,6 +115,7 @@ final class PhoneQuakeVolume extends View {
  }
  void exportTourPose(float progress){
   tourProgress=Math.max(0,Math.min(1,progress));
+  if(tourProgress>=1f){yaw=PERSPECTIVE_YAW;tilt=PERSPECTIVE_TILT;return;}
   float tiltPhase=smooth((tourProgress-.12f)/.24f);
   yaw=PERSPECTIVE_YAW*tiltPhase-.40f*(float)Math.sin(Math.PI*smooth((tourProgress-.62f)/.30f));
   tilt=1.56f+(PERSPECTIVE_TILT-1.56f)*tiltPhase;
