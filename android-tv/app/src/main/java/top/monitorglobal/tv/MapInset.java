@@ -126,7 +126,7 @@ final class MapInset {
    }
    for(Stroke s:d.shores){drawNeonCoast(c,s);}paint.setStyle(Paint.Style.FILL);
    if(d.x!=null&&d.y!=null){
-    if(markerProgress<1f){
+    if(markerProgress<1f&&!"earthquake".equals(a.kind)){
      paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f);
      paint.setColor(Color.argb(Math.round(150*(1-markerProgress)),255,112,134));
      c.drawCircle(d.x,d.y,6+12*markerProgress,paint);
