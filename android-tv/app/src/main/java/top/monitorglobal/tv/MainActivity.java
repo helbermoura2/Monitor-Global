@@ -125,7 +125,7 @@ public final class MainActivity extends Activity {
   section("DEFESA CIVIL · HISTÓRICO RECEBIDO DO CELULAR");
   button("Replay · último SEVERO recebido do celular",v->replayCivilReal(true,false));
   button("Replay · último EXTREMO recebido do celular",v->replayCivilReal(true,true));
-  label("Guarda por até sete dias o último aviso real de cada nível recebido pela TV via celular. NÃO é boletim CAP verificado. Replays são históricos, silenciosos e não mostram uma ameaça atual. Simulações não entram no histórico.",14,false);
+  label("Guarda por até sete dias o último aviso real de cada nível recebido pela TV via celular. NÃO é boletim CAP verificado. Replays são históricos, sem sirene e não mostram uma ameaça atual. Simulações não entram no histórico.",14,false);
   section("DIAGNÓSTICO · DEFESA CIVIL");
   button("Diagnóstico · celular → Worker → TV",v->{
    android.content.SharedPreferences p=Prefs.get(this);
@@ -236,7 +236,7 @@ public final class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("Aviso regional salvo na TV")
       .setMessage(RegionalReplayDetails.detail(Prefs.lastTarget(this)))
       .setPositiveButton("Entendi",null).show());
-  label("Replay do último aviso regional real salvo no aparelho. Começa em 10 segundos para você voltar à TV; mostra REPLAY e a data original, sem som ou nova consulta. Alertas prioritários interrompem o replay.",14,false);
+  label("Replay do último aviso regional real salvo no aparelho. Começa em 10 segundos para você voltar à TV; mostra REPLAY e a data original, sem sirene ou nova consulta. Alertas prioritários interrompem o replay.",14,false);
   section("TESTES · AVISO REGIONAL");
   button("Testar aviso menor M5+ (fictício, em 10 s)",v->launch(MonitorService.TEST+"_TARGET"));
   section("METEOROLOGIA, IA E SATÉLITE");
@@ -277,11 +277,12 @@ public final class MainActivity extends Activity {
   section("PREFERÊNCIAS E ROTINA");
   Switch sound=new Switch(this);sound.setText("Sons diferentes por aviso · volume de mídia da TV");sound.setTextColor(Color.WHITE);sound.setTextSize(17);sound.setPadding(12,10,12,10);sound.setChecked(Prefs.get(this).getBoolean("sound",true));sound.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean("sound",checked).apply();if(!checked)TvSounds.stop();});addSwitch(sound);
   button("Configurar e ouvir os sons de cada aviso",v->TvSoundSettings.show(this,()->sound.setChecked(Prefs.get(this).getBoolean("sound",true))));
-  section("NARRAÇÃO · VOZ INTEGRADA");
-  Switch narration=new Switch(this);narration.setText("Narração dos avisos · voz integrada em português");narration.setTextColor(Color.WHITE);narration.setTextSize(17);narration.setPadding(12,10,12,10);narration.setChecked(Prefs.get(this).getBoolean(TvNarration.PREF,false));narration.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean(TvNarration.PREF,checked).apply();if(!checked)TvNarration.stop();});addSwitch(narration);
-  button("Ouvir teste de narração",v->{if(!TvNarration.enabled(this)){new android.app.AlertDialog.Builder(this).setMessage("Ative o som e a narração para ouvir a voz integrada.").setPositiveButton("OK",null).show();return;}TvNarration.announce(this,this,"Teste de narração. Argos Orbis.",true);new android.app.AlertDialog.Builder(this).setTitle("Teste de narração").setMessage("Frase: Teste de narração. Argos Orbis. Se não ouvir com clareza, consulte o diagnóstico abaixo.").setPositiveButton("OK",null).show();});
+  section("NARRAÇÃO · CENTRAL DE ÁUDIO");
+  Switch narration=new Switch(this);narration.setText("Narração dos avisos ao vivo");narration.setTextColor(Color.WHITE);narration.setTextSize(17);narration.setPadding(12,10,12,10);narration.setChecked(TvNarration.enabled(this));narration.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean(TvNarration.PREF,checked).apply();TvNarration.stop();});addSwitch(narration);
+  Switch replayVoice=new Switch(this);replayVoice.setText("Narração dos replays");replayVoice.setTextColor(Color.WHITE);replayVoice.setTextSize(17);replayVoice.setPadding(12,10,12,10);replayVoice.setChecked(Prefs.get(this).getBoolean(TvNarration.REPLAY_PREF,TvNarration.enabled(this)));replayVoice.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean(TvNarration.REPLAY_PREF,checked).apply();TvNarration.stop();});addSwitch(replayVoice);
+  button("Locutor, velocidade, volume e testes",v->TvNarrationSettings.show(this));
   button("Diagnóstico da narração",v->new android.app.AlertDialog.Builder(this).setTitle("Diagnóstico da voz").setMessage(Prefs.get(this).getString("narrationStatus","Nenhum teste de voz executado.")).setPositiveButton("OK",null).show());
-  label("A narração usa áudios em português incluídos no aplicativo. Não precisa instalar voz na TV nem acessar a internet. Replays de eventos reais anunciam Reprise; simulações continuam sem voz.",14,false);
+  label("Thiago, Miro e Razo · 21 frases offline. Replays usam a mesma locução do evento, sem sirene nova. Radar, satélite, infravermelho, consultas por voz e simulações ficam sem narração.",14,false);
   label("Defesa Civil (Severo e Extremo), sismos, tsunami, avisos regionais, chuva, tempo, cotações e resumo diário têm sinais próprios. Ajuste a intensidade e teste cada categoria. Depende do volume de mídia da TV; não toca com a tela desligada. Replays não emitem sirenes; a narração de reprise é opcional.",15,false);
   section("RESUMO AUTOMÁTICO");
   Switch daily=new Switch(this);daily.setText("Resumo automático à meia-noite · horário de Brasília");daily.setTextColor(Color.WHITE);daily.setTextSize(17);daily.setPadding(12,10,12,10);daily.setChecked(Prefs.get(this).getBoolean("dailyAuto",true));daily.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean("dailyAuto",checked).apply();if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);});addSwitch(daily);
@@ -547,7 +548,7 @@ public final class MainActivity extends Activity {
    :(extreme?MonitorService.REPLAY_CIVIL_EXTREME:MonitorService.REPLAY_CIVIL_SEVERE);
   new AlertDialog.Builder(this).setTitle("Reproduzir alerta real "+(extreme?"EXTREMO":"SEVERO"))
    .setMessage("Origem: "+origin+"\nEmitido: "+BrDates.dateTime(notice.sent)
-    +"\n\n"+notice.message+"\n\nReplay histórico, sem som, por 20 segundos. "
+    +"\n\n"+notice.message+"\n\nReplay histórico, sem sirene, por 20 segundos. "
     +"Começa 10 segundos depois da confirmação. Não é um alerta atual.")
    .setNegativeButton("Cancelar",null)
    .setPositiveButton("Reproduzir em 10 s",(d,w)->launch(action)).show();
