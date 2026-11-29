@@ -67,6 +67,9 @@ def standardize(source, target):
 
 def generate(out):
     from piper import PiperVoice, SynthesisConfig
+    import imageio_ffmpeg
+    encoder = imageio_ffmpeg.get_ffmpeg_exe()
+    subprocess.run([encoder, '-version'], check=True, timeout=15, stdout=subprocess.DEVNULL)
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("*.wav"):
         old.unlink()
@@ -87,7 +90,7 @@ def generate(out):
             with wave.open(str(source), "wb") as wav:
                 voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=1.22, noise_scale=0.45, noise_w_scale=0.55))
             standardize(source, normalized)
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(normalized), "-c:a", "libmp3lame", "-b:a", "96k", str(path)], check=True, timeout=30)
+            subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(normalized), "-c:a", "libmp3lame", "-b:a", "96k", str(path)], check=True, timeout=30)
             with wave.open(str(normalized), "rb") as wav:
                 seconds = wav.getnframes() / wav.getframerate()
                 if wav.getnchannels() != 2 or wav.getframerate() != 48000 or wav.getsampwidth() != 2 or not 0.2 <= seconds <= 11:
@@ -106,5 +109,5 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory(prefix="argos-piper-env-") as temp:
             subprocess.run([sys.executable, "-m", "venv", temp], check=True, timeout=120)
             python = pathlib.Path(temp) / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-            subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "piper-tts==1.3.0"], check=True, timeout=240)
+            subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "piper-tts==1.3.0", "imageio-ffmpeg==0.6.0"], check=True, timeout=240)
             subprocess.run([str(python), __file__, str(out), "--generate"], check=True, timeout=600)
