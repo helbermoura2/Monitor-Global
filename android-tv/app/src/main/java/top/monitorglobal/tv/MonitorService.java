@@ -11,9 +11,9 @@ public final class MonitorService extends Service {
  private long nextConfigCheck;private volatile boolean destroyed;private ScheduledExecutorService executor,alexaExecutor,civilPhoneExecutor;private boolean alexaPolling;private ExecutorService historyExecutor;private boolean historyBusy;private final Handler main=new Handler(Looper.getMainLooper());private Banner banner;private final ArrayDeque<Alert> queue=new ArrayDeque<>();private AlertTracker tracker;private FeedClient feed;private boolean draining,polling;private int historyRequest;private Alert activeReal;private Runnable nextReal;private long activeUntil;
  private RainMonitor rain;private BrentMonitor brent;private CompactNotice compact;private boolean targetsEnabled,compactBusy,targetBannerActive;private long targetSettingsRevision;private Runnable targetEnd;private final TargetNoticeQueue targetQueue=new TargetNoticeQueue();
  private DailySummarySchedule daily;private FeedClient.Snapshot pendingDaily;private boolean dailyRunning,dailyBusy;private long dailyRetryAt;private Runnable dailyEnd;
- private final BroadcastReceiver screenChanges=new BroadcastReceiver(){public void onReceive(Context c,Intent intent){RuntimeDiagnostics.resetFrameClock();if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){cancelDemos();TvSounds.stop();stopTarget();rain.hide();brent.hide();interruptDaily();}else{tryTarget();checkDaily();rain.tick();brent.tick();}}};
+ private final BroadcastReceiver screenChanges=new BroadcastReceiver(){public void onReceive(Context c,Intent intent){RuntimeDiagnostics.resetFrameClock();if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){cancelDemos();TvSounds.stop();stopTarget();banner.clearMapOnly();rain.hide();brent.hide();interruptDaily();}else{tryTarget();checkDaily();rain.tick();brent.tick();}}};
  private final Runnable dailyTick=new Runnable(){public void run(){if(destroyed)return;checkDaily();rain.tick();brent.tick();long now=System.currentTimeMillis();main.postDelayed(this,Math.min(Math.min(DailySummarySchedule.delay(now),WeatherForecast.delay(now)),BrentQuote.delay(now,Prefs.get(MonitorService.this).getLong("brentLastSlot",0))));}};
- @Override public void onCreate(){super.onCreate();RuntimeDiagnostics.start(this);banner=new Banner(this);compact=new CompactNotice(this);targetSettingsRevision=Prefs.get(this).getLong("targetSettingsRevision",0);targetsEnabled=Prefs.get(this).getBoolean("targetAlerts",true);tracker=Prefs.tracker(this);feed=new FeedClient();daily=new DailySummarySchedule(Prefs.get(this).getString("dailyDeliveredDay",""));brent=new BrentMonitor(this,()->!destroyed&&!localBusy()&&!daily.displaying()&&!rain.presentationActive());rain=new RainMonitor(this,()->!destroyed&&!localBusy()&&!daily.displaying()&&!brent.showing());rain.setManualFinished(this::stopIfIdle);IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenChanges,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenChanges,filter);NotificationManager n=getSystemService(NotificationManager.class);NotificationChannel service=new NotificationChannel("monitoring","Monitoramento contínuo",NotificationManager.IMPORTANCE_LOW);service.setSound(null,null);n.createNotificationChannel(service);NotificationChannel alerts=new NotificationChannel("alerts","Terremotos e tsunami",NotificationManager.IMPORTANCE_HIGH);alerts.setSound(null,null);n.createNotificationChannel(alerts);}
+ @Override public void onCreate(){super.onCreate();RuntimeDiagnostics.start(this);banner=new Banner(this);compact=new CompactNotice(this);targetSettingsRevision=Prefs.get(this).getLong("targetSettingsRevision",0);targetsEnabled=Prefs.get(this).getBoolean("targetAlerts",true);tracker=Prefs.tracker(this);feed=new FeedClient();daily=new DailySummarySchedule(Prefs.get(this).getString("dailyDeliveredDay",""));brent=new BrentMonitor(this,()->!destroyed&&!localBusy()&&!banner.mapOnly()&&!daily.displaying()&&!rain.presentationActive());rain=new RainMonitor(this,()->!destroyed&&!localBusy()&&!banner.mapOnly()&&!daily.displaying()&&!brent.showing());rain.setManualFinished(this::stopIfIdle);IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenChanges,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenChanges,filter);NotificationManager n=getSystemService(NotificationManager.class);NotificationChannel service=new NotificationChannel("monitoring","Monitoramento contínuo",NotificationManager.IMPORTANCE_LOW);service.setSound(null,null);n.createNotificationChannel(service);NotificationChannel alerts=new NotificationChannel("alerts","Terremotos e tsunami",NotificationManager.IMPORTANCE_HIGH);alerts.setSound(null,null);n.createNotificationChannel(alerts);}
  @Override public int onStartCommand(Intent intent,int flags,int startId){String action=intent==null?START:intent.getAction();if(STOP.equals(action)){Prefs.get(this).edit().putBoolean("enabled",false).apply();stopSelf();return START_NOT_STICKY;}
   Notification notification=new Notification.Builder(this,"monitoring").setSmallIcon(top.monitorglobal.tv.R.drawable.ic_monitor).setContentTitle("Argos Orbis TV").setContentText("Acompanhando M6+, sismos no Brasil e tsunami").setContentIntent(open()).setOngoing(true).addAction(new Notification.Action.Builder(null,"Parar",PendingIntent.getService(this,2,new Intent(this,MonitorService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE)).build()).build();
   try{if(Build.VERSION.SDK_INT>=34)startForeground(1,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(1,notification);}catch(RuntimeException e){Prefs.status(this,"O sistema impediu o monitoramento. Abra o aplicativo para iniciar.");stopSelf();return START_NOT_STICKY;}
@@ -238,13 +238,23 @@ public final class MonitorService extends Service {
  }
  private void enqueue(List<Alert> alerts,List<Alert> snapshot,boolean quakeOk,boolean tsunamiOk){
   AlertPairing.refreshQueuedCompanions(queue,snapshot,quakeOk,tsunamiOk);
-  targetQueue.primary(alerts);if(!alerts.isEmpty()){rain.hide();brent.hide();stopTarget();interruptDaily();cancelDemos();}List<Alert> notices=AlertPairing.coalesce(alerts);
-  Alert update=null;for(Alert a:notices)if(AlertPairing.updates(activeReal,a)){update=a;break;}
+  targetQueue.primary(alerts);if(!alerts.isEmpty()){banner.clearMapOnly();rain.hide();brent.hide();stopTarget();interruptDaily();cancelDemos();}List<Alert> notices=AlertPairing.coalesce(alerts);
+  Alert update=null;for(Alert a:notices)if(tsunamiPriority(a)&&(!draining||!tsunamiPriority(activeReal))){update=a;break;}
+  if(update==null)for(Alert a:notices)if(AlertPairing.updates(activeReal,a)){update=a;break;}
   if(update!=null){Alert latest=update;queue.removeIf(old->AlertPairing.replacesQueued(latest,old));startReal(latest);}
   for(Alert a:notices)if(update==null||!AlertPairing.represents(update,a))putPending(a);
   drain();
  }
- private void putPending(Alert a){queue.removeIf(old->AlertPairing.replacesQueued(a,old));if(queue.size()<8)queue.add(a);}
+ private static boolean tsunamiPriority(Alert a){return a!=null&&("tsunami".equals(a.kind)||a.companion!=null&&"tsunami".equals(a.companion.kind));}
+ private void putPending(Alert a){
+  queue.removeIf(old->AlertPairing.replacesQueued(a,old));
+  if(tsunamiPriority(a)){
+   if(queue.size()>=8){Alert last=null;for(Alert queued:queue)if(!tsunamiPriority(queued))last=queued;if(last==null)return;queue.remove(last);}
+   // Preserve FIFO among tsunami notices, ahead of ordinary earthquakes.
+   ArrayDeque<Alert> ordered=new ArrayDeque<>();while(!queue.isEmpty()&&tsunamiPriority(queue.peek()))ordered.add(queue.remove());
+   ordered.add(a);ordered.addAll(queue);queue.clear();queue.addAll(ordered);
+  }else if(queue.size()<8)queue.add(a);
+ }
  private void ensureExecutor(){if(executor==null)executor=Executors.newSingleThreadScheduledExecutor();}
  private void ensurePolling(){
   ensureExecutor();
@@ -476,6 +486,7 @@ public final class MonitorService extends Service {
       !android.provider.Settings.canDrawOverlays(this))return;
    android.content.SharedPreferences prefs=Prefs.get(this);
    java.util.Set<String> seen=new java.util.HashSet<>(prefs.getStringSet("civilPhoneShown",java.util.Collections.emptySet()));
+   if(!localBusy()&&banner.mapOnly())for(TvCivilPhoneRelay.Event e:events)if(!e.test&&e.expiresAt>now+5000&&now-e.receivedAt<=5*60000&&!seen.contains(e.id)){banner.clearMapOnly();break;}
    if(localBusy()||banner.activeView()!=null||daily.displaying()||rain.presentationActive()||brent.showing())return;
    for(TvCivilPhoneRelay.Event e:events){
     if(e.expiresAt<=now+5000||now-e.receivedAt>5*60000||seen.contains(e.id))continue;
@@ -530,6 +541,7 @@ public final class MonitorService extends Service {
       &&!seen.contains(candidate.id+"@"+candidate.sent)){cancelDemos();break;}
    }
   }
+  if(!localBusy()&&banner.mapOnly())for(DefesaCivilSp.Notice n:bulletin.notices)if(n.expires-now>=5000&&now-n.sent<=30*60_000L&&!seen.contains(n.id+"@"+n.sent)){banner.clearMapOnly();break;}
   if(localBusy()||banner.activeView()!=null||daily.displaying()||rain.presentationActive()||brent.showing())return;
   for(DefesaCivilSp.Notice notice:bulletin.notices){
    String key=notice.id+"@"+notice.sent;
@@ -565,7 +577,7 @@ public final class MonitorService extends Service {
   if(!replay)TvSounds.play(this,TvSoundPattern.REGIONAL);
   targetEnd=()->{
    targetEnd=null;compactBusy=false;
-   if(targetBannerActive){targetBannerActive=false;banner.hide();}
+   if(targetBannerActive){targetBannerActive=false;if(!banner.mapOnly())banner.hide();}
    tryTarget();tryDaily();stopIfIdle();
   };
   main.postDelayed(targetEnd,CompactNotice.DURATION_MS+700);
