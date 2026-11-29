@@ -4,6 +4,8 @@ Voice: Piper pt_BR-faber-medium, v1.0.0, model card CC0.
 Only WAV output is bundled; no Python, model, or runtime network dependency.
 """
 import pathlib
+import array
+import math
 import subprocess
 import sys
 import tempfile
@@ -13,7 +15,7 @@ import wave
 BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/pt/pt_BR/faber/medium/"
 MODEL = "pt_BR-faber-medium.onnx"
 PHRASES = {
-    "global": "Breaking News. Alerta sísmico.",
+    "global": "Brêiquin niús. Alerta sísmico.",
     "brasil": "Sismo no Brasil.",
     "regional": "Sismo regional.",
     "tsunami": "Boletim de tsunami.",
@@ -23,11 +25,48 @@ PHRASES = {
     "rain": "Chuva.",
     "market": "Cotação. Brent e dólar.",
     "summary": "Resumo sísmico diário.",
-    "test": "Teste de narração. Breaking News. Argos Orbis.",
+    "test": "Teste de narração. Argos Órbis.",
+    "civil_severe": "Defesa Civil. Alerta severo.",
+    "civil_extreme": "Defesa Civil. Alerta extremo.",
+    "storm": "Tempestade observada.",
+    "hail": "Tempestade observada. Possível granizo.",
 }
 
+# Historical speech never starts with the live breaking-news cue.
+PHRASES.update({"replay_" + key: "Reprise. " + phrase
+                for key, phrase in list(PHRASES.items()) if key not in ("global", "test")})
+PHRASES["replay_global"] = "Reprise. Sismo internacional."
+PHRASES["replay_no_threat"] = "Reprise. Sem ameaça de tsunami."
+
+def standardize(source, target):
+    # TV/HDMI-friendly PCM stereo at 48 kHz; retain pitch and normalize peak.
+    with wave.open(str(source), "rb") as wav:
+        rate = wav.getframerate()
+        if wav.getnchannels() != 1 or wav.getsampwidth() != 2:
+            raise RuntimeError("Unexpected Piper PCM format")
+        data = array.array("h", wav.readframes(wav.getnframes()))
+    if sys.byteorder != "little":
+        data.byteswap()
+    peak = max(map(abs, data), default=0)
+    if peak < 100:
+        raise RuntimeError("Silent speech")
+    gain = 29000 / peak
+    result = array.array("h", [0]) * (48000 * 2 // 5)
+    for i in range(int(len(data) * 48000 / rate)):
+        position = i * rate / 48000
+        j = min(int(position), len(data) - 1)
+        fraction = position - j
+        sample = round((data[j] * (1 - fraction) + data[min(j + 1, len(data) - 1)] * fraction) * gain)
+        result.extend((sample, sample))
+    result.extend(array.array("h", [0]) * (48000 * 2 // 5))
+    if sys.byteorder != "little":
+        result.byteswap()
+    with wave.open(str(target), "wb") as wav:
+        wav.setparams((2, 2, 48000, 0, "NONE", "not compressed"))
+        wav.writeframes(result.tobytes())
+
 def generate(out):
-    from piper import PiperVoice
+    from piper import PiperVoice, SynthesisConfig
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="argos-voice-") as temp:
         model = pathlib.Path(temp) / MODEL
@@ -41,11 +80,13 @@ def generate(out):
         voice = PiperVoice.load(str(model))
         for name, phrase in PHRASES.items():
             path = out / (name + ".wav")
-            with wave.open(str(path), "wb") as wav:
-                voice.synthesize_wav(phrase, wav)
+            source = pathlib.Path(temp) / (name + "-original.wav")
+            with wave.open(str(source), "wb") as wav:
+                voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=1.22, noise_scale=0.45, noise_w_scale=0.55))
+            standardize(source, path)
             with wave.open(str(path), "rb") as wav:
                 seconds = wav.getnframes() / wav.getframerate()
-                if wav.getnchannels() != 1 or wav.getsampwidth() != 2 or not 0.2 <= seconds <= 9:
+                if wav.getnchannels() != 2 or wav.getframerate() != 48000 or wav.getsampwidth() != 2 or not 0.2 <= seconds <= 11:
                     raise RuntimeError("Invalid generated clip: " + name)
             print(f"{name}: {seconds:.2f}s", flush=True)
 
@@ -58,4 +99,4 @@ if __name__ == "__main__":
             subprocess.run([sys.executable, "-m", "venv", temp], check=True, timeout=120)
             python = pathlib.Path(temp) / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
             subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "piper-tts==1.3.0"], check=True, timeout=240)
-            subprocess.run([str(python), __file__, str(out), "--generate"], check=True, timeout=300)
+            subprocess.run([str(python), __file__, str(out), "--generate"], check=True, timeout=600)

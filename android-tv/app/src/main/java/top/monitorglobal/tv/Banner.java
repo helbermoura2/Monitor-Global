@@ -46,22 +46,22 @@ final class Banner {
   return showCivilAlert(notice,duration,finished,false);
  }
  boolean showCivilAlert(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean demo){
-  return showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished);
+  return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished),TvNarration.civil(notice,demo,false));
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated,String sender){
-  return showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished);
+  return narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished),TvNarration.civil(notice,simulated,false));
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated){
   return showCivilPhone(notice,duration,finished,simulated,"Celular sem identificação");
  }
  boolean showCivilReplay(DefesaCivilSp.Notice notice,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.civilAlert(context,notice,false,true),duration,0,finished);
+  return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,false,true),duration,0,finished),TvNarration.civil(notice,false,true));
  }
  boolean showCivilPhoneReplay(DefesaCivilSp.Notice notice,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.civilPhoneReplay(context,notice),duration,0,finished);
+  return narrated(showView(TvBroadcastInfoView.civilPhoneReplay(context,notice),duration,0,finished),TvNarration.civil(notice,false,true));
  }
  boolean showSatellite(WeatherSatelliteClient.Frame frame,String status,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
+  return narrated(showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished),frame!=null&&frame.isStorm()?(frame.storm.hailPossible()?"Tempestade observada. Possível granizo.":"Tempestade observada."):"");
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){return showView(TvEffectsDemo.create(context,category),TvEffectsDemo.duration(category),category==TvEffectsController.EffectsCategory.SUMMARY?2:0,null);}
  View activeView(){return current;}
