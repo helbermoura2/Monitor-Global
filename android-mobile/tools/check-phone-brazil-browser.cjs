@@ -77,7 +77,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  });
  await page.goto(origin+prefix+'phone-brazil.html');await page.waitForFunction(()=>window.__map?.isStyleLoaded()&&document.querySelector('#headline').textContent.includes('22'));
  const mapHeight=(await page.locator('#brazil-map').boundingBox()).height;
- assert.ok(mapHeight>=page.viewportSize().height*.48,'map takes most of first viewport, controls remain outside');
+ assert.ok(mapHeight>=page.viewportSize().height*.55,'map takes most of first viewport, controls remain outside');
  const initialMap=await page.locator('#brazil-map').boundingBox(),initialToolbar=await page.locator('.brazil-toolbar').boundingBox(),initialActions=await page.locator('.map-actions').boundingBox();
  assert.ok(initialToolbar.y+initialToolbar.height<=initialMap.y+2,'toolbar must not overlap map');
  assert.ok(initialActions.y>=initialMap.y+initialMap.height-2,'footer must not overlap map');
@@ -243,10 +243,13 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   return map.getLayer('argos-uf-hit')&&map.queryRenderedFeatures(point,{layers:['argos-uf-hit']}).length;
  });
  await page.locator('#brazil-map').scrollIntoViewIfNeeded();
+ const callsBeforeObservedTap=forecastCalls;
  const region=await page.evaluate(()=>window.__map.project([-47.0608,-22.9056]));
  const regionBounds=await page.locator('#brazil-map').boundingBox();
  await page.mouse.click(regionBounds.x+region.x,regionBounds.y+region.y);
  await page.locator('#map-city-title').filter({hasText:'Campinas'}).waitFor();
+ assert.equal(forecastCalls,callsBeforeObservedTap,'navigating observed radar must not consume forecast requests');
+ assert.equal(await page.locator('#city-request').isVisible(),true);
  assert.equal(await page.locator('#map-city-card').isVisible(),true);
  assert.equal(await selection.isVisible(),false);
  assert.equal(await page.locator('#brazil-map .maplibregl-popup').count(),0);

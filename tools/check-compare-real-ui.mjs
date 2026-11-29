@@ -62,8 +62,8 @@ try{
  try{await page.waitForFunction(()=>window.__map?.isStyleLoaded()&&window.MonitorMap?.inpeCenter());}catch(e){console.log(JSON.stringify({errors,diagnostics:diagnostics.slice(-30),state:await page.evaluate(()=>({map:!!window.__map,style:window.__map?.isStyleLoaded(),center:window.MonitorMap?.inpeCenter?.(),headline:document.querySelector('#brazil-status')?.textContent}))}));throw e;}
  await page.locator('#layers-toggle').click();await page.locator('#meteo-history-toggle').click();await page.locator('#meteo-history-enabled').check();await page.locator('#meteo-history-close').click();
  await page.evaluate(p=>window.__map.jumpTo({center:[p.lon,p.lat],zoom:5}),point);
- await page.locator('#layers-toggle').click();await page.locator('#inpe-catalog-toggle').click();await page.locator('#inpe-catalog-search').click();
- const details=page.locator('#inpe-catalog-results details').first();await details.locator('summary').click();await details.getByLabel('Altitude CAPPI').selectOption('3000');await details.getByRole('button',{name:'Exibir no mapa'}).click();
+ await page.locator('#layers-toggle').click();await page.locator('#inpe-catalog-toggle').click();
+ const details=page.locator('#inpe-catalog-results details').first();await details.waitFor();if(await details.getAttribute('open')===null)await details.locator('summary').click();await details.getByLabel('Altitude CAPPI').selectOption('3000');await details.getByRole('button',{name:'Exibir no mapa'}).click();
  await page.waitForFunction(()=>window.__map.getLayer('br-inpe-cappi-layer')&&window.__map.isSourceLoaded('br-inpe-cappi'),{},{timeout:45000});
  await expect(page.locator('#inpe-map-label')).toContainText('3 km');assert.equal(radarDownloads,1);
  await page.locator('#layers-toggle').click();await page.locator('#compare-toggle').click();
