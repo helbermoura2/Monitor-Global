@@ -197,6 +197,14 @@ public final class MonitorService extends Service {
    return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
   }
   if((TEST+"_RAIN").equals(action)||(TEST+"_STORM").equals(action)){boolean stormPreview=(TEST+"_STORM").equals(action);cancelDemos();Prefs.status(this,stormPreview?"Prévia fictícia de chuva e relâmpagos em 10 segundos.":"Teste fictício de chuva em 10 segundos.");Runnable task=new Runnable(){public void run(){demoTasks.remove(this);if(!destroyed&&!localBusy()){activeUntil=SystemClock.uptimeMillis()+RainOverlay.DURATION+800;rain.demo(stormPreview);Runnable finish=new Runnable(){public void run(){demoTasks.remove(this);if(!draining){activeUntil=0;tryTarget();tryDaily();stopIfIdle();}}};demoTasks.add(finish);main.postDelayed(finish,RainOverlay.DURATION+800);}}};demoTasks.add(task);main.postDelayed(task,10000);if(Prefs.get(this).getBoolean("enabled",false))ensurePolling();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;}
+  if((TEST+"_SEISMIC_INSET").equals(action)){
+    long now=System.currentTimeMillis();
+    Alert a=new Alert("demo-yelizovo-inset","earthquake","demo","M6,7 · Yelizovo, Rússia","Profundidade: 191 km · RECONSTRUÇÃO DE TESTE","earthquake",now,now,false);
+    a.countryCode="RU";a.source="TESTE · MODELO ESTIMADO";a.magnitude=6.7;a.depth=191;a.originLongitude=158.22;a.originLatitude=53.67;
+    scheduleLocal(Collections.singletonList(a),true,false);
+    if(Prefs.get(this).getBoolean("enabled",false))ensurePolling();
+    return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
+  }
   if((TEST+"_M6_INTRO").equals(action)){
     Alert a=new Alert("DEMO-M6-INTRO","earthquake","demo",
       "M6,8 · Costa de Honshu, Japão","Profundidade: 28 km · DADOS FICTÍCIOS",
@@ -233,7 +241,7 @@ public final class MonitorService extends Service {
  private void scheduleLocal(List<Alert> examples,boolean demo,boolean replay,long minimumDelayMs){
   cancelDemos();long delay=Math.max(minimumDelayMs,activeUntil-android.os.SystemClock.uptimeMillis()+500);
   for(Alert a:examples){Runnable task=()->{if(!destroyed&&!draining&&queue.isEmpty())display(a,demo,replay);};demoTasks.add(task);main.postDelayed(task,delay);delay+=BannerTimeline.durationMillis(a,Prefs.get(this).getInt("seconds",20))+1000;}
-  Runnable stop=()->{demoTasks.clear();if(!draining){activeUntil=0;tryTarget();tryDaily();}if(!Prefs.get(this).getBoolean("enabled",false)&&!draining)stopSelf();};demoTasks.add(stop);main.postDelayed(stop,delay+2000);
+  Runnable stop=()->{demoTasks.clear();if(!draining){activeUntil=0;tryTarget();tryDaily();}if(!Prefs.get(this).getBoolean("enabled",false)&&!draining){if(banner.mapOnly())main.postDelayed(this::stopIfIdle,46000);else stopSelf();}};demoTasks.add(stop);main.postDelayed(stop,delay+2000);
   Prefs.status(this,draining?"Exibição local agendada para depois do alerta real atual.":replay?(minimumDelayMs<10000?"Replay histórico em instantes, sem novo som de alerta.":"Replay histórico em 10 segundos, sem novo som de alerta."):"Teste fictício em 10 segundos. Você pode abrir outro aplicativo.");
  }
  private void enqueue(List<Alert> alerts,List<Alert> snapshot,boolean quakeOk,boolean tsunamiOk){
@@ -401,7 +409,7 @@ public final class MonitorService extends Service {
    else{Prefs.status(this,"Histórico indisponível. Tente novamente com internet.");stopIfIdle();}
   });}});
  }
- private void stopIfIdle(){if(!Prefs.get(this).getBoolean("enabled",false)&&!draining&&!compactBusy&&!civilReplayActive&&!civilDemoActive&&demoTasks.isEmpty()&&!rain.manualPending())stopSelf();}
+ private void stopIfIdle(){if(!Prefs.get(this).getBoolean("enabled",false)&&!draining&&!compactBusy&&!civilReplayActive&&!civilDemoActive&&demoTasks.isEmpty()&&!rain.manualPending()&&!banner.mapOnly())stopSelf();}
  private void scheduleSummary(FeedClient.Snapshot snapshot,boolean replay){
   cancelDemos();final int generation=localGeneration;long delay=Math.max(10000,activeUntil-android.os.SystemClock.uptimeMillis()+500);
   Runnable stop=()->{if(generation!=localGeneration)return;demoTasks.clear();activeUntil=0;stopIfIdle();tryTarget();tryDaily();};
