@@ -21,7 +21,7 @@ final class PhoneQuakeVolume extends View {
  private MapFrame frame;
  private List<List<double[]>> rupture=Collections.emptyList();
  static final int MAX_NEARBY=100;
- private final List<Alert> nearby=new ArrayList<>();
+ private final List<Alert> nearby=new ArrayList<>(),allNearby=new ArrayList<>();
  private Bitmap terrain;
  private float yaw=PERSPECTIVE_YAW,tilt=PERSPECTIVE_TILT,lastX,lastY,focus;
  private boolean forShare;
@@ -62,10 +62,11 @@ final class PhoneQuakeVolume extends View {
   for(Alert a:candidates){
    if(!"earthquake".equals(a.kind)||PhoneQuakeData.sameEvent(a,origin)||!MapFrame.located(a.originLongitude,a.originLatitude)||!known(a))continue;
    double distance=PhoneQuakeData.distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude);
-   if(distance<=searchRadius&&Math.abs(a.eventTime-origin.eventTime)<=7*86400000L&&nearby.stream().noneMatch(b->PhoneQuakeData.sameEvent(a,b)))nearby.add(a);
+   if(distance<=searchRadius&&Math.abs(a.eventTime-origin.eventTime)<=7*86400000L&&allNearby.stream().noneMatch(b->PhoneQuakeData.sameEvent(a,b)))allNearby.add(a);
   }
+  nearby.clear();nearby.addAll(allNearby);
   nearby.sort(Comparator.comparingDouble(a->PhoneQuakeData.distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude)));
-  foundCount=Math.max(foundCount,nearby.size());
+  foundCount=allNearby.size();
   if(nearby.size()>MAX_NEARBY)nearby.subList(MAX_NEARBY,nearby.size()).clear();
   double extent=Math.max(5,depth(origin)*.35);
   for(Alert a:nearby)extent=Math.max(extent,1.25*Math.max(Math.abs(frame.longitude(a.originLongitude)-origin.originLongitude)*kmPerLon,Math.abs(a.originLatitude-origin.originLatitude)*kmPerLat));
@@ -108,7 +109,7 @@ final class PhoneQuakeVolume extends View {
  PhoneQuakeVolume exportCopy(){
   PhoneQuakeVolume copy=new PhoneQuakeVolume(getContext(),origin,Collections.emptyList());
   copy.half=half;copy.frame=frame;copy.rupture=rupture;copy.terrain=terrain;
-  copy.nearby.addAll(nearby);copy.foundCount=foundCount;copy.vertical=vertical;copy.forShare=true;
+  copy.nearby.addAll(nearby);copy.allNearby.addAll(allNearby);copy.foundCount=foundCount;copy.vertical=vertical;copy.forShare=true;
   copy.layout(0,0,720,650);
   return copy;
  }
