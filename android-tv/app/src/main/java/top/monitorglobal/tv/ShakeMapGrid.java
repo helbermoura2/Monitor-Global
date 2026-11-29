@@ -61,6 +61,18 @@ final class ShakeMapGrid {
   }catch(Exception ignored){}
   return null;
  }
+ private JSONObject read(String url,int limit,long deadline)throws Exception{
+  long remaining=deadline-android.os.SystemClock.elapsedRealtime();if(closed||remaining<=0||Thread.currentThread().isInterrupted())throw new IOException("deadline");
+  HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();active=c;c.setConnectTimeout((int)Math.min(2500,remaining));c.setReadTimeout((int)Math.min(3500,remaining));c.setInstanceFollowRedirects(false);
+  try{
+   if(closed||c.getResponseCode()!=200||c.getContentLengthLong()>limit)throw new IOException("source");
+   try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+    byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(closed||Thread.currentThread().isInterrupted()||android.os.SystemClock.elapsedRealtime()>deadline||out.size()+n>limit)throw new IOException("limit");out.write(b,0,n);}
+    return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
+   }
+  }finally{if(active==c)active=null;c.disconnect();}
+ }
+ }
  static ShakeMapGrid parse(JSONObject d,long updated)throws JSONException{
   JSONObject domain=d.getJSONObject("domain"),axes=domain.getJSONObject("axes"),x=axes.getJSONObject("x"),y=axes.getJSONObject("y"),r=d.getJSONObject("ranges").getJSONObject("MMI");
   if(!"Coverage".equals(d.optString("type")))throw new JSONException("Coverage type");
@@ -88,17 +100,5 @@ final class ShakeMapGrid {
   double dlat=Math.toRadians(lat2-lat),dlon=Math.toRadians(lon2-lon);
   double h=Math.pow(Math.sin(dlat/2),2)+Math.cos(Math.toRadians(lat))*Math.cos(Math.toRadians(lat2))*Math.pow(Math.sin(dlon/2),2);
   return 12742*Math.asin(Math.sqrt(Math.max(0,Math.min(1,h))));
- }
- private JSONObject read(String url,int limit,long deadline)throws Exception{
-  long remaining=deadline-android.os.SystemClock.elapsedRealtime();if(closed||remaining<=0||Thread.currentThread().isInterrupted())throw new IOException("deadline");
-  HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();active=c;c.setConnectTimeout((int)Math.min(2500,remaining));c.setReadTimeout((int)Math.min(3500,remaining));c.setInstanceFollowRedirects(false);
-  try{
-   if(closed||c.getResponseCode()!=200||c.getContentLengthLong()>limit)throw new IOException("source");
-   try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-    byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(closed||Thread.currentThread().isInterrupted()||android.os.SystemClock.elapsedRealtime()>deadline||out.size()+n>limit)throw new IOException("limit");out.write(b,0,n);}
-    return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
-   }
-  }finally{if(active==c)active=null;c.disconnect();}
- }
  }
 }
