@@ -148,7 +148,7 @@ final class NewsBannerView extends View {
   int index=summary?BannerTimeline.summaryPage(contentElapsed,pages.length,presentationAnimated):BannerTimeline.page(elapsed,pages.length);long within=elapsed%pageMillis;
   long fadeElapsed=summary?BannerTimeline.summaryFadeElapsed(contentElapsed,index):within;
   int effectLayer=c.saveLayerAlpha(8,31,829,94,effects.opacity(elapsed));
-  if(effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS){
+  if(root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS){
    float t=effects.pageProgress(fadeElapsed);drawPage(c,pages[(index+pages.length-1)%pages.length],elapsed,(int)(255*(1-t)),-18*t);drawPage(c,pages[index],elapsed,(int)(255*t),18*(1-t));
   }else drawPage(c,pages[index],elapsed,255,0);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,false,false);
@@ -203,7 +203,7 @@ final class NewsBannerView extends View {
   else{
    long markerElapsed=Math.max(0,elapsed-(regional?1650:0));
    float marker=regional&&motionEnabled()&&elapsed>=1650?TvEffectsController.phase(markerElapsed,550):1f;
-   mapInset.draw(c,pages[index].alert,brand,accent,marker,summary?-1f:seismicProgress(elapsed));
+   mapInset.draw(c,pages[index].alert,brand,accent,marker,(summary||root.companion!=null)?-1f:seismicProgress(elapsed));
   }
   c.restoreToCount(mapLayer);c.restoreToCount(placement);
  }
