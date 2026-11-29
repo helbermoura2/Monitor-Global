@@ -6,6 +6,8 @@ final class SeismicInsetModel {
  static final long SLIDE_MS=600,FINAL_HOLD_MS=3000;
  static final double[] THRESHOLDS={2.1,5,11,26,60,140,321.8,740,1702,3000};
  static final int[] COLORS={0x9966c0ef,0xaa82d6ff,0xaa55f20f,0xbaffff00,0xbaffc800,0xcaff7800,0xcaff0000,0xcabe0000,0xca820000,0xca410000};
+ private static final double[] LEVELS={.5,1,2.1,5,11,26,60,140,321.8,740,1702,3000};
+ private static final int[] RGB={0x2e76be,0x4a9adc,0x66c0ef,0x82d6ff,0x55f20f,0xffff00,0xffc800,0xff7800,0xff0000,0xbe0000,0x820000,0x410000};
  static boolean valid(Alert a){return a!=null&&"earthquake".equals(a.kind)&&Double.isFinite(a.magnitude)&&a.magnitude>=0&&a.magnitude<=10&&Double.isFinite(a.depth)&&a.depth>=0&&a.depth<=800&&MapFrame.located(a.originLongitude,a.originLatitude);}
  static boolean eligible(Alert a){return valid(a)&&a.companion==null;}
  static long tail(Alert a){if(!eligible(a))return 0;return a.magnitude>=8?45000:a.magnitude>=7?35000:a.magnitude>=6?25000:15000;}
@@ -25,10 +27,9 @@ final class SeismicInsetModel {
  // Interpolate between the site's Gen2 intensity thresholds; no invented local soil corrections.
  static double estimatedMmi(double magnitude,double depth,double distance){
   double value=pga(magnitude,depth,distance);
-  double[] levels={.5,1,2.1,5,11,26,60,140,321.8,740,1702,3000};
-  if(value<levels[0])return 0;
-  for(int i=0;i<levels.length-1;i++)if(value<levels[i+1])
-   return i+1+Math.log(value/levels[i])/Math.log(levels[i+1]/levels[i]);
+  if(value<LEVELS[0])return 0;
+  for(int i=0;i<LEVELS.length-1;i++)if(value<LEVELS[i+1])
+   return i+1+Math.log(value/LEVELS[i])/Math.log(LEVELS[i+1]/LEVELS[i]);
   return 12;
  }
  static float zoom(float progress){
@@ -37,10 +38,9 @@ final class SeismicInsetModel {
  }
  static int mmiColor(double mmi){
   if(!Double.isFinite(mmi)||mmi<1.5)return 0;
-  int[] colors={0x2e76be,0x4a9adc,0x66c0ef,0x82d6ff,0x55f20f,0xffff00,0xffc800,0xff7800,0xff0000,0xbe0000,0x820000,0x410000};
   int index=Math.max(0,Math.min(11,(int)Math.floor(mmi)-1)),next=Math.min(11,index+1);
   double fraction=Math.max(0,Math.min(1,mmi-index-1));int rgb=0;
-  for(int shift=0;shift<=16;shift+=8){int a=(colors[index]>>shift)&255,b=(colors[next]>>shift)&255;rgb|=((int)Math.round(a+(b-a)*fraction))<<shift;}
+  for(int shift=0;shift<=16;shift+=8){int a=(RGB[index]>>shift)&255,b=(RGB[next]>>shift)&255;rgb|=((int)Math.round(a+(b-a)*fraction))<<shift;}
   int alpha=(int)Math.min(195,55+mmi*15);return alpha<<24|rgb;
  }
  static double[] destination(double lat,double lon,double km,double angle){

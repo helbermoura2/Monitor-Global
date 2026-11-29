@@ -77,11 +77,21 @@ public class MapResourcesTest {
    }
   }finally{view.onDetachedFromWindow();}await(()->((ExecutorService)unchecked(inset,"worker")).isTerminated());assertTrue(ready.isEmpty());
  }
+ @Test public void staticSummaryMapsSkipUnusedIntensityAndReleaseAllBitmaps() throws Exception {
+  MapInset inset=new MapInset(context,()->{});Map<Alert,Object> ready=ready(inset);
+  Alert a=quake(1800000000000L);a.companion=null;a.magnitude=6.7;a.depth=10;a.originLatitude=-23;a.originLongitude=-46;
+  try{
+   inset.prepare(a,false);await(()->ready.containsKey(a)&&unchecked(ready.get(a),"image")!=null);
+   Object drawing=ready.get(a);assertNull(value(drawing,"shaking"));assertFalse(inset.hasShaking(a));
+   Bitmap image=(Bitmap)value(drawing,"image");inset.close();assertTrue(image.isRecycled());assertTrue(ready.isEmpty());
+   inset.close();await(()->((ExecutorService)unchecked(inset,"worker")).isTerminated()&&((ExecutorService)unchecked(inset,"science")).isTerminated());
+  }finally{inset.close();}
+ }
  @Test public void fullSummariesStayWithinFiveSmallImagesAndReleaseEveryCycle() throws Exception {
   long maximum=0;int images=0;long began=System.nanoTime();
   for(int cycle=0;cycle<30;cycle++){
    MapInset inset=new MapInset(context,()->{});Map<Alert,Object> ready=ready(inset);List<Alert> alerts=new ArrayList<>();
-   try{for(int j=0;j<5;j++){Alert a=quake(1800000000000L+j);alerts.add(a);inset.prepare(a);}await(()->{try{return ready.size()==5&&ready.values().stream().allMatch(d->unchecked(d,"image")!=null);}catch(Exception e){return false;}});
+   try{for(int j=0;j<5;j++){Alert a=quake(1800000000000L+j);alerts.add(a);inset.prepare(a,false);}await(()->{try{return ready.size()==5&&ready.values().stream().allMatch(d->unchecked(d,"image")!=null);}catch(Exception e){return false;}});
     long bytes=0;for(Object d:ready.values()){bytes+=((Bitmap)value(d,"image")).getAllocationByteCount();images++;}maximum=Math.max(maximum,bytes);assertTrue(bytes<=5L*620*300*2);
     Bitmap frame=Bitmap.createBitmap(400,500,Bitmap.Config.ARGB_8888);try{for(Alert a:alerts){Canvas canvas=new Canvas(frame);canvas.scale(2,2);inset.draw(canvas,a,Typeface.DEFAULT,Color.CYAN);}}finally{frame.recycle();}
    }finally{inset.close();}
