@@ -3,14 +3,13 @@ package top.monitorglobal.tv;
 import android.content.Context;
 import android.media.*;
 import android.os.*;
-import android.speech.tts.*;
+import android.content.res.AssetFileDescriptor;
 import java.util.*;
 
-/** Short category announcements, local installed pt-BR voice only. Never changes TV volume. */
+/** Bundled Portuguese neural audio clips. No device TTS or runtime network. */
 final class TvNarration {
  static final String PREF="newsNarration";
  private static final Handler MAIN=new Handler(Looper.getMainLooper());
- private static final Locale PT=Locale.forLanguageTag("pt-BR");
  private static Session active;
  static String seismic(Alert a,boolean demo,boolean replay,boolean regional){
   if(a==null||demo||replay)return "";
@@ -38,58 +37,62 @@ final class TvNarration {
  }
  static void cancel(Object owner){if(active!=null&&active.owner==owner)active.close();}
  static void stop(){if(active!=null)active.close();}
+ static String clip(String text){
+  switch(text){
+   case "Breaking News. Alerta sísmico.":return "global";
+   case "Sismo no Brasil.":return "brasil";
+   case "Sismo regional.":return "regional";
+   case "Boletim de tsunami.":return "tsunami";
+   case "Atualização do boletim de tsunami.":return "tsunami_update";
+   case "Informação de tsunami.":return "tsunami_info";
+   case "Temperatura. Boletim do tempo.":return "weather";
+   case "Chuva.":return "rain";
+   case "Cotação. Brent e dólar.":return "market";
+   case "Resumo sísmico diário.":return "summary";
+   case "Teste de narração. Breaking News. Argos Orbis.":return "test";
+   default:return "";
+  }
+ }
+ static void interruptPlaying(){if(active!=null&&active.spoken)active.close();}
  private static final class Session {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;
   final long expires=SystemClock.uptimeMillis()+8500;
-  TextToSpeech tts;AudioFocusRequest focus;
+  MediaPlayer player;AudioFocusRequest focus;
   boolean initialized,closed,spoken;
-  final Runnable trySpeak=this::speak,timeout=()->{status("Tempo de resposta da voz excedido.");close();};
+  final Runnable trySpeak=this::speak,timeout=()->{status("Prazo de reprodução excedido.");close();};
   Session(Context c,Object owner,String text,boolean preview){this.c=c;this.owner=owner;this.text=text;this.preview=preview;audio=c.getSystemService(AudioManager.class);}
   void status(String message){Prefs.get(c).edit().putString("narrationStatus",message).apply();}
   boolean usable(){PowerManager p=c.getSystemService(PowerManager.class);return !closed&&active==this&&enabled(c)&&(p==null||p.isInteractive())&&audio!=null&&audio.getStreamVolume(AudioManager.STREAM_MUSIC)>0;}
   void begin(){
-   if(!usable()){status("Narração indisponível: verifique volume de mídia e tela ligada.");close();return;}
-   status("Preparando voz local…");MAIN.postDelayed(timeout,8500);
-   try{tts=new TextToSpeech(c,result->MAIN.post(()->init(result)));}
-   catch(RuntimeException unavailable){status("Narração local indisponível.");close();}
-  }
-  void init(int result){
-   if(!usable()||tts==null){close();return;}
-   if(result!=TextToSpeech.SUCCESS){status("Motor de voz indisponível.");close();return;}
-   try{
-    Set<Voice> voices=tts.getVoices();Voice selected=null;
-    if(voices!=null)for(Voice voice:voices)if(PT.equals(voice.getLocale())&&!voice.isNetworkConnectionRequired()&&(voice.getFeatures()==null||!voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))){
-     if(selected==null||voice.getQuality()>selected.getQuality())selected=voice;
-    }
-    if(selected==null||tts.setVoice(selected)!=TextToSpeech.SUCCESS){status("Instale uma voz local em português do Brasil nas configurações da TV.");close();return;}
-    tts.setSpeechRate(.95f);tts.setPitch(1f);
-    AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
-    tts.setAudioAttributes(attributes);
-    tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-     public void onStart(String id){}
-     public void onDone(String id){MAIN.post(()->{if(closed)return;status("Narração enviada ao áudio da TV.");close();});}
-     public void onError(String id){MAIN.post(()->{if(closed)return;status("Falha no motor de voz.");close();});}
-    });
-    initialized=true;MAIN.postDelayed(trySpeak,preview?100:1800);
-   }catch(RuntimeException error){status("Voz local indisponível.");close();}
+   if(!usable()){status("Verifique o som, volume de mídia e tela ligada.");close();return;}
+   String name=clip(text);
+   if(name.isEmpty()){status("Categoria sem áudio gravado.");close();return;}
+   status("Preparando narração integrada…");MAIN.postDelayed(timeout,8500);
+   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/"+name+".wav")){
+    player=new MediaPlayer();
+    player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+    player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
+    player.setOnPreparedListener(p->{if(closed||p!=player)return;initialized=true;MAIN.postDelayed(trySpeak,preview?0:1200);});
+    player.setOnCompletionListener(p->{if(closed||p!=player)return;status("Áudio integrado reproduzido.");close();});
+    player.setOnErrorListener((p,what,extra)->{if(!closed){status("Falha na reprodução de mídia: "+what+"/"+extra);close();}return true;});
+    player.prepareAsync();
+   }catch(Exception unavailable){status("Não foi possível abrir o áudio integrado.");close();}
   }
   void speak(){
-   if(!usable()||!initialized||spoken||SystemClock.uptimeMillis()>expires-2200){status("Narração cancelada: áudio indisponível ou prazo excedido.");close();return;}
-   // Wait for the existing event cue; never overlap two Argos sounds.
+   if(!usable()||!initialized||spoken||SystemClock.uptimeMillis()>expires-1200){status("Narração cancelada: áudio indisponível ou prazo excedido.");close();return;}
    if(TvSounds.playing()){MAIN.postDelayed(trySpeak,150);return;}
    try{
     focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-      .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-      .setOnAudioFocusChangeListener(change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)close();},MAIN).build();
-    if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status("A TV não liberou o áudio para narração.");close();return;}
-    Bundle options=new Bundle();options.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,TvSounds.volume(c)/100f);
-    spoken=true;
-    if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,options,"argos-news")!=TextToSpeech.SUCCESS){status("Narração não iniciada.");close();}
-   }catch(RuntimeException error){status("Narração indisponível.");close();}
+     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+     .setOnAudioFocusChangeListener(change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)close();},MAIN).build();
+    if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status("A TV não liberou o áudio de mídia.");close();return;}
+    float volume=TvSounds.volume(c)/100f;player.setVolume(volume,volume);
+    spoken=true;player.start();status("Reproduzindo voz integrada.");
+   }catch(RuntimeException error){status("Falha ao iniciar a reprodução de mídia.");close();}
   }
   void close(){
    if(closed)return;closed=true;MAIN.removeCallbacks(trySpeak);MAIN.removeCallbacks(timeout);
-   if(tts!=null){try{tts.stop();tts.shutdown();}catch(RuntimeException ignored){}tts=null;}
+   if(player!=null){try{player.release();}catch(RuntimeException ignored){}player=null;}
    if(focus!=null){try{audio.abandonAudioFocusRequest(focus);}catch(RuntimeException ignored){}focus=null;}
    if(active==this)active=null;
   }
