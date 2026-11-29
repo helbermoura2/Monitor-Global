@@ -98,7 +98,7 @@ final class TvBroadcastInfoView extends View {
       (dollar!=null?" · "+(dollar.percent==null?"Variação indisponível":(dollar.percent>=0?"+":"")+amount(dollar.percent)+"%")+" · ref. "+BrentQuote.clock(dollar.at):"")+
       "     •     Variação sobre o fechamento anterior · Fonte: Yahoo Finance · dados podem sofrer atraso";
    }else{
-    ticker=(satellite!=null?(satellite.isRadar()?"RADAR OBSERVADO · ":"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
+    ticker=(satellite!=null?(satellite.isStorm()?"STORM TRACKER · NÚCLEO INTENSO OBSERVADO · "+satellite.stormPlace+" · "+satellite.storm.movement()+" · ":satellite.isRadar()?"RADAR OBSERVADO · ":"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
       (satellite.isRadar()?" · "+satellite.radarUnits():" · Infravermelho não mede intensidade da chuva"):"MAPA METEOROLÓGICO · "+this.satelliteStatus);
    }
   }
@@ -282,6 +282,7 @@ final class TvBroadcastInfoView extends View {
  }
  private String satelliteMotionTicker(WeatherSatelliteClient.Frame frame){
   if(frame==null)return "";
+  if(frame.isStorm())return " · "+frame.stormPlace+" · "+frame.storm.movement()+" · Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · Deslocamento entre quadros; não é previsão ou alerta oficial";
   if(frame.isRadar())return " · RADAR OBSERVADO · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+frame.radarUnits()+" · cinza: sem dado confirmado";
   String motion=frame.motion==null
     ?"MOVIMENTO DAS NUVENS: SEM ESTIMATIVA CONFIÁVEL"
@@ -305,7 +306,7 @@ final class TvBroadcastInfoView extends View {
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
-  String visibleTicker=kind==SATELLITE?(frame==null?"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS":(frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
+  String visibleTicker=kind==SATELLITE?(frame==null?"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS":(frame.isStorm()?"STORM TRACKER · NÚCLEO INTENSO OBSERVADO":frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
   if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
   if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
   String display=tickerDisplay;
@@ -488,6 +489,7 @@ final class TvBroadcastInfoView extends View {
   return reference+BrentQuote.reference(at)+" · "+source;
  }
  private void drawSatelliteNews(Canvas c,WeatherSatelliteClient.Frame frame){
+  if(frame!=null&&frame.isStorm()){eventCategory(c,"STORM","INPE / CAPPI");primary(c,"NÚCLEO INTENSO · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),142,28,foreground,705);label(c,"Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.storm.movement()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis()),142,88,16,0xffb8d2df,data,705);return;}
   if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());primary(c,"RADAR OBSERVADO · SP/RJ",142,28,foreground,705);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
   eventCategory(c,"SATÉLITE","GOES-EAST");
   primary(c,frame==null?"IMAGEM INDISPONÍVEL":"GOES-EAST · SUDESTE",142,28,foreground,705);
@@ -517,9 +519,12 @@ final class TvBroadcastInfoView extends View {
    c.drawBitmap(displayed.image,null,new RectF((200-w)/2,24+(180-h)/2,(200+w)/2,24+(180+h)/2),p);p.setAlpha(255);
   }
   fill(c,0,0,200,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,200,1,OledNewsChrome.RED_DARK);
-  label(c,displayed==null?"MAPA METEOROLÓGICO":radar?"RADAR · SP/RJ":"INFRAVERMELHO · SE",8,16,13,Color.WHITE,brand,184);
+  label(c,displayed==null?"MAPA METEOROLÓGICO":radar?(displayed.isStorm()?"STORM TRACKER · "+displayed.scope.name:"RADAR · SP/RJ"):"INFRAVERMELHO · SE",8,16,13,Color.WHITE,brand,184);
   fill(c,0,204,200,46,Color.BLACK);
-  if(radar&&displayed.isRainViewer()){
+  if(radar&&displayed.isStorm()){
+   label(c,displayed.storm.movement()+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
+   label(c,"INPE · deslocamento observado",8,232,9,0xffd3d7da,data,184);
+  }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
    label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
   }else if(radar){
