@@ -92,7 +92,7 @@ async function showMotion(frames){
 }
 let trackingMode=false;
 function display(data){
- clear();let availablePairs=0;
+ clear();const trackable=[];
  for(const radar of data.radars){
   const info=describeRadar(radar);
   if(!info)continue;
@@ -108,15 +108,16 @@ function display(data){
    button.addEventListener('click',()=>showFrame(frames[Number(times.value)],Number(levels.value)));
    item.append(row('p','Horário e altitude observados'),times,levels,button);
    const motion=row('button','Storm Tracker · deslocamento observado');motion.type='button';motion.disabled=!selectTrackingPair(radar.frames);motion.addEventListener('click',()=>showMotion(radar.frames));item.append(motion,row('small','Comparação de dois quadros a 3 km. Direção e velocidade estimadas; sem projeção futura ou alerta oficial.'));
-   if(!motion.disabled)availablePairs++;
+   if(!motion.disabled)trackable.push(radar.frames);
    if(trackingMode){item.open=true;for(const control of [times,levels,button])control.hidden=true;}
   }else item.append(row('small','Sem grade NetCDF utilizável nesta consulta; a miniatura não será sobreposta sem georreferenciamento verificado.'));
   if(!trackingMode&&frames.length&&results.children.length===0)item.open=true;
   results.append(item);
  }
- status.textContent=trackingMode?(availablePairs?availablePairs+' radar(es) com pares comparáveis. Escolha um para rastrear.':'Sem pares recentes comparáveis. Isso não indica ausência de tempestade.'):(data.radars.length?data.radars.length+' radares retornados'+(data.partial?' · resultado parcial':''):'Sem radar INPE recente para esta área. Isso não indica ausência de chuva.');
+ status.textContent=trackingMode?(trackable.length?trackable.length+' radar(es) com pares comparáveis. Escolha um para rastrear.':'Sem pares recentes comparáveis. Isso não indica ausência de tempestade.'):(data.radars.length?data.radars.length+' radares retornados'+(data.partial?' · resultado parcial':''):'Sem radar INPE recente para esta área. Isso não indica ausência de chuva.');
  if(data.expanded)status.textContent+=' · busca regional ampliada';
  if(!data.radars.length&&(data.rejected||data.stale))status.textContent+=' · '+data.rejected+' registros rejeitados, '+data.stale+' antigos.';
+ if(trackingMode&&trackable.length===1)void showMotion(trackable[0]);
 }
 async function query(){
  if(controller||panel.hidden)return;
