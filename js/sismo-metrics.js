@@ -657,7 +657,7 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
                 `+${waveClock(elapsedS)} · ${status==='ready'&&!expired?'Ondas estimadas':'Intensidade no mapa'}`,
                 liveImpactReason
             ].join(' · '):replayElapsed
-                ?`Reprodução · M${context.mag.toFixed(1)} · +${waveClock(elapsedS)} · ${status==='ready'?'Ondas estimadas':status==='error'?'Modelo indisponível':'Carregando modelo'}`
+                ?`Reprodução · M${context.mag.toFixed(1)} · +${waveClock(elapsedS)} · ${status==='ready'?(radii.p===null&&radii.s===null?'Aguardando as ondas estimadas chegarem à superfície':'Ondas estimadas'):status==='error'?'Modelo indisponível':'Carregando modelo'}`
                 :text;
             if(waveFrontStatus.textContent!==liveText)waveFrontStatus.textContent=liveText;
             const parent=waveFrontStatus.parentElement,headerBottom=Math.max(...['top-strip','ux-controlbar','latest-event-ticker'].map(id=>document.getElementById(id)?.getBoundingClientRect().bottom||0));

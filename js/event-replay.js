@@ -7,9 +7,17 @@ function elapsedSeconds(j){
  const prior=phases.slice(0,j.index).reduce((ms,[,length])=>ms+length,0);
  return (prior+Math.max(0,duration-remaining*j.speed))/1000;
 }
+const replayDurationSeconds=phases.reduce((ms,[,length])=>ms+length,0)/1000;
 const selected=id=>typeof eventoSelecionadoId!=='undefined'&&eventoSelecionadoId===id;
 function stop(restore=true){const j=job;clearTimeout(timer);timer=null;job=null;bar?.remove();bar=null;if(!j)return;if(j.waves&&window.__mgWaveFrontState?.id===j.item.id)stopWaveFront(true);if(restore&&selected(j.item.id)){map.stop();map.easeTo({...j.before,duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:3500,essential:true});}if(typeof scheduleNextAutoCycle==='function')scheduleNextAutoCycle(30000);}
 function camera(j,index){const q=j.item;if(q.type==='earthquake'){
+ if(j.waves){
+  const depth=Number.isFinite(q.depth)?q.depth:10;
+  const radius=window.GlobalQuakeTravel?.radius('p',depth,replayDurationSeconds);
+  const zoom=zoomParaAreaPintada(...q.coords,Math.max(450,radius||0));
+  return {center:centroCompensado(...q.coords,zoom),zoom};
+ }
+
  const c={id:q.id,lng:q.coords[0],lat:q.coords[1],mag:q.mag,depth:q.depth};if(index===1||index===3)return window.SeismicFocus.frame(c);const zoom=Math.min(10,Math.max(5,typeof calcZoomParaAlcance==='function'?calcZoomParaAlcance(q.coords[1],Math.max(10,typeof raioCritico==='function'?raioCritico(q.mag,q.depth):30)):7));return {center:typeof centroCompensado==='function'?centroCompensado(...q.coords,zoom):q.coords,zoom};
  }
  if(q.type==='tsunami'&&(index===1||index===3)){const route=window.TsunamiMap?.stops();if(route?.[0])return TsunamiMap.cameraFor(route[0].bounds);}
