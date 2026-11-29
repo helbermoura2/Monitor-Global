@@ -51,8 +51,14 @@ public class MapResourcesTest {
  @Test public void pairedBannerDrawsTheMapOfItsCurrentEightSecondPage() throws Exception {
   Alert quake=quake(1800000000000L);NewsBannerView view=new NewsBannerView(context,quake,true,false);int space=(Integer)value(view,"mapSpace");assertTrue(space>0);view.layout(0,0,960,126+space);view.onAttachedToWindow();MapInset inset=(MapInset)value(view,"mapInset");Map<Alert,Object> ready=ready(inset);
   try{await(()->ready.size()==2&&ready.values().stream().allMatch(d->unchecked(d,"image")!=null));long start=android.os.SystemClock.uptimeMillis();view.startPresentation(start,true);
-   for(int page=0;page<2;page++){long target=start+(page==0?1000:9000),advance=target-android.os.SystemClock.uptimeMillis();if(advance>0)org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(advance));Bitmap actual=Bitmap.createBitmap(960,126+space,Bitmap.Config.ARGB_8888),expected=Bitmap.createBitmap(960,126+space,Bitmap.Config.ARGB_8888);
-    try{view.onDraw(new Canvas(actual));Canvas c=new Canvas(expected);int placement=MapInset.begin(c,1,1,space,126,false,1,true);inset.draw(c,page==0?quake:quake.companion,(Typeface)value(view,"brand"),(Integer)value(view,"accent"));c.restoreToCount(placement);int height=space-4,width=(int)(height*.8f),left=(int)(OledNewsChrome.RIGHT-height*.8f);int[] a=new int[width*height],b=new int[a.length];actual.getPixels(a,0,width,left,0,width,height);expected.getPixels(b,0,width,left,0,width,height);// Map contents remain pixel-identical inside the panel. The outer
+   Object[] pages=(Object[])value(view,"pages");
+   assertSame("Tsunami must be the first paired page",quake.companion,value(pages[0],"alert"));
+   assertSame(quake,value(pages[1],"alert"));
+   assertFalse("Paired alerts must not enter map-only mode",view.enterSeismicMapOnly());
+   // Include both sides of the transition and its exact boundary: no stale or blended tsunami map.
+   long[] times={1000,7999,8000,8100,9000,16000};
+   for(long offset:times){int page=(int)(offset/8000)%2;long target=start+offset,advance=target-android.os.SystemClock.uptimeMillis();if(advance>0)org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(advance));Bitmap actual=Bitmap.createBitmap(960,126+space,Bitmap.Config.ARGB_8888),expected=Bitmap.createBitmap(960,126+space,Bitmap.Config.ARGB_8888);
+    try{view.onDraw(new Canvas(actual));Canvas c=new Canvas(expected);int placement=MapInset.begin(c,1,1,space,126,false,1,true);inset.draw(c,page==0?quake.companion:quake,(Typeface)value(view,"brand"),(Integer)value(view,"accent"));c.restoreToCount(placement);int height=space-4,width=(int)(height*.8f),left=(int)(OledNewsChrome.RIGHT-height*.8f);int[] a=new int[width*height],b=new int[a.length];actual.getPixels(a,0,width,left,0,width,height);expected.getPixels(b,0,width,left,0,width,height);// Map contents remain pixel-identical inside the panel. The outer
     // 8px rounded-corner ring may blend differently over a transparent
     // background in Skia's composited scene; panel bounds are checked in
     // TvBroadcastInfoViewTest against the shared x615..925 anchor.
