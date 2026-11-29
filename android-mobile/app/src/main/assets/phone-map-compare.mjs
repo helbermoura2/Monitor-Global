@@ -33,7 +33,7 @@ function start(){
  primary=map;const initial=cameraState(primary);if(!initial){primary=null;return;}
  window.dispatchEvent(new Event('argos-stations-pause'));window.dispatchEvent(new Event('argos-models-pause'));window.dispatchEvent(new Event('argos-hail-pause'));window.dispatchEvent(new Event('argos-history-pause'));
  open=true;const ticket=++serial;pane.hidden=false;info.hidden=false;document.body.classList.add('map-comparing');
- $('compare-toggle').setAttribute('aria-pressed','true');status.textContent='Carregando mapa de satélite…';window.MonitorMap.closeStationMenu();
+ $('compare-toggle').setAttribute('aria-pressed','true');status.textContent='Carregando mapa de satélite…';window.MonitorMap.closeStationMenu();window.MonitorMap.returnToMap?.();
  try{
   primary.resize();
   secondary=new maplibregl.Map({container:'compare-map',...initial,minZoom:2,maxZoom:10,renderWorldCopies:false,pixelRatio:Math.min(window.devicePixelRatio||1,1),maxTileCacheSize:32,fadeDuration:0,attributionControl:false,style:{version:8,sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Esri, Maxar, Earthstar Geographics'}},layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-fade-duration':0}}]}});

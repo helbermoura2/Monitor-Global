@@ -12,3 +12,11 @@ test('latest frame determines available products, never invents altitudes',()=>{
  const r=describeRadar({radar:'manaus',owner:'sipam',frames:[{time:1,products:{cappi15l:true}},{time:2,products:{thumbnail:true}}]});
  assert.deepEqual(r.products,['Imagem PNG']);assert.equal(r.time,2);
 });
+
+test('bounded expanded region remains within WebView allowlist',()=>{
+ assert.deepEqual(regionBounds({lon:-46.6,lat:-23.5},5),[-52,-28,-42,-18]);
+ for(const p of [{lon:-75,lat:-34},{lon:-33,lat:6}]){
+ const b=regionBounds(p,5);assert.ok(b[0]>=-80&&b[1]>=-36&&b[2]<=-30&&b[3]<=7&&b[2]-b[0]<=10&&b[3]-b[1]<=10);
+ }
+ assert.equal(regionBounds({lon:-46,lat:-23},7),null);
+});
