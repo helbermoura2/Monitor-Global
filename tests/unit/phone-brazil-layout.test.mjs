@@ -36,3 +36,11 @@ test('context controls and city card are physically outside the map stage',()=>{
  assert.match(html,/id="context-return"/);
  assert.match(js,/\$\('map-context-toggle'\)\.addEventListener/);
 });
+
+test('weather details use natural content height and forecast budget is not eight calls',()=>{
+ assert.match(css,/#map-context,#map-details-panel\{min-height:0!important/);
+ assert.match(js,/MAX_DAILY=120/);
+ assert.match(js,/response.status===429/);
+ assert.match(html,/id="quick-play"/);
+ assert.match(js,/selectCity\(local,false,!observed\)/);
+});
