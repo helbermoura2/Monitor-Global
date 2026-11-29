@@ -20,6 +20,8 @@ def release(unsigned,output,keystore,password,build_tools):
   verified=run([tools/'apksigner','verify','--print-certs','--min-sdk-version',sdk,'--max-sdk-version',sdk,apk])
   digest=re.search(r'Signer #1 certificate SHA-256 digest: ([a-f0-9]+)',verified)
   if not digest or digest[1]!=identity['certificateSha256']:raise SystemExit('Unexpected signing certificate; publication refused')
+ if apk.stat().st_size>8*1024*1024:raise SystemExit('Signed APK exceeds 8 MiB legacy updater limit; publication refused')
+ print(f'Signed APK size: {apk.stat().st_size} bytes (legacy limit: 8388608)')
  checksum=hashlib.sha256(apk.read_bytes()).hexdigest();(out/(apk.name+'.sha256')).write_text(checksum+'  '+apk.name+'\n')
  config=json.loads((ROOT/'android-tv/distribution/stable.json').read_text())
  config['release']={'enabled':True,'versionCode':code,'versionName':version,'url':'https://monitorglobal.top/downloads/'+apk.name,'sha256':checksum}

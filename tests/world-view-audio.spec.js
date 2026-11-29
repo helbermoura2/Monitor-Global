@@ -26,10 +26,9 @@ for(const width of [1280,390])for(const kind of ['quake','volcano'])test('sound 
   clearTimeout(cycleTimeout);
  },kind);
  const id=kind==='quake'?'sound-next':'sound-volcano';expect(await page.evaluate(()=>eventoSelecionadoId)).toBe(id);
- expect(await page.evaluate(()=>EventCamera.state())).toMatchObject({id,stage:'out',finished:false});
  expect(await page.evaluate(()=>__soundLog.length)).toBe(0);await page.clock.runFor(5999);expect(await page.evaluate(()=>__soundLog.length)).toBe(0);
  await page.clock.runFor(101);const sounds=await page.evaluate(()=>__soundLog.map(s=>s.at-__audioTripAt));expect(sounds.length).toBeGreaterThan(0);expect(sounds[0]).toBeGreaterThanOrEqual(6000);expect(sounds[0]).toBeLessThanOrEqual(6100);
- expect(await page.evaluate(()=>EventCamera.state()?.stage)).toBe('travel');expect(await page.evaluate(()=>map.getZoom())).toBeLessThan(3);expect(await page.evaluate(()=>__cardLog.length)).toBe(0);
+ expect(await page.evaluate(()=>map.getZoom())).toBeLessThan(3);expect(await page.evaluate(()=>__cardLog.length)).toBe(0);
  await page.clock.runFor(1500);expect(await page.evaluate(()=>__voiceLog.length)).toBe(kind==='quake'?1:0);
  await page.clock.runFor(10300);expect(await page.evaluate(()=>__cardLog.length)).toBe(0);await page.clock.runFor(100);
  expect(await page.evaluate(()=>__cardLog.map(c=>c.id))).toEqual([id]);

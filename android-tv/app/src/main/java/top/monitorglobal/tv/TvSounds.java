@@ -43,7 +43,8 @@ final class TvSounds {
   Context app=c.getApplicationContext();
   MAIN.post(()->{if(instance==null)instance=new TvSounds(app);instance.start(cue,test);});
  }
- static void stop(){MAIN.post(()->{if(instance!=null)instance.clear();});}
+ static boolean playing(){return instance!=null&&instance.active!=null;}
+ static void stop(){MAIN.post(()->{TvNarration.stop();if(instance!=null)instance.clear();});}
  static void stopPreview(){MAIN.post(()->{if(instance!=null&&instance.preview)instance.clear();});}
  private void status(String s){Prefs.get(context).edit().putString("soundStatus",s).apply();}
 
@@ -96,7 +97,7 @@ final class TvSounds {
   PowerManager power=context.getSystemService(PowerManager.class);
   if(power!=null&&!power.isInteractive())return;
   if(!TvSoundPattern.canReplace(active,preview,cue,test))return;
-  clear();preview=test;active=cue;
+  TvNarration.interruptPlaying();clear();preview=test;active=cue;
   final int token=generation;
   if(manager==null||manager.getStreamVolume(AudioManager.STREAM_MUSIC)==0){
    status("Som: volume de mídia da TV está zerado ou indisponível.");

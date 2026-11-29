@@ -119,3 +119,40 @@ test('sismo fraco profundo informa quando o modelo não tem área em terra para 
  await expect(page.locator('.seismic-impact-status')).toContainText('Nenhuma faixa acima do limiar desenhável em terra');
  await page.evaluate(()=>SeismicImpact.finish());await expect(page.locator('.seismic-impact-status')).toContainText('Nenhuma faixa acima do limiar desenhável em terra');expect(await page.evaluate(()=>map.getSource('quake-impact').serialize().data.features.length)).toBe(0);
 });
+
+test('a troca para um sismo novo passa pelo globo mesmo quando chega um mapa de intensidade',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.__mgMapReady&&!__fetchGlobalFeedsEmAndamento);
+ await page.clock.install();
+ await page.clock.pauseAt(await page.evaluate(()=>Date.now()+10000));
+ const start=await page.evaluate(()=>{
+  pausarBuscas();clearTimeout(cycleTimeout);map._render=()=>{};
+  globalAlerts=[];
+  const previous={id:'camera-previous',type:'earthquake',coords:[-70,-20],mag:5.1,depth:10,time:Date.now()-3600000,place:'Anterior',source:'QA'};
+  const next={...previous,id:'camera-next',coords:[158,53],mag:6.2,time:Date.now()-60000,sourceMmi:6,sourceFelt:3,place:'Novo'};
+  globalEvents=[previous,next];
+  eventoSelecionadoId=previous.id;
+  EventCamera.enter(previous.id,SeismicFocus.epicenter({lng:-70,lat:-20},7));
+  window.__qaCameraMoves=[];
+  const jump=map.jumpTo.bind(map);
+  map.easeTo=options=>{__qaCameraMoves.push({kind:'journey',zoom:options.zoom});return jump(options);};
+  SeismicFocus.move=()=>__qaCameraMoves.push({kind:'direct'});
+  showEventDetails(1,true);
+  SeismicPaintTour.ready({id:next.id,lng:158,lat:53,mag:6.2,depth:10});
+  return {stage:EventCamera.state()?.stage,moves:__qaCameraMoves,origin:__mgWaveFrontState?.originTime,expectedOrigin:next.time};
+ });
+ expect(start.stage).toBe('out');
+ expect(start.moves).toEqual([{kind:'journey',zoom:expect.any(Number)}]);
+ expect(start.origin).toBe(start.expectedOrigin);
+ await page.clock.runFor(6000);
+ expect(await page.evaluate(()=>EventCamera.state()?.stage)).toBe('travel');
+ await page.clock.runFor(6000);
+ expect(await page.evaluate(()=>EventCamera.state()?.stage)).toBe('approach');
+ await page.clock.runFor(6000);
+ const result=await page.evaluate(()=>({finished:EventCamera.state()?.finished,moves:__qaCameraMoves}));
+ expect(result.finished).toBe(true);
+ expect(result.moves.map(move=>move.kind)).toEqual(['journey','journey','journey']);
+ expect(result.moves[0].zoom).toBeCloseTo(result.moves[1].zoom,5);
+ expect(result.moves[2].zoom).toBeGreaterThan(result.moves[1].zoom);
+});

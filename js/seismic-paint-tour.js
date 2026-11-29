@@ -39,7 +39,7 @@ function checkLocalImpact(item,onEvidence){
 const valid=j=>job===j&&eventoSelecionadoId===j.id;
 function stop(){if(job){clearTimeout(job.timer);clearInterval(job.revealTimer);if(job.live&&window.__mgWaveFrontState?.id===job.id)stopWaveFront(true);if(job.flipScheduled&&!window.EventDetailsBack?.isOpen())window.fecharViradaCardAlcance?.();}job=null;window.__mgPaintTourState=null;}
 function owned(j){return !window.TsunamiPresentation?.ownsCamera(j.id)&&!document.hidden&&!j.paused;}
-function move(j,camera,ms){if(!owned(j))return;if(j.entry&&window.EventCamera?.owns(j.id)){EventCamera.enter(j.id,camera);return;}clearTimeout(window.__mgRecenterT);clearTimeout(window.__mgRecenterAlertT);SeismicFocus.move(j.context,camera,ms);}
+function move(j,camera,ms){if(!owned(j)||window.EventCamera?.owns(j.id))return;clearTimeout(window.__mgRecenterT);clearTimeout(window.__mgRecenterAlertT);SeismicFocus.move(j.context,camera,ms);}
 function area(j){return window.SeismicFocus.frame(j.context);}
 function phase(j,index){
  if(!valid(j)){if(job===j)stop();return;}
@@ -60,19 +60,23 @@ function phase(j,index){
  const advance=()=>{if(!valid(j))return;if(name==='epicenter-enter'&&window.EventCamera?.owns(j.id)){j.timer=setTimeout(advance,100);return;}const delay=Math.max(0,Date.now()-expected);if(delay){j.endsAt+=delay;window.__mgHoldEndsAt=j.endsAt;if(window.__mgRevisionProtectedId===j.id)window.__mgRevisionProtectedUntil=j.endsAt;}phase(j,index+1);};
  j.timer=setTimeout(advance,ms);
 }
-function start(item,zoom,{entry=false}={}){
+function start(item,zoom){
  stop();if(!map||!window.SeismicImpact||!window.SeismicFocus)return false;
  clearTimeout(cycleTimeout);window.PresentationLimits?.clear();stopMapCamera();stopWaveFront();stopFeltZone();clearTimeout(window.__mgFeltZoneReturnT);clearTimeout(window.__mgWaveDelayT);clearTimeout(window.__mgRadarDelayT);
  const official=window.OfficialMapPriority?.presentationFor(item.id);
  const context={...(official?{shaking:official.shaking}:{}),id:item.id,lng:item.coords[0],lat:item.coords[1],mag:item.mag,depth:item.depth,keepCamera:true,presentation:true};
  if(window.__mgQuakePresentationMode==='new'){
-  const j=job={id:item.id,context,endsAt:Date.now()+25000,past:false,paused:false,entry:entry&&!!window.EventCamera};
+  const j=job={id:item.id,context,endsAt:Date.now()+25000,past:false,paused:false};
   const setDeadline=ms=>{
    clearTimeout(j.timer);j.endsAt=Date.now()+ms;
    window.__mgHoldEndsAt=j.endsAt;
    if(window.__mgRevisionProtectedId===j.id)window.__mgRevisionProtectedUntil=j.endsAt;
    if(window.__mgLiveQuakeId===j.id)window.__mgLiveQuakeUntil=j.endsAt;
-   j.timer=setTimeout(()=>{if(!valid(j))return;if(j.entry&&window.EventCamera?.owns(j.id)){setDeadline(1000);return;}SeismicImpact.finish();stop();scheduleNextAutoCycle(250);},ms);
+   j.timer=setTimeout(()=>{
+    if(!valid(j))return;
+    if(!j.live&&window.EventCamera?.owns(j.id)){setDeadline(1000);return;}
+    SeismicImpact.finish();stop();scheduleNextAutoCycle(250);
+   },ms);
    scheduleNextAutoCycle(ms+250);
   };
   function check(){
@@ -103,11 +107,11 @@ function start(item,zoom,{entry=false}={}){
    setDeadline(Math.min(90000,LIVE_WINDOW_MS-(Date.now()-current.time)));
   }
   SeismicImpact.start(context,true);SeismicImpact.setVisible(true);
-  // Live paint must participate in the same camera journey as other new events.
-  // Otherwise the registered world-view audio and arrival card never release.
-  if(j.entry&&owned(j))EventCamera.enter(j.id,area(j));
+  // New arrivals use the same globe journey as the rotation. Intensity and
+  // wave updates must not interrupt its outward or travel legs.
+  if(owned(j)&&window.EventCamera)EventCamera.enter(j.id,area(j));
+  else move(j,area(j),3500);
   setDeadline(25000);check();
-  if(!j.live&&!(j.entry&&window.EventCamera?.owns(j.id)))move(j,area(j),3500);
   j.revealTimer=setInterval(check,1000);
   return true;
  }

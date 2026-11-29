@@ -197,6 +197,7 @@ public final class MainActivity extends Activity {
     ((Button)v).setText("Abertura animada M6+: "+(next?"ativada (vídeo 2)":"desativada · tarja clássica"));
    });
    section("TESTES · SISMO E TSUNAMI");
+  button("Testar mapa na tarja · Yelizovo M6,7",v->launch(MonitorService.TEST+"_SEISMIC_INSET"));
   button("Testar abertura M6+ · vídeo 2 (fictício, em 10 s)",v->launch(MonitorService.TEST+"_M6_INTRO"));
   section("BRASIL · REPLAY E MAPA");
   button("Replay · Último sismo no Brasil, qualquer magnitude (72 h)",v->launch(MonitorService.REPLAY_BRAZIL));
@@ -276,7 +277,12 @@ public final class MainActivity extends Activity {
   section("PREFERÊNCIAS E ROTINA");
   Switch sound=new Switch(this);sound.setText("Sons diferentes por aviso · volume de mídia da TV");sound.setTextColor(Color.WHITE);sound.setTextSize(17);sound.setPadding(12,10,12,10);sound.setChecked(Prefs.get(this).getBoolean("sound",true));sound.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean("sound",checked).apply();if(!checked)TvSounds.stop();});addSwitch(sound);
   button("Configurar e ouvir os sons de cada aviso",v->TvSoundSettings.show(this,()->sound.setChecked(Prefs.get(this).getBoolean("sound",true))));
-  label("Defesa Civil (Severo e Extremo), sismos, tsunami, avisos regionais, chuva, tempo, cotações e resumo diário têm sinais próprios. Ajuste a intensidade e teste cada categoria. Depende do volume de mídia da TV; não toca com a tela desligada. Replays permanecem silenciosos.",15,false);
+  section("NARRAÇÃO · VOZ INTEGRADA");
+  Switch narration=new Switch(this);narration.setText("Narração dos avisos · voz integrada em português");narration.setTextColor(Color.WHITE);narration.setTextSize(17);narration.setPadding(12,10,12,10);narration.setChecked(Prefs.get(this).getBoolean(TvNarration.PREF,false));narration.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean(TvNarration.PREF,checked).apply();if(!checked)TvNarration.stop();});addSwitch(narration);
+  button("Ouvir teste de narração",v->{if(!TvNarration.enabled(this)){new android.app.AlertDialog.Builder(this).setMessage("Ative o som e a narração para ouvir a voz integrada.").setPositiveButton("OK",null).show();return;}TvNarration.announce(this,this,"Teste de narração. Argos Orbis.",true);new android.app.AlertDialog.Builder(this).setTitle("Teste de narração").setMessage("Frase: Teste de narração. Argos Orbis. Se não ouvir com clareza, consulte o diagnóstico abaixo.").setPositiveButton("OK",null).show();});
+  button("Diagnóstico da narração",v->new android.app.AlertDialog.Builder(this).setTitle("Diagnóstico da voz").setMessage(Prefs.get(this).getString("narrationStatus","Nenhum teste de voz executado.")).setPositiveButton("OK",null).show());
+  label("A narração usa áudios em português incluídos no aplicativo. Não precisa instalar voz na TV nem acessar a internet. Replays de eventos reais anunciam Reprise; simulações continuam sem voz.",14,false);
+  label("Defesa Civil (Severo e Extremo), sismos, tsunami, avisos regionais, chuva, tempo, cotações e resumo diário têm sinais próprios. Ajuste a intensidade e teste cada categoria. Depende do volume de mídia da TV; não toca com a tela desligada. Replays não emitem sirenes; a narração de reprise é opcional.",15,false);
   section("RESUMO AUTOMÁTICO");
   Switch daily=new Switch(this);daily.setText("Resumo automático à meia-noite · horário de Brasília");daily.setTextColor(Color.WHITE);daily.setTextSize(17);daily.setPadding(12,10,12,10);daily.setChecked(Prefs.get(this).getBoolean("dailyAuto",true));daily.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean("dailyAuto",checked).apply();if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);});addSwitch(daily);
   label("À meia-noite: resumo do dia encerrado. Se a TV estiver desligada ou sem internet, tenta recuperar o último dia encerrado ao retomar o monitoramento. Alertas reais têm prioridade; o resumo interrompido volta depois.",15,false);
@@ -439,7 +445,7 @@ public final class MainActivity extends Activity {
   if(title.startsWith("DEFESA CIVIL"))return CATEGORIES[1];
   if(title.startsWith("ALEXA")||title.startsWith("GOOGLE HOME"))return CATEGORIES[7];
   if(title.startsWith("EFEITOS")||title.startsWith("DURAÇÃO"))return CATEGORIES[5];
-  if(title.startsWith("PREFERÊNCIAS"))return CATEGORIES[6];
+  if(title.startsWith("PREFERÊNCIAS")||title.startsWith("NARRAÇÃO"))return CATEGORIES[6];
   if(title.startsWith("REPLAY E")||title.startsWith("AVISOS REGIONAIS")||title.startsWith("BRASIL")||title.startsWith("RESUMO")||title.startsWith("REGRAS SÍSMICAS"))return CATEGORIES[2];
   if(title.startsWith("METEOROLOGIA")||title.startsWith("CHUVA"))return CATEGORIES[3];
   if(title.startsWith("MERCADO"))return CATEGORIES[4];
@@ -843,7 +849,7 @@ public final class MainActivity extends Activity {
   setIfChanged(monitorBadge,enabled?(overlay?"● Monitoramento ativo":"! Sobreposição bloqueada"):"○ Monitoramento inativo");
   if(monitorBadge!=null)monitorBadge.setTextColor(enabled&&overlay?0xff75caa0:GOLD);
  }
- @Override protected void onDestroy(){TvSounds.stopPreview();endDirectVoice();if(updater!=null)updater.close();super.onDestroy();}
+ @Override protected void onDestroy(){TvNarration.cancel(this);TvSounds.stopPreview();endDirectVoice();if(updater!=null)updater.close();super.onDestroy();}
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);handler.removeCallbacks(refresh);update();handler.postDelayed(refresh,9000);}
  @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
 }

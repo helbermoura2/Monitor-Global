@@ -46,6 +46,8 @@ final class BannerRevealLayout extends FrameLayout {
  }
  @Override protected void onDetachedFromWindow(){sceneStarted=false;if(opening!=null)opening.stop();super.onDetachedFromWindow();}
  @Override protected void dispatchDraw(Canvas canvas){
+  View activeChild=getChildAt(0);
+  if((activeChild instanceof NewsBannerView&&((NewsBannerView)activeChild).seismicMapOnly())||(activeChild instanceof BrazilNationalBannerView&&((BrazilNationalBannerView)activeChild).seismicMapOnly())){super.dispatchDraw(canvas);return;}
   long elapsed=android.os.SystemClock.uptimeMillis()-sceneStart;
   if(sceneStarted&&!exiting&&opening!=null&&opening.visible(elapsed)){
    long frameStart=android.os.SystemClock.elapsedRealtimeNanos();

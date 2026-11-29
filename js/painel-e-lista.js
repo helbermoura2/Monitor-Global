@@ -1551,7 +1551,7 @@ function showEventDetails(index, triggerVisualAlert = false, silentRefresh = fal
     }
 
     // The painted-area presentation owns the camera in all earthquake modes.
-    if(window.SeismicPaintTour?.start(item,zoomAlvo,{entry:triggerVisualAlert}))return;
+    if(window.SeismicPaintTour?.start(item,zoomAlvo))return;
 
     // Fallback for environments without the painted-area presentation module.
     try {
