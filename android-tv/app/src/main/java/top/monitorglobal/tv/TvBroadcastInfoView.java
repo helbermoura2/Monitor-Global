@@ -306,7 +306,7 @@ final class TvBroadcastInfoView extends View {
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
-  String visibleTicker=kind==SATELLITE?(frame==null?"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS":(frame.isStorm()?"STORM TRACKER · NÚCLEO INTENSO OBSERVADO":frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
+  String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?"STORM TRACKER · NÚCLEO INTENSO OBSERVADO":frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
   if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
   if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
   String display=tickerDisplay;
@@ -488,11 +488,12 @@ final class TvBroadcastInfoView extends View {
   String reference=session.value==MarketState.OPEN?"REF. ":"ÚLTIMA COTAÇÃO ";
   return reference+BrentQuote.reference(at)+" · "+source;
  }
+ private boolean mapLoading(){return weatherMapLoading.getAsBoolean()||kind==SATELLITE&&satelliteStatus.startsWith("Consultando");}
  private void drawSatelliteNews(Canvas c,WeatherSatelliteClient.Frame frame){
   if(frame!=null&&frame.isStorm()){eventCategory(c,"STORM","INPE / CAPPI");primary(c,"NÚCLEO INTENSO · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),142,28,foreground,705);label(c,"Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.storm.movement()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis()),142,88,16,0xffb8d2df,data,705);return;}
-  if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());primary(c,"RADAR OBSERVADO · SP/RJ",142,28,foreground,705);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
+  if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());primary(c,"RADAR OBSERVADO · "+frame.scope.name,142,28,foreground,705);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
   eventCategory(c,"SATÉLITE","GOES-EAST");
-  primary(c,frame==null?"IMAGEM INDISPONÍVEL":"GOES-EAST · SUDESTE",142,28,foreground,705);
+  primary(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,28,foreground,705);
   label(c,frame==null?(satellite==null?satelliteStatus:"Imagem indisponível"):InfraredPlan.timing(frame.at,System.currentTimeMillis())+
     " · IMAGEM INFRAVERMELHA · NÃO É RADAR DE CHUVA",142,88,16,0xffb8d2df,data,705);
  }
@@ -519,7 +520,7 @@ final class TvBroadcastInfoView extends View {
    c.drawBitmap(displayed.image,null,new RectF((200-w)/2,24+(180-h)/2,(200+w)/2,24+(180+h)/2),p);p.setAlpha(255);
   }
   fill(c,0,0,200,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,200,1,OledNewsChrome.RED_DARK);
-  label(c,displayed==null?"MAPA METEOROLÓGICO":radar?(displayed.isStorm()?"STORM TRACKER · "+displayed.scope.name:"RADAR · SP/RJ"):"INFRAVERMELHO · SE",8,16,13,Color.WHITE,brand,184);
+  label(c,displayed==null?"MAPA METEOROLÓGICO":radar?(displayed.isStorm()?"STORM TRACKER · "+displayed.scope.name:"RADAR · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,displayed.storm.movement()+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
@@ -538,7 +539,7 @@ final class TvBroadcastInfoView extends View {
    }
    label(c,"IR · °C",8,218,9,Color.WHITE,data,40);
    label(c,displayed.source==WeatherSatelliteClient.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,232,10,0xffd3d7da,data,184);
-  }else label(c,weatherMapLoading.getAsBoolean()?"Consultando fontes…":"Dados indisponíveis",8,232,11,Color.WHITE,data,184);
+  }else label(c,mapLoading()?"Consultando fontes…":"Dados indisponíveis",8,232,11,Color.WHITE,data,184);
   if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,245,10,0xffd3d7da,brand,184);
   p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,200,250,5,5,p);p.setStyle(Paint.Style.FILL);
   c.restoreToCount(save);c.restoreToCount(placement);
