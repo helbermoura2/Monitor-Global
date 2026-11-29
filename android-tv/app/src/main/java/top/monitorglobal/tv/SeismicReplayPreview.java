@@ -34,9 +34,9 @@ import org.json.JSONObject;
 final class SeismicReplayPreview {
     private static final double LATITUDE = 53.67;
     private static final double LONGITUDE = 158.22;
-    private static final int SECONDS = 53;
-    private static final int P_COLOR = 0xffa5e6ff;
-    private static final int S_COLOR = 0xffe0dcff;
+    private static final int III_COLOR = 0xb54f97e2;
+    private static final int IV_COLOR = 0xc66ad7ed;
+    private static final float PLAYBACK_SPEED = 3f;
 
     static void show(Activity activity) {
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar_Fullscreen);
@@ -81,8 +81,9 @@ final class SeismicReplayPreview {
         TextView clock = addText(panel, "Preparando replay…", 21, Color.WHITE);
         clock.setPadding(0, dp(activity, 12), 0, 0);
         TextView status = addText(panel, "Carregando modelo", 14, 0xffb6beca);
-        addText(panel, "●  Onda P estimada", 14, P_COLOR);
-        addText(panel, "●  Onda S estimada", 14, S_COLOR);
+        addText(panel, "Intensidade estimada · MMI", 14, 0xffb6beca);
+        addText(panel, "●  III · Fraco", 14, III_COLOR | 0xff000000);
+        addText(panel, "●  IV · Leve", 14, IV_COLOR | 0xff000000);
 
         LinearLayout controls = new LinearLayout(activity);
         controls.setGravity(android.view.Gravity.END);
@@ -90,7 +91,7 @@ final class SeismicReplayPreview {
         Button restart = action(controls, "Recomeçar");
         restart.setEnabled(false);
         restart.setOnClickListener(view -> map.startAt(0));
-        Button skip = action(controls, "Ir às ondas");
+        Button skip = action(controls, "Ir à pintura");
         skip.setEnabled(false);
         skip.setOnClickListener(view -> map.startAt(map.firstArrival()));
         Button close = action(controls, "Fechar");
@@ -155,7 +156,8 @@ final class SeismicReplayPreview {
         private TextView clock, status;
         private long startedAt;
         private int shownSecond = -1;
-        private float[][] radii;
+        private float[] radii;
+        private float[] bandExtents;
         private volatile boolean stopped;
         private float scaleX, scaleY;
 
@@ -168,18 +170,21 @@ final class SeismicReplayPreview {
             this.status = status;
             Context app = getContext().getApplicationContext();
             new Thread(() -> {
-                try (InputStream asset = app.getAssets().open("maps/yelizovo-waves.json")) {
+                try (InputStream asset = app.getAssets().open("maps/yelizovo-intensity.json")) {
                     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                     byte[] buffer = new byte[1024];
                     int count;
                     while ((count = asset.read(buffer)) != -1) bytes.write(buffer, 0, count);
                     JSONObject fixture = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-                    float[][] samples = {readSamples(fixture.getJSONArray("p")), readSamples(fixture.getJSONArray("s"))};
+                    float[] samples = readSamples(fixture.getJSONArray("samples"));
+                    JSONArray bands = fixture.getJSONArray("bands");
+                    float[] extents = {(float) bands.getDouble(0), (float) bands.getDouble(1)};
                     float[][] land = MapInset.land(app);
                     main.post(() -> {
                         if (stopped) return;
                         buildCoastline(land);
                         radii = samples;
+                        bandExtents = extents;
                         restart.setEnabled(true);
                         skip.setEnabled(true);
                         startAt(0);
@@ -201,7 +206,7 @@ final class SeismicReplayPreview {
         }
 
         private static float[] readSamples(JSONArray values) throws Exception {
-            if (values.length() != SECONDS + 1) throw new IllegalArgumentException("Duração inválida");
+            if (values.length() < 2 || values.length() > 151) throw new IllegalArgumentException("Duração inválida");
             float[] result = new float[values.length()];
             Arrays.fill(result, Float.NaN);
             for (int i = 0; i < result.length; i++) {
@@ -236,14 +241,14 @@ final class SeismicReplayPreview {
         }
 
         int firstArrival() {
-            for (int second = 0; second < SECONDS; second++) {
-                if (Float.isFinite(radii[0][second])) return second;
+            for (int second = 0; second < radii.length; second++) {
+                if (Float.isFinite(radii[second])) return second;
             }
             return 0;
         }
 
         void startAt(int second) {
-            startedAt = SystemClock.elapsedRealtime() - second * 1000L;
+            startedAt = SystemClock.elapsedRealtime() - Math.round(second * 1000 / PLAYBACK_SPEED);
             shownSecond = -1;
             invalidate();
         }
@@ -262,9 +267,10 @@ final class SeismicReplayPreview {
             canvas.drawColor(0xff08121c);
             if (radii == null || stopped) return;
 
-            float time = Math.min(SECONDS, (SystemClock.elapsedRealtime() - startedAt) / 1000f);
+            int end = radii.length - 1;
+            float time = Math.min(end, (SystemClock.elapsedRealtime() - startedAt) * PLAYBACK_SPEED / 1000f);
             boolean animations = ValueAnimator.areAnimatorsEnabled();
-            float displayTime = animations ? time : SECONDS;
+            float displayTime = animations ? time : end;
             // Match geographic scale at the epicenter so a circular front
             // does not stretch with the aspect ratio of the television.
             double ratio = (frame.east - frame.west) * Math.cos(Math.toRadians(LATITUDE))
@@ -294,8 +300,16 @@ final class SeismicReplayPreview {
                 canvas.drawPath(coastline, paint);
                 canvas.restore();
             }
-            drawWave(canvas, radiusAt(radii[0], displayTime), P_COLOR);
-            drawWave(canvas, radiusAt(radii[1], displayTime), S_COLOR);
+            float reached = radiusAt(radii, displayTime);
+            if (Float.isFinite(reached)) {
+                int land = canvas.save();
+                canvas.scale(scaleX, scaleY);
+                canvas.clipPath(coastline);
+                canvas.scale(1 / scaleX, 1 / scaleY);
+                drawBand(canvas, Math.min(reached, bandExtents[0]), III_COLOR);
+                drawBand(canvas, Math.min(reached, bandExtents[1]), IV_COLOR);
+                canvas.restoreToCount(land);
+            }
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xffe0be85);
             float x = frame.x(LONGITUDE) * scaleX, y = frame.y(LATITUDE) * scaleY;
@@ -314,23 +328,23 @@ final class SeismicReplayPreview {
             int second = (int) displayTime;
             if (second != shownSecond) {
                 shownSecond = second;
-                String stage = second == SECONDS ? "Quadro final" : Float.isNaN(radii[0][second])
-                        ? "Aguardando a chegada estimada à superfície" : "Ondas estimadas";
-                clock.setText(String.format(Locale.ROOT, "+%02d s", second));
+                String stage = second == end ? "Área estimada · quadro final" : Float.isNaN(reached)
+                        ? "Tremor ainda não chegou à superfície pelo modelo" : "Pintando a intensidade em terra";
+                clock.setText(String.format(Locale.ROOT, "+%02d s  ·  3×", second));
                 status.setText(stage);
             }
-            if (animations && time < SECONDS) postInvalidateDelayed(40);
+            if (animations && time < end) postInvalidateDelayed(40);
         }
 
         private static float radiusAt(float[] samples, float time) {
             int current = (int) time;
             float first = samples[current];
-            if (current == SECONDS || !Float.isFinite(first)) return first;
+            if (current == samples.length - 1 || !Float.isFinite(first)) return first;
             float next = samples[current + 1];
             return Float.isFinite(next) ? first + (next - first) * (time - current) : first;
         }
 
-        private void drawWave(Canvas canvas, float radius, int color) {
+        private void drawBand(Canvas canvas, float radius, int color) {
             if (!Float.isFinite(radius)) return;
             front.reset();
             double lat = Math.toRadians(LATITUDE);
@@ -348,8 +362,7 @@ final class SeismicReplayPreview {
             }
             front.close();
             paint.setColor(color);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(getContext(), 2));
+            paint.setStyle(Paint.Style.FILL);
             canvas.drawPath(front, paint);
         }
     }

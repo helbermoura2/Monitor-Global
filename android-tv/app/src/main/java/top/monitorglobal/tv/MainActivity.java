@@ -197,7 +197,7 @@ public final class MainActivity extends Activity {
     ((Button)v).setText("Abertura animada M6+: "+(next?"ativada (vídeo 2)":"desativada · tarja clássica"));
    });
    section("TESTES · SISMO E TSUNAMI");
-  button("Testar replay das ondas · Yelizovo M6,7",v->SeismicReplayPreview.show(this));
+  button("Testar replay de intensidade · Yelizovo M6,7",v->SeismicReplayPreview.show(this));
   button("Testar abertura M6+ · vídeo 2 (fictício, em 10 s)",v->launch(MonitorService.TEST+"_M6_INTRO"));
   section("BRASIL · REPLAY E MAPA");
   button("Replay · Último sismo no Brasil, qualquer magnitude (72 h)",v->launch(MonitorService.REPLAY_BRAZIL));
