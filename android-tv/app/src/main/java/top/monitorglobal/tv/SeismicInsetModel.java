@@ -22,6 +22,27 @@ final class SeismicInsetModel {
   long motion=Math.max(1,strip+tail-FINAL_HOLD_MS-2000);
   return Math.max(0,Math.min(1,(elapsed-2000)/(float)motion));
  }
+ // Interpolate between the site's Gen2 intensity thresholds; no invented local soil corrections.
+ static double estimatedMmi(double magnitude,double depth,double distance){
+  double value=pga(magnitude,depth,distance);
+  double[] levels={.5,1,2.1,5,11,26,60,140,321.8,740,1702,3000};
+  if(value<levels[0])return 0;
+  for(int i=0;i<levels.length-1;i++)if(value<levels[i+1])
+   return i+1+Math.log(value/levels[i])/Math.log(levels[i+1]/levels[i]);
+  return 12;
+ }
+ static float zoom(float progress){
+  float t=Math.max(0,Math.min(1,(progress-.08f)/.72f));t=t*t*(3-2*t);
+  return 1+0.85f*(1-t);
+ }
+ static int mmiColor(double mmi){
+  if(!Double.isFinite(mmi)||mmi<1.5)return 0;
+  int[] colors={0x2e76be,0x4a9adc,0x66c0ef,0x82d6ff,0x55f20f,0xffff00,0xffc800,0xff7800,0xff0000,0xbe0000,0x820000,0x410000};
+  int index=Math.max(0,Math.min(11,(int)Math.floor(mmi)-1)),next=Math.min(11,index+1);
+  double fraction=Math.max(0,Math.min(1,mmi-index-1));int rgb=0;
+  for(int shift=0;shift<=16;shift+=8){int a=(colors[index]>>shift)&255,b=(colors[next]>>shift)&255;rgb|=((int)Math.round(a+(b-a)*fraction))<<shift;}
+  int alpha=(int)Math.min(195,55+mmi*15);return alpha<<24|rgb;
+ }
  static double[] destination(double lat,double lon,double km,double angle){
   double delta=km/6371,phi=Math.toRadians(lat),lambda=Math.toRadians(lon);
   double y=Math.asin(Math.max(-1,Math.min(1,Math.sin(phi)*Math.cos(delta)+Math.cos(phi)*Math.sin(delta)*Math.cos(angle))));
