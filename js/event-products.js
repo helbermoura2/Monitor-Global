@@ -28,7 +28,18 @@ function cells(geo){
  return {type:'FeatureCollection',features:out};
 }
 async function felt(q){const d=await detail(q);if(!d)return {status:'unsupported',count:null,data:null};root.EventInsights?.products(q,d);const p=products(d,'dyfi')[0],count=num(p?.properties?.['num-responses']??p?.properties?.numResp??d.properties.felt);if(!p)return {status:'unpublished',count,data:null,eventId:d.id};const content=p.contents?.['dyfi_geo_10km.geojson'];if(!content?.url)return {status:'unpublished',count,data:null,eventId:d.id};const data=await remember('felt:'+content.url,async()=>cells(await json(content.url)));return {status:data.features.length?'available':'empty',data,count,eventId:d.id,updatedAt:num(p.updateTime),url:'https://earthquake.usgs.gov/earthquakes/eventpage/'+d.id+'/dyfi'};}
+async function shaking(q){
+ const d=await detail(q),product=products(d,'shakemap')[0];
+ const url=product?.contents?.['download/coverage_mmi_low_res.covjson']?.url;
+ if(!url)return null;
+ const model=root.RuptureShakingModel;
+ const grid=await remember('grid:'+url,async()=>model.normalize(await json(url)));
+ if(!grid||model.sample(grid,q.coords[0],q.coords[1])===null)return null;
+ return {status:'available',method:'usgs-shakemap-grid',grid,eventId:d.id,
+  provider:'USGS ShakeMap',version:String(product.code)+'-'+product.updateTime,
+  updatedAt:num(product.updateTime),note:'Intensidade estimada publicada pelo USGS.'};
+}
 root.addEventListener?.('pagehide',()=>{epoch++;cache.clear();retainedBytes=0;});
-root.EventProducts={stats:()=>{prune();return {entries:cache.size,inflight:pending.size,estimatedTextBytes:retainedBytes,maxEstimatedTextBytes:MAX_BYTES};},detail,felt,cells,reportId,products,matches};
+root.EventProducts={stats:()=>{prune();return {entries:cache.size,inflight:pending.size,estimatedTextBytes:retainedBytes,maxEstimatedTextBytes:MAX_BYTES};},detail,felt,shaking,cells,reportId,products,matches};
 if(typeof module!=='undefined')module.exports=root.EventProducts;
 })(typeof window!=='undefined'?window:globalThis);

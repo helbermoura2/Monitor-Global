@@ -515,7 +515,10 @@ function stopWaveFront(keepImpact = false) {
     if (waveFrontAtivo) {
         try {
             WAVE_LAYER_IDS.forEach(id => {
-                if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', 0);
+                if (map.getLayer(id)) {
+                    map.setPaintProperty(id, 'line-opacity', 0);
+                    map.setLayoutProperty(id,'visibility','none');
+                }
             });
         } catch (e) {}
         waveFrontAtivo = false;
@@ -537,14 +540,6 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
     // The same GlobalQuake table is inverted using the elapsed seconds.
     if (!map.getSource('wave-front-p') || !map.getSource('wave-front-s')) return;
     waveFrontAtivo = true;
-    // Pedido do usuário: sem anéis azul/vermelho (P/S) -- a camada em si
-    // fica permanentemente invisível (mapa.js); mantém só o texto de status
-    // (não controlado por setWaveFrontVisible) e toda a lógica de câmera/
-    // alcance que o resto deste arquivo calcula a partir do anel.
-    // Sem timer de auto-expiração: o anel fica na tela (mesmo já parado no
-    // teto) até outro startWaveFront() ser chamado pra um evento diferente —
-    // quem decide QUANDO trocar de evento é scheduleNextAutoCycle
-    // (painel-e-lista.js, usando o mesmo waveHoldMs), não este timer.
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const chaseCam = !!(opts && opts.chaseCam) && !reduceMotion && typeof centroCompensado === 'function';
@@ -573,6 +568,15 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
     const mode=opts?.mode==='replay'?'replay':'live';
     const context=waveFrontContext={id:opts?.id,lng,lat,mag,depth:depth!=null&&Number.isFinite(Number(depth))?Number(depth):10,originTime,mode,protectUntilEnd:!!opts?.protectUntilEnd,stage:'opening',lastFrame:null,finalFrame:null,returnToEpicenter:!!opts?.returnToEpicenter&&mag>=5,epicenterFirst:!!opts?.epicenterFirst&&mag<5,epicenterZoom:opts?.epicenterZoom??map.getZoom(),cameraPhase:'s',phaseUntil:null,impactHoldUntil:null};
     if(context.returnToEpicenter)context.cameraPhase='s';
+    const liveImpactReason=mode==='live'?opts?.liveImpactReason:null;
+    if(liveImpactReason){
+        context.keepCamera=true;
+        context.shaking=opts.shaking;
+        if(!reduceMotion)for(const phase of ['p','s']){
+            const id=`wave-front-${phase}-line`;
+            if(map.getLayer(id))map.setLayoutProperty(id,'visibility','visible');
+        }
+    }
     window.SeismicImpact?.start(context);
     waveFrontStatus=document.createElement('div');waveFrontStatus.className='wave-front-status';waveFrontStatus.setAttribute('aria-live','polite');
     (document.getElementById('mapWrap')||document.body).append(waveFrontStatus);
@@ -625,12 +629,13 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
         const displayLimit=waveDisplaySeconds(context.mag,context.depth);
         const end=physicalEnd==null?null:Math.min(physicalEnd,displayLimit);
         if(end!=null&&elapsedS<end&&context.protectUntilEnd&&context.stage==='opening')protect(Math.max(context.previousProtection?.__mgRevisionProtectedUntil||0,context.originTime+end*1000+16000));
-        if(liveRadii.p!==null&&end!=null&&elapsedS<end&&!context.finalFrame)context.lastFrame={elapsedS,radii:liveRadii,alpha:waveDisplayAlpha(elapsedS,displayLimit)};
+        if(!liveImpactReason&&liveRadii.p!==null&&end!=null&&elapsedS<end&&!context.finalFrame)context.lastFrame={elapsedS,radii:liveRadii,alpha:waveDisplayAlpha(elapsedS,displayLimit)};
         if(end!=null&&elapsedS>=end&&context.lastFrame&&!context.finalFrame){const finalTime=Math.max(0,end-.001),finalRadii=Object.fromEntries(WAVE_PHASES.map(phase=>[phase,radiusAt(phase,finalTime)]));context.finalFrame=finalRadii.p===null?context.lastFrame:{elapsedS:finalTime,radii:finalRadii,alpha:Math.min(context.lastFrame.alpha,waveDisplayAlpha(finalTime,displayLimit))};context.stage='settling';}
         const expired=end!=null&&elapsedS>=end&&!context.finalFrame;
         // A newly received report can already be older than the wave display
         // deadline. Show its estimated impact radar, without replaying live time.
-        if(expired&&mode==='live'&&!context.radarPending&&typeof startFeltZone==='function'){
+        if(expired&&liveImpactReason&&!context.impactComplete){context.impactComplete=true;window.SeismicImpact?.finish();}
+        if(expired&&mode==='live'&&!liveImpactReason&&!context.radarPending&&typeof startFeltZone==='function'){
             context.radarPending=true;
             Promise.resolve().then(()=>{
                 if(!waveFrontAtivo||generation!==waveFrontGeneration)return;
@@ -644,7 +649,12 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
         window.__mgWaveFrontState={model:'iasp91',status,mode,originTime:context.originTime,depth:context.depth,id:context.id,elapsedS:context.finalFrame?.elapsedS??elapsedS,displayLimit,end,alpha,radii,stage:context.stage,cameraPhase:context.cameraPhase,phaseUntil:context.phaseUntil,impactRadius:context.returnToEpicenter?impactRadius():null,finalUntil:context.finalUntil||null};
         if(waveFrontStatus){
             const text=context.stage==='returning'?(context.epicenterFirst?'Epicentro · Quadro final':'Área afetada · Intensidade estimada · Quadro final'):status==='ready'?`Ondas sísmicas · ${context.finalFrame?'Quadro final · ':''}${mode==='replay'?'Reprodução':'Tempo real'} · ${waveClock(context.finalFrame?.elapsedS??elapsedS)} / ${waveClock(end??displayLimit)}`:status==='error'?'Ondas sísmicas · Modelo indisponível':'Ondas sísmicas · Carregando modelo';
-            if(waveFrontStatus.textContent!==text)waveFrontStatus.textContent=text;
+            const liveText=liveImpactReason?[
+                `Evento recente · M${context.mag.toFixed(1)} · ${new Date(context.originTime).toISOString().slice(11,19)} UTC`,
+                `+${waveClock(elapsedS)} · ${status==='ready'&&!expired?'Ondas estimadas':'Intensidade no mapa'}`,
+                liveImpactReason
+            ].join(' · '):text;
+            if(waveFrontStatus.textContent!==liveText)waveFrontStatus.textContent=liveText;
             const parent=waveFrontStatus.parentElement,headerBottom=Math.max(...['top-strip','ux-controlbar','latest-event-ticker'].map(id=>document.getElementById(id)?.getBoundingClientRect().bottom||0));
             const top=Math.max(6,headerBottom-(parent?.getBoundingClientRect().top||0)+6)+'px';
             if(waveFrontStatus.style.top!==top)waveFrontStatus.style.top=top;
@@ -663,7 +673,7 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
                 renderedWaves.set(phase,{source,km,lng:context.lng,lat:context.lat});
             }
         } catch (e) {}
-        if(context.finalFrame&&(!chaseCam||camAbortada)&&context.stage==='settling')finishOpening();
+        if(!liveImpactReason&&context.finalFrame&&(!chaseCam||camAbortada)&&context.stage==='settling')finishOpening();
     };
     place();
     model?.load().then(()=>{if(waveFrontAtivo&&generation===waveFrontGeneration)place();}).catch(()=>{if(waveFrontAtivo&&generation===waveFrontGeneration)place();});

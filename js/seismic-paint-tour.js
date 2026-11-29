@@ -3,19 +3,41 @@
 let job=null;
 const phases=[['epicenter-enter',6000],['epicenter-hold',5000],['paint-opening',12000],['area-hold',5000],['epicenter-return',4000],['epicenter-second-hold',7000],['area-final-opening',10000],['area-final-hold',7000]];
 const duration=phases.reduce((n,p)=>n+p[1],0);
-function timeline(mag,mode,entryMs=6000){
- const steps=phases.map(p=>p.slice());steps[0][1]=entryMs;
- const base=duration+entryMs-6000;
- if(mode!=='new')return steps;
- const total=Math.max(base,waveHoldMs(mag)),extra=total-base,loops=Math.floor(extra/28000);
- // Keep the requested pauses; repeat focus/area visits during longer new events.
- steps[2][1]+=extra-loops*28000;
- const visits=phases.slice(4).map(p=>p.slice());
- for(let i=0;i<loops;i++)steps.splice(steps.length-4,0,...visits.map(p=>p.slice()));
- return steps;
+function timeline(entryMs=6000){
+ return phases.map(([name,ms],index)=>[name,index===0?entryMs:ms]);
+}
+const LIVE_WINDOW_MS=10*60000;
+function liveReason(item,now=Date.now(),localImpact=''){
+ const age=now-item.time;
+ if(!Number.isFinite(item.time)||age<0||age>=LIVE_WINDOW_MS||!Number.isFinite(item.mag)||item.mag<5)return '';
+ if(item.mag<6)return localImpact;
+ const exposure=window.exposicaoPopulacionalDoEvento?.(item);
+ const alert=window.TsunamiLink?.forQuake(item,globalAlerts,globalEvents,now).some(({alert})=>!alert.cancelled&&alert.hazardNature==='warning'&&Number(alert.sev)>=2);
+ if(alert)return 'Aviso oficial de tsunami associado';
+ if(Number(item.sourceMmi)>=6&&Number(item.sourceFelt)>0)return 'Intensidade VI ou maior na fonte · Há relatos de percepção';
+ if(exposure?.status==='available'&&Number(exposure.ranges?.[2]?.population)>0)return 'População em área de intensidade VI ou maior · estimativa';
+ return '';
+}
+function townInStrongGrid(grid,places){
+ if(!grid?.values?.some(value=>value>=7))return false;
+ return places.some(({lng,lat,pop})=>pop>0&&window.RuptureShakingModel.sample(grid,lng,lat)>=7);
+}
+function checkLocalImpact(item,onEvidence){
+ // DYFI cells locate the reported intensity. A catalog-wide maximum
+ // does not establish where the shaking occurred.
+ window.EventProducts?.felt(item).then(result=>{
+  if(result.data?.features.some(({properties:p})=>p.cdi>=7&&p.nresp>=3))
+   onEvidence('Intensidade VII ou maior · Relatos agrupados pelo USGS');
+ }).catch(()=>{});
+ const official=item.mag<5.5?window.EventProducts?.shaking(item):window.RuptureShaking?.query(item);
+ official?.then(async shaking=>{
+  if(!shaking?.grid?.values?.some(value=>value>=7))return;
+  const places=await fetchLugaresPopulosos();
+  if(places&&townInStrongGrid(shaking.grid,places))onEvidence('Intensidade VII ou maior em localidade · Mapa oficial',shaking);
+ }).catch(()=>{});
 }
 const valid=j=>job===j&&eventoSelecionadoId===j.id;
-function stop(){if(job){clearTimeout(job.timer);clearInterval(job.revealTimer);if(job.flipScheduled&&!window.EventDetailsBack?.isOpen())window.fecharViradaCardAlcance?.();}job=null;window.__mgPaintTourState=null;}
+function stop(){if(job){clearTimeout(job.timer);clearInterval(job.revealTimer);if(job.live&&window.__mgWaveFrontState?.id===job.id)stopWaveFront(true);if(job.flipScheduled&&!window.EventDetailsBack?.isOpen())window.fecharViradaCardAlcance?.();}job=null;window.__mgPaintTourState=null;}
 function owned(j){return !window.TsunamiPresentation?.ownsCamera(j.id)&&!document.hidden&&!j.paused;}
 function move(j,camera,ms){if(!owned(j))return;clearTimeout(window.__mgRecenterT);clearTimeout(window.__mgRecenterAlertT);SeismicFocus.move(j.context,camera,ms);}
 function area(j){return window.SeismicFocus.frame(j.context);}
@@ -43,18 +65,61 @@ function start(item,zoom){
  clearTimeout(cycleTimeout);window.PresentationLimits?.clear();stopMapCamera();stopWaveFront();stopFeltZone();clearTimeout(window.__mgFeltZoneReturnT);clearTimeout(window.__mgWaveDelayT);clearTimeout(window.__mgRadarDelayT);
  const official=window.OfficialMapPriority?.presentationFor(item.id);
  const context={...(official?{shaking:official.shaking}:{}),id:item.id,lng:item.coords[0],lat:item.coords[1],mag:item.mag,depth:item.depth,keepCamera:true,presentation:true};
+ if(window.__mgQuakePresentationMode==='new'){
+  const j=job={id:item.id,context,endsAt:Date.now()+25000,past:false,paused:false};
+  const setDeadline=ms=>{
+   clearTimeout(j.timer);j.endsAt=Date.now()+ms;
+   window.__mgHoldEndsAt=j.endsAt;
+   if(window.__mgRevisionProtectedId===j.id)window.__mgRevisionProtectedUntil=j.endsAt;
+   if(window.__mgLiveQuakeId===j.id)window.__mgLiveQuakeUntil=j.endsAt;
+   j.timer=setTimeout(()=>{if(valid(j)){SeismicImpact.finish();stop();scheduleNextAutoCycle(250);}},ms);
+   scheduleNextAutoCycle(ms+250);
+  };
+  function check(){
+   if(!valid(j)||document.hidden)return;
+   const current=globalEvents.find(q=>q.id===j.id)||item;
+   const age=Date.now()-current.time;
+   if(current.mag>=5&&current.mag<6&&age>=0&&age<LIVE_WINDOW_MS&&!j.paused){
+    const signature=[current.time,current.mag,...current.coords].join('|');
+    if(j.localSignature!==signature){
+     j.localSignature=signature;j.localReason='';j.localShaking=null;
+     checkLocalImpact(current,(reason,shaking)=>{
+      if(!valid(j)||j.localSignature!==signature)return;
+      if(shaking||!j.localReason){j.localReason=reason;j.localShaking=shaking;}
+     });
+    }
+   }
+   const reason=liveReason(current,Date.now(),j.localReason);
+   if(j.live){
+    if(!reason){stopWaveFront(true);j.live=false;SeismicImpact.finish();clearInterval(j.revealTimer);setDeadline(5000);}
+    return;
+   }
+   if(!reason||j.paused||window.TsunamiPresentation?.ownsCamera(j.id))return;
+   j.live=true;
+   startWaveFront(...current.coords,current.mag,current.depth,current.time,{
+    id:j.id,mode:'live',liveImpactReason:reason,shaking:j.localShaking||window.OfficialMapPriority?.presentationFor(j.id)?.shaking
+   });
+   move(j,area(j),3500);
+   setDeadline(Math.min(90000,LIVE_WINDOW_MS-(Date.now()-current.time)));
+  }
+  SeismicImpact.start(context,true);SeismicImpact.setVisible(true);
+  setDeadline(25000);check();
+  if(!j.live)move(j,area(j),3500);
+  j.revealTimer=setInterval(check,1000);
+  return true;
+ }
  const entryMs=window.EventCamera?.durationFor(item.id)||6000;
- const steps=official?[['epicenter-enter',entryMs],['paint-opening',4000],['area-hold',20000]]:timeline(item.mag,window.__mgQuakePresentationMode,entryMs),total=steps.reduce((n,p)=>n+p[1],0);
+ const steps=official?[['epicenter-enter',entryMs],['paint-opening',4000],['area-hold',20000]]:timeline(entryMs),total=steps.reduce((n,p)=>n+p[1],0);
  const j=job={id:item.id,steps,context,focusZoom:Math.max(8,Math.min(12,zoom+2)),endsAt:Date.now()+total,past:Date.now()-item.time>30*60000,paused:false};
  window.__mgHoldEndsAt=j.endsAt;if(window.__mgRevisionProtectedId===j.id)window.__mgRevisionProtectedUntil=j.endsAt;
  if(typeof agendarViradaCardAlcance==='function'){j.flipScheduled=true;agendarViradaCardAlcance(context.lat,context.lng,item,entryMs+(official?7000:Number(item.mag)>=8?26000:18000));}
- SeismicImpact.start(context,window.__mgQuakePresentationMode!=='new'||j.past);SeismicImpact.setVisible(true);phase(j,0);scheduleNextAutoCycle(total+250);return true;
+ SeismicImpact.start(context,true);SeismicImpact.setVisible(true);phase(j,0);scheduleNextAutoCycle(total+250);return true;
 }
-function ready(c){if(!job||job.id!==c.id||!valid(job))return;const name=job.steps[job.index][0];if(name==='paint-opening'||name==='area-final-opening')move(job,area(job),Math.max(3500,(window.__mgPaintTourState?.until||Date.now())-Date.now()));else if(name==='area-hold'||name==='area-final-hold')move(job,area(job),3500);}
+function ready(c){if(!job||job.id!==c.id||!valid(job))return;if(!job.steps){Object.assign(job.context,{lng:c.lng,lat:c.lat,mag:c.mag,depth:c.depth});move(job,area(job),3500);return;}const name=job.steps[job.index][0];if(name==='paint-opening'||name==='area-final-opening')move(job,area(job),Math.max(3500,(window.__mgPaintTourState?.until||Date.now())-Date.now()));else if(name==='area-hold'||name==='area-final-hold')move(job,area(job),3500);}
 // MapLibre owns native gestures: stop() inside dragstart cancels its handlers.
 function pause(stopCamera=true){if(job){job.paused=true;if(stopCamera)map.stop();}}
 window.EventStore?.subscribe((reason,p)=>{if(reason==='select'&&job&&p.id!==job.id)stop();});
 function install(){if(!map)return;for(const name of ['dragstart','wheel','touchstart'])map.on(name,e=>{if(e?.originalEvent)pause(false);});}
 window.addEventListener('load',install,{once:true});window.addEventListener('pagehide',stop);
-window.SeismicPaintTour={start,stop,ready,pause,owns:id=>job?.id===id,remaining:()=>job?Math.max(window.EventCamera?.owns(job.id)?1000:0,job.endsAt-Date.now()):0,duration,phases,timeline};
+window.SeismicPaintTour={start,stop,ready,pause,owns:id=>job?.id===id,remaining:()=>job?Math.max(window.EventCamera?.owns(job.id)?1000:0,job.endsAt-Date.now()):0,duration,phases,timeline,liveReason};
 })();

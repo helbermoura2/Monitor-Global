@@ -30,14 +30,74 @@ test('pintura real inclui as faixas fracas nos limites do enquadramento',async({
  const r=await page.evaluate(async()=>{const c={id:'real-paint-past',lng:-47,lat:-23,mag:3.4,depth:5},data=await SeismicImpact.snapshot(c),b=SeismicImpact.bounds(c.id);let outside=0,weak=0;for(const f of data.features){if(f.properties.pga<2.1)weak++;for(const poly of f.geometry.coordinates)for(const ring of poly)for(const [x,y]of ring)if(x<b[0]-.00001||x>b[2]+.00001||y<b[1]-.00001||y>b[3]+.00001)outside++;}SeismicPaintTour.stop();clearTimeout(cycleTimeout);return {outside,weak,features:data.features.length};});
  expect(r.features).toBeGreaterThan(0);expect(r.weak).toBeGreaterThan(0);expect(r.outside).toBe(0);
 });
-test('eventos novos mantêm tempos por magnitude e intercalam foco e área pintada',async({page})=>{
- await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());await page.goto('/',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__mgMapReady&&!__fetchGlobalFeedsEmAndamento);await page.evaluate(()=>{pausarBuscas();map._render=()=>{};map.easeTo=o=>{map.jumpTo(o);return map;};});await page.clock.install();await page.clock.pauseAt(await page.evaluate(()=>Date.now()+1000));
- const times=await page.evaluate(()=>[4.9,5,5.9,6,6.9,7,7.9,8].map(m=>({m,newMs:SeismicPaintTour.timeline(m,'new').reduce((n,p)=>n+p[1],0),autoMs:SeismicPaintTour.timeline(m,'auto').reduce((n,p)=>n+p[1],0),manualMs:SeismicPaintTour.timeline(m,'manual').reduce((n,p)=>n+p[1],0)})));
- expect(times.map(t=>t.newMs)).toEqual([90000,120000,120000,210000,210000,300000,300000,420000]);expect(times.every(t=>t.autoMs===56000&&t.manualMs===56000)).toBe(true);
- await page.evaluate(()=>{clearTimeout(cycleTimeout);pendingNewCameraQuakes.clear();pendingQuakeRevisions.clear();activeAlertingIds.clear();isFirstLoad=false;isFirstDisplay=false;globalAlerts=[];globalEvents=[{id:'new-m6',type:'earthquake',source:'QA',coords:[-70,-20],mag:6.2,depth:10,time:Date.now()-60000,place:'Novo forte'}];SeismicImpact.start=()=>{};SeismicImpact.reveal=()=>{};SeismicImpact.finish=()=>{};SeismicImpact.bounds=()=>[-71,-21,-69,-19];map.easeTo=()=>{};map.flyTo=()=>{};map.stop=()=>{};showEventDetails(0,true);});
- expect(await page.evaluate(()=>SeismicPaintTour.remaining())).toBe(210000);
- await page.clock.runFor(56000);expect(await page.evaluate(()=>SeismicPaintTour.remaining())).toBe(154000);expect(await page.evaluate(()=>eventoSelecionadoId)).toBe('new-m6');
- await page.clock.runFor(154000);expect(await page.evaluate(()=>SeismicPaintTour.remaining())).toBe(0);expect(await page.evaluate(()=>__mgPaintTourState)).toBe(null);
+test('destaque ao vivo exige M6 e impacto, respeita a origem e expira',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.goto('/',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.__mgMapReady&&!__fetchGlobalFeedsEmAndamento);
+ await page.clock.install();
+ await page.clock.pauseAt(await page.evaluate(()=>Date.now()+1000));
+ const quake=await page.evaluate(()=>{
+  pausarBuscas();clearTimeout(cycleTimeout);map._render=()=>{};
+  globalAlerts=[];
+  const q={id:'new-m6',type:'earthquake',source:'QA',coords:[-70,-20],mag:6.2,depth:10,time:Date.now()-60000,place:'Novo forte'};
+  globalEvents=[q];eventoSelecionadoId=q.id;window.__mgQuakePresentationMode='new';
+  SeismicFocus.move=()=>{};
+  SeismicPaintTour.start(q,7);
+  return q;
+ });
+ const visibility=()=>page.evaluate(()=>['p','s','pkp'].map(phase=>map.getLayoutProperty('wave-front-'+phase+'-line','visibility')));
+ expect(await visibility()).toEqual(['none','none','none']);
+ expect(await page.evaluate(()=>SeismicPaintTour.remaining())).toBe(25000);
+ const eligibility=await page.evaluate(q=>{
+  const weak=SeismicPaintTour.liveReason({...q,mag:5.9,sourceMmi:7,sourceFelt:3});
+  const offshore=SeismicPaintTour.liveReason({...q,sourceMmi:7});
+  const expired=SeismicPaintTour.liveReason({...q,time:Date.now()-600000,sourceMmi:7,sourceFelt:3});
+  globalAlerts=[{type:'tsunami',official:true,hazardNature:'warning',sev:4,coords:q.coords,time:Date.now(),originTime:q.time}];
+  const tsunami=SeismicPaintTour.liveReason(q);
+  globalAlerts=[];
+  window.exposicaoPopulacionalDoEvento=()=>({status:'available',ranges:[{population:100},{population:10},{population:3}]});
+  const exposure=SeismicPaintTour.liveReason(q);
+  delete window.exposicaoPopulacionalDoEvento;
+  Object.assign(globalEvents[0],{sourceMmi:6,sourceFelt:3});
+  return {weak,offshore,expired,tsunami,exposure};
+ },quake);
+ expect(eligibility).toEqual({weak:'',offshore:'',expired:'',tsunami:'Aviso oficial de tsunami associado',exposure:expect.stringContaining('intensidade VI')});
+ await page.clock.runFor(1000);
+ expect(await visibility()).toEqual(['visible','visible','none']);
+ await expect(page.locator('.wave-front-status')).toContainText('M6.2');
+ expect(await page.evaluate(()=>__mgWaveFrontState.originTime)).toBe(quake.time);
+ expect(await page.evaluate(()=>__mgWaveFrontState.elapsedS)).toBe(61);
+ await page.clock.runFor(90000);
+ expect(await visibility()).toEqual(['none','none','none']);
+ await expect(page.locator('.wave-front-status')).toHaveCount(0);
+});
+test('M5 só entra com evidência de tremor forte em localidade',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.__mgMapReady&&!__fetchGlobalFeedsEmAndamento);
+ await page.clock.install();
+ await page.clock.pauseAt(await page.evaluate(()=>Date.now()+1000));
+ const begin=kind=>page.evaluate(kind=>{
+  pausarBuscas();clearTimeout(cycleTimeout);map._render=()=>{};
+  const q={id:kind,type:'earthquake',source:'QA',coords:[-44,-15],mag:kind==='grid'?5.2:5.6,depth:9,time:Date.now()-60000,sourceMmi:7,sourceFelt:10};
+  globalAlerts=[];globalEvents=[q];eventoSelecionadoId=q.id;window.__mgQuakePresentationMode='new';
+  SeismicFocus.move=()=>{};SeismicImpact.start=()=>{};
+  RuptureShaking.query=async()=>null;
+  EventProducts.shaking=async()=>({grid:{nx:2,ny:2,x0:-45,x1:-44,y0:-16,y1:-15,values:[3,4,5,7]}});
+  fetchLugaresPopulosos=async()=>[{lng:kind==='grid'?-44:-46,lat:-15,pop:300}];
+  EventProducts.felt=async()=>({data:{features:[{properties:{cdi:7,nresp:kind==='dyfi'?3:1}}]}});
+  SeismicPaintTour.start(q,7);
+ },kind);
+ await begin('offshore');
+ await page.clock.runFor(1000);
+ await expect(page.locator('.wave-front-status')).toHaveCount(0);
+ await begin('dyfi');
+ await page.clock.runFor(1000);
+ await expect(page.locator('.wave-front-status')).toContainText('Relatos agrupados pelo USGS');
+ await begin('grid');
+ await page.clock.runFor(1000);
+ await expect(page.locator('.wave-front-status')).toContainText('Mapa oficial');
 });
 for(const [width,ageMinutes] of [[1280,1080],[390,1080],[1280,10],[390,10]])test('M2,4 histórico no aleatório já chega pintado em azul e mantém a área até sair '+width+' idade '+ageMinutes+' min',async({page})=>{
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());await page.setViewportSize({width,height:844});await page.goto('/',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__mgMapReady&&!__fetchGlobalFeedsEmAndamento);
