@@ -139,8 +139,8 @@ final class MapInset {
     double lon=d.frame.west+(x+.5)/RASTER_WIDTH*(d.frame.east-d.frame.west);
     double km=ShakeMapGrid.distance(a.originLatitude,a.originLongitude,lat,lon);
     double mmi=grid==null?SeismicInsetModel.estimatedMmi(a.magnitude,a.depth,km):grid.sample(lon,lat);
-    int color=SeismicInsetModel.mmiColor(mmi);pixels[y*RASTER_WIDTH+x]=color;
-    if(color!=0){reach=Math.max(reach,km);d.strongest=Math.max(d.strongest,(int)Math.ceil(mmi)-1);}
+    int color=SeismicInsetModel.mmiColor(mmi);if(grid!=null&&color!=0)color=officialInk(color,grid,lon,lat);pixels[y*RASTER_WIDTH+x]=color;
+    if((color>>>24)!=0){reach=Math.max(reach,km);d.strongest=Math.max(d.strongest,(int)Math.ceil(mmi)-1);}
    }
   }
   if(d.strongest<0)return;
@@ -148,6 +148,12 @@ final class MapInset {
   if(Math.abs(a.originLatitude)+reach/111.2>=89.9)return;
   d.reveal=new Path[PAINT_STEPS+1];
   for(int step=1;step<PAINT_STEPS;step++){Path p=new Path();if(ring(p,d,a,reach*step/PAINT_STEPS))d.reveal[step]=p;}
+ }
+ static int officialInk(int color,ShakeMapGrid grid,double lon,double lat){
+  // Feather the coverage boundary only: never extrapolate MMI beyond the supplied grid.
+  double x=(grid.longitude(lon)-grid.west)/(grid.east-grid.west),y=(lat-grid.south)/(grid.north-grid.south);
+  double edge=Math.min(Math.min(x,1-x),Math.min(y,1-y));double t=Math.max(0,Math.min(1,edge/.08));t=t*t*(3-2*t);
+  return (color&0x00ffffff)|((int)Math.round((color>>>24)*.75*t)<<24);
  }
  private static boolean ring(Path p,Drawing d,Alert a,double radius){
   float prev=0;
@@ -198,7 +204,7 @@ final class MapInset {
    for(int i=1;i<n;i++){paint.setColor(SeismicInsetModel.mmiColor(i+1)|0xff000000);c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);fit(c,MMI_LABELS[i],8+(i-1)*w,226,8,font,Color.WHITE,w);}
 
    fit(c,a.title,8,238,10,font,0xffd3d7da,184);
-   fit(c,(d.official?"USGS · distribuição oficial":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,247,8,font,0xffd3d7da,184);
+   fit(c,(d.official?"USGS · limite de cobertura suavizado":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,247,8,font,0xffd3d7da,184);
   }else fit(c,note,8,232,10,font,0xffd3d7da,184);
   c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,paint);paint.setStyle(Paint.Style.FILL);
  }
