@@ -1,3 +1,9 @@
+# Argos Orbis Celular · 0.1.85 — Radar Nacional INPE
+
+- Radar nacional automático CAPPI 3 km, consulta nacional por regiões, composição de refletividade máxima e transparência sem dados.
+- Atualização periódica enquanto aberto, cache limitado, indicação de cobertura parcial e animação dos mosaicos observados durante a sessão.
+- Radar regional e Storm Tracker preservados. Disponibilidade real depende da fonte oficial; não é previsão nem alerta oficial.
+
 # Argos Orbis Celular · 0.1.74
 
 - Ativação opcional da captura local de alertas severos e extremos da Defesa Civil em Mais → Informações técnicas → Captura local · Defesa Civil.
