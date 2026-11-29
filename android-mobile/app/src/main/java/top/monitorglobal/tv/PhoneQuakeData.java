@@ -74,14 +74,23 @@ final class PhoneQuakeData {
   if(!a.provider.isEmpty()&&a.provider.equalsIgnoreCase(b.provider))return false;
   return Math.abs(a.eventTime-b.eventTime)<=10000L&&Math.abs(a.magnitude-b.magnitude)<=.3&&distance(a.originLatitude,a.originLongitude,b.originLatitude,b.originLongitude)<=8;
  }
+ // Resolve only verified USGS identifiers; never query ShakeMap with another provider's ID.
+ static String ruptureUsgsId(Alert origin,List<Alert> matches){
+  String direct=usgsId(origin);
+  if(!direct.isEmpty())return direct;
+  Set<String> candidates=new HashSet<>();
+  for(Alert a:matches){
+   String id=usgsId(a);
+   if(!id.isEmpty()&&Math.abs(a.eventTime-origin.eventTime)<90000L&&
+    Math.abs(a.magnitude-origin.magnitude)<.6&&distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude)<80)
+    candidates.add(id);
+  }
+  // In an aftershock cluster, proximity alone cannot establish which fault belongs to the event.
+  return candidates.size()==1?candidates.iterator().next():"";
+ }
  // ShakeMap rupture files encode depth in kilometres, positive down.
  static List<List<double[]>> rupture(Alert origin,List<Alert> matches)throws IOException,JSONException{
-  String id=origin.officialEventId;
-  if(!id.matches("[a-zA-Z0-9]{3,40}")||!"USGS".equalsIgnoreCase(origin.source)){
-   id=matches.stream().filter(a->Math.abs(a.eventTime-origin.eventTime)<90000L&&
-    Math.abs(a.magnitude-origin.magnitude)<.6&&distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude)<80)
-    .min(Comparator.comparingLong(a->Math.abs(a.eventTime-origin.eventTime))).map(a->a.id).orElse("");
-  }
+  String id=ruptureUsgsId(origin,matches);
   if(id.isEmpty())return Collections.emptyList();
   JSONObject detail=json(USGS+"/fdsnws/event/1/query?format=geojson&eventid="+id);
   JSONArray point=detail.getJSONObject("geometry").getJSONArray("coordinates");
