@@ -188,7 +188,10 @@ public class PhoneActivityTest {
   Bitmap start=Bitmap.createBitmap(1080,1920,Bitmap.Config.ARGB_8888);
   try(PhoneVolumeShare frame=new PhoneVolumeShare(volume,event,Typeface.DEFAULT_BOLD,1080,1920)){
    frame.draw(new Canvas(start),0);
-   assertTrue(png.sameAs(start));
+    assertFalse("Tour starts at a distinct overhead view",png.sameAs(start));
+    assertEquals("Header stays unchanged during tour",png.getPixel(540,70),start.getPixel(540,70));
+    frame.draw(new Canvas(start),1);
+    assertTrue("Final frame matches the premium still",png.sameAs(start));
   }finally{start.recycle();}
   try(java.io.FileOutputStream out=new java.io.FileOutputStream(
    new java.io.File(System.getProperty("java.io.tmpdir"),"monitor-phone-carhuamayo-share.png"))){
