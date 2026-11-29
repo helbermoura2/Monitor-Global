@@ -6,7 +6,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
  static final InfraredPlan.Scope RADAR_REGION=new InfraredPlan.Scope("SP/RJ",-50,-27,-40,-18);
  interface Loader {WeatherSatelliteClient.Frame load()throws Exception;void close();default void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){}}
  private final Context context;private final BooleanSupplier allowed;private final Banner banner;private final Handler main=new Handler(Looper.getMainLooper());private final Handler delivery=new Handler(Looper.getMainLooper());private final java.util.function.Supplier<Loader> factory;private ExecutorService worker;private Loader reader;private WeatherSatelliteClient.Frame frame;private WeatherSatelliteCard card;private FrameLayout current;private int generation;private boolean closed,pending,armed,failed,rendered,flipExpected,waitingShown;private long showAt;
- static final long RADAR_BUDGET=14000,PARALLEL_BUDGET=30000;
+ static final long RADAR_BUDGET=14000,FALLBACK_BUDGET=12000,PARALLEL_BUDGET=30000;
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed){this(c,allowed,()->{WeatherSatelliteClient client=new WeatherSatelliteClient(c);WeatherSatelliteClient geography=new WeatherSatelliteClient(c);RadarMapClient radar=new RadarMapClient();RainViewerTvRadar fallback=new RainViewerTvRadar(c);return new Loader(){
   private volatile boolean stopped;
   private java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver;
@@ -29,7 +29,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
       }
      }catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Radar automático indisponível",error);}
      finally{radar.close();}
-     try{if(primary==null&&!stopped)primary=fallback.latest(geography,RADAR_REGION,12000);}
+     try{if(primary==null&&!stopped)primary=fallback.latest(geography,RADAR_REGION,FALLBACK_BUDGET);}
      catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Radar alternativo RainViewer indisponível",error);}
      finally{fallback.close();geography.close();finish.accept(0,primary);}
     });
