@@ -14,8 +14,8 @@ android {
   // Cotação horária Yahoo BRL=X: painel nativo, sem WebView nem sobreposição externa.
   // Câmbio internacional e Brent possuem consultas/sessões independentes.
   // Fim de semana no Brasil não é confundido com abertura da referência global.
-  versionCode 10173
-  versionName '1.0.173'
+  versionCode 10174
+  versionName '1.0.174'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
@@ -31,7 +31,7 @@ android {
  }
  sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/weatherSatellite')
  sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/newsNarration')
- androidResources { noCompress += ['wav'] }
+ androidResources { noCompress += ['mp3'] }
  lint { abortOnError true }
 }
 // QR encoding is local; no camera permission or remote QR service.

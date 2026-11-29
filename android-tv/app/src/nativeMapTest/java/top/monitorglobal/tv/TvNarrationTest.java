@@ -29,8 +29,8 @@ public class TvNarrationTest {
   for(String phrase:phrases){
    String name=TvNarration.clip(phrase);
    assertFalse(name.isEmpty());assertTrue(unique.add(name));
-   try(android.content.res.AssetFileDescriptor file=context.getAssets().openFd("narration/"+name+".wav")){
-    assertTrue("Missing or empty audio "+name,file.getLength()>44);
+   try(android.content.res.AssetFileDescriptor file=context.getAssets().openFd("narration/"+name+".mp3")){
+    assertTrue("Missing or empty audio "+name,file.getLength()>1000&&file.getLength()<=180000);
    }
   }
   assertEquals("",TvNarration.clip("texto não cadastrado"));

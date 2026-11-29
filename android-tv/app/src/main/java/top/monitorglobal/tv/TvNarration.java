@@ -82,7 +82,7 @@ final class TvNarration {
    String name=clip(text);
    if(name.isEmpty()){status("Categoria sem áudio gravado.");close();return;}
    status("Preparando narração integrada…");MAIN.postDelayed(timeout,13000);
-   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/"+name+".wav")){
+   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/"+name+".mp3")){
     player=new MediaPlayer();
     player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
     player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
