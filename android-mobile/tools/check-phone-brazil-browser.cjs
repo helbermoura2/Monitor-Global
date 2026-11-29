@@ -99,6 +99,19 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.match(nationalDetail,/GFS \(sinal isolado\)/);
  assert.match(nationalDetail,/Contorno azul: dados CAPPI disponíveis, não confirma tempestade/);
  await page.locator('#national-monitor-close').click();assert.equal(await page.evaluate(()=>!!window.__map.getSource('national-weather-monitor')),false);
+ // Regression: transparent national overlay is a DOM image and follows the camera.
+ const national=await page.evaluate(()=>{
+  const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(20,20,10,10);
+  const ok=window.MonitorMap.showInpeMosaic(c.toDataURL('image/png'),[[-77,7],[-25,7],[-25,-35],[-77,-35]],'National QA');
+  const image=document.querySelector('.inpe-national-image');return {ok,transform:image?.style.transform,source:!!window.__map.getSource('br-inpe-cappi')};
+ });
+ assert.ok(national.ok&&national.transform.startsWith('matrix('));assert.equal(national.source,false);
+ await page.waitForFunction(()=>document.querySelector('.inpe-national-image')?.naturalWidth===64);
+ assert.deepEqual(await page.evaluate(()=>{const i=document.querySelector('.inpe-national-image'),c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');ctx.drawImage(i,0,0);return [...ctx.getImageData(0,0,1,1).data];}),[0,0,0,0]);
+ await page.evaluate(()=>window.__map.jumpTo({center:[-50,-17],zoom:3.2}));
+ assert.notEqual(await page.locator('.inpe-national-image').evaluate(e=>e.style.transform),national.transform);
+ await page.evaluate(()=>{window.MonitorMap.clearInpe();window.__map.jumpTo({center:[-53,-15],zoom:2.65});});
+ assert.equal(await page.locator('.inpe-national-image').count(),0);
  const showStorm=async features=>page.evaluate(features=>{
   const m=window.__map,image=document.createElement('canvas').toDataURL('image/png');
   m.jumpTo({center:[-53,-15],zoom:2.65});

@@ -1,6 +1,6 @@
 // On-demand national layer: no background network, no paid service, no simulated weather.
 import {discoverNational,createMosaic,freshSnapshots,REFRESH} from './inpe-national-model.mjs';
-import {selectCappi,fetchCappi,MAX_AGE} from './inpe-radar-layer-model.mjs';
+import {fetchCappi,MAX_AGE,LIMIT} from './inpe-radar-layer-model.mjs';
 const $=id=>document.getElementById(id),panel=$('inpe-national-controls'),status=$('inpe-national-status'),play=$('inpe-national-play'),slider=$('inpe-national-frame'),refresh=$('inpe-national-refresh');
 let active=false,controller=null,timer=0,animation=0,expiry=0,frames=[],cache=new Map(),selected=-1,live=true,generation=0;
 const clock=t=>new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -46,7 +46,7 @@ function decoded(bytes,selection,signal){
   try{w.postMessage({id:1,bytes,product:selection.product,altitude:3000},[bytes]);}catch(e){finish(e.message);}
  });
 }
-async function requestFrame(frame,selection,signal){
+async function requestFrame(frame,selection,signal,onBytes=()=>{}){
  const prior=cache.get(selection.href);
  if(prior?.time===frame.time)return prior;
  const c=new AbortController(),abort=()=>c.abort();
@@ -55,7 +55,7 @@ async function requestFrame(frame,selection,signal){
  const deadline=setTimeout(abort,25000);
  try{
   const bytes=await fetchCappi(selection.href,c.signal),size=bytes.byteLength;
-  clearTimeout(deadline);
+  onBytes(size);clearTimeout(deadline);
   const image=await decoded(bytes,selection,c.signal);
   if(!(image.rgba instanceof Uint8ClampedArray)||image.rgba.length!==1000000)throw Error('Grade inválida');
   const value={rgba:image.rgba,coordinates:image.coordinates,time:frame.time,size};
@@ -82,22 +82,31 @@ async function cycle(){
   if(!current())return;
   const mosaic=createMosaic();
   let last=null;
-  for(const item of catalog.radars){
-   if(!current())break;
-   const frame=item.frame,selection=selectCappi(frame,3000);
-   if(!selection){failed++;continue;}
-   const cached=cache.get(selection.href)?.time===frame.time;
-   if(!cached&&spent>=256*1024*1024){failed++;continue;}
-   try{
-    const value=await requestFrame(frame,selection,c.signal);
-    if(!current())break;
-    if(!cached)spent+=value.size;
-    if(Date.now()-frame.time>MAX_AGE)throw Error('Quadro expirado');
-    mosaic.add(value);count++;oldest=Math.min(oldest,frame.time);latest=Math.max(latest,frame.time);
-    if((count===1||count%4===0)&&live){last=snapshot(mosaic,count,oldest,latest,true);show(last);}
-   }catch{failed++;}
-   if(current())status.textContent='Carregando Brasil · '+count+'/'+catalog.radars.length+' radar(es) · '+failed+' indisponível(is)';
+  let next=0,reserved=0;
+  async function processRadar(){
+   while(current()&&next<catalog.radars.length){
+    const item=catalog.radars[next++];let usable=false;
+    for(const {frame,selection} of item.candidates||[]){
+     if(!current())break;
+     if(Date.now()-frame.time>MAX_AGE)continue;
+     const cached=cache.get(selection.href)?.time===frame.time;
+     if(!cached&&spent+reserved+LIMIT>256*1024*1024)continue;
+     if(!cached)reserved+=LIMIT;
+     let bytes=0;
+     try{
+      const value=await requestFrame(frame,selection,c.signal,n=>{bytes=n;});
+      if(!current())break;
+      if(Date.now()-frame.time>MAX_AGE)throw Error('Quadro expirado');
+      mosaic.add(value);count++;usable=true;oldest=Math.min(oldest,frame.time);latest=Math.max(latest,frame.time);
+      if((count===1||count%4===0)&&live){last=snapshot(mosaic,count,oldest,latest,true);show(last);}
+      break;
+     }catch{}finally{if(!cached){reserved-=LIMIT;spent+=bytes;}}
+    }
+    if(!usable)failed++;
+    if(current())status.textContent='Carregando Brasil · '+count+'/'+catalog.radars.length+' radar(es) · '+failed+' sem quadro utilizável';
+   }
   }
+  await Promise.all(Array.from({length:3},processRadar));
   if(!active||generation!==id)return;
   if(count&&Date.now()-oldest<=MAX_AGE){
    last=snapshot(mosaic,count,oldest,latest,catalog.partial||failed>0||c.signal.aborted||count<catalog.radars.length);
@@ -107,7 +116,7 @@ async function cycle(){
    prune();
    if(live&&frames.length){selected=frames.length-1;show(frames[selected]);}
    armExpiry();published=true;
-   status.textContent=count+' de '+catalog.radars.length+' radares retornados · '+failed+' sem quadro utilizável'+(catalog.partial?' · catálogo parcial':'')+' · consulta a cada 5 min enquanto aberto.';
+   status.textContent=count+' de '+catalog.radars.length+' radares encontrados com quadro utilizável · '+(catalog.radars.length-count)+' sem quadro utilizável nesta consulta'+(catalog.partial?' · catálogo parcial':'')+(!mosaic.ranks.some(Boolean)?' · sem ecos válidos nos quadros recebidos; áreas sem dados não indicam tempo seco':'')+' · consulta a cada 5 min enquanto aberto.';
   }else{
    if(prune()){if(live)show(frames.at(-1));armExpiry();}else window.MonitorMap?.clearInpe?.();
    status.textContent='Nenhum quadro recente utilizável nesta consulta. Isso não significa ausência de chuva.';

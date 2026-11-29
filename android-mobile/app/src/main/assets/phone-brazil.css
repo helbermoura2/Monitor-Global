@@ -480,3 +480,11 @@ body:is(.map-expanded,.map-comparing,.meteo-menu-open,.regional-rain-mode) .map-
 #inpe-query-point{color:#a9d7db}
 
 #national-monitor-panel{background:#101010;border:1px solid #383838;padding:12px;border-radius:12px;margin-bottom:8px;color:#eee}#national-monitor-panel p{line-height:1.5;font-size:12px}#national-monitor-panel a{color:#9fddea}#national-monitor-panel[hidden]{display:none!important}
+
+/* National CAPPI: browser alpha compositing, geographical transform updated with map. */
+.inpe-national-image{position:absolute;left:0;top:0;width:2048px;height:2048px;max-width:none;max-height:none;transform-origin:0 0;pointer-events:none;opacity:.86;image-rendering:pixelated;user-select:none}
+#inpe-national-controls>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+#inpe-national-controls button{flex:1 1 110px;min-height:44px;white-space:normal}
+#inpe-national-frame{flex:1 1 100%;min-width:0;width:100%;accent-color:#8ad9e8}
+#inpe-national-status{overflow-wrap:anywhere;line-height:1.5}
+#map-context,#map-details-panel{padding-bottom:24px}

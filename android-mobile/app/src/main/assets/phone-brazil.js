@@ -538,7 +538,22 @@ function showForecast(){
  document.querySelector('.brazil-main').scrollTop=0;
 }
 const inpeMotionMarkers=[];
+let nationalImage=null,nationalCoordinates=null,nationalMaxPitch=null;
+function positionNationalImage(){
+ if(!nationalImage||!nationalCoordinates||!map)return;
+ const [a,b,,d]=nationalCoordinates.map(p=>map.project(p)),s=2048;
+ nationalImage.style.transform='matrix('+[(b.x-a.x)/s,(b.y-a.y)/s,(d.x-a.x)/s,(d.y-a.y)/s,a.x,a.y].join(',')+')';
+}
+function clearNationalImage(){
+ if(nationalImage){
+  map?.off('move',positionNationalImage);map?.off('resize',positionNationalImage);
+  nationalImage.remove();nationalImage=null;nationalCoordinates=null;
+ }
+ if(nationalMaxPitch!==null){map?.setMaxPitch(nationalMaxPitch);nationalMaxPitch=null;}
+}
+
 function clearInpe(){
+ clearNationalImage();
  for(const marker of inpeMotionMarkers.splice(0))marker.remove();
  for(const id of ['br-inpe-motion-label','br-inpe-motion-point','br-inpe-motion-line'])if(map?.getLayer(id))map.removeLayer(id);
  if(map?.getSource('br-inpe-motion'))map.removeSource('br-inpe-motion');
@@ -583,12 +598,24 @@ function showInpe(url,coordinates,label,motion=null){
  }catch{clearInpe();return false;}
 }
 function showInpeMosaic(url,coordinates,label){
- if(!ready||!active||closed||!map||typeof url!=='string'||!url.startsWith('data:image/png;base64,')||url.length>8*1024*1024)return false;
- const source=map.getSource('br-inpe-cappi');
- if(inpeOn&&source&&map.getLayer('br-inpe-cappi-layer')&&typeof source.updateImage==='function'){
-  try{source.updateImage({url,coordinates});$('inpe-map-label').textContent=label;return true;}catch{}
- }
- return showInpe(url,coordinates,label);
+ if(!ready||!active||closed||!map||typeof url!=='string'||!url.startsWith('data:image/png;base64,')||url.length>8*1024*1024||!Array.isArray(coordinates)||coordinates.length!==4||!coordinates.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return false;
+ // Browser alpha compositing avoids a black national rectangle on affected WebViews.
+ try{
+  if(!nationalImage){
+   if(severeOn)setSevere(false);
+   if(radar?.enabled)radar.toggle(false);
+   if(satellite?.state.enabled)satelliteCheckbox()?.click();
+   clearInpe();
+   nationalMaxPitch=map.getMaxPitch();map.setPitch(0);map.setMaxPitch(0);
+   nationalImage=document.createElement('img');nationalImage.className='inpe-national-image';nationalImage.alt='';nationalImage.draggable=false;nationalImage.setAttribute('aria-hidden','true');
+   map.getCanvas().after(nationalImage);
+   map.on('move',positionNationalImage);map.on('resize',positionNationalImage);
+  }
+  nationalCoordinates=coordinates;positionNationalImage();
+  nationalImage.src=url;
+  inpeOn=true;$('inpe-map-label').textContent=label;$('inpe-map-readout').hidden=false;
+  syncOverlays();return true;
+ }catch{clearInpe();return false;}
 }
 function inpeNationalView(){
  returnToMap(()=>{if(active&&!closed)map?.fitBounds([[-74,-34],[-34,6]],{padding:16,maxZoom:4,duration:0});});

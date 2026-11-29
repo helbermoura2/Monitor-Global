@@ -1,6 +1,6 @@
 // INPE CAPPI 3 km: national, bounded discovery and strongest observed reflectivity.
 import {discover} from './inpe-radar-catalog.mjs';
-import {selectCappi,MAX_AGE} from './inpe-radar-layer-model.mjs';
+import {selectCappi,officialCappiUrl,MAX_AGE} from './inpe-radar-layer-model.mjs';
 import {DBZ_PALETTE} from './inpe-radar-grid.mjs';
 export const BOUNDS=[-77,-35,-25,7], SIZE=2048, REFRESH=300000;
 const merc=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
@@ -12,6 +12,19 @@ export function nationalTiles(){
  return tiles;
 }
 function split(b){const [w,s,e,n]=b;if(e-w>=n-s){const m=(w+e)/2;return [[w,s,m,n],[m,s,e,n]];}const m=(s+n)/2;return [[w,s,e,m],[w,m,e,n]];}
+// Try recent real CAPPI observations and alternate 3 km data, never stale or synthetic.
+export function nationalCandidates(frames,now=Date.now()){
+ const candidates=[],seen=new Set();
+ for(const frame of [...frames].sort((a,b)=>b.time-a.time)){
+  if(!selectCappi(frame,3000,now))continue;
+  for(const product of ['cappi3km','cappi15l']){
+   const href=officialCappiUrl(frame.products?.[product]?.href,product);
+   if(href&&!seen.has(href)){seen.add(href);candidates.push({frame,selection:{product,href,altitude:3000}});}
+  }
+  if(candidates.length>=4)break;
+ }
+ return candidates.slice(0,4);
+}
 export async function discoverNational({now=Date.now(),signal,lookup=discover,budget=96,onProgress=()=>{}}={}){
  const queue=nationalTiles().map(bounds=>({bounds,depth:0})),groups=new Map();let calls=0,failed=0,partial=false;
  while(queue.length&&!signal?.aborted&&calls<budget){
@@ -35,8 +48,8 @@ export async function discoverNational({now=Date.now(),signal,lookup=discover,bu
  }
  const radars=[...groups].map(([key,frames])=>{
   const recent=[...frames.values()].sort((a,b)=>b.time-a.time);
-  const frame=recent.find(f=>selectCappi(f,3000,now));
-  return {key,radar:recent[0]?.radar,owner:recent[0]?.owner,frame};
+  const candidates=nationalCandidates(recent,now),frame=candidates[0]?.frame;
+  return {key,radar:recent[0]?.radar,owner:recent[0]?.owner,frame,candidates};
  }).sort((a,b)=>a.key.localeCompare(b.key));
  return {radars,calls,failed,partial:partial||failed>0||queue.length>0||!!signal?.aborted};
 }

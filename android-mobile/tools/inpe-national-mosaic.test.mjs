@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nationalTiles,discoverNational,createMosaic,freshSnapshots,BOUNDS} from '../app/src/main/assets/inpe-national-model.mjs';
+import {nationalTiles,discoverNational,createMosaic,freshSnapshots,nationalCandidates,BOUNDS} from '../app/src/main/assets/inpe-national-model.mjs';
 import {dbzColor} from '../app/src/main/assets/inpe-radar-grid.mjs';
 const now=Date.UTC(2026,10,29,15);
 const frame=(radar,time,id=radar)=>({id,radar,owner:'DECEA',time,products:{cappi3km:{href:'https://data.inpe.br/bdc/data/br-weather-radar-cappi/decea/'+radar+'/cappi/cappi3km_nc/2026/11/'+id+'.nc'}}});
@@ -41,4 +41,11 @@ test('animation keeps at most four real nonexpired snapshots',()=>{
  const snaps=Array.from({length:6},(_,i)=>({oldest:now-(6-i)*600000}));
  assert.equal(freshSnapshots(snaps,now).length,4);
  assert.equal(freshSnapshots([{oldest:now-91*60000},{oldest:now+120000}],now).length,0);
+});
+
+test('national radar fallback uses alternate product and older valid frames only',()=>{
+ const a=frame('macae',now-1000,'new'),b=frame('macae',now-2000,'older'),stale=frame('macae',now-91*60000,'stale');
+ a.products.cappi15l={href:a.products.cappi3km.href.replace('cappi3km_nc','cappi15l')};
+ const candidates=nationalCandidates([stale,b,a],now);
+ assert.deepEqual(candidates.map(x=>[x.frame.id,x.selection.product]),[['new','cappi3km'],['new','cappi15l'],['older','cappi3km']]);
 });
