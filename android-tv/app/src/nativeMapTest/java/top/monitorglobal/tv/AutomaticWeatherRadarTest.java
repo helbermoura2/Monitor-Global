@@ -40,6 +40,18 @@ public class AutomaticWeatherRadarTest {
    try{v.draw(new Canvas(out));try(java.io.FileOutputStream o=new java.io.FileOutputStream("/tmp/argos-weather-layout-automatic-radar.png")){assertTrue(out.compress(Bitmap.CompressFormat.PNG,100,o));}}finally{out.recycle();}
   }finally{if(f!=null)f.close();client.close();}
  }
+ @Test public void lateRadarGetsPriorityWithoutIndefiniteWaiting(){
+  long now=System.currentTimeMillis();
+  WeatherSatelliteClient.Frame ir=new WeatherSatelliteClient.Frame(Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888),null,now-600000L,WeatherSatelliteSequence.RADAR_REGION,Collections.emptyList());
+  WeatherSatelliteClient.Frame radar=WeatherSatelliteClient.Frame.radar(Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888),new RadarMapClient.Frame(now-300000L,Collections.singletonList("São Roque"),Collections.emptyList()),WeatherSatelliteSequence.RADAR_REGION);
+  try{
+   assertTrue(WeatherSatelliteSequence.waitForRadar(ir,true,false,now));
+   assertTrue(WeatherSatelliteSequence.waitForRadar(null,true,false,now));
+   assertFalse(WeatherSatelliteSequence.waitForRadar(ir,false,false,now));
+   assertFalse(WeatherSatelliteSequence.waitForRadar(ir,true,true,now));
+   assertFalse(WeatherSatelliteSequence.waitForRadar(radar,true,false,now));
+  }finally{ir.close();radar.close();}
+ }
  @Test public void infraredFallbackRetainsSeparateIdentity(){
   long now=System.currentTimeMillis();Bitmap b=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888);
   WeatherSatelliteClient.Frame f=new WeatherSatelliteClient.Frame(b,null,now-20*60000L,InfraredPlan.SOUTHEAST,Collections.emptyList(),WeatherSatelliteClient.Source.REALEARTH);
