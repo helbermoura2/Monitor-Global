@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate fixed news announcements at build time; no TTS engine in APK.
 Voice: Piper pt_BR-faber-medium, v1.0.0, model card CC0.
-Only WAV output is bundled; no Python, model, or runtime network dependency.
+Only compressed MP3 output is bundled; no Python, model, or runtime network dependency.
 """
 import pathlib
 import array
@@ -68,6 +68,8 @@ def standardize(source, target):
 def generate(out):
     from piper import PiperVoice, SynthesisConfig
     out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.wav"):
+        old.unlink()
     with tempfile.TemporaryDirectory(prefix="argos-voice-") as temp:
         model = pathlib.Path(temp) / MODEL
         for suffix in ("", ".json"):
@@ -79,16 +81,22 @@ def generate(out):
                 file.write(data)
         voice = PiperVoice.load(str(model))
         for name, phrase in PHRASES.items():
-            path = out / (name + ".wav")
+            path = out / (name + ".mp3")
+            normalized = pathlib.Path(temp) / (name + "-normalized.wav")
             source = pathlib.Path(temp) / (name + "-original.wav")
             with wave.open(str(source), "wb") as wav:
                 voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=1.22, noise_scale=0.45, noise_w_scale=0.55))
-            standardize(source, path)
-            with wave.open(str(path), "rb") as wav:
+            standardize(source, normalized)
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(normalized), "-c:a", "libmp3lame", "-b:a", "96k", str(path)], check=True, timeout=30)
+            with wave.open(str(normalized), "rb") as wav:
                 seconds = wav.getnframes() / wav.getframerate()
                 if wav.getnchannels() != 2 or wav.getframerate() != 48000 or wav.getsampwidth() != 2 or not 0.2 <= seconds <= 11:
                     raise RuntimeError("Invalid generated clip: " + name)
-            print(f"{name}: {seconds:.2f}s", flush=True)
+            if not 1000 <= path.stat().st_size <= 180000:
+                raise RuntimeError("Invalid compressed clip: " + name)
+            print(f"{name}: {seconds:.2f}s, {path.stat().st_size} bytes", flush=True)
+    if sum(p.stat().st_size for p in out.glob("*.mp3")) > 2 * 1024 * 1024:
+        raise RuntimeError("Narration package above 2 MiB")
 
 if __name__ == "__main__":
     out = pathlib.Path(sys.argv[1]).resolve()
