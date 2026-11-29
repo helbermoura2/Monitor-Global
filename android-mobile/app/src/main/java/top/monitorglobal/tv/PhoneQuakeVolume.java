@@ -17,6 +17,7 @@ final class PhoneQuakeVolume extends View {
  private double half;
  private MapFrame frame;
  private List<List<double[]>> rupture=Collections.emptyList();
+ static final int MAX_NEARBY=100;
  private final List<Alert> nearby=new ArrayList<>();
  private Bitmap terrain;
  private float yaw=PERSPECTIVE_YAW,tilt=PERSPECTIVE_TILT,lastX,lastY,focus;
@@ -51,14 +52,12 @@ final class PhoneQuakeVolume extends View {
  List<Alert> nearby(){return new ArrayList<>(nearby);}
  void addNearby(List<Alert> candidates){
   for(Alert a:candidates){
-   if(!"earthquake".equals(a.kind)||a.id.equals(origin.id)||!MapFrame.located(a.originLongitude,a.originLatitude)||!known(a))continue;
+   if(!"earthquake".equals(a.kind)||PhoneQuakeData.sameEvent(a,origin)||!MapFrame.located(a.originLongitude,a.originLatitude)||!known(a))continue;
    double distance=PhoneQuakeData.distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude);
-   if(distance<=half&&Math.abs(a.eventTime-origin.eventTime)<=7*86400000L&&
-    !(distance<25&&Math.abs(a.eventTime-origin.eventTime)<90000L)&&nearby.stream().noneMatch(b->b.id.equals(a.id)||
-     Math.abs(a.eventTime-b.eventTime)<90000L&&PhoneQuakeData.distance(a.originLatitude,a.originLongitude,b.originLatitude,b.originLongitude)<25))nearby.add(a);
+   if(distance<=half&&Math.abs(a.eventTime-origin.eventTime)<=7*86400000L&&nearby.stream().noneMatch(b->PhoneQuakeData.sameEvent(a,b)))nearby.add(a);
   }
   nearby.sort(Comparator.comparingDouble(a->PhoneQuakeData.distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude)));
-  if(nearby.size()>30)nearby.subList(30,nearby.size()).clear();
+  if(nearby.size()>MAX_NEARBY)nearby.subList(MAX_NEARBY,nearby.size()).clear();
   invalidate();
  }
  private static boolean known(Alert a){return Double.isFinite(a.depth)&&a.depth>=0&&a.depth<=780;}

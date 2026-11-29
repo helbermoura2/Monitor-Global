@@ -177,7 +177,7 @@ function initialize(){
 if(typeof document.createElement==='function'){controls=createFilters();createOpacity();}
 window.MonitorMap={
  setEvents(value){
-  events=Array.isArray(value)?value.slice(0,120).filter(e=>valid(e)&&typeof e.id==='string'&&typeof e.title==='string'):[];
+  events=Array.isArray(value)?value.slice(0,600).filter(e=>valid(e)&&typeof e.id==='string'&&typeof e.title==='string'):[];
   showEvents();
  },
  focus(value){focus=valid(value)?value:null;showFocus();},

@@ -167,7 +167,7 @@ public class PhoneActivity extends Activity {
   space(page,button("Ver previsão e mapas",()->go("weather")),4);
  }
  private void sismosPage(LinearLayout page){
-  heading(page,"Sismos");copy(page,"Brasil, regiões monitoradas e sismos globais de magnitude 6 ou mais, conforme as fontes disponíveis.");
+  heading(page,"Sismos");copy(page,"Brasil, regiões monitoradas e sismos mundiais M5,0+ · USGS dos últimos 7 dias e demais fontes disponíveis.");
   Button mapButton=button("Abrir mapa de sismos",()->{mappedEvent=null;mapReturnTab="sismos";mapFilter="earthquake";go("map");});
   mapButton.setTag("open-seismic-map");space(page,mapButton,0);
   LinearLayout filters=new LinearLayout(this);
@@ -183,10 +183,10 @@ public class PhoneActivity extends Activity {
   for(Alert a:events()){
    if(!a.kind.equals("earthquake"))continue;
    boolean brazil="BR".equalsIgnoreCase(a.countryCode);
-   if(quakeRegion.equals("all")||(quakeRegion.equals("BR")&&brazil)||(quakeRegion.equals("world")&&!brazil&&!a.countryCode.isEmpty()))quakes.add(a);
+   if(quakeRegion.equals("all")||(quakeRegion.equals("BR")&&brazil)||(quakeRegion.equals("world")&&!brazil))quakes.add(a);
   }
   heading(page,"Registros recentes");
-  for(int i=0;i<Math.min(20,quakes.size());i++)eventCard(page,quakes.get(i));
+  for(Alert quake:quakes)eventCard(page,quake);
   if(quakes.isEmpty())copy(page,"Nenhum registro sísmico disponível na consulta atual.");
  }
  private void weatherPage(LinearLayout page){
@@ -382,7 +382,7 @@ public class PhoneActivity extends Activity {
   space(sharing,button("Compartilhar evento",()->share(a)),0);
   if(a.kind.equals("earthquake")&&Double.isFinite(a.magnitude)&&
     MapFrame.located(a.originLongitude,a.originLatitude)&&Math.abs(a.originLatitude)<85&&
-    (a.magnitude>=6||"BR".equalsIgnoreCase(a.countryCode))){
+    (a.magnitude>=5||"BR".equalsIgnoreCase(a.countryCode))){
    space(sharing,button("Compartilhar vídeo do sismo",()->prepareShare(a,true)),8);
   }
  }
@@ -422,7 +422,7 @@ public class PhoneActivity extends Activity {
   side.setOnClickListener(v->{volume.view(false);side.setSelected(true);top.setSelected(false);});
   LinearLayout tabs=new LinearLayout(this);space(body,tabs,8);
   TextView facts=text("",14,TEXT,60);facts.setPadding(0,dp(5),0,dp(5));
-  TextView nearby=text("",14,MUTED,60);nearby.setPadding(0,dp(5),0,dp(5));
+  TextView nearby=text("",14,MUTED,220);nearby.setPadding(0,dp(5),0,dp(5));
   FrameLayout data=new FrameLayout(this);data.addView(facts);data.addView(nearby);
   ScrollView list=new ScrollView(this){
    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
@@ -456,9 +456,9 @@ public class PhoneActivity extends Activity {
     +"\n"+(volume.hasRupture()?"Ruptura publicada · USGS":"Dourado: sismo selecionado. Azul: sismos próximos."));
    List<Alert> points=volume.nearby();
    List<String> labels=new ArrayList<>();
-   for(Alert a:points)labels.add(magnitude(a)+" · "+depth(a)+" · "+BrDates.dateTime(a.eventTime));
+   for(Alert a:points)labels.add((a.eventTime>=event.eventTime?"Posterior":"Anterior")+" · "+magnitude(a)+" · "+depth(a)+" · "+BrDates.dateTime(a.eventTime));
    nearby.setText(points.isEmpty()?"Sem outros registros com profundidade nesta consulta.":
-    "Catálogo · até 7 dias do evento\n"+String.join("\n",labels));
+    "Catálogo · "+points.size()+" registros exibidos (até "+PhoneQuakeVolume.MAX_NEARBY+") · 7 dias antes/depois; não confirma réplicas\n"+String.join("\n",labels));
   };
   refreshNearby.run();
   ScrollView panelScroll=new ScrollView(this);panelScroll.addView(body);
@@ -514,7 +514,7 @@ public class PhoneActivity extends Activity {
   double radius=Math.min(1000,volume.radius());
   loads.execute(()->{
    try{
-    String url=PhoneQuakeData.USGS+"/fdsnws/event/1/query?format=geojson&eventtype=earthquake&minmagnitude=2.5&limit=80"
+    String url=PhoneQuakeData.USGS+"/fdsnws/event/1/query?format=geojson&eventtype=earthquake&orderby=time&limit=300"
      +"&latitude="+event.originLatitude+"&longitude="+event.originLongitude+"&maxradiuskm="+radius
      +"&starttime="+java.time.Instant.ofEpochMilli(event.eventTime-7*86400000L)
      +"&endtime="+java.time.Instant.ofEpochMilli(Math.min(System.currentTimeMillis(),event.eventTime+7*86400000L));
@@ -906,7 +906,7 @@ public class PhoneActivity extends Activity {
   if(top.monitorglobal.mobile.BuildConfig.DEBUG&&PhonePush.configured())space(page,button("Copiar código para teste push",()->PhonePush.copyTestToken(this)),6);
   copy(page,"O recebimento de notificações depende da rede, das permissões e das restrições do Android. Não é garantido tempo real.");
   LinearLayout sources=card(page,"FONTES E COBERTURA"),body=section(sources);
-  body.addView(text("M6+ globais, Brasil e áreas monitoradas",19,TEXT,4));
+  body.addView(text("M5+ globais na lista · Brasil e áreas monitoradas",19,TEXT,4));
   space(body,text(snapshot==null?"Aguardando consulta":snapshot.feedStatus,15,MUTED,5),8);
   space(body,text(snapshot==null?"Meteorologia aguardando consulta":snapshot.weatherStatus,15,MUTED,5),5);
   space(body,text(snapshot==null?"Chuva aguardando consulta":snapshot.rainStatus,15,MUTED,5),5);
