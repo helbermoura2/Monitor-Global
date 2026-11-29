@@ -240,11 +240,7 @@ final class BrazilNationalBannerView extends View {
   c.drawBitmap(mapArtwork,area.left,area.top,p);p.setAlpha(255);
   if(epicenter==null)return;
   float x=area.left+epicenter[0],y=area.top+epicenter[1];
-  if(animated&&effects.full()){
-   float phase=(elapsed%2000L)/2000f;
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.6f);p.setColor(Color.argb(Math.round(180*(1-phase)),216,0,15));
-   c.drawCircle(x,y,4f+14f*phase,p);
-  }
+  // Static epicenter: only the terrain intensity layer expands.
   p.setStyle(Paint.Style.FILL);p.setColor(WHITE);c.drawCircle(x,y,6.5f,p);
   p.setColor(0xffd91024);c.drawCircle(x,y,4.8f,p);
  }
