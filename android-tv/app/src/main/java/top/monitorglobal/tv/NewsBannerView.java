@@ -68,7 +68,7 @@ final class NewsBannerView extends View {
   accent=Color.parseColor(Prefs.get(context).getInt("themeVersion",0)<2?"#38bdf8":Prefs.get(context).getString("themeAccent","#38bdf8"));
   foreground=OledNewsChrome.INK;background=OledNewsChrome.OLED;
   if(summary){pages=new Page[daily.size()];for(int i=0;i<pages.length;i++){pages[i]=new Page(daily.get(i));pages[i].caption=(i+1)+" DE "+pages.length+" · "+pages[i].heading;}}
-  else pages=AlertPairing.isPair(a,a.companion)?new Page[]{new Page(a),new Page(a.companion)}:new Page[]{new Page(a)};
+  else pages=AlertPairing.isPair(a,a.companion)?(a.kind.equals("earthquake")&&a.companion.kind.equals("tsunami")?new Page[]{new Page(a.companion),new Page(a)}:new Page[]{new Page(a),new Page(a.companion)}):new Page[]{new Page(a)};
   // The footer follows the CURRENT page rather than repeating the main text.
   pageTickerDisplays=new String[pages.length];
   StringBuilder description=new StringBuilder();
@@ -114,8 +114,29 @@ final class NewsBannerView extends View {
   if(paint.measureText(value)>max){while(shown.length()>0&&paint.measureText(shown+"…")>max)shown=shown.substring(0,shown.offsetByCodePoints(shown.length(),-1));shown+="…";}
   text(c,shown,x,y,size,color,font,max);
  }
+ private long seismicStripMs,seismicTailMs,tailStarted;
+ private boolean seismicMapOnly;
+ void configureSeismic(long strip,long tail){seismicStripMs=strip;seismicTailMs=tail;}
+ boolean seismicMapOnly(){return seismicMapOnly;}
+ boolean enterSeismicMapOnly(){
+  if(seismicTailMs<=0||mapSpace<=0||mapBelow||mapInset==null||!mapInset.hasShaking(root))return false;
+  seismicMapOnly=true;tailStarted=SystemClock.uptimeMillis();mapReveal=1;invalidate();return true;
+ }
+ private float seismicProgress(long elapsed){return seismicStripMs>0&&motionEnabled()?SeismicInsetModel.progress(elapsed,seismicStripMs,seismicTailMs):1f;}
+ private void drawSeismicMapOnly(Canvas c){
+  long now=SystemClock.uptimeMillis(),elapsed=Math.max(0,now-started),tailAge=Math.max(0,now-tailStarted);
+  float slide=TvEffectsController.ease(Math.min(1,tailAge/(float)SeismicInsetModel.SLIDE_MS));
+  float fade=Math.max(0,Math.min(1,(seismicTailMs-tailAge)/350f));
+  int outer=c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
+  c.translate(0,126f*slide);
+  int placement=MapInset.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,false,1f,false);
+  int layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*fade));
+  mapInset.draw(c,root,brand,accent,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO");
+  c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
+  if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
+ }
  @Override protected void onDraw(Canvas c){
-  super.onDraw(c);if(started==0)return;long drawStarted=SystemClock.elapsedRealtimeNanos();long elapsed=SystemClock.uptimeMillis()-started;c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
+  super.onDraw(c);if(started==0)return;if(seismicMapOnly){drawSeismicMapOnly(c);return;}long drawStarted=SystemClock.elapsedRealtimeNanos();long elapsed=SystemClock.uptimeMillis()-started;c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
   c.save();c.translate(0,mapBelow?0:mapSpace);
   OledNewsChrome.base(c,paint);
   breaking(c,elapsed);
@@ -127,7 +148,7 @@ final class NewsBannerView extends View {
   int index=summary?BannerTimeline.summaryPage(contentElapsed,pages.length,presentationAnimated):BannerTimeline.page(elapsed,pages.length);long within=elapsed%pageMillis;
   long fadeElapsed=summary?BannerTimeline.summaryFadeElapsed(contentElapsed,index):within;
   int effectLayer=c.saveLayerAlpha(8,31,829,94,effects.opacity(elapsed));
-  if(effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS){
+  if(root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS){
    float t=effects.pageProgress(fadeElapsed);drawPage(c,pages[(index+pages.length-1)%pages.length],elapsed,(int)(255*(1-t)),-18*t);drawPage(c,pages[index],elapsed,(int)(255*t),18*(1-t));
   }else drawPage(c,pages[index],elapsed,255,0);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,false,false);
@@ -177,12 +198,12 @@ final class NewsBannerView extends View {
   if(mapInset==null||mapReveal<=0||mapSpace==0)return;
   int placement=MapInset.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,mapBelow,mapReveal,effects.full());
   int mapLayer=mapReveal<1?c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
-  boolean fading=effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS;
+  boolean fading=root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS;
   if(fading){float t=effects.pageProgress(fadeElapsed);int layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,(int)(255*(1-t)));mapInset.draw(c,pages[(index+pages.length-1)%pages.length].alert,brand,accent);c.restoreToCount(layer);layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,(int)(255*t));mapInset.draw(c,pages[index].alert,brand,accent);c.restoreToCount(layer);}
   else{
    long markerElapsed=Math.max(0,elapsed-(regional?1650:0));
    float marker=regional&&motionEnabled()&&elapsed>=1650?TvEffectsController.phase(markerElapsed,550):1f;
-   mapInset.draw(c,pages[index].alert,brand,accent,marker);
+   mapInset.draw(c,pages[index].alert,brand,accent,marker,(summary||root.companion!=null)?-1f:seismicProgress(elapsed));
   }
   c.restoreToCount(mapLayer);c.restoreToCount(placement);
  }
