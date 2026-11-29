@@ -18,7 +18,11 @@ export async function discoverNational({now=Date.now(),signal,lookup=discover,bu
   const batch=queue.splice(0,Math.min(3,budget-calls));calls+=batch.length;
   await Promise.all(batch.map(async({bounds,depth})=>{
    try{
-    const data=await lookup(bounds,{now,signal});
+    const c=new AbortController(),abort=()=>c.abort();
+    signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)c.abort();
+    const timer=setTimeout(abort,15000);
+    let data;
+    try{data=await lookup(bounds,{now,signal:c.signal});}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
     for(const radar of data.radars||[]){
      const key=radar.owner+'|'+radar.radar,prior=groups.get(key)||new Map();
      for(const frame of radar.frames||[])prior.set(frame.id,frame);
