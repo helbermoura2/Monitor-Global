@@ -107,16 +107,18 @@ final class MapInset {
    if(i==0)p.moveTo(x,y);else{if(Math.abs(x-prev)>d.area.width()*180/(d.frame.east-d.frame.west))return false;p.lineTo(x,y);}prev=x;
   }p.close();return true;
  }
- void draw(Canvas c,Alert a,Typeface font,int accent){draw(c,a,font,accent,1f,1f);}
- void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress){draw(c,a,font,accent,markerProgress,1f);}
- void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress){
+ boolean hasShaking(Alert a){Drawing d=ready.get(a);return d!=null&&d.shaking!=null;}
+ void draw(Canvas c,Alert a,Typeface font,int accent){draw(c,a,font,accent,1f,-1f);}
+ void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress){draw(c,a,font,accent,markerProgress,-1f);}
+ void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress){draw(c,a,font,accent,markerProgress,shakingProgress,"");}
+ void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress,String mode){
   c.save();c.clipPath(clip);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,paint);
   Drawing d=ready.get(a);RectF area=d==null||d.area==null?mapArea(null):d.area;
   int map=c.save();c.clipRect(area);paint.setColor(0xff091f2c);c.drawRect(area,paint);
   if(d!=null&&d.land!=null){paint.setColor(0xff234653);c.drawPath(d.land,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.65f);paint.setColor(0xff456776);c.drawPath(d.land,paint);}
   if(d!=null&&d.image!=null){paint.setColor(Color.WHITE);paint.setAlpha(255);paint.setFilterBitmap(true);c.drawBitmap(d.image,null,area,paint);}
   if(d!=null){
-   if(d.shaking!=null&&d.land!=null){
+   if(shakingProgress>=0&&d.shaking!=null&&d.land!=null){
     int stage=Math.max(0,Math.min(PAINT_STEPS,Math.round(shakingProgress*PAINT_STEPS)));
     int saved=c.save();c.clipPath(d.land);paint.setStyle(Paint.Style.FILL);
     for(int i=0;i<d.shaking[stage].length;i++){Path band=d.shaking[stage][i];if(band!=null){paint.setColor(SeismicInsetModel.COLORS[i]);c.drawPath(band,paint);}}
@@ -135,15 +137,15 @@ final class MapInset {
   c.restoreToCount(map);
   paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,23,paint);c.drawRect(0,204,FRAME_WIDTH,FRAME_HEIGHT,paint);
   paint.setColor(OledNewsChrome.RED_DARK);c.drawRect(0,0,4,23,paint);c.drawRect(0,22,FRAME_WIDTH,23,paint);
-  boolean intensity=d!=null&&d.shaking!=null;
-  fit(c,intensity?"INTENSIDADE EST. · MMI":d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
+  boolean intensity=shakingProgress>=0&&d!=null&&d.shaking!=null;
+  fit(c,intensity?(mode.isEmpty()?"INTENSIDADE EST. · MMI":mode+" · MMI EST."):d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
   String note=d==null?"Preparando mapa…":d.note;
   if(intensity){
    final String[] labels={"III","IV","V","VI","VII","VIII","IX","X","XI","XII"};
    int n=Math.max(1,d.strongest+1);float w=184f/n;
    for(int i=0;i<n;i++){paint.setColor(SeismicInsetModel.COLORS[i]|0xff000000);c.drawRect(8+i*w,210,8+(i+1)*w-1,216,paint);fit(c,labels[i],8+i*w,226,8,font,Color.WHITE,w);}
-   fit(c,String.format(java.util.Locale.forLanguageTag("pt-BR"),"M%.1f · Modelo estimado",a.magnitude),8,238,10,font,0xffd3d7da,184);
-   fit(c,d.image!=null?"Cartografia Esri":"Natural Earth",8,247,8,font,0xffd3d7da,184);
+   fit(c,a.title,8,238,10,font,0xffd3d7da,184);
+   fit(c,d.image!=null?"Modelo Gen2 · Esri":"Modelo Gen2 · Natural Earth",8,247,8,font,0xffd3d7da,184);
   }else fit(c,note,8,232,10,font,0xffd3d7da,184);
   c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,paint);paint.setStyle(Paint.Style.FILL);
  }
