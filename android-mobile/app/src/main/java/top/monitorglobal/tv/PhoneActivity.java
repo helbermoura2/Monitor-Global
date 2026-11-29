@@ -420,6 +420,11 @@ public class PhoneActivity extends Activity {
   tour.setOnClickListener(v->{top.setSelected(false);side.setSelected(false);play.run();});
   top.setOnClickListener(v->{volume.view(true);top.setSelected(true);side.setSelected(false);});
   side.setOnClickListener(v->{volume.view(false);side.setSelected(true);top.setSelected(false);});
+  Button vertical=button("Profundidade visual ×"+volume.verticalScale(),()->{});
+  space(body,vertical,6);
+  vertical.setOnClickListener(v->{volume.cycleVertical();vertical.setText("Profundidade visual ×"+volume.verticalScale());});
+  TextView scaleNote=text("Escala Z ajustável; coordenadas e profundidades reais preservadas. Arraste para girar.",12,MUTED,3);
+  space(body,scaleNote,4);
   LinearLayout tabs=new LinearLayout(this);space(body,tabs,8);
   TextView facts=text("",14,TEXT,60);facts.setPadding(0,dp(5),0,dp(5));
   TextView nearby=text("",14,MUTED,220);nearby.setPadding(0,dp(5),0,dp(5));
@@ -453,12 +458,12 @@ public class PhoneActivity extends Activity {
   reliefStatus.setVisibility(View.GONE);space(body,reliefStatus,4);
   Runnable refreshNearby=()->{
    facts.setText(BrDates.dateTime(eventTime(event))+" · "+source(event)+"\n"+PhoneVolumeShare.coordinates(event)
-    +"\n"+(volume.hasRupture()?"Ruptura publicada · USGS":"Dourado: sismo selecionado. Azul: sismos próximos."));
+    +"\n"+(volume.hasRupture()?"Ruptura publicada · USGS":"Dourado: selecionado. Ciano: posteriores. Azul-acinzentado: anteriores."));
    List<Alert> points=volume.nearby();
    List<String> labels=new ArrayList<>();
    for(Alert a:points)labels.add((a.eventTime>=event.eventTime?"Posterior":"Anterior")+" · "+magnitude(a)+" · "+depth(a)+" · "+BrDates.dateTime(a.eventTime));
    nearby.setText(points.isEmpty()?"Sem outros registros com profundidade nesta consulta.":
-    "Catálogo · "+points.size()+" registros exibidos (até "+PhoneQuakeVolume.MAX_NEARBY+") · 7 dias antes/depois; não confirma réplicas\n"+String.join("\n",labels));
+    "Catálogo · "+points.size()+" de "+volume.nearbyCount()+" registros disponíveis (até "+PhoneQuakeVolume.MAX_NEARBY+" exibidos) · 7 dias antes/depois; não confirma réplicas\n"+String.join("\n",labels));
   };
   refreshNearby.run();
   ScrollView panelScroll=new ScrollView(this);panelScroll.addView(body);
@@ -519,7 +524,7 @@ public class PhoneActivity extends Activity {
      +"&starttime="+java.time.Instant.ofEpochMilli(event.eventTime-7*86400000L)
      +"&endtime="+java.time.Instant.ofEpochMilli(Math.min(System.currentTimeMillis(),event.eventTime+7*86400000L));
     List<Alert> more=PhoneQuakeData.catalog(url);
-    main.post(()->{if(dialog.isShowing()){volume.addNearby(more);refreshNearby.run();}});
+    main.post(()->{if(dialog.isShowing()){MapFrame before=volume.frame();volume.addNearby(more);refreshNearby.run();if(before!=volume.frame())loadTerrain.accept(volume.frame());}});
     List<List<double[]>> rupture=PhoneQuakeData.rupture(event,more);
     if(!rupture.isEmpty())main.post(()->{
      if(dialog.isShowing()){volume.setRupture(rupture);volume.addNearby(more);refreshNearby.run();loadTerrain.accept(volume.frame());}
