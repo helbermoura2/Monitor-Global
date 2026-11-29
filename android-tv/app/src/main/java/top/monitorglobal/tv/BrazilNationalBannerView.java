@@ -156,8 +156,29 @@ final class BrazilNationalBannerView extends View {
   p.setColor(color);p.setShader(null);p.setStyle(Paint.Style.FILL);
   c.drawText(text,center-p.measureText(text)/2f,baseline,p);
  }
+ private long seismicStripMs,seismicTailMs,tailStarted;
+ private boolean seismicMapOnly;
+ void configureSeismic(long strip,long tail){seismicStripMs=strip;seismicTailMs=tail;}
+ boolean seismicMapOnly(){return seismicMapOnly;}
+ boolean enterSeismicMapOnly(){
+  if(seismicTailMs<=0||mapSpace<=0||mapBelow||detailMap==null)return false;
+  seismicMapOnly=true;tailStarted=SystemClock.uptimeMillis();mapReveal=1;invalidate();return true;
+ }
+ private float seismicProgress(long elapsed){return seismicStripMs>0&&animated?SeismicInsetModel.progress(elapsed,seismicStripMs,seismicTailMs):1f;}
+ private void drawSeismicMapOnly(Canvas c){
+  long now=SystemClock.uptimeMillis(),elapsed=Math.max(0,now-started),tailAge=Math.max(0,now-tailStarted);
+  float slide=TvEffectsController.ease(Math.min(1,tailAge/(float)SeismicInsetModel.SLIDE_MS));
+  float fade=Math.max(0,Math.min(1,(seismicTailMs-tailAge)/350f));
+  int outer=c.save();c.scale(getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace));
+  c.translate(0,HEIGHT*slide);
+  int placement=MapInset.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,false,1f,false);
+  int layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*fade));
+  detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed));
+  c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
+  if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
+ }
  @Override protected void onDraw(Canvas canvas){
-  super.onDraw(canvas);if(started==0)return;animated=animated&&effects.animated();
+  super.onDraw(canvas);if(started==0)return;if(seismicMapOnly){drawSeismicMapOnly(canvas);return;}animated=animated&&effects.animated();
   long drawStarted=SystemClock.elapsedRealtimeNanos();
   long elapsed=effects.elapsed(SystemClock.uptimeMillis());
   canvas.save();canvas.scale(getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace));
@@ -181,7 +202,7 @@ final class BrazilNationalBannerView extends View {
   if(mapSpace<=0||detailMap==null||mapReveal<=0)return;
   int placement=MapInset.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,mapBelow,mapReveal,effects.full());
   int layer=mapReveal<1?c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
-  detailMap.draw(c,alert,bold,0xff38bdf8);
+  detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(Math.max(0,SystemClock.uptimeMillis()-started)));
   c.restoreToCount(layer);c.restoreToCount(placement);
  }
  private void drawBody(Canvas c,long elapsed){
