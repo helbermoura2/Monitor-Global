@@ -277,8 +277,10 @@ public final class MainActivity extends Activity {
   section("PREFERÊNCIAS E ROTINA");
   Switch sound=new Switch(this);sound.setText("Sons diferentes por aviso · volume de mídia da TV");sound.setTextColor(Color.WHITE);sound.setTextSize(17);sound.setPadding(12,10,12,10);sound.setChecked(Prefs.get(this).getBoolean("sound",true));sound.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean("sound",checked).apply();if(!checked)TvSounds.stop();});addSwitch(sound);
   button("Configurar e ouvir os sons de cada aviso",v->TvSoundSettings.show(this,()->sound.setChecked(Prefs.get(this).getBoolean("sound",true))));
+  section("NARRAÇÃO · VOZ LOCAL");
   Switch narration=new Switch(this);narration.setText("Narração dos avisos · voz local em português");narration.setTextColor(Color.WHITE);narration.setTextSize(17);narration.setPadding(12,10,12,10);narration.setChecked(Prefs.get(this).getBoolean(TvNarration.PREF,false));narration.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean(TvNarration.PREF,checked).apply();if(!checked)TvNarration.stop();});addSwitch(narration);
-  button("Ouvir teste de narração",v->{if(!TvNarration.enabled(this)){new android.app.AlertDialog.Builder(this).setMessage("Ative o som e a narração para ouvir a voz local.").setPositiveButton("OK",null).show();return;}TvNarration.announce(this,this,"Teste de narração. Breaking News. Argos Orbis.",true);});
+  button("Ouvir teste de narração",v->{if(!TvNarration.enabled(this)){new android.app.AlertDialog.Builder(this).setMessage("Ative o som e a narração para ouvir a voz local.").setPositiveButton("OK",null).show();return;}TvNarration.announce(this,this,"Teste de narração. Breaking News. Argos Orbis.",true);new android.app.AlertDialog.Builder(this).setTitle("Teste de narração").setMessage("O teste foi solicitado. Se não ouvir a voz, consulte o diagnóstico abaixo.").setPositiveButton("OK",null).show();});
+  button("Diagnóstico da narração",v->new android.app.AlertDialog.Builder(this).setTitle("Diagnóstico da voz").setMessage(Prefs.get(this).getString("narrationStatus","Nenhum teste de voz executado.")).setPositiveButton("OK",null).show());
   label("A narração usa a voz instalada na TV, sem serviço de IA pago. Replays e simulações permanecem sem nova narração.",14,false);
   label("Defesa Civil (Severo e Extremo), sismos, tsunami, avisos regionais, chuva, tempo, cotações e resumo diário têm sinais próprios. Ajuste a intensidade e teste cada categoria. Depende do volume de mídia da TV; não toca com a tela desligada. Replays permanecem silenciosos.",15,false);
   section("RESUMO AUTOMÁTICO");
@@ -443,7 +445,7 @@ public final class MainActivity extends Activity {
   if(title.startsWith("DEFESA CIVIL"))return CATEGORIES[1];
   if(title.startsWith("ALEXA")||title.startsWith("GOOGLE HOME"))return CATEGORIES[7];
   if(title.startsWith("EFEITOS")||title.startsWith("DURAÇÃO"))return CATEGORIES[5];
-  if(title.startsWith("PREFERÊNCIAS"))return CATEGORIES[6];
+  if(title.startsWith("PREFERÊNCIAS")||title.startsWith("NARRAÇÃO"))return CATEGORIES[6];
   if(title.startsWith("REPLAY E")||title.startsWith("AVISOS REGIONAIS")||title.startsWith("BRASIL")||title.startsWith("RESUMO")||title.startsWith("REGRAS SÍSMICAS"))return CATEGORIES[2];
   if(title.startsWith("METEOROLOGIA")||title.startsWith("CHUVA"))return CATEGORIES[3];
   if(title.startsWith("MERCADO"))return CATEGORIES[4];
