@@ -25,7 +25,7 @@ PHRASES = {
     "summary": "Resumo diário."
 }
 MODELS = {
-    "razo": ("https://huggingface.co/Lucasllfs/Razo-piper-voice/resolve/28fb33db8dc5af59e4741a3a8b48c9f57a151e/", "pt-BR-razo-medium.onnx", "config.json"),
+    "razo": ("https://huggingface.co/Lucasllfs/Razo-piper-voice/resolve/9fd8930ed8da7a3edc086a0da8eec786d1ebce70/", "pt-BR-razo-medium.onnx", "config.json"),
     "miro": ("https://huggingface.co/Phoonnx/pipertts_pt-BR_miro/resolve/46f0d47deaf61ed0d83ae56ccb06bfc20bf328a3/", "miro_pt-BR.onnx", "miro_pt-BR.onnx.json"),
 }
 PACK = pathlib.Path(__file__).resolve().parents[1] / "voices" / "argos-thiago-21-frases.zip"
@@ -45,7 +45,9 @@ def import_thiago(out):
             (out / "thiago" / (name + ".mp3")).write_bytes(archive.read(info))
 
 def fetch(url, target, limit):
-    with urllib.request.urlopen(url, timeout=90) as response:
+    print("Downloading voice asset:", url, flush=True)
+    request = urllib.request.Request(url, headers={"User-Agent": "Argos-Orbis-TV-build/1.0"})
+    with urllib.request.urlopen(request, timeout=90) as response:
         data = response.read(limit + 1)
     if not data or len(data) > limit:
         raise RuntimeError("Invalid model download")
