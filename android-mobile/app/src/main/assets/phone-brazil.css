@@ -478,3 +478,5 @@ body:is(.map-expanded,.map-comparing,.meteo-menu-open,.regional-rain-mode) .map-
 #inpe-advanced{margin:8px 0;color:#aaa}
 #inpe-advanced summary{cursor:pointer;min-height:36px;padding:8px 0}
 #inpe-query-point{color:#a9d7db}
+
+#national-monitor-panel{background:#101010;border:1px solid #383838;padding:12px;border-radius:12px;margin-bottom:8px;color:#eee}#national-monitor-panel p{line-height:1.5;font-size:12px}#national-monitor-panel a{color:#9fddea}#national-monitor-panel[hidden]{display:none!important}

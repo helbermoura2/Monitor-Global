@@ -2,6 +2,7 @@ import {readBoundedText} from "./worker/http.mjs";
 import {proxyTarget,proxyText,proxyHeaders,proxyContentType,hardenResponse} from "./worker/proxy-security.mjs";
 import {TV_TARGET_POLICY} from "./worker/tv-target-areas.mjs";
 import {handleNationalMeteo,handleNationalMeteoInObject} from "./worker/national-meteo-ai.mjs";
+import {handleNationalWeather,handleNationalWeatherInObject} from "./worker/national-weather-monitor.mjs";
 import {handleWeatherBriefing,handleWeatherBriefingInObject,BRIEFING_POLICY,BRIEFING_MODEL,BRIEFING_PRIMARY_MODEL,BRIEFING_LIMITS} from "./worker/weather-briefing.mjs";
 import {handleRainOutlook,handleSeismicInsight,handleSeismicInsightInObject} from "./worker/ai-science.mjs";
 import {handleTvBrent} from "./worker/tv-brent.mjs";
@@ -1226,6 +1227,7 @@ export class EarthquakeAlertDelivery {
             if(new URL(request.url).pathname==='/tts')return handleTts(new URL(request.url),measuredEnv,this.state.storage);
             if(new URL(request.url).pathname.startsWith('/telegram-image/'))return serveTelegramOriginal(request,this.state.storage);
             if(/^\/(?:rain-weather|rainbow-snapshot|rainbow-tile)(?:\/|$)/.test(new URL(request.url).pathname))return handleRainbowProductInObject(request,measuredEnv,this.state.storage);
+            if(new URL(request.url).pathname==='/national-weather-monitor')return handleNationalWeatherInObject(request,this.state.storage);
             if(new URL(request.url).pathname==='/mobile-meteo-ai-order')return handleNationalMeteoInObject(request,measuredEnv,this.state.storage);
             if(new URL(request.url).pathname==='/weather-briefing')return handleWeatherBriefingInObject(request,measuredEnv,this.state.storage,{waitUntil:job=>this.state.waitUntil(job)});
             if(new URL(request.url).pathname==='/__seismic-insight-catalogue'){
@@ -1998,6 +2000,7 @@ async function handleWorkerRequest(request,env,ctx){
             if(env.EARTHQUAKE_ALERTS){const id=env.EARTHQUAKE_ALERTS.idFromName('portuguese-translations-v1');return env.EARTHQUAKE_ALERTS.get(id).fetch(request);}
             return handlePortugueseTranslation(request,env);
         }
+        if (reqUrl.pathname === '/national-weather-monitor') return handleNationalWeather(request,env);
         if (reqUrl.pathname === '/mobile-meteo-ai-order') return handleNationalMeteo(request,env);
         if (reqUrl.pathname === '/weather-briefing') return handleWeatherBriefing(request,env);
         if (reqUrl.pathname === '/weather-outlook') return handleRainOutlook(request,env);
