@@ -161,7 +161,7 @@ final class BrazilNationalBannerView extends View {
  void configureSeismic(long strip,long tail){seismicStripMs=strip;seismicTailMs=tail;}
  boolean seismicMapOnly(){return seismicMapOnly;}
  boolean enterSeismicMapOnly(){
-  if(seismicTailMs<=0||mapSpace<=0||mapBelow||detailMap==null)return false;
+  if(seismicTailMs<=0||mapSpace<=0||mapBelow||detailMap==null||!detailMap.hasShaking(alert))return false;
   seismicMapOnly=true;tailStarted=SystemClock.uptimeMillis();mapReveal=1;invalidate();return true;
  }
  private float seismicProgress(long elapsed){return seismicStripMs>0&&animated?SeismicInsetModel.progress(elapsed,seismicStripMs,seismicTailMs):1f;}
@@ -173,7 +173,7 @@ final class BrazilNationalBannerView extends View {
   c.translate(0,HEIGHT*slide);
   int placement=MapInset.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,false,1f,false);
   int layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*fade));
-  detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed));
+  detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO");
   c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
   if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
  }
