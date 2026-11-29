@@ -152,8 +152,13 @@ final class MapInset {
  static int officialInk(int color,ShakeMapGrid grid,double lon,double lat){
   // Feather the coverage boundary only: never extrapolate MMI beyond the supplied grid.
   double x=(grid.longitude(lon)-grid.west)/(grid.east-grid.west),y=(lat-grid.south)/(grid.north-grid.south);
-  double edge=Math.min(Math.min(x,1-x),Math.min(y,1-y));double t=Math.max(0,Math.min(1,edge/.08));t=t*t*(3-2*t);
-  return (color&0x00ffffff)|((int)Math.round((color>>>24)*.75*t)<<24);
+  double edge=Math.min(Math.min(x,1-x),Math.min(y,1-y));double t=Math.max(0,Math.min(1,edge/.20));t=t*t*(3-2*t);
+  double mmi=grid.sample(lon,lat);
+  if(!Double.isFinite(mmi))return 0;
+  // Keep weak shaking faint; stronger observed values dominate the ink.
+  // No artificial epicentral contours and no extrapolation across missing cells.
+  double strength=Math.max(0,Math.min(1,(mmi-2.5)/2.5));strength=strength*strength*(3-2*strength);
+  return (color&0x00ffffff)|((int)Math.round((color>>>24)*(.12+.78*strength)*t)<<24);
  }
  private static boolean ring(Path p,Drawing d,Alert a,double radius){
   float prev=0;
@@ -173,7 +178,7 @@ final class MapInset {
   int map=c.save();c.clipRect(area);paint.setColor(0xff091f2c);c.drawRect(area,paint);
   if(shakingProgress>=0&&d!=null&&d.shaking!=null&&d.x!=null&&d.y!=null){float zoom=SeismicInsetModel.zoom(shakingProgress);c.scale(zoom,zoom,d.x,d.y);}
   if(d!=null&&d.land!=null){paint.setColor(0xff234653);c.drawPath(d.land,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.65f);paint.setColor(0xff456776);c.drawPath(d.land,paint);}
-  if(d!=null&&d.image!=null){paint.setColor(Color.WHITE);paint.setAlpha(255);paint.setFilterBitmap(true);c.drawBitmap(d.image,null,area,paint);}
+  if(d!=null&&d.image!=null){paint.setColor(Color.WHITE);paint.setAlpha(255);paint.setFilterBitmap(true);c.drawBitmap(d.image,null,area,paint);if(d.official&&shakingProgress>=0){paint.setColor(0x55000000);c.drawRect(area,paint);paint.setColor(Color.WHITE);}}
   if(d!=null){
    if(shakingProgress>0&&d.shaking!=null&&d.land!=null){
     int stage=Math.max(0,Math.min(PAINT_STEPS,Math.round(shakingProgress*PAINT_STEPS)));
@@ -204,7 +209,7 @@ final class MapInset {
    for(int i=1;i<n;i++){paint.setColor(SeismicInsetModel.mmiColor(i+1)|0xff000000);c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);fit(c,MMI_LABELS[i],8+(i-1)*w,226,8,font,Color.WHITE,w);}
 
    fit(c,a.title,8,238,10,font,0xffd3d7da,184);
-   fit(c,(d.official?"USGS · borda suavizada":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,247,8,font,0xffd3d7da,184);
+   fit(c,(d.official?"USGS · MMI real · contraste":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,247,8,font,0xffd3d7da,184);
   }else fit(c,note,8,232,10,font,0xffd3d7da,184);
   c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,paint);paint.setStyle(Paint.Style.FILL);
  }
