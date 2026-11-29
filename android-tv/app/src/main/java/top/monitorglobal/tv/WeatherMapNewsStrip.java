@@ -21,6 +21,13 @@ final class WeatherMapNewsStrip extends View {
   ticker="dBZ não é taxa de chuva · cobertura piloto SP/RJ · cinza hachurado: sem dado confirmado";
   changed();
  }
+ void rainViewer(WeatherSatelliteClient.Frame frame,long now){
+  category="RADAR";sourceLabel="RAINVIEWER";badge=frame.validAt(now)?"OBSERVADO":"DEFASADO";
+  headline="REFLETIVIDADE · "+frame.scope.name;
+  detail=frame.credit()+" · "+InfraredPlan.timing(frame.at,now);
+  ticker="Escala RainViewer · cinza: sem dado confirmado · cobertura parcial · não é previsão";
+  changed();
+ }
  void satellite(WeatherSatelliteClient.Frame frame,String scope,long now){
   category="SATÉLITE";sourceLabel="GOES-EAST";badge=frame==null?"SEM DADO":now<frame.at||now-frame.at>InfraredPlan.FRESH_AGE?"DEFASADO":"OBSERVADO";
   headline="NUVENS · "+scope;

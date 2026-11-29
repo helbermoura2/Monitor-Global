@@ -73,7 +73,11 @@ public class SeismicFooterTest {
   String[] footers=(String[])field(view,"pageTickerDisplays");
   assertEquals(2,footers.length);
   assertNotEquals(footers[0],footers[1]);
-  assertFalse(footers[0].contains("Profundidade"));
-  assertTrue(footers[1].contains("AUTORIDADE EMISSORA"));
+  Object[] pages=(Object[])field(view,"pages");
+  assertSame("Tsunami precedes its associated quake",tsunami,field(pages[0],"alert"));
+  assertSame(quake,field(pages[1],"alert"));
+  assertTrue(footers[0].contains("AUTORIDADE EMISSORA"));
+  assertFalse(footers[1].contains("AUTORIDADE EMISSORA"));
+  assertFalse(footers[1].contains("Profundidade"));
  }
 }

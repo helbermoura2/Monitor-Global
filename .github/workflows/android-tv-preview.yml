@@ -42,6 +42,15 @@ jobs:
       - name: Build and inspect APK
         working-directory: android-tv
         run: ./gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest
+      - name: Check APK size for installed legacy updater
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          apk = Path('android-tv/app/build/outputs/apk/release/app-release-unsigned.apk')
+          size = apk.stat().st_size
+          print(f'Unsigned APK: {size} bytes')
+          assert size <= 8 * 1024 * 1024 - 65536, 'APK too large for existing TV updater (including signing margin)'
+          PY
       - name: Verify actual infrared source image
         run: |
           python -m pip install --disable-pip-version-check Pillow

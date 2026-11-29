@@ -1,5 +1,6 @@
 """Broadcast lower-third regressions for TV weather, satellite and Brent + USD."""
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -31,7 +32,7 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("banner.showWeather(rain,weather,demo,duration", weather)
         self.assertIn("weatherSatellite.get()", card)
         self.assertNotIn("new MapInset(", card)
-        self.assertIn("INFRAVERMELHO · SE", card)
+        self.assertIn('"INFRAVERMELHO · "+displayed.scope.name', card)
         # Every event uses the same portrait placement and physical ratio.
         inset = source("MapInset.java")
         self.assertIn("FRAME_WIDTH=200f, FRAME_HEIGHT=250f", inset)
@@ -39,7 +40,7 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("c.translate(OledNewsChrome.RIGHT-width,", inset)
         for view in ("NewsBannerView.java", "BrazilNationalBannerView.java", "TvBroadcastInfoView.java"):
             self.assertIn("MapInset.begin(", source(view))
-        self.assertIn("RADAR · SP/RJ", card)
+        self.assertIn('"RADAR · "+displayed.scope.name', card)
         self.assertNotIn("WEATHER||kind==RAIN?615:649", card)
         self.assertIn('getBoolean("weatherSatellite",true)?0:weatherInsetDp(c)', card)
         self.assertIn("themeTop", display)
@@ -57,16 +58,35 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("c.drawBitmap(displayed.image", info)
         self.assertIn("satellite::currentFrame", source("RainMonitor.java"))
         self.assertNotIn("satellite.start()", source("RainMonitor.java"))
-        self.assertIn("INFRAVERMELHO · SE", info)
+        self.assertIn('"INFRAVERMELHO · "+displayed.scope.name', info)
+        self.assertIn('mapLoading()?"Consultando fontes…":"Dados indisponíveis"', info)
         self.assertIn("NÃO É RADAR DE CHUVA", info)
         self.assertIn("WeatherSatelliteSequence.displayFrame", info)
         self.assertIn("radar.latestWithin(now,RADAR_BUDGET)", satellite)
-        self.assertIn("RADAR_BUDGET=24000,PARALLEL_BUDGET=28000", satellite)
-        self.assertIn("Executors.newFixedThreadPool(2)", satellite)
+        budgets = re.search(r"RADAR_BUDGET=(\d+),FALLBACK_BUDGET=(\d+),PARALLEL_BUDGET=(\d+)", satellite)
+        self.assertIsNotNone(budgets)
+        radar_ms, fallback_ms, total_ms = map(int, budgets.groups())
+        self.assertGreaterEqual(radar_ms, 10000)
+        self.assertGreaterEqual(fallback_ms, 10000)
+        self.assertLessEqual(max(radar_ms, fallback_ms), total_ms)
+        self.assertLessEqual(total_ms, 33000)
+        self.assertIn("if(!stopped)alternate=fallback.latest(fallbackGeography,RADAR_REGION,FALLBACK_BUDGET)", satellite)
+        self.assertNotIn("if(primary==null&&!stopped)primary=fallback.latest", satellite)
+        self.assertIn("new CountDownLatch(3)", satellite)
+        self.assertIn("finish.accept(0,primary)", satellite)
+        self.assertIn("finish.accept(1,satellite)", satellite)
+        self.assertIn("finish.accept(2,alternate)", satellite)
+        self.assertIn("fallbackGeography.close()", satellite)
+        self.assertIn("preferPrimary(frame,incoming)", satellite)
+        self.assertIn("hasValidFrame(frame,System.currentTimeMillis())", satellite)
+        self.assertIn("fallback.close()", satellite)
+        self.assertIn("Executors.newFixedThreadPool(3)", satellite)
         self.assertIn("complete.await(PARALLEL_BUDGET,TimeUnit.MILLISECONDS)", satellite)
         self.assertIn("tentando observação anterior", source("RadarMapClient.java"))
         self.assertIn("primary.alternate=satellite", satellite)
-        self.assertIn("older.source==satellite.source", satellite)
+        self.assertIn("return satellite;", satellite)
+        self.assertNotIn("satellite.previousObserved=client.previousForBroadcast", satellite)
+        self.assertIn("if(mapFrameRoot==null||frame==null)mapFrameStart=now", info)
         self.assertIn("frame.close()", satellite)
 
     def test_sismic_banners_and_warning_priority_keep_their_own_queue(self):
