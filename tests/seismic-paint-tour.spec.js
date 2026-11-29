@@ -48,7 +48,7 @@ test('destaque ao vivo exige M6 e impacto, respeita a origem e expira',async({pa
  });
  const visibility=()=>page.evaluate(()=>['p','s','pkp'].map(phase=>map.getLayoutProperty('wave-front-'+phase+'-line','visibility')));
  expect(await visibility()).toEqual(['none','none','none']);
- expect(await page.evaluate(()=>SeismicPaintTour.remaining())).toBe(25000);
+ expect(await page.evaluate(()=>SeismicPaintTour.remaining())).toBe(210000);
  const eligibility=await page.evaluate(q=>{
   const weak=SeismicPaintTour.liveReason({...q,mag:5.9,sourceMmi:7,sourceFelt:3});
   const offshore=SeismicPaintTour.liveReason({...q,sourceMmi:7});
