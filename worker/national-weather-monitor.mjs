@@ -6,6 +6,8 @@ import {readBoundedText} from './http.mjs';
 
 export const PATH='/national-weather-monitor',POLICY='national-meteo-v1';
 export const FORECAST_INTERVAL=2*3600000,RADAR_INTERVAL=30*60000;
+export const MODELS=['icon_seamless','ncep_gfs_seamless'];
+const FORECAST_SOURCE='Open-Meteo / DWD ICON + NOAA GFS';
 const capitals=[
  ['AC',-9.97,-67.81],['AL',-9.67,-35.74],['AP',.03,-51.07],['AM',-3.12,-60.02],['BA',-12.97,-38.5],['CE',-3.73,-38.52],['DF',-15.79,-47.88],['ES',-20.32,-40.34],['GO',-16.68,-49.25],['MA',-2.53,-44.30],['MT',-15.60,-56.10],['MS',-20.47,-54.62],['MG',-19.92,-43.94],['PA',-1.46,-48.50],['PB',-7.12,-34.86],['PR',-25.43,-49.27],['PE',-8.05,-34.88],['PI',-5.09,-42.8],['RJ',-22.91,-43.17],['RN',-5.79,-35.21],['RS',-30.03,-51.23],['RO',-8.76,-63.90],['RR',2.82,-60.67],['SC',-27.59,-48.55],['SP',-23.55,-46.63],['SE',-10.91,-37.07],['TO',-10.18,-48.33]];
 export const POINTS=capitals.map(([id,lat,lon])=>({id,lat,lon,kind:'capital'}));
@@ -23,9 +25,10 @@ async function boundedJSON(url,fetcher,max=300000){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
  try{const r=await fetcher(url,{signal:c.signal,redirect:'error',headers:{Accept:'application/json'}});if(!r.ok||Number(r.headers.get('content-length')||0)>max)throw Error('source');return JSON.parse(await readBoundedText(r,max,10000));}finally{clearTimeout(timer);}
 }
-export function forecastUrl(points){
+export function forecastUrl(points,model=MODELS[0]){
+ if(!MODELS.includes(model))throw Error('unknown weather model');
  const u=new URL('https://api.open-meteo.com/v1/forecast');
- u.search=new URLSearchParams({latitude:points.map(p=>p.lat.toFixed(3)).join(','),longitude:points.map(p=>p.lon.toFixed(3)).join(','),models:'icon_seamless',hourly:'weather_code',timezone:'GMT',timeformat:'unixtime',forecast_days:'2'}).toString();return u.href;
+ u.search=new URLSearchParams({latitude:points.map(p=>p.lat.toFixed(3)).join(','),longitude:points.map(p=>p.lon.toFixed(3)).join(','),models:model,hourly:'weather_code',timezone:'GMT',timeformat:'unixtime',forecast_days:'2'}).toString();return u.href;
 }
 export function forecastPoint(data,point,now){
  const checked=normalizeHail(data,point,now);if(!checked||!checked.available)return null;
@@ -35,16 +38,41 @@ export function forecastPoint(data,point,now){
  const signals=hours.filter(r=>[95,96,99].includes(r.code)).map(r=>({at:r.time,code:r.code}));
  return {...point,validHours,signals:signals.slice(0,6)};
 }
-async function forecastBatch(points,now,fetcher){
- const data=await boundedJSON(forecastUrl(points),fetcher),rows=Array.isArray(data)?data:[data];
+async function forecastBatch(points,now,fetcher,model){
+ const data=await boundedJSON(forecastUrl(points,model),fetcher),rows=Array.isArray(data)?data:[data];
  if(rows.length!==points.length)throw Error('batch size');
  return points.map((point,i)=>forecastPoint(rows[i],point,now)).filter(Boolean);
 }
+// Two deterministic models are compared, not treated as a calibrated probability ensemble.
+export function combineForecast(point,byModel){
+ const available=MODELS.filter(model=>byModel[model]);
+ if(!available.length)return null;
+ const byHour=new Map();
+ for(const model of available)for(const s of byModel[model].signals){
+  const h=byHour.get(s.at)||{at:s.at,stormModels:[],hailModels:[]};
+  h.stormModels.push(model);if(s.code===96||s.code===99)h.hailModels.push(model);byHour.set(s.at,h);
+ }
+ const signals=[...byHour.values()].sort((a,b)=>a.at-b.at).map(h=>({
+  ...h,code:h.hailModels.length?96:95,
+  agreement:(h.hailModels.length?h.hailModels:h.stormModels).length===MODELS.length?'both':'single'
+ }));
+ return {...point,validHours:Math.max(...available.map(m=>byModel[m].validHours)),models:available,signals};
+}
 export async function scanForecast(now,fetcher=fetch){
  const jobs=[];for(let i=0;i<POINTS.length;i+=16)jobs.push(POINTS.slice(i,i+16));
- const results=await Promise.allSettled(jobs.map(batch=>forecastBatch(batch,now,fetcher)));
- const samples=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);
- return {at:now,source:'Open-Meteo / DWD ICON',status:samples.length===POINTS.length?'sampled':samples.length?'partial':'unavailable',total:POINTS.length,valid:samples.length,samples};
+ const byModel={};
+ // Serial model groups and groups of four bound simultaneous outbound requests.
+ for(const model of MODELS){
+  const rows=[];
+  for(let i=0;i<jobs.length;i+=4){
+   const results=await Promise.allSettled(jobs.slice(i,i+4).map(batch=>forecastBatch(batch,now,fetcher,model)));
+   rows.push(...results.flatMap(r=>r.status==='fulfilled'?r.value:[]));
+  }
+  byModel[model]=new Map(rows.map(p=>[p.id,p]));
+ }
+ const samples=POINTS.map(p=>combineForecast(p,Object.fromEntries(MODELS.map(m=>[m,byModel[m].get(p.id)])))).filter(Boolean);
+ const complete=samples.filter(p=>p.models.length===MODELS.length).length;
+ return {at:now,source:FORECAST_SOURCE,status:complete===POINTS.length?'sampled':samples.length?'partial':'unavailable',total:POINTS.length,valid:samples.length,complete,modelCoverage:Object.fromEntries(MODELS.map(m=>[m,byModel[m].size])),samples};
 }
 export async function scanRadar(now,fetcher=fetch){
  const pairs=new Map(),regions=[];
@@ -65,7 +93,7 @@ export async function scanRadar(now,fetcher=fetch){
  const successful=regions.filter(r=>r.status!=='unavailable').length;
  return {at:now,source:'INPE / CAPPI',status:successful===BOXES.length&&!regions.some(r=>r.status==='partial')?'queried':successful?'partial':'unavailable',regions,pairs:[...pairs.values()].slice(0,100)};
 }
-const empty=(now)=>({policy:POLICY,at:now,forecast:{at:0,status:'unavailable',total:POINTS.length,valid:0,samples:[],source:'Open-Meteo / DWD ICON'},radar:{at:0,status:'unavailable',pairs:[],regions:[],source:'INPE / CAPPI'},tracking:'catalogue-only',officialAlert:false});
+const empty=(now)=>({policy:POLICY,at:now,forecast:{at:0,status:'unavailable',total:POINTS.length,valid:0,samples:[],complete:0,modelCoverage:Object.fromEntries(MODELS.map(m=>[m,0])),source:FORECAST_SOURCE},radar:{at:0,status:'unavailable',pairs:[],regions:[],source:'INPE / CAPPI'},tracking:'catalogue-only',officialAlert:false});
 export async function handleNationalWeather(request,env){
  if(!validRequest(request))return json({error:'invalid-request'},400);
  if(!env?.EARTHQUAKE_ALERTS)return json(empty(Date.now()),503);
@@ -75,12 +103,12 @@ export async function handleNationalWeather(request,env){
 export async function handleNationalWeatherInObject(request,storage,{now=Date.now(),fetcher=fetch}={}){
  if(!validRequest(request))return json({error:'invalid-request'},400);
  if(typeof storage?.transaction!=='function')return json(empty(now),503);
- const key='snapshot:v1',intervals={forecast:FORECAST_INTERVAL,radar:RADAR_INTERVAL};
+ const key='snapshot:v2',intervals={forecast:FORECAST_INTERVAL,radar:RADAR_INTERVAL};
  try{
   const reservation=await storage.transaction(async tx=>{
-   const saved=await tx.get(key)||{},lease=await tx.get('lease:v1')||{};
+   const saved=await tx.get(key)||{},lease=await tx.get('lease:v2')||{};
    const due=Object.keys(intervals).filter(k=>!(lease[k]>now)&&(!saved[k]||now-saved[k].at>=intervals[k]));
-   if(due.length)await tx.put('lease:v1',{...lease,...Object.fromEntries(due.map(k=>[k,now+intervals[k]]))});
+   if(due.length)await tx.put('lease:v2',{...lease,...Object.fromEntries(due.map(k=>[k,now+intervals[k]]))});
    return {saved,due};
   });
   const snapshot={...reservation.saved};
