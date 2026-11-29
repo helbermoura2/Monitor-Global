@@ -14,8 +14,8 @@ android {
   // Cotação horária Yahoo BRL=X: painel nativo, sem WebView nem sobreposição externa.
   // Câmbio internacional e Brent possuem consultas/sessões independentes.
   // Fim de semana no Brasil não é confundido com abertura da referência global.
-  versionCode 10174
-  versionName '1.0.174'
+  versionCode 10175
+  versionName '1.0.175'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
@@ -74,6 +74,7 @@ tasks.register('prepareNewsNarration', Exec) {
  def script = file('../tools/generate_news_narration.py')
  def output = layout.buildDirectory.dir('generated/newsNarration/narration')
  inputs.file(script)
+ inputs.file(file('../voices/argos-thiago-21-frases.zip'))
  outputs.dir(output)
  commandLine 'python3', script.absolutePath, output.get().asFile.absolutePath
 }
