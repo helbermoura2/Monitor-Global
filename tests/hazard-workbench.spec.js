@@ -9,3 +9,27 @@ test('menus expose saved places and Brazilian risks; legacy replay entry uses th
  await page.waitForTimeout(500);await page.locator('#fab-menu').click();await page.getByRole('button',{name:'Riscos no Brasil',exact:true}).click();await expect(page.locator('#monitor-workbench-dialog')).toContainText('SÃO PAULO');await page.getByRole('button',{name:'Fechar',exact:true}).click();await page.evaluate(()=>menuAcao('replay'));await expect(page.locator('#event-replay-bar')).toContainText('REPRODUÇÃO');});
 test('natural replay completes quietly and saved map references clear on selection',async({page})=>{await boot(page);await page.clock.install();await page.clock.pauseAt(await page.evaluate(()=>Date.now()+1000));await page.evaluate(()=>{EventReplay.start(globalEvents[0]);});for(const ms of [11100,12100,13100,17100])await page.clock.runFor(ms);expect(await page.evaluate(()=>EventReplay.isActive())).toBe(false);await page.evaluate(()=>{MonitorWorkbench.addPlace({name:'Casa',lat:-23.55,lng:-46.63});MonitorWorkbench.open('places');});await page.getByRole('button',{name:'Ver lugar no mapa',exact:true}).click();await expect(page.locator('.saved-place-marker')).toContainText('Casa');await page.evaluate(()=>{showAlertDetails(globalAlerts[0],false);clearTimeout(cycleTimeout);});await expect(page.locator('.saved-place-marker')).toHaveCount(0);});
 test('legacy catalog records without a type still expose sequence and replay as earthquakes',async({page})=>{await boot(page);await page.evaluate(()=>{delete globalEvents[0].type;showEventDetails(0,false);clearTimeout(cycleTimeout);});await expect(page.locator('#pd-event-insights').getByRole('button',{name:'Sequência',exact:true})).toBeVisible();await page.getByRole('button',{name:'Rever evento',exact:true}).click();await expect(page.locator('#event-replay-bar')).toContainText('Epicentro');expect(await page.evaluate(()=>EventReplay.state().id)).toBe('replay-q');});
+
+test('replay mostra as ondas estimadas a partir de M6,0 e acompanha os controles',async({page})=>{
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await boot(page);
+ await page.clock.install();
+ await page.clock.pauseAt(await page.evaluate(()=>Date.now()+10000));
+ const layer=()=>page.evaluate(()=>map.getLayoutProperty('wave-front-s-line','visibility'));
+ await page.evaluate(()=>EventReplay.start({...globalEvents[0],mag:5.9}));
+ expect(await layer()).toBe('none');
+ await page.evaluate(()=>EventReplay.start({...globalEvents[0],mag:6}));
+ expect(await layer()).toBe('visible');
+ await expect(page.locator('.wave-front-status')).toContainText('Reprodução · M6.0');
+ await page.clock.runFor(3000);
+ const elapsed=()=>page.evaluate(()=>__mgWaveFrontState.elapsedS);
+ expect(await elapsed()).toBeCloseTo(3,0);
+ await page.evaluate(()=>EventReplay.pause());
+ await page.clock.runFor(3000);
+ expect(await elapsed()).toBeCloseTo(3,0);
+ await page.getByRole('button',{name:'Próxima etapa'}).click();
+ await page.clock.runFor(300);
+ expect(await elapsed()).toBeCloseTo(11,0);
+ await page.getByRole('button',{name:'Encerrar reprodução'}).click();
+ expect(await layer()).toBe('none');
+});

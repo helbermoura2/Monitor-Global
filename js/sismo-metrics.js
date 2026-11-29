@@ -569,8 +569,11 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
     const context=waveFrontContext={id:opts?.id,lng,lat,mag,depth:depth!=null&&Number.isFinite(Number(depth))?Number(depth):10,originTime,mode,protectUntilEnd:!!opts?.protectUntilEnd,stage:'opening',lastFrame:null,finalFrame:null,returnToEpicenter:!!opts?.returnToEpicenter&&mag>=5,epicenterFirst:!!opts?.epicenterFirst&&mag<5,epicenterZoom:opts?.epicenterZoom??map.getZoom(),cameraPhase:'s',phaseUntil:null,impactHoldUntil:null};
     if(context.returnToEpicenter)context.cameraPhase='s';
     const liveImpactReason=mode==='live'?opts?.liveImpactReason:null;
-    if(liveImpactReason){
+    const replayElapsed=mode==='replay'?opts?.replayElapsed:null;
+    const showEstimatedFronts=Boolean(liveImpactReason||replayElapsed);
+    if(showEstimatedFronts){
         context.keepCamera=true;
+        if(replayElapsed)context.demoPreview=true;
         context.shaking=opts.shaking;
         if(!reduceMotion)for(const phase of ['p','s']){
             const id=`wave-front-${phase}-line`;
@@ -623,13 +626,13 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
     // Wave propagation continues during the linked tsunami camera tour.
     const place = () => {
         if (document.hidden || !map || !waveFrontAtivo) return;
-        const elapsedS = Math.max(0, Date.now() - context.originTime) / 1000;
+        const elapsedS = replayElapsed?replayElapsed():Math.max(0, Date.now() - context.originTime) / 1000;
         const liveRadii=Object.fromEntries(WAVE_PHASES.map(phase=>[phase,radiusAt(phase,elapsedS)]));
         const physicalEnd=model?.endTime?.('p',context.depth);
         const displayLimit=waveDisplaySeconds(context.mag,context.depth);
         const end=physicalEnd==null?null:Math.min(physicalEnd,displayLimit);
         if(end!=null&&elapsedS<end&&context.protectUntilEnd&&context.stage==='opening')protect(Math.max(context.previousProtection?.__mgRevisionProtectedUntil||0,context.originTime+end*1000+16000));
-        if(!liveImpactReason&&liveRadii.p!==null&&end!=null&&elapsedS<end&&!context.finalFrame)context.lastFrame={elapsedS,radii:liveRadii,alpha:waveDisplayAlpha(elapsedS,displayLimit)};
+        if(!showEstimatedFronts&&liveRadii.p!==null&&end!=null&&elapsedS<end&&!context.finalFrame)context.lastFrame={elapsedS,radii:liveRadii,alpha:waveDisplayAlpha(elapsedS,displayLimit)};
         if(end!=null&&elapsedS>=end&&context.lastFrame&&!context.finalFrame){const finalTime=Math.max(0,end-.001),finalRadii=Object.fromEntries(WAVE_PHASES.map(phase=>[phase,radiusAt(phase,finalTime)]));context.finalFrame=finalRadii.p===null?context.lastFrame:{elapsedS:finalTime,radii:finalRadii,alpha:Math.min(context.lastFrame.alpha,waveDisplayAlpha(finalTime,displayLimit))};context.stage='settling';}
         const expired=end!=null&&elapsedS>=end&&!context.finalFrame;
         // A newly received report can already be older than the wave display
@@ -653,7 +656,9 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
                 `Evento recente · M${context.mag.toFixed(1)} · ${new Date(context.originTime).toISOString().slice(11,19)} UTC`,
                 `+${waveClock(elapsedS)} · ${status==='ready'&&!expired?'Ondas estimadas':'Intensidade no mapa'}`,
                 liveImpactReason
-            ].join(' · '):text;
+            ].join(' · '):replayElapsed
+                ?`Reprodução · M${context.mag.toFixed(1)} · +${waveClock(elapsedS)} · ${status==='ready'?'Ondas estimadas':status==='error'?'Modelo indisponível':'Carregando modelo'}`
+                :text;
             if(waveFrontStatus.textContent!==liveText)waveFrontStatus.textContent=liveText;
             const parent=waveFrontStatus.parentElement,headerBottom=Math.max(...['top-strip','ux-controlbar','latest-event-ticker'].map(id=>document.getElementById(id)?.getBoundingClientRect().bottom||0));
             const top=Math.max(6,headerBottom-(parent?.getBoundingClientRect().top||0)+6)+'px';
@@ -673,7 +678,7 @@ function startWaveFront(lng, lat, mag, depth, originTime, opts) {
                 renderedWaves.set(phase,{source,km,lng:context.lng,lat:context.lat});
             }
         } catch (e) {}
-        if(!liveImpactReason&&context.finalFrame&&(!chaseCam||camAbortada)&&context.stage==='settling')finishOpening();
+        if(!showEstimatedFronts&&context.finalFrame&&(!chaseCam||camAbortada)&&context.stage==='settling')finishOpening();
     };
     place();
     model?.load().then(()=>{if(waveFrontAtivo&&generation===waveFrontGeneration)place();}).catch(()=>{if(waveFrontAtivo&&generation===waveFrontGeneration)place();});
