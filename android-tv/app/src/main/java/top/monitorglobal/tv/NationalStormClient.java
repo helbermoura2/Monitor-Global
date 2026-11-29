@@ -59,10 +59,25 @@ final class NationalStormClient implements AutoCloseable {
  private String readText(String url,int limit,long deadline)throws Exception{return new String(reader.read(url,limit,deadline),StandardCharsets.UTF_8);}
  Scan scan(long now,String cursor)throws Exception{
   if(closed)throw new IOException("Cancelado");
-  List<Pair> pairs=parse(readText(CATALOG,200000,SystemClock.elapsedRealtime()+65000),now);Pair pair=choose(pairs,cursor);
-  if(pair==null)return new Scan(cursor,"Sem pares recentes compatíveis · cobertura parcial",null);
+  List<Pair> pairs=parse(readText(CATALOG,200000,SystemClock.elapsedRealtime()+65000),now);
+  List<Pair> batch=rotation(pairs,cursor,3);if(batch.isEmpty())return new Scan(cursor,"Sem pares recentes compatíveis · cobertura parcial",null);
+  long deadline=SystemClock.elapsedRealtime()+54000;Scan last=null;int inspected=0;
+  for(Pair pair:batch){
+   if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)break;
+   last=scanPair(pair,Math.min(deadline,SystemClock.elapsedRealtime()+24000));inspected++;
+   if(last.frame!=null)return last;
+  }
+  return last==null?new Scan(cursor,"Varredura interrompida · cobertura parcial",null):new Scan(last.cursor,"Varredura "+inspected+"/"+batch.size()+" radares · "+last.status,null);
+ }
+ static List<Pair> rotation(List<Pair> pairs,String cursor,int limit){
+  List<Pair> sorted=new ArrayList<>(pairs);sorted.sort(Comparator.comparing(Pair::key));
+  List<Pair> result=new ArrayList<>();if(sorted.isEmpty()||limit<=0)return result;
+  Pair first=choose(sorted,cursor);int start=sorted.indexOf(first);
+  for(int i=0;i<Math.min(limit,sorted.size());i++)result.add(sorted.get((start+i)%sorted.size()));
+  return result;
+ }
+ private Scan scanPair(Pair pair,long deadline){
   try{
-   long deadline=SystemClock.elapsedRealtime()+24000;
    String bbox=String.format(Locale.ROOT,"%.5f,%.5f,%.5f,%.5f",pair.bounds[0],pair.bounds[1],pair.bounds[2],pair.bounds[3]);
    String url=STAC+"?collections="+COLLECTION+"&bbox="+bbox+"&datetime="+URLEncoder.encode(Instant.ofEpochMilli(pair.previousAt)+"/"+Instant.ofEpochMilli(pair.at),"UTF-8")+"&limit=100";
    String[] links=assets(readText(url,2*1024*1024,deadline),pair);
