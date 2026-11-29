@@ -30,9 +30,9 @@ public class WeatherPortraitBroadcastTest {
   sat.previousObserved=older;radar.alternate=sat;
   try{
    assertSame(radar,WeatherSatelliteSequence.displayFrame(radar,1000,now));
-   assertSame(older,WeatherSatelliteSequence.displayFrame(radar,6000,now));
+   assertSame(sat,WeatherSatelliteSequence.displayFrame(radar,6000,now));
    assertSame(sat,WeatherSatelliteSequence.displayFrame(radar,9000,now));
-   assertSame(older,WeatherSatelliteSequence.displayFrame(sat,1000,now));
+   assertSame(sat,WeatherSatelliteSequence.displayFrame(sat,1000,now));
    assertSame(sat,WeatherSatelliteSequence.displayFrame(sat,4000,now));
    assertNull(WeatherSatelliteSequence.displayFrame(radar,9000,now+180*60000L));
    older.close();sat.previousObserved=frame(now-35*60000L,WeatherSatelliteClient.Source.NASA);

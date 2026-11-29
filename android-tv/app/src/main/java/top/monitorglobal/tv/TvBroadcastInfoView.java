@@ -503,7 +503,7 @@ final class TvBroadcastInfoView extends View {
   WeatherSatelliteClient.Frame frame=kind==WEATHER||kind==RAIN
       ?(weatherSatellite==null?null:weatherSatellite.get()):satellite;
   long now=android.os.SystemClock.uptimeMillis();
-  if(mapFrameRoot!=frame){mapFrameRoot=frame;mapFrameStart=now;}
+  if(mapFrameRoot!=frame){if(mapFrameRoot==null||frame==null)mapFrameStart=now;mapFrameRoot=frame;}
   return WeatherSatelliteSequence.displayFrame(frame,Math.max(0,now-mapFrameStart),System.currentTimeMillis());
  }
  private void drawMap(Canvas c,WeatherSatelliteClient.Frame displayed,long now){

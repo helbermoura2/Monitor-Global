@@ -84,7 +84,9 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("complete.await(PARALLEL_BUDGET,TimeUnit.MILLISECONDS)", satellite)
         self.assertIn("tentando observação anterior", source("RadarMapClient.java"))
         self.assertIn("primary.alternate=satellite", satellite)
-        self.assertIn("older.source==satellite.source", satellite)
+        self.assertIn("return satellite;", satellite)
+        self.assertNotIn("satellite.previousObserved=client.previousForBroadcast", satellite)
+        self.assertIn("if(mapFrameRoot==null||frame==null)mapFrameStart=now", info)
         self.assertIn("frame.close()", satellite)
 
     def test_sismic_banners_and_warning_priority_keep_their_own_queue(self):

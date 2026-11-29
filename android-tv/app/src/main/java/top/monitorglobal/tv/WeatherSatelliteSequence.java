@@ -37,7 +37,6 @@ final class WeatherSatelliteSequence implements AutoCloseable {
     });
     tasks.execute(()->{WeatherSatelliteClient.Frame satellite=null;
      try{if(!stopped){satellite=client.latest(RADAR_REGION,System.currentTimeMillis());
-      if(satellite!=null&&!stopped)try{satellite.previousObserved=client.previousForBroadcast(satellite,System.currentTimeMillis());}catch(Exception ignored){}
      }}catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Infravermelho indisponível",error);}
      finally{client.close();finish.accept(1,satellite);}
     });
@@ -121,9 +120,8 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   boolean radarValid=root.isRadar()&&root.validAt(now),satValid=satellite!=null&&satellite.validAt(now);
   if(radarValid&&(!satValid||elapsed<5000))return root;
   if(!satValid)return radarValid?root:null;
-  long phase=radarValid?Math.max(0,elapsed-5000):Math.max(0,elapsed);
-  WeatherSatelliteClient.Frame older=satellite.previousObserved;
-  return phase<3000&&older!=null&&older.validAt(now)&&older.source==satellite.source&&older.at<satellite.at?older:satellite;
+     // In the short broadcast, display only the latest infrared observation.
+  return satellite;
  }
  private void closeReader(){if(reader!=null){reader.close();reader=null;}}
  static boolean hasValidFrame(WeatherSatelliteClient.Frame root,long now){return root!=null&&(root.validAt(now)||root.alternate!=null&&root.alternate.validAt(now));}
