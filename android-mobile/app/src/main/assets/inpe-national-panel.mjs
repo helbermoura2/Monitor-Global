@@ -27,7 +27,7 @@ function armExpiry(){
  },Math.max(1,Math.min(...deadlines)-Date.now()+5));
 }
 function stop(){
- if(!active)return;
+ if(!active){panel.hidden=true;return;}
  active=false;generation++;controller?.abort();controller=null;
  clearTimeout(timer);clearTimeout(expiry);stopAnimation();frames=[];cache.clear();selected=-1;live=true;
  panel.hidden=true;$('inpe-national-toggle').setAttribute('aria-pressed','false');$('inpe-map-return').hidden=false;
@@ -73,7 +73,7 @@ async function cycle(){
  if(!active||controller)return;
  const id=++generation,c=new AbortController();controller=c;refresh.disabled=true;
  const start=Date.now(),deadline=setTimeout(()=>c.abort(),270000);
- let count=0,oldest=Infinity,latest=-Infinity,failed=0,spent=0;
+ let count=0,oldest=Infinity,latest=-Infinity,failed=0,spent=0,published=false;
  const current=()=>active&&generation===id&&!c.signal.aborted;
  try{
   status.textContent='Buscando radares em todo o Brasil…';
@@ -98,15 +98,15 @@ async function cycle(){
    }catch{failed++;}
    if(current())status.textContent='Carregando Brasil · '+count+'/'+catalog.radars.length+' radar(es) · '+failed+' indisponível(is)';
   }
-  if(!current())return;
+  if(!active||generation!==id)return;
   if(count&&Date.now()-oldest<=MAX_AGE){
-   last=snapshot(mosaic,count,oldest,latest,catalog.partial||failed>0);
+   last=snapshot(mosaic,count,oldest,latest,catalog.partial||failed>0||c.signal.aborted||count<catalog.radars.length);
    const previous=frames.at(-1);
    // Keep an actual new observation only, not a duplicate refresh.
    if(!previous||previous.latest!==last.latest||previous.oldest!==last.oldest||previous.count!==last.count||previous.url!==last.url)frames.push(last);
    prune();
    if(live&&frames.length){selected=frames.length-1;show(frames[selected]);}
-   armExpiry();
+   armExpiry();published=true;
    status.textContent=count+' de '+catalog.radars.length+' radares retornados · '+failed+' sem quadro utilizável'+(catalog.partial?' · catálogo parcial':'')+' · consulta a cada 5 min enquanto aberto.';
   }else{
    if(prune()){if(live)show(frames.at(-1));armExpiry();}else window.MonitorMap?.clearInpe?.();
@@ -116,7 +116,7 @@ async function cycle(){
  finally{
   clearTimeout(deadline);
   if(active&&generation===id){
-   if(c.signal.aborted){
+   if(c.signal.aborted&&!published){
     if(prune()){if(live)show(frames.at(-1));armExpiry();}else window.MonitorMap?.clearInpe?.();
     status.textContent='Prazo de consulta atingido · nova tentativa automática.';
    }
@@ -134,7 +134,7 @@ function start(){
 $('inpe-national-toggle').addEventListener('click',start);
 $('inpe-national-close').addEventListener('click',stop);
 refresh.addEventListener('click',()=>{clearTimeout(timer);if(!controller)void cycle();});
-slider.addEventListener('input',()=>{stopAnimation();if(!prune())return;selected=Number(slider.value);live=selected===frames.length-1;if(frames[selected])show(frames[selected]);updateControls();});
+slider.addEventListener('input',()=>{const index=Number(slider.value);stopAnimation();if(!prune())return;selected=Math.min(index,frames.length-1);live=selected===frames.length-1;if(frames[selected])show(frames[selected]);updateControls();});
 play.addEventListener('click',()=>{
  if(animation){stopAnimation();return;}
  if(!prune()||frames.length<2)return;
