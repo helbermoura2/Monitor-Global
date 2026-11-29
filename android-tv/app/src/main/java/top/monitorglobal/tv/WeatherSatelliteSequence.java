@@ -7,15 +7,15 @@ final class WeatherSatelliteSequence implements AutoCloseable {
  interface Loader {WeatherSatelliteClient.Frame load()throws Exception;void close();default void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){}}
  private final Context context;private final BooleanSupplier allowed;private final Banner banner;private final Handler main=new Handler(Looper.getMainLooper());private final Handler delivery=new Handler(Looper.getMainLooper());private final java.util.function.Supplier<Loader> factory;private ExecutorService worker;private Loader reader;private WeatherSatelliteClient.Frame frame;private WeatherSatelliteCard card;private FrameLayout current;private int generation;private boolean closed,pending,armed,failed,rendered,flipExpected,waitingShown;private long showAt;
  static final long RADAR_BUDGET=14000,FALLBACK_BUDGET=12000,PARALLEL_BUDGET=30000;
- WeatherSatelliteSequence(Context c,BooleanSupplier allowed){this(c,allowed,()->{WeatherSatelliteClient client=new WeatherSatelliteClient(c);WeatherSatelliteClient geography=new WeatherSatelliteClient(c);RadarMapClient radar=new RadarMapClient();RainViewerTvRadar fallback=new RainViewerTvRadar(c);return new Loader(){
+ WeatherSatelliteSequence(Context c,BooleanSupplier allowed){this(c,allowed,()->{WeatherSatelliteClient client=new WeatherSatelliteClient(c);WeatherSatelliteClient geography=new WeatherSatelliteClient(c),fallbackGeography=new WeatherSatelliteClient(c);RadarMapClient radar=new RadarMapClient();RainViewerTvRadar fallback=new RainViewerTvRadar(c);return new Loader(){
   private volatile boolean stopped;
   private java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver;
   public void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){this.receiver=receiver;}
   public WeatherSatelliteClient.Frame load()throws Exception{
    final Object gate=new Object();final boolean[] accepting={true};
-   final WeatherSatelliteClient.Frame[] results=new WeatherSatelliteClient.Frame[2];
-   final CountDownLatch complete=new CountDownLatch(2);
-   ExecutorService tasks=Executors.newFixedThreadPool(2);
+   final WeatherSatelliteClient.Frame[] results=new WeatherSatelliteClient.Frame[3];
+   final CountDownLatch complete=new CountDownLatch(3);
+   ExecutorService tasks=Executors.newFixedThreadPool(3);
    java.util.function.BiConsumer<Integer,WeatherSatelliteClient.Frame> finish=(index,result)->{
     synchronized(gate){if(accepting[0]&&!stopped){if(result!=null&&receiver!=null)receiver.accept(result);else results[index]=result;}else if(result!=null)result.close();}
     complete.countDown();
@@ -28,10 +28,12 @@ final class WeatherSatelliteSequence implements AutoCloseable {
        if(stopped)image.recycle();else primary=WeatherSatelliteClient.Frame.radar(image,observed,RADAR_REGION);
       }
      }catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Radar automático indisponível",error);}
-     finally{radar.close();}
-     try{if(primary==null&&!stopped)primary=fallback.latest(geography,RADAR_REGION,FALLBACK_BUDGET);}
+     finally{radar.close();geography.close();finish.accept(0,primary);}
+    });
+    tasks.execute(()->{WeatherSatelliteClient.Frame alternate=null;
+     try{if(!stopped)alternate=fallback.latest(fallbackGeography,RADAR_REGION,FALLBACK_BUDGET);}
      catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Radar alternativo RainViewer indisponível",error);}
-     finally{fallback.close();geography.close();finish.accept(0,primary);}
+     finally{fallback.close();fallbackGeography.close();finish.accept(2,alternate);}
     });
     tasks.execute(()->{WeatherSatelliteClient.Frame satellite=null;
      try{if(!stopped){satellite=client.latest(RADAR_REGION,System.currentTimeMillis());
@@ -43,16 +45,17 @@ final class WeatherSatelliteSequence implements AutoCloseable {
     synchronized(gate){
      accepting[0]=false;
      if(stopped)return null;
-     WeatherSatelliteClient.Frame primary=results[0],satellite=results[1];results[0]=null;results[1]=null;
+     WeatherSatelliteClient.Frame primary=results[0],satellite=results[1],alternative=results[2];results[0]=null;results[1]=null;results[2]=null;
+     if(primary==null)primary=alternative;else if(alternative!=null)alternative.close();
      if(primary==null)return satellite;
      primary.alternate=satellite;return primary;
     }
    }finally{
     synchronized(gate){accepting[0]=false;for(WeatherSatelliteClient.Frame result:results)if(result!=null)result.close();}
-    tasks.shutdownNow();radar.close();fallback.close();geography.close();client.close();
+    tasks.shutdownNow();radar.close();fallback.close();geography.close();fallbackGeography.close();client.close();
    }
   }
-  public void close(){stopped=true;radar.close();fallback.close();geography.close();client.close();}
+  public void close(){stopped=true;radar.close();fallback.close();geography.close();fallbackGeography.close();client.close();}
  };});}
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Supplier<Loader> factory){context=c;this.allowed=allowed;this.factory=factory;banner=new Banner(c);}
  void prepare(){if(closed||pending)return;pending=true;flipExpected=false;waitingShown=false;int token=++generation;Prefs.get(context).edit().putString("satelliteStatus","Mapa: consultando radar e satélite do Sudeste").apply();
@@ -72,6 +75,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   if(closed||token!=generation||failed||!incoming.validAt(System.currentTimeMillis())){incoming.close();return;}
   if(frame==null)frame=incoming;
   else if(incoming.isRadar()&&!frame.isRadar()){incoming.alternate=frame;frame=incoming;}
+  else if(preferPrimary(frame,incoming)&&!rendered){WeatherSatelliteClient.Frame old=frame;incoming.alternate=old.alternate;old.alternate=null;frame=incoming;old.close();}
   else if(frame.isRadar()&&!incoming.isRadar()&&frame.alternate==null)frame.alternate=incoming;
   else{incoming.close();return;}
   Prefs.get(context).edit().putString("satelliteStatus",InfraredPlan.timing(frame.at,System.currentTimeMillis())).apply();
@@ -85,7 +89,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
  private void show(int token){
   if(closed||token!=generation||!armed||rendered)return;
   if(!canShow()){cancel();return;}
-  if(frame!=null&&!frame.validAt(System.currentTimeMillis())){frame.close();frame=null;if(reader==null)failed=true;}
+  if(frame!=null&&!hasValidFrame(frame,System.currentTimeMillis())){frame.close();frame=null;if(reader==null)failed=true;}
   try{
    if(frame!=null&&!waitForRadar(frame,reader!=null,failed,System.currentTimeMillis())){
     if(!banner.showSatellite(frame,"",DURATION,()->{if(token==generation)cancel();})){cancel();return;}
@@ -107,6 +111,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
    cancel();
   }
  }
+ static boolean preferPrimary(WeatherSatelliteClient.Frame current,WeatherSatelliteClient.Frame incoming){return current!=null&&incoming!=null&&current.isRainViewer()&&incoming.source==WeatherSatelliteClient.Source.RADAR&&incoming.at>=current.at-10*60000L;}
  static boolean waitForRadar(WeatherSatelliteClient.Frame root,boolean reading,boolean expired,long now){
   return reading&&!expired&&(root==null||!root.isRadar()||!root.validAt(now));
  }
@@ -121,10 +126,11 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   return phase<3000&&older!=null&&older.validAt(now)&&older.source==satellite.source&&older.at<satellite.at?older:satellite;
  }
  private void closeReader(){if(reader!=null){reader.close();reader=null;}}
- WeatherSatelliteClient.Frame currentFrame(){return frame!=null&&frame.validAt(System.currentTimeMillis())?frame:null;}
+ static boolean hasValidFrame(WeatherSatelliteClient.Frame root,long now){return root!=null&&(root.validAt(now)||root.alternate!=null&&root.alternate.validAt(now));}
+ WeatherSatelliteClient.Frame currentFrame(){return hasValidFrame(frame,System.currentTimeMillis())?frame:null;}
  boolean pending(){return pending;}
  /** Called at weather-card exit: only a genuine, current image can trigger the flip. */
- boolean readyForFlip(){boolean ready=armed&&!failed&&frame!=null&&frame.validAt(System.currentTimeMillis());
+ boolean readyForFlip(){boolean ready=armed&&!failed&&hasValidFrame(frame,System.currentTimeMillis());
   if(ready)flipExpected=true;return ready;}
  private void exit(int token){if(token==generation)cancel();}
  void cancel(){
