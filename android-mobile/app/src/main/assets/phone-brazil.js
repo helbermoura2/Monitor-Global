@@ -227,7 +227,7 @@ $('layers-toggle').addEventListener('click',()=>{
  setLayerMenu(open);
 });
 $('meteo-center-close').addEventListener('click',()=>{setLayerMenu(false);$('layers-toggle').focus();});
-function closeScientificPanels(){for(const event of ['argos-national-monitor-pause','argos-hail-pause','argos-history-pause','argos-models-pause','argos-stations-pause','argos-compare-pause'])window.dispatchEvent(new Event(event));closeSelection();closeCityCard();setLayerMenu(false);}
+function closeScientificPanels(){window.dispatchEvent(new Event("argos-inpe-national-stop"));for(const event of ['argos-national-monitor-pause','argos-hail-pause','argos-history-pause','argos-models-pause','argos-stations-pause','argos-compare-pause'])window.dispatchEvent(new Event(event));closeSelection();closeCityCard();setLayerMenu(false);}
 function showMainRadar(){closeScientificPanels();dismissInpe();if(severeOn)setSevere(false);if(satellite?.state.enabled)satelliteCheckbox()?.click();if(radar&&!radar.enabled)radar.toggle(true);syncOverlays();returnToMap();}
 $('radar-direct').addEventListener('click',showMainRadar);$('inpe-alternate-radar').addEventListener('click',showMainRadar);
 $('goes-direct').addEventListener('click',()=>{closeScientificPanels();if(severeOn)setSevere(false);showSatellite();returnToMap();});
@@ -582,6 +582,17 @@ function showInpe(url,coordinates,label,motion=null){
   return true;
  }catch{clearInpe();return false;}
 }
+function showInpeMosaic(url,coordinates,label){
+ if(!ready||!active||closed||!map||typeof url!=='string'||!url.startsWith('data:image/png;base64,')||url.length>8*1024*1024)return false;
+ const source=map.getSource('br-inpe-cappi');
+ if(inpeOn&&source&&map.getLayer('br-inpe-cappi-layer')&&typeof source.updateImage==='function'){
+  try{source.updateImage({url,coordinates});$('inpe-map-label').textContent=label;return true;}catch{}
+ }
+ return showInpe(url,coordinates,label);
+}
+function inpeNationalView(){
+ returnToMap(()=>{if(active&&!closed)map?.fitBounds([[-74,-34],[-34,6]],{padding:16,maxZoom:4,duration:0});});
+}
 function clearStations(){
  if(map?.getLayer('br-inmet-stations')){
   map.off('click','br-inmet-stations',stationClick);map.removeLayer('br-inmet-stations');
@@ -602,7 +613,7 @@ function showStations(geo){
   map.on('click','br-inmet-stations',stationClick);return true;
  }catch{clearStations();return false;}
 }
-window.MonitorMap={showNationalMonitor:()=>{showForecast();returnToMap();map?.jumpTo({center:[-53,-15],zoom:2.65});return ready&&active&&!closed?map:null;},comparisonMap:()=>ready&&active&&!closed?map:null,clearStations,showStations,closeScientificPanels,closeStationMenu:()=>{setLayerMenu(false);closeSelection();closeCityCard();},clearInpe,showInpe,pause,resume,close,showSatellite,showSevere,showForecast,showWeekly,showCentral,inpeCenter:()=>ready&&active&&!closed&&map?{lon:map.getCenter().lng,lat:map.getCenter().lat,zoom:map.getZoom()}:null,inpeCity:()=>({lon:city.lon,lat:city.lat,name:city.name+' · '+city.uf}),returnToMap,openInpeCatalog:()=>{setLayerMenu(false);closeSelection();closeCityCard();$('inpe-catalog').hidden=false;$('inpe-catalog').scrollIntoView({block:'start'});}};window.addEventListener('pagehide',close);
+window.MonitorMap={showNationalMonitor:()=>{showForecast();returnToMap();map?.jumpTo({center:[-53,-15],zoom:2.65});return ready&&active&&!closed?map:null;},comparisonMap:()=>ready&&active&&!closed?map:null,clearStations,showStations,closeScientificPanels,closeStationMenu:()=>{setLayerMenu(false);closeSelection();closeCityCard();},clearInpe,showInpe,showInpeMosaic,inpeNationalView,pause,resume,close,showSatellite,showSevere,showForecast,showWeekly,showCentral,inpeCenter:()=>ready&&active&&!closed&&map?{lon:map.getCenter().lng,lat:map.getCenter().lat,zoom:map.getZoom()}:null,inpeCity:()=>({lon:city.lon,lat:city.lat,name:city.name+' · '+city.uf}),returnToMap,openInpeCatalog:()=>{setLayerMenu(false);closeSelection();closeCityCard();$('inpe-catalog').hidden=false;$('inpe-catalog').scrollIntoView({block:'start'});}};window.addEventListener('pagehide',close);
 initMap();restore();load(false);loadCities();
 })();
 
