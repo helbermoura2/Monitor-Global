@@ -52,6 +52,20 @@ public class AutomaticWeatherRadarTest {
    assertFalse(WeatherSatelliteSequence.waitForRadar(radar,true,false,now));
   }finally{ir.close();radar.close();}
  }
+ @Test public void rainViewerFallbackUsesOnlyRecentObservedFramesAndOwnIdentity()throws Exception{
+  long now=System.currentTimeMillis(),seconds=now/1000-600;
+  org.json.JSONObject data=new org.json.JSONObject().put("host",RainViewerTvRadar.HOST);
+  org.json.JSONArray past=new org.json.JSONArray().put(new org.json.JSONObject().put("time",seconds).put("path","/v2/radar/abc123")).put(new org.json.JSONObject().put("time",seconds+10000).put("path","/v2/radar/future")).put(new org.json.JSONObject().put("time",seconds+1).put("path","/v2/radar/../bad"));
+  data.put("radar",new org.json.JSONObject().put("past",past));
+  RainViewerTvRadar.Stamp stamp=RainViewerTvRadar.newest(data.toString(),now);assertNotNull(stamp);assertEquals(seconds*1000,stamp.at);assertEquals(RainViewerTvRadar.HOST+"/v2/radar/abc123/256/5/11/18/2/0_0.png",RainViewerTvRadar.tile(stamp,11,18));
+  assertNull(RainViewerTvRadar.newest(data.toString(),now+70*60000L));
+  assertEquals(Color.BLUE,RainViewerTvRadar.overlayPixel(Color.BLUE,Color.TRANSPARENT));
+  assertEquals(RainViewerTvRadar.MISSING,RainViewerTvRadar.overlayPixel(Color.BLUE,Color.BLACK));
+  WeatherSatelliteClient.Frame f=WeatherSatelliteClient.Frame.rainViewer(Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888),stamp.at,WeatherSatelliteSequence.RADAR_REGION);
+  try{assertTrue(f.isRadar());assertTrue(f.isRainViewer());assertTrue(f.validAt(now));assertEquals("RAINVIEWER",f.radarSource());assertTrue(f.credit().contains("rainviewer.com"));assertFalse(f.validAt(now+70*60000L));
+   TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),f,"");assertTrue(v.getContentDescription().toString().contains("RainViewer"));assertFalse(v.getContentDescription().toString().contains("INPE"));
+  }finally{f.close();}
+ }
  @Test public void infraredFallbackRetainsSeparateIdentity(){
   long now=System.currentTimeMillis();Bitmap b=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888);
   WeatherSatelliteClient.Frame f=new WeatherSatelliteClient.Frame(b,null,now-20*60000L,InfraredPlan.SOUTHEAST,Collections.emptyList(),WeatherSatelliteClient.Source.REALEARTH);
