@@ -39,7 +39,7 @@ function checkLocalImpact(item,onEvidence){
 const valid=j=>job===j&&eventoSelecionadoId===j.id;
 function stop(){if(job){clearTimeout(job.timer);clearInterval(job.revealTimer);if(job.live&&window.__mgWaveFrontState?.id===job.id)stopWaveFront(true);if(job.flipScheduled&&!window.EventDetailsBack?.isOpen())window.fecharViradaCardAlcance?.();}job=null;window.__mgPaintTourState=null;}
 function owned(j){return !window.TsunamiPresentation?.ownsCamera(j.id)&&!document.hidden&&!j.paused;}
-function move(j,camera,ms){if(!owned(j))return;clearTimeout(window.__mgRecenterT);clearTimeout(window.__mgRecenterAlertT);SeismicFocus.move(j.context,camera,ms);}
+function move(j,camera,ms){if(!owned(j)||window.EventCamera?.owns(j.id))return;clearTimeout(window.__mgRecenterT);clearTimeout(window.__mgRecenterAlertT);SeismicFocus.move(j.context,camera,ms);}
 function area(j){return window.SeismicFocus.frame(j.context);}
 function phase(j,index){
  if(!valid(j)){if(job===j)stop();return;}
@@ -72,7 +72,11 @@ function start(item,zoom){
    window.__mgHoldEndsAt=j.endsAt;
    if(window.__mgRevisionProtectedId===j.id)window.__mgRevisionProtectedUntil=j.endsAt;
    if(window.__mgLiveQuakeId===j.id)window.__mgLiveQuakeUntil=j.endsAt;
-   j.timer=setTimeout(()=>{if(valid(j)){SeismicImpact.finish();stop();scheduleNextAutoCycle(250);}},ms);
+   j.timer=setTimeout(()=>{
+    if(!valid(j))return;
+    if(!j.live&&window.EventCamera?.owns(j.id)){setDeadline(1000);return;}
+    SeismicImpact.finish();stop();scheduleNextAutoCycle(250);
+   },ms);
    scheduleNextAutoCycle(ms+250);
   };
   function check(){
@@ -103,8 +107,11 @@ function start(item,zoom){
    setDeadline(Math.min(90000,LIVE_WINDOW_MS-(Date.now()-current.time)));
   }
   SeismicImpact.start(context,true);SeismicImpact.setVisible(true);
+  // New arrivals use the same globe journey as the rotation. Intensity and
+  // wave updates must not interrupt its outward or travel legs.
+  if(owned(j)&&window.EventCamera)EventCamera.enter(j.id,area(j));
+  else move(j,area(j),3500);
   setDeadline(25000);check();
-  if(!j.live)move(j,area(j),3500);
   j.revealTimer=setInterval(check,1000);
   return true;
  }
