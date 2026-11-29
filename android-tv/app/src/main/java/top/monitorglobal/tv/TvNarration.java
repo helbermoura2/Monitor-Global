@@ -79,6 +79,7 @@ final class TvNarration {
    default:return "";
   }
  }
+ static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken||s.player==null||!s.voice.equals(voice(c)))return;try{float level=volume(c,s.voice)/100f;s.player.setVolume(level,level);s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speedPercent(c,s.voice)/100f).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
  static void interruptPlaying(){if(active!=null&&active.spoken)active.close();}
  private static final class Session {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;final String voice;
