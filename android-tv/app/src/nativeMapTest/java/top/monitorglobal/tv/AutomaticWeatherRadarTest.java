@@ -66,6 +66,23 @@ public class AutomaticWeatherRadarTest {
    TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),f,"");assertTrue(v.getContentDescription().toString().contains("RainViewer"));assertFalse(v.getContentDescription().toString().contains("INPE"));
   }finally{f.close();}
  }
+ private static byte[] tilePng(int color)throws Exception{
+  Bitmap b=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);b.eraseColor(color);
+  try(java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));return out.toByteArray();}finally{b.recycle();}
+ }
+ @Test public void rainViewerRenderRequiresCoverageAndPreservesScope()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
+  InfraredPlan.Scope scope=WeatherSatelliteSequence.RADAR_REGION;long now=System.currentTimeMillis();
+  RainViewerTvRadar.Stamp stamp=new RainViewerTvRadar.Stamp(now-600000,"/v2/radar/test");
+  byte[] empty=tilePng(Color.TRANSPARENT),echo=tilePng(0xff3388ff),opaque=tilePng(Color.BLACK);
+  RainViewerTvRadar available=new RainViewerTvRadar((url,limit,deadline)->url.contains("/coverage/")?empty:echo);
+  RainViewerTvRadar uncovered=new RainViewerTvRadar((url,limit,deadline)->url.contains("/coverage/")?opaque:echo);
+  try{
+   Bitmap map=available.render(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000);
+   try{assertEquals(InfraredPlan.WIDTH,map.getWidth());assertEquals(scope.height,map.getHeight());assertEquals(0xff3388ff,map.getPixel(100,100));}finally{map.recycle();}
+   try{uncovered.render(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000);fail("Uncovered radar must not appear as observed rain");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Cobertura"));}
+  }finally{available.close();uncovered.close();geography.close();}
+ }
  @Test public void infraredFallbackRetainsSeparateIdentity(){
   long now=System.currentTimeMillis();Bitmap b=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888);
   WeatherSatelliteClient.Frame f=new WeatherSatelliteClient.Frame(b,null,now-20*60000L,InfraredPlan.SOUTHEAST,Collections.emptyList(),WeatherSatelliteClient.Source.REALEARTH);
