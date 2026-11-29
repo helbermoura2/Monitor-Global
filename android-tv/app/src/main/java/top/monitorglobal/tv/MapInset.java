@@ -38,7 +38,8 @@ final class MapInset {
  private final Context context;private final Runnable invalidate;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Path clip=new Path();
  private static final class Stroke {Path path;int color;Stroke(Path p,int c){path=p;color=c;}}
- private static final class Drawing {MapFrame frame;RectF area;Bitmap image;Path land;List<Stroke> shores=new ArrayList<>();Float x,y;boolean partial,tsunami,located;String heading,note;}
+ private static final int PAINT_STEPS=36;
+ private static final class Drawing {MapFrame frame;RectF area;Bitmap image;Path land;Path[][] shaking;int strongest=-1;List<Stroke> shores=new ArrayList<>();Float x,y;boolean partial,tsunami,located;String heading,note;}
  MapInset(Context context,Runnable invalidate){this.context=context.getApplicationContext();this.invalidate=invalidate;clip.addRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,Path.Direction.CW);}
  private void submit(Runnable task){if(closed)return;try{worker.execute(task);}catch(RejectedExecutionException closedDuringSubmit){if(!closed)throw closedDuringSubmit;}}
  void prepare(Alert a){submit(()->{Drawing drawing;try{drawing=build(a);}catch(Exception e){drawing=new Drawing();drawing.tsunami=a.kind.equals("tsunami");drawing.partial=true;}drawing.heading=a.kind.equals("weather")?"MAPA · LIBERDADE / SP":a.kind.equals("tsunami")?NewsBannerView.tsunamiLabel(a.state).split(" · ")[0]:a.compact?"EPICENTRO · SISMO REGIONAL":"LOCAL DO EPICENTRO";drawing.note=!drawing.located?"Localização indisponível":a.kind.equals("weather")?"Local de referência · sem dados de radar":drawing.tsunami?(drawing.partial?"Referência parcial · consulte o boletim":"Costas citadas · não representa inundação"):"Referência geográfica · Natural Earth";if(closed)return;Drawing value=drawing;main.post(()->{if(!closed){ready.put(a,value);invalidate.run();}});if(value.frame!=null&&!closed)submit(()->{Bitmap image=satellite.load(value.frame);if(image==null)return;main.post(()->{if(closed){image.recycle();return;}value.image=image;value.note=a.kind.equals("weather")?"Mapa Esri · relevo e referências":value.tsunami?(value.partial?"Costas: referência parcial · Esri":"Costas citadas · não indica inundação · Esri"):"Mapa Esri · relevo e referências";invalidate.run();});});});}
@@ -58,7 +59,13 @@ final class MapInset {
   }
   if(map!=null){JSONObject b=map.getJSONObject("frame");f=new MapFrame(b.getDouble("minLon"),b.getDouble("maxLon"),b.getDouble("minLat"),b.getDouble("maxLat"));d.partial=map.optBoolean("partial");}
   if(f==null&&MapFrame.located(a.originLongitude,a.originLatitude))f=MapFrame.epicenter(a.originLongitude,a.originLatitude);
-  if(f==null||!f.valid()){d.partial=true;return d;}d.located=true;f=portraitFrame(f);d.frame=f;d.area=mapArea(f);
+  if(f==null||!f.valid()){d.partial=true;return d;}d.located=true;
+  if(SeismicInsetModel.valid(a)){
+   double reach=SeismicInsetModel.extent(a.magnitude,a.depth,SeismicInsetModel.THRESHOLDS[0]);
+   double halfLat=Math.max((f.north-f.south)/2,reach/111.2*1.15),halfLon=Math.max((f.east-f.west)/2,halfLat/Math.max(.2,Math.cos(Math.toRadians(a.originLatitude))));
+   if(halfLat<85&&halfLon<175&&Math.abs(a.originLatitude)+halfLat<90)f=new MapFrame(a.originLongitude-halfLon,a.originLongitude+halfLon,a.originLatitude-halfLat,a.originLatitude+halfLat);
+  }
+  f=portraitFrame(f);d.frame=f;d.area=mapArea(f);
   d.land=new Path();d.land.setFillType(Path.FillType.EVEN_ODD);
   for(float[] ring:land(context)){
    if(Thread.currentThread().isInterrupted())throw new InterruptedException();
@@ -71,16 +78,51 @@ final class MapInset {
    for(int j=0;j<Math.min(500,pts.length());j++){JSONArray xy=pts.getJSONArray(j);float x=mapX(f,d.area,xy.getDouble(0)),y=mapY(f,d.area,xy.getDouble(1));if(j==0||Math.abs(x-prev)>d.area.width()*180/(f.east-f.west))path.moveTo(x,y);else path.lineTo(x,y);prev=x;}
    d.shores.add(new Stroke(path,Color.parseColor(line.getString("color"))));
   }}
-  if(d.tsunami&&d.shores.isEmpty())d.partial=true;return d;
+  if(d.tsunami&&d.shores.isEmpty())d.partial=true;
+  if(SeismicInsetModel.valid(a))prepareShaking(d,a);
+  return d;
  }
- void draw(Canvas c,Alert a,Typeface font,int accent){draw(c,a,font,accent,1f);}
- void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress){
+ private static void prepareShaking(Drawing d,Alert a){
+  double[] radii=new double[SeismicInsetModel.THRESHOLDS.length];
+  for(int i=0;i<radii.length;i++){radii[i]=SeismicInsetModel.extent(a.magnitude,a.depth,SeismicInsetModel.THRESHOLDS[i]);if(radii[i]>0)d.strongest=i;}
+  if(d.strongest<0||Math.abs(a.originLatitude)+radii[0]/111.2>=89.9)return;
+  d.shaking=new Path[PAINT_STEPS+1][radii.length];
+  for(int step=1;step<=PAINT_STEPS;step++){
+   double reach=radii[0]*step/PAINT_STEPS;
+   for(int i=0;i<radii.length;i++){
+    double outer=Math.min(reach,radii[i]),inner=i+1<radii.length?Math.min(reach,radii[i+1]):0;
+    if(outer<=inner+.001)continue;
+    Path band=new Path();band.setFillType(Path.FillType.EVEN_ODD);
+    if(!ring(band,d,a,outer))continue;
+    if(inner>0&&!ring(band,d,a,inner))continue;
+    d.shaking[step][i]=band;
+   }
+  }
+ }
+ private static boolean ring(Path p,Drawing d,Alert a,double radius){
+  float prev=0;
+  for(int i=0;i<=96;i++){
+   double[] point=SeismicInsetModel.destination(a.originLatitude,a.originLongitude,radius,i*2*Math.PI/96);
+   float x=mapX(d.frame,d.area,point[0]),y=mapY(d.frame,d.area,point[1]);
+   if(i==0)p.moveTo(x,y);else{if(Math.abs(x-prev)>d.area.width()*180/(d.frame.east-d.frame.west))return false;p.lineTo(x,y);}prev=x;
+  }p.close();return true;
+ }
+ void draw(Canvas c,Alert a,Typeface font,int accent){draw(c,a,font,accent,1f,1f);}
+ void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress){draw(c,a,font,accent,markerProgress,1f);}
+ void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress){
   c.save();c.clipPath(clip);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,paint);
   Drawing d=ready.get(a);RectF area=d==null||d.area==null?mapArea(null):d.area;
   int map=c.save();c.clipRect(area);paint.setColor(0xff091f2c);c.drawRect(area,paint);
   if(d!=null&&d.land!=null){paint.setColor(0xff234653);c.drawPath(d.land,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.65f);paint.setColor(0xff456776);c.drawPath(d.land,paint);}
   if(d!=null&&d.image!=null){paint.setColor(Color.WHITE);paint.setAlpha(255);paint.setFilterBitmap(true);c.drawBitmap(d.image,null,area,paint);}
-  if(d!=null){for(Stroke s:d.shores){drawNeonCoast(c,s);}paint.setStyle(Paint.Style.FILL);
+  if(d!=null){
+   if(d.shaking!=null&&d.land!=null){
+    int stage=Math.max(0,Math.min(PAINT_STEPS,Math.round(shakingProgress*PAINT_STEPS)));
+    int saved=c.save();c.clipPath(d.land);paint.setStyle(Paint.Style.FILL);
+    for(int i=0;i<d.shaking[stage].length;i++){Path band=d.shaking[stage][i];if(band!=null){paint.setColor(SeismicInsetModel.COLORS[i]);c.drawPath(band,paint);}}
+    c.restoreToCount(saved);
+   }
+   for(Stroke s:d.shores){drawNeonCoast(c,s);}paint.setStyle(Paint.Style.FILL);
    if(d.x!=null&&d.y!=null){
     if(markerProgress<1f){
      paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f);
@@ -93,9 +135,16 @@ final class MapInset {
   c.restoreToCount(map);
   paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,23,paint);c.drawRect(0,204,FRAME_WIDTH,FRAME_HEIGHT,paint);
   paint.setColor(OledNewsChrome.RED_DARK);c.drawRect(0,0,4,23,paint);c.drawRect(0,22,FRAME_WIDTH,23,paint);
-  fit(c,d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
+  boolean intensity=d!=null&&d.shaking!=null;
+  fit(c,intensity?"INTENSIDADE EST. · MMI":d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
   String note=d==null?"Preparando mapa…":d.note;
-  fit(c,note,8,232,10,font,0xffd3d7da,184);
+  if(intensity){
+   final String[] labels={"III","IV","V","VI","VII","VIII","IX","X","XI","XII"};
+   int n=Math.max(1,d.strongest+1);float w=184f/n;
+   for(int i=0;i<n;i++){paint.setColor(SeismicInsetModel.COLORS[i]|0xff000000);c.drawRect(8+i*w,210,8+(i+1)*w-1,216,paint);fit(c,labels[i],8+i*w,226,8,font,Color.WHITE,w);}
+   fit(c,String.format(java.util.Locale.forLanguageTag("pt-BR"),"M%.1f · Modelo estimado",a.magnitude),8,238,10,font,0xffd3d7da,184);
+   fit(c,d.image!=null?"Cartografia Esri":"Natural Earth",8,247,8,font,0xffd3d7da,184);
+  }else fit(c,note,8,232,10,font,0xffd3d7da,184);
   c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,paint);paint.setStyle(Paint.Style.FILL);
  }
  private void fit(Canvas c,String text,float x,float y,float size,Typeface font,int color,float width){paint.setTypeface(font);paint.setTextSize(size);paint.setColor(color);int n=paint.breakText(text,true,width,null);c.drawText(n<text.length()?text.substring(0,Math.max(0,n-1))+"…":text,x,y,paint);}
