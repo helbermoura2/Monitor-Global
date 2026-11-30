@@ -93,3 +93,8 @@ html[data-satellite-auto=off] body > .brazil-satellite-control details[open] ~ a
   body > .admin-boundary-controls summary,body > .argos-map-filters summary{font-size:12px}
   html[data-satellite-auto=off] body > .brazil-satellite-control{width:52%;max-width:52%}
 }
+
+/* Official tsunami levels; independent of earthquake magnitude. */
+.marker.tsunami[data-tsunami-state=warning]{border-color:#dc2626;color:#fff;background:#781c24}
+.marker.tsunami[data-tsunami-state=advisory]{border-color:#fb923c;color:#fff;background:#713b19}
+.marker.tsunami[data-tsunami-state=watch]{border-color:#fbbf24;color:#fff;background:#665014}
