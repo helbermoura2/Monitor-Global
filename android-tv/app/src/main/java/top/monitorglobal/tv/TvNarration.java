@@ -13,14 +13,14 @@ final class TvNarration {
  private static Session active;
  static final String REPLAY_PREF="newsNarrationReplay",VOICE_PREF="newsNarrationVoice";
  static final String[] VOICES={"thiago","miro","razo"};
- static final String[] PHRASES={"Breaking News. Argos Orbis.","Sismo no Brasil.","Sismo regional.","Atualização sísmica.","Nova estimativa de magnitude.","Alerta de tsunami.","Vigilância de tsunami.","Atenção para tsunami.","Aviso de tsunami encerrado.","Sem ameaça de tsunami.","Situação de tsunami não confirmada.","Boletim de tsunami.","Temperatura.","Chuva.","Previsão do tempo.","Storm Tracker.","Possibilidade de granizo.","Defesa Civil. Alerta severo.","Defesa Civil. Alerta extremo.","Cotações.","Resumo diário."};
+ static final String[] PHRASES={"Atenção. Tsunami. Ameaça internacional.","Breaking News. Argos Orbis.","Sismo no Brasil.","Sismo regional.","Atualização sísmica.","Nova estimativa de magnitude.","Atenção. Tsunami. Alerta vermelho.","Atenção. Tsunami. Alerta amarelo.","Atenção. Tsunami. Alerta laranja.","Atenção. Tsunami. Aviso encerrado.","Atenção. Tsunami. Sem ameaça para as regiões indicadas.","Situação de tsunami não confirmada.","Atenção. Tsunami. Boletim informativo.","Temperatura.","Chuva.","Previsão do tempo.","Storm Tracker.","Possibilidade de granizo.","Defesa Civil. Alerta severo.","Defesa Civil. Alerta extremo.","Cotações.","Resumo diário."};
  static String seismic(Alert a,boolean demo,boolean replay,boolean regional){
   if(a==null||demo)return "";
   Alert t="tsunami".equals(a.kind)?a:a.companion;
   if(t!=null&&"tsunami".equals(t.kind)){
    if(t==a||!"noThreat".equals(t.state)){
     String phrase;
-    switch(t.state){case "warning":phrase="Alerta de tsunami.";break;case "watch":phrase="Vigilância de tsunami.";break;case "advisory":phrase="Atenção para tsunami.";break;case "ended":phrase="Aviso de tsunami encerrado.";break;case "noThreat":phrase="Sem ameaça de tsunami.";break;case "unknown":phrase="Situação de tsunami não confirmada.";break;default:phrase="Boletim de tsunami.";}
+    switch(t.state){case "threat":phrase="Atenção. Tsunami. Ameaça internacional.";break;case "warning":phrase="Atenção. Tsunami. Alerta vermelho.";break;case "watch":phrase="Atenção. Tsunami. Alerta amarelo.";break;case "advisory":phrase="Atenção. Tsunami. Alerta laranja.";break;case "ended":phrase="Atenção. Tsunami. Aviso encerrado.";break;case "noThreat":phrase="Atenção. Tsunami. Sem ameaça para as regiões indicadas.";break;case "unknown":phrase="Situação de tsunami não confirmada.";break;default:phrase="Atenção. Tsunami. Boletim informativo.";}
     return category(phrase,false,replay);
    }
   }
@@ -60,13 +60,14 @@ final class TvNarration {
    case "Sismo regional.":return "regional";
    case "Atualização sísmica.":return "seismic_update";
    case "Nova estimativa de magnitude.":return "seismic_estimate";
-   case "Alerta de tsunami.":return "tsunami_warning";
-   case "Vigilância de tsunami.":return "tsunami_watch";
-   case "Atenção para tsunami.":return "tsunami_advisory";
-   case "Aviso de tsunami encerrado.":return "tsunami_ended";
-   case "Sem ameaça de tsunami.":return "tsunami_no_threat";
+   case "Atenção. Tsunami. Ameaça internacional.":return "tsunami_threat";
+   case "Atenção. Tsunami. Alerta vermelho.":return "tsunami_warning";
+   case "Atenção. Tsunami. Alerta amarelo.":return "tsunami_watch";
+   case "Atenção. Tsunami. Alerta laranja.":return "tsunami_advisory";
+   case "Atenção. Tsunami. Aviso encerrado.":return "tsunami_ended";
+   case "Atenção. Tsunami. Sem ameaça para as regiões indicadas.":return "tsunami_no_threat";
    case "Situação de tsunami não confirmada.":return "tsunami_unknown";
-   case "Boletim de tsunami.":return "tsunami_info";
+   case "Atenção. Tsunami. Boletim informativo.":return "tsunami_info";
    case "Temperatura.":return "weather";
    case "Chuva.":return "rain";
    case "Previsão do tempo.":return "forecast";
