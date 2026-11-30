@@ -6,6 +6,7 @@ public final class MonitorService extends Service {
  static final String TEST_CIVIL_SEVERE=TEST+"_CIVIL_SEVERE",TEST_CIVIL_EXTREME=TEST+"_CIVIL_EXTREME";
  static final String REPLAY_CIVIL_SEVERE="top.monitorglobal.tv.REPLAY_CIVIL_SEVERE",REPLAY_CIVIL_EXTREME="top.monitorglobal.tv.REPLAY_CIVIL_EXTREME";
  static final String REPLAY_PHONE_SEVERE="top.monitorglobal.tv.REPLAY_PHONE_SEVERE",REPLAY_PHONE_EXTREME="top.monitorglobal.tv.REPLAY_PHONE_EXTREME";
+ static final String REPLAY_TSUNAMI="top.monitorglobal.tv.REPLAY_TSUNAMI";
  static final String REPLAY_CIVIL_LAST="top.monitorglobal.tv.REPLAY_CIVIL_LAST";
  private final List<Runnable> demoTasks=new ArrayList<>();private int localGeneration;private boolean effectsDemoActive,civilDemoActive,civilReplayPending,civilReplayActive;
  private long nextConfigCheck;private volatile boolean destroyed;private ScheduledExecutorService executor,alexaExecutor,civilPhoneExecutor;private boolean alexaPolling;private ExecutorService historyExecutor;private boolean historyBusy;private final Handler main=new Handler(Looper.getMainLooper());private Banner banner;private final ArrayDeque<Alert> queue=new ArrayDeque<>();private AlertTracker tracker;private FeedClient feed;private boolean draining,polling;private int historyRequest;private Alert activeReal;private Runnable nextReal;private long activeUntil;
@@ -114,6 +115,7 @@ public final class MonitorService extends Service {
    demoTasks.add(end);main.postDelayed(end,delay);Prefs.status(this,"Onze simulações silenciosas em sequência; canceláveis, com prioridade dos alertas reais.");
    if(Prefs.get(this).getBoolean("enabled",false))ensurePolling();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
   }
+  if(REPLAY_TSUNAMI.equals(action)){Alert saved=Prefs.lastTsunamiReplay(this);if(saved==null||localBusy()||daily.displaying()||!screenReady()||!android.provider.Settings.canDrawOverlays(this)){Prefs.status(this,"Replay tsunami indisponível: sem registro, alerta prioritário ou sobreposição indisponível.");stopIfIdle();}else scheduleLocal(List.of(saved),false,true);return START_NOT_STICKY;}
   if(REPLAY_TARGET.equals(action)){
    if(Prefs.get(this).getBoolean("enabled",false))ensurePolling();
    Alert saved=Prefs.lastTarget(this);
