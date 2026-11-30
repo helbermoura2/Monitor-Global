@@ -27,6 +27,7 @@ export function parseTsunamiAtom(xml,source){
   const text=category.toLowerCase(),cancelled=/cancel|no tsunami warning|warning.*ended/.test(text),information=cancelled||/information/.test(text);
   const warningLevel=cancelled?'Encerrado':information?'Informativo':/warning/.test(text)?'Aviso':/watch/.test(text)?'Vigilância':/advisory/.test(text)?'Atenção':'Informativo';
   const warning=['Aviso','Vigilância','Atenção'].includes(warningLevel);
+  const coastal=source==='NTWC'&&warning?ntwcCoastalAreas(summary):[];
   const lat=Number(tag(entry,'lat')),lng=Number(tag(entry,'long'));
   const coords=tag(entry,'lat')&&tag(entry,'long')&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180?[lng,lat]:null;
   const links=[...entry.matchAll(/<link\b([^>]*)>/gi)].map(([,attrs])=>({rel:attrs.match(/rel=["']([^"']*)/i)?.[1],url:attrs.match(/href=["']([^"']*)/i)?.[1]}));
@@ -34,7 +35,7 @@ export function parseTsunamiAtom(xml,source){
   const bulletinId=tag(entry,'id')||link;
   const officialEventId=link.match(/\/events\/(PHEB|PAAQ)\/\d{4}\/\d{2}\/\d{2}\/([^/]+)\//)?.slice(1).join(':')||null;
   const originMag=numeric(summary.match(/(?:Preliminary )?Magnitude:\s*(\d+(?:\.\d+)?)/i)?.[1]);
-  return [{id:'TS-'+source+'-'+bulletinId,source,type:'tsunami',title:feedTitle||'Boletim de tsunami',place:region||'Área do boletim oficial',description:summary,detail:summary,link,time,coords,coordinateRole:'earthquake-origin',coverageAreas:informationAreas(summary,summary),originTime:originText(summary),originMag,officialEventId,hazardNature:warning?'warning':'bulletin',warningLevel,severityLabel:warningLevel,displayLabel:'Tsunami · '+warningLevel,sev:warningLevel==='Aviso'?4:warningLevel==='Vigilância'?3:warning?2:0,cancelled,official:true}];
+  return [{id:'TS-'+source+'-'+bulletinId,source,type:'tsunami',title:feedTitle||'Boletim de tsunami',place:region||'Área do boletim oficial',description:summary,detail:summary,link,time,coords,coordinateRole:'earthquake-origin',affectedAreas:coastal,coverageAreas:informationAreas(summary,summary),originTime:originText(summary),originMag,officialEventId,hazardNature:warning?'warning':'bulletin',warningLevel,severityLabel:warningLevel,displayLabel:'Tsunami · '+warningLevel,sev:warningLevel==='Aviso'?4:warningLevel==='Atenção'?3:warning?2:0,cancelled,official:true}];
  });
 }
 export function parseTsunamiProduct(text,code){
@@ -121,6 +122,19 @@ function informationAreas(evaluation,text){
  if(/U\.S\. West Coast/i.test(evaluation)&&/no tsunami danger/i.test(evaluation))for(const name of ['Washington','Oregon','California'])if(!areas.some(a=>a.name===name))areas.push({name,category:'No tsunami threat'});
  return areas;
 }
+// Extract explicit NTWC coastal sections without inferring scope from epicenter.
+export function ntwcCoastalAreas(text){
+ const areas=[];
+ const blocks=String(text).split(/\r?\n/);
+ let category=null;
+ for(const line of blocks){
+  const heading=line.match(/^\s*(?:\*+\s*)?(?:TSUNAMI\s+)?(WARNING|ADVISORY|WATCH)\s+(?:IS\s+)?(?:IN EFFECT|AREAS?)\s*[:.]?\s*$/i);
+  if(heading){category=heading[1].toLowerCase();continue;}
+  if(/^\s*(?:\*+\s*)?(?:IMPACTS|RECOMMENDED ACTIONS|PRELIMINARY EARTHQUAKE|OBSERVATIONS|EVALUATION|NEXT UPDATE|INFORMATION STATEMENT)\b/i.test(line)){category=null;continue;}
+  if(category&&/^\s*\*\s+/.test(line)){const name=clean(line.replace(/^\s*\*\s+/,'')).replace(/\s*[.;]$/,'');if(name)areas.push({name,category});}
+ }
+ return areas;
+}
 export function parseNwsTsunamiProduct(p){
  const source=p.issuingOffice==='PHEB'?'PTWC':p.issuingOffice==='PAAQ'?'NTWC':null;
  const time=Date.parse(p.issuanceTime),text=String(p.productText||'');
@@ -128,13 +142,14 @@ export function parseNwsTsunamiProduct(p){
  const evaluation=clean(text.split(/(?:EVALUATION|EVALUACI[ÓO]N)\s*\n[-]+/i)[1]?.split(/\n[A-Z][A-Z .-]+\n[-]+/)[0]||text.slice(0,1800));
  const cancelled=p.productCode!=='TIB'&&/THREAT HAS (?:NOW )?PASSED|NO (?:LONGER A |FURTHER )?TSUNAMI THREAT|(?:WARNING|WATCH|ADVISORY)[\s\S]{0,60}(?:CANCELLED|CANCELED)|FINAL (?:TSUNAMI )?MESSAGE/i.test(evaluation);
  const threat=!cancelled&&/HAZARDOUS TSUNAMI WAVES (?:ARE|FROM)|TSUNAMI (?:WARNING|WATCH|ADVISORY) (?:IS|IN EFFECT|REMAINS)|WIDESPREAD\s+HAZARDOUS TSUNAMI WAVES/i.test(evaluation);
- const level=cancelled?'Encerrado':threat?'Ameaça oficial':'Informativo';
+ const coastal=source==='NTWC'&&!cancelled?ntwcCoastalAreas(text):[];
+ const level=cancelled?'Encerrado':coastal.some(a=>a.category==='warning')?'Aviso':coastal.some(a=>a.category==='advisory')?'Atenção':coastal.some(a=>a.category==='watch')?'Vigilância':threat?'Ameaça oficial':'Informativo';
  const match=text.match(/(?:COORDINATES|COORDENADAS)\s+(\d+(?:\.\d+)?)\s+(NORTH|SOUTH|NORTE|SUR)\s+(\d+(?:\.\d+)?)\s+(EAST|WEST|ESTE|OESTE)/i);
  const coords=match?[Number(match[3])*(/^(WEST|OESTE)$/i.test(match[4])?-1:1),Number(match[1])*(/^(SOUTH|SUR)$/i.test(match[2])?-1:1)]:null;
  const forecast=text.split(/TSUNAMI THREAT FORECAST[^\n]*\n[-]+/i)[1]?.split(/RECOMMENDED ACTIONS/)[0]||evaluation;
  const location=text.match(/\* (?:LOCATION|LOCALIZACION)\s+([^\n]+)/i)?.[1]?.trim().replace(/^(?:in|en)\s+/i,'')||'Área do boletim oficial';
  const explicit=globalThis.TsunamiBulletinOrigin.parse(text);
- return [{id:'TS-NWS-'+p.id,feedKey:source+'-'+p.wmoCollectiveId,source,type:'tsunami',title:source+' · '+level,place:location==='Área do boletim oficial'?(explicit.place||location):location,time,coords:coords||explicit.coords,originDepth:explicit.originDepth,coordinateRole:'earthquake-origin',affectedAreas:tsunamiForecastAreas(text).length?tsunamiForecastAreas(text):threat?evaluationThreatAreas(evaluation):[],coverageAreas:informationAreas(evaluation,text),originTime:originText(text)||explicit.originTime,originMag:numeric(text.match(/\* (?:MAGNITUDE|MAGNITUD)\s+(\d+(?:\.\d+)?)/i)?.[1])??explicit.originMag,detail:'Boletim oficial '+source+', republicado pelo NWS. '+clean(forecast)+' Autoridades nacionais definem as medidas para cada costa.',description:clean(text),link:'https://api.weather.gov/products/'+p.id,bulletinUrl:'https://api.weather.gov/products/'+p.id,hazardNature:threat?'warning':'bulletin',warningLevel:level,severityLabel:level,displayLabel:'Tsunami · '+level,sev:threat?4:0,cancelled,official:true}];
+ return [{id:'TS-NWS-'+p.id,feedKey:source+'-'+p.wmoCollectiveId,source,type:'tsunami',title:source+' · '+level,place:location==='Área do boletim oficial'?(explicit.place||location):location,time,coords:coords||explicit.coords,originDepth:explicit.originDepth,coordinateRole:'earthquake-origin',affectedAreas:coastal.length?coastal:tsunamiForecastAreas(text).length?tsunamiForecastAreas(text):threat?evaluationThreatAreas(evaluation):[],coverageAreas:informationAreas(evaluation,text),originTime:originText(text)||explicit.originTime,originMag:numeric(text.match(/\* (?:MAGNITUDE|MAGNITUD)\s+(\d+(?:\.\d+)?)/i)?.[1])??explicit.originMag,detail:'Boletim oficial '+source+', republicado pelo NWS. '+clean(forecast)+' Autoridades nacionais definem as medidas para cada costa.',description:clean(text),link:'https://api.weather.gov/products/'+p.id,bulletinUrl:'https://api.weather.gov/products/'+p.id,hazardNature:threat||coastal.length?'warning':'bulletin',warningLevel:level,severityLabel:level,displayLabel:'Tsunami · '+level,sev:level==='Aviso'?4:level==='Atenção'?3:level==='Vigilância'?2:threat?4:0,cancelled,official:true}];
 }
 async function nwsJson(url){const r=await fetch(url,{signal:AbortSignal.timeout(10000),headers:{Accept:'application/geo+json','User-Agent':'MonitorGlobal (https://monitorglobal.top)'}});if(!r.ok)throw Error('NWS HTTP '+r.status);return r.json();}
 export async function getNwsTsunamis(){

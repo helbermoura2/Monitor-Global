@@ -2,9 +2,9 @@
 (function(root){'use strict';
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const labels={warning:'Aviso oficial · ondas perigosas possíveis',watch:'Vigilância',advisory:'Atenção',ended:'Aviso encerrado',noThreat:'Sem ameaça segundo o boletim',information:'Informativo',unknown:'Situação não confirmada'};
-const colors={warning:'#fb7148',watch:'#fbbf24',advisory:'#fbbf24',ended:'#94a3b8',noThreat:'#70c9b5',information:'#38bdf8',unknown:'#94a3b8'};
-const rank={warning:6,watch:5,advisory:4,ended:3,noThreat:2,information:1,unknown:0};
-const region=name=>({alaska:'Alasca',britishcolumbia:'Colúmbia Britânica',washington:'Washington',oregon:'Oregon',california:'Califórnia',hawaii:'Havaí'}[normalize(name)]||root.EventPortuguese?.place(name)||String(name||''));
+const colors={warning:'#dc2626',watch:'#fbbf24',advisory:'#fb923c',ended:'#94a3b8',noThreat:'#70c9b5',information:'#38bdf8',unknown:'#94a3b8'};
+const rank={warning:6,watch:4,advisory:5,ended:3,noThreat:2,information:1,unknown:0};
+const region=name=>({alaska:'Alasca',britishcolumbia:'Colúmbia Britânica',washington:'Washington',oregon:'Oregon',california:'Califórnia',hawaii:'Havaí',aleutianislands:'Ilhas Aleutas',pribilofislands:'Ilhas Pribilof'}[normalize(name)]||root.EventPortuguese?.place(name)||String(name||''));
 function classify(item,category=''){
  const value=String(category||''),explicit=!!value;
  if(/cancel|encerrad|ended/i.test(value))return 'ended';
