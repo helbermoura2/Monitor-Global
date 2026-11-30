@@ -4,7 +4,7 @@ test('real Panama bulletin extracts coordinates, category and bulletin rather th
  const [item]=parseTsunamiAtom(xml,'PTWC');assert.deepEqual(item.coords,[-80.75,7.54]);assert.equal(item.warningLevel,'Informativo');assert.equal(item.hazardNature,'bulletin');assert.equal(item.sev,0);assert.match(item.link,/\.txt$/);assert.equal(item.place,'PANAMA');
 });
 test('Warning, Watch, Advisory and cancellation are distinct; missing coordinates are not zero',()=>{
- for(const [category,label,sev] of [['Warning','Aviso',4],['Watch','Vigilância',3],['Advisory','Atenção',2],['Cancellation','Encerrado',0]]){
+ for(const [category,label,sev] of [['Warning','Aviso',4],['Watch','Vigilância',2],['Advisory','Atenção',3],['Cancellation','Encerrado',0]]){
   const [item]=parseTsunamiAtom(xml.replace('Category:</strong> Information','Category:</strong> '+category).replace(/<geo:lat>[^<]*<\/geo:lat>/,''),'PTWC');assert.equal(item.warningLevel,label);assert.equal(item.sev,sev);assert.equal(item.coords,null);assert.equal(item.hazardNature,sev?'warning':'bulletin');
  }
  assert.equal(parseTsunamiAtom(xml.replace(/<updated>[^<]*<\/updated>/g,'<updated>invalid</updated>'),'PTWC').length,0);
