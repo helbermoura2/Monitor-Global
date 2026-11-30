@@ -23,3 +23,7 @@ test('shared image shows both authority scopes instead of one global threat labe
  const texts=[],p={rect(){},dot(){},arc(){},measure:(s,z)=>s.length*z*.5,text:(s,x,y,size)=>texts.push({s,x,y,size})};QuakeCardLayout.drawTsunami(p,status);
  assert(texts.some(r=>r.s==='TSUNAMI · SITUAÇÃO POR REGIÃO'));assert(texts.some(r=>r.s.includes('PTWC')));assert(texts.some(r=>r.s.includes('Vanuatu')));assert(texts.some(r=>r.s.includes('NTWC')));assert(texts.some(r=>r.s.includes('Sem ameaça')));assert(texts.some(r=>r.s.includes('Alasca')));assert(texts.every(r=>r.y+r.size<QuakeCardLayout.TSUNAMI_Y+QuakeCardLayout.TSUNAMI_HEIGHT&&r.x+p.measure(r.s,r.size)<=800));
 });
+
+test('international forecast remains distinct from a national warning',()=>{
+ const item=a({hazardNature:'threat',warningLevel:'Ameaça internacional'});const row=R.rows(item)[0];assert.equal(row.state,'threat');assert.equal(row.color,'#7c3aed');assert.equal(row.active,true);assert.equal(M.status(item).level,'threat');assert.equal(M.status(a()).level,'warning');assert.equal(R.rows(a({hazardNature:'threat',affectedAreas:[{name:'Fiji',category:'No tsunami threat'}]}))[0].state,'noThreat');
+});

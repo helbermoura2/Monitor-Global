@@ -11,10 +11,10 @@ export function reconcile(previous,feed,now=Date.now()){
 }
 export function bulletinModel(bulletins,history=[]){
  const rows=bulletins.flatMap(a=>R.rows(a)),groups=R.summarize(rows),primary=groups.find(g=>g.active&&!g.stale)||groups[0];
- const state=primary?.stale?'unknown':primary?.state||'unknown',title={warning:'Aviso: ondas perigosas possíveis',watch:'Vigilância de tsunami',advisory:'Atenção para tsunami',ended:'Aviso encerrado nas regiões citadas',noThreat:'Sem ameaça nas regiões citadas',information:'Boletim informativo',unknown:'Atualização indisponível; consulte a fonte'}[state];
+ const state=primary?.stale?'unknown':primary?.state||'unknown',title={threat:'Ameaça internacional de tsunami',warning:'Aviso: ondas perigosas possíveis',watch:'Vigilância de tsunami',advisory:'Atenção para tsunami',ended:'Aviso encerrado nas regiões citadas',noThreat:'Sem ameaça nas regiões citadas',information:'Boletim informativo',unknown:'Atualização indisponível; consulte a fonte'}[state];
  const host=bulletins.find(a=>a.id===primary?.rows[0]?.bulletinId)||bulletins[0];
  const label=primary?.regions.join(' · ')||'Regiões do boletim';
- const version=JSON.stringify([TSUNAMI_CARD_VERSION,bulletins.map(a=>[a.id,a.feedKey,a.time,a._tsunamiStale,a.cancelled,a.warningLevel,a.affectedAreas,a.coverageAreas,a.warningGeometry])]);
+ const version=JSON.stringify([TSUNAMI_CARD_VERSION,bulletins.map(a=>[a.id,a.feedKey,a.time,a._tsunamiStale,a.cancelled,a.hazardNature,a.warningLevel,a.affectedAreas,a.coverageAreas,a.warningGeometry])]);
  return {bulletins,rows,groups,primary,state,title,label,host,history:history.slice(-2),version};
 }
 export function updateHistory(history,oldBulletins,bulletins){
@@ -29,7 +29,7 @@ function radiusClip(lines,origin,radius){if(!origin||!Number.isFinite(radius))re
 export function coastalMap(model,regions){
  const lines=[],unmapped=[],chosen=model.primary?.rows||[];
  for(const row of chosen){const a=model.bulletins.find(a=>a.id===row.bulletinId),area=[...a?.affectedAreas||[],...a?.coverageAreas||[]].find(x=>x.name===row.region);
-  const item={...a,hazardNature:row.active?'warning':'bulletin',cancelled:row.state==='ended',affectedAreas:row.scoped?[{name:row.region,category:row.state==='noThreat'?'No tsunami threat':row.category}]:[],coverageAreas:[]};
+  const item={...a,hazardNature:row.state==='threat'?'threat':row.active?'warning':'bulletin',cancelled:row.state==='ended',affectedAreas:row.scoped?[{name:row.region,category:row.state==='noThreat'?'No tsunami threat':row.category}]:[],coverageAreas:[]};
   const map=M.build(item,regions);unmapped.push(...map.unmapped);
   for(const f of map.data.features.filter(f=>f.properties.band==='shoreline'||f.properties.kind==='official'))for(const points of radiusClip(lineStrings(f.geometry),T.origin(a)?a.coords:null,area?.radiusKm))if(points.length>1)lines.push({points,color:row.stale?'#94a3b8':row.color,official:f.properties.kind==='official'});
  }
