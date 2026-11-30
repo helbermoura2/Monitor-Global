@@ -25,5 +25,5 @@ test('shared image shows both authority scopes instead of one global threat labe
 });
 
 test('international forecast remains distinct from a national warning',()=>{
- const item=a({hazardNature:'threat',warningLevel:'Ameaça internacional'});const row=R.rows(item)[0];assert.equal(row.state,'threat');assert.equal(row.color,'#7c3aed');assert.equal(row.active,true);assert.equal(M.status(item).level,'threat');assert.equal(M.status(a()).level,'warning');assert.equal(R.rows(a({hazardNature:'threat',affectedAreas:[{name:'Fiji',category:'No tsunami threat'}]}))[0].state,'noThreat');
+ const item=a({hazardNature:'threat',warningLevel:'Ameaça internacional'});const row=R.rows(item)[0];assert.equal(row.state,'threat');assert.equal(row.color,'#7c3aed');assert.equal(row.active,true);assert.equal(M.status(item).level,'threat');assert.equal(M.status(a()).level,'warning');assert.equal(R.classify(item,'Warning'),'threat');assert.equal(R.rows(a({hazardNature:'threat',affectedAreas:[{name:'Fiji',category:'No tsunami threat'}]}))[0].state,'noThreat');
 });

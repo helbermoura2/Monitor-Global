@@ -11,10 +11,10 @@ function classify(item,category=''){
  if(/no (?:tsunami )?(?:threat|danger)|sem amea[cç]a/i.test(value))return 'noThreat';
  if(item.cancelled)return 'ended';
  if(/information|informativo/i.test(value))return item.hazardNature!=='warning'&&/no tsunami (?:threat|danger)|no existe peligro de tsunami|sem amea[cç]a|n[aã]o h[aá] amea[cç]a/i.test([item.detail,item.description].join(' '))?'noThreat':'information';
+ if(item.hazardNature==='threat'||/ameaça internacional/i.test(value))return 'threat';
  if(/warning|^aviso$/i.test(value))return 'warning';
  if(/watch|vigil[aâ]ncia/i.test(value))return 'watch';
  if(/advisory|aten[cç][aã]o/i.test(value))return 'advisory';
- if(item.hazardNature==='threat'||/ameaça internacional/i.test(value))return 'threat';
  if(explicit&&/meters|metres|metros|warning|threat|aviso|amea[cç]a/i.test(value))return item.hazardNature==='warning'?'warning':'information';
  if(item.hazardNature==='warning')return /watch|vigil/i.test(item.warningLevel)?'watch':/advisory|aten/i.test(item.warningLevel)?'advisory':'warning';
  const text=[item.detail,item.description].join(' ');
