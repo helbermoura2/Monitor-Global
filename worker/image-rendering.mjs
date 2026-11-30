@@ -1124,10 +1124,13 @@ async function renderDailySummaryPixels(quakes) {
 export { getDailySummaryFonts, summaryCardWrap, summaryCountry, summaryPlace, decodePng, textFontWidthProp, getHexColorFromMag, renderAlertImage, renderDailySummaryImage };
 
 // Bounded PNG surface shared by the dedicated official tsunami bulletin.
-export async function bulletinSurface(){
- const W=1080,H=1920,rgba=new Uint8Array(W*H*4);fillRect(rgba,W,0,0,W,H,16,31,39);
- const p=alertPainter(rgba,W,H,await getQuakeHdFonts());
- return {p,png:()=>rgbaToPng(rgba,W,H),map:async(frame,rect,{labels=false}={})=>{
+export async function bulletinSurface(background){
+ const W=1080,H=1920,rgba=new Uint8Array(W*H*4);
+ if(background){const art=await decodePng(base64ToBytes(background));drawImageCover(rgba,W,H,art,0,0,W,H);}
+ else fillRect(rgba,W,0,0,W,H,16,31,39);
+ const fonts=await getQuakeHdFonts();
+ const p=alertPainter(rgba,W,H,fonts),serif=alertPainter(rgba,W,H,fonts,(await getTualAssets()).serif);
+ return {p,serif,png:()=>rgbaToPng(rgba,W,H),map:async(frame,rect,{labels=false}={})=>{
   const width=Math.round(rect.width*W/800),height=Math.round(rect.height*H/1440),midLat=(frame.minLat+frame.maxLat)/2,midLon=(frame.minLon+frame.maxLon)/2;
   const image=await fetchEpicenterMap(midLat,midLon,frame.zoom||3,width,height,height/2,[frame.minLon,frame.minLat,frame.maxLon,frame.maxLat],true);
   if(!image)return false;drawImageCover(rgba,W,H,image,rect.x*W/800,rect.y*H/1440,width,height);
