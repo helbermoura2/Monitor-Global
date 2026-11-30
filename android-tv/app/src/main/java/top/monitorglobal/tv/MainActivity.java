@@ -190,6 +190,8 @@ public final class MainActivity extends Activity {
   button("Testar todos os efeitos (simulações em 10 s)",v->launch(MonitorService.TEST+"_EFFECTS"));
   button("Cancelar teste de efeitos",v->launch(MonitorService.TEST+"_EFFECTS_CANCEL"));
   section("REPLAY E RESUMOS SÍSMICOS");
+  button("Replay · Último aviso real de tsunami",v->{if(Prefs.lastTsunamiReplay(this)==null){new AlertDialog.Builder(this).setTitle("Replay tsunami indisponível").setMessage("Nenhum aviso real de tsunami salvo nesta TV. Simulações não são utilizadas.").setPositiveButton("OK",null).show();return;}launch(MonitorService.REPLAY_TSUNAMI);Toast.makeText(this,"Replay histórico em 10 segundos. Volte ao vídeo.",Toast.LENGTH_LONG).show();});
+  label("Replay histórico do último alerta oficial salvo, sem nova sirene.",14,false);
   button("Replay · Último sismo M6+ mundial (72 h)",v->launch(MonitorService.REPLAY_M6));
    button("Abertura animada M6+: "+(Prefs.get(this).getBoolean(GlobalM6Intro.PREF_ENABLED,true)?"ativada (vídeo 2)":"desativada · tarja clássica"),v->{
     boolean next=!Prefs.get(this).getBoolean(GlobalM6Intro.PREF_ENABLED,true);
