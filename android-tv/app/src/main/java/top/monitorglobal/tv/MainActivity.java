@@ -215,6 +215,12 @@ public final class MainActivity extends Activity {
   button("Maiores de hoje · parcial até agora",v->launch(MonitorService.SUMMARY_TODAY));
   button("Replay · Resumo de ontem completo (6 s por sismo)",v->launch(MonitorService.SUMMARY_REPLAY));
   section("TESTES · SEQUÊNCIAS E TSUNAMI");
+  label("Simulações locais das tarjas atuais, em 10 segundos, sem sirene nem registro real.",14,false);
+  button("Tsunami · alerta vermelho",v->launch(MonitorService.TEST+"_LAB_WARNING"));
+  button("Tsunami · aviso laranja",v->launch(MonitorService.TEST+"_LAB_ADVISORY"));
+  button("Tsunami · vigilância amarela",v->launch(MonitorService.TEST+"_LAB_WATCH"));
+  button("Tsunami · boletim informativo",v->launch(MonitorService.TEST+"_LAB_INFORMATION"));
+  button("Tsunami · todos os níveis e encerramento",v->launch(MonitorService.TEST+"_LAB_ALL"));
   button("3 · Testar sismo com indicação de tsunami (fictício)",v->launch(MonitorService.TEST));
   button("4 · Testar revisão M7,2 → M6,9 (fictícia)",v->launch(MonitorService.TEST_REVISION));
   button("5 · Testar aviso de tsunami (fictício)",v->launch(MonitorService.TEST_TSUNAMI));
