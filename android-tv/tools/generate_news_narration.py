@@ -7,13 +7,14 @@ PHRASES = {
     "regional": "Sismo regional.",
     "seismic_update": "Atualização sísmica.",
     "seismic_estimate": "Nova estimativa de magnitude.",
-    "tsunami_warning": "Alerta de tsunami.",
-    "tsunami_watch": "Vigilância de tsunami.",
-    "tsunami_advisory": "Atenção para tsunami.",
-    "tsunami_ended": "Aviso de tsunami encerrado.",
-    "tsunami_no_threat": "Sem ameaça de tsunami.",
+    "tsunami_warning": "Atenção. Tsunami. Alerta vermelho.",
+    "tsunami_watch": "Atenção. Tsunami. Alerta amarelo.",
+    "tsunami_advisory": "Atenção. Tsunami. Alerta laranja.",
+    "tsunami_ended": "Atenção. Tsunami. Aviso encerrado.",
+    "tsunami_no_threat": "Atenção. Tsunami. Sem ameaça para as regiões indicadas.",
+    "tsunami_threat": "Atenção. Tsunami. Ameaça internacional.",
     "tsunami_unknown": "Situação de tsunami não confirmada.",
-    "tsunami_info": "Boletim de tsunami.",
+    "tsunami_info": "Atenção. Tsunami. Boletim informativo.",
     "weather": "Temperatura.",
     "rain": "Chuva.",
     "forecast": "Previsão do tempo.",
@@ -30,19 +31,29 @@ MODELS = {
 }
 PACK = pathlib.Path(__file__).resolve().parents[1] / "voices" / "argos-thiago-21-frases.zip"
 
+PATCH = PACK.with_name("argos-thiago-tsunami-7.zip")
+PATCH_IDS = {"tsunami_warning", "tsunami_advisory", "tsunami_watch", "tsunami_info", "tsunami_no_threat", "tsunami_ended", "tsunami_threat"}
+
 def import_thiago(out):
     if not PACK.is_file():
         raise RuntimeError("Upload the original approved Thiago ZIP to android-tv/voices/argos-thiago-21-frases.zip")
     with zipfile.ZipFile(PACK) as archive:
         manifest = json.loads(archive.read("thiago/manifest.json"))
-        if manifest["voice"] != "Thiago" or manifest["sampleRate"] != 48000 or {x["id"] for x in manifest["clips"]} != set(PHRASES) or len(manifest["clips"]) != len(PHRASES):
+        if manifest["voice"] != "Thiago" or manifest["sampleRate"] != 48000 or {x["id"] for x in manifest["clips"]} != (set(PHRASES) - {"tsunami_threat"}) or len(manifest["clips"]) != len(PHRASES)-1:
             raise RuntimeError("Thiago manifest mismatch")
-        for name in PHRASES:
+        for name in set(PHRASES) - PATCH_IDS:
             member = "thiago/" + name + ".mp3"
             info = archive.getinfo(member)
             if not 1000 <= info.file_size <= 180000:
                 raise RuntimeError("Invalid Thiago clip " + member)
             (out / "thiago" / (name + ".mp3")).write_bytes(archive.read(info))
+
+    with zipfile.ZipFile(PATCH) as archive:
+        for name in PATCH_IDS:
+            matches = [i for i in archive.infolist() if pathlib.PurePosixPath(i.filename).name == name + ".mp3"]
+            if len(matches) != 1 or not 1000 <= matches[0].file_size <= 180000:
+                raise RuntimeError("Invalid replacement clip " + name)
+            (out / "thiago" / (name + ".mp3")).write_bytes(archive.read(matches[0]))
 
 def fetch(url, target, limit):
     print("Downloading voice asset:", url, flush=True)
