@@ -17,6 +17,18 @@ final class DemoAlerts {
   clear.source="PTWC";clear.relatedQuakeId=quake.id;clear.tsunamiSummary="Sem ameaça para as costas de Vanuatu · EXEMPLO. Não descreve outras regiões.";clear.companion=current.copy();
   for(Alert a:List.of(tsunami,ended,clear)){a.originLongitude=quake.originLongitude;a.originLatitude=quake.originLatitude;}
   quake.companion=tsunami.copy();
+  if(scenario.startsWith("lab-")){
+   List<Alert> levels=new ArrayList<>();
+   String[] states={"warning","advisory","watch","information","ended","noThreat"};
+   String[] names={"Alerta de tsunami","Aviso de tsunami","Vigilância de tsunami","Boletim informativo","Aviso encerrado","Sem ameaça segundo o boletim"};
+   for(int i=0;i<states.length;i++){
+    Alert a=new Alert("demo-lab-tsunami","tsunami","demo-"+states[i],"Ilhas Aleutas · Alasca · SIMULAÇÃO",names[i]+" · TESTE FICTÍCIO",states[i],now,now-60000,true);
+    a.source="NTWC · EXEMPLO";a.originLatitude=52.8;a.originLongitude=173.2;a.magnitude=7.5;a.depth=31;
+    a.tsunamiSummary=names[i]+" · Ilhas Aleutas e Ilhas Pribilof · regiões fictícias para teste visual";
+    if(scenario.equals("lab-all")||scenario.equals("lab-"+states[i].toLowerCase(Locale.ROOT)))levels.add(a);
+   }
+   return levels;
+  }
   switch(scenario){case "revision":return List.of(revised);case "tsunami":return List.of(tsunami);case "ended":return List.of(ended);case "noThreat":return List.of(clear);case "sequence":return List.of(quake,revised,ended,clear);default:return List.of(quake);}
  }
 }
