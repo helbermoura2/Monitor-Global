@@ -359,7 +359,7 @@ public class PhoneActivity extends Activity {
    TextView place=text(location(a),25,TEXT,5);place.setAccessibilityHeading(true);
    locationRow.addView(place,new LinearLayout.LayoutParams(0,-2,1));space(hero,locationRow,6);
   }
-  else{heading(page,tsunamiState(a.state));copy(page,a.title);}
+  else{heading(page,tsunamiState(a.state));copy(page,a.title);if(a.kind.equals("tsunami")){tsunamiDetails(page,a);return;}}
   LinearLayout info=card(page,a.kind.equals("earthquake")?"REGISTRO SÍSMICO":"BOLETIM OFICIAL");LinearLayout body=section(info);if(a.kind.equals("earthquake"))detail(body,PhoneIcons.DEPTH,depth(a));detail(body,PhoneIcons.CLOCK,BrDates.dateTime(eventTime(a)));space(body,text(source(a),17,TEXT,5),8);if(!a.detail.isEmpty())space(body,text(a.detail,16,MUTED,60),8);footer(info,a.kind.equals("earthquake")?"Danos: sem informação":"Consulte o boletim e siga as orientações das autoridades locais.");
   if(!a.revision.isEmpty())copy(page,"Atualização: "+a.revision);
   if(!a.tsunamiSummary.isEmpty())copy(page,"Boletim de tsunami: "+a.tsunamiSummary);
@@ -387,6 +387,30 @@ public class PhoneActivity extends Activity {
   }
  }
 
+ private static int tsunamiColor(String state){switch(state){case "warning":return 0xffdc2626;case "advisory":return 0xfffb923c;case "watch":return 0xfffbbf24;default:return MUTED;}}
+ private void tsunamiDetails(LinearLayout page,Alert a){
+  LinearLayout official=section(card(page,"SITUAÇÃO OFICIAL"));
+  space(official,text(tsunamiState(a.state),22,tsunamiColor(a.state),4),0);
+  detail(official,PhoneIcons.CLOCK,BrDates.dateTime(a.issuedAt));
+  space(official,text(source(a),16,TEXT,4),8);
+  if(!a.detail.isEmpty())copy(official,a.detail);
+  if(!a.revision.isEmpty())copy(official,"Atualização: "+a.revision);
+  LinearLayout areas=section(card(page,"REGIÕES COSTEIRAS"));
+  copy(areas,a.tsunamiSummary.isEmpty()?"Regiões ainda não disponíveis nos dados recebidos.":a.tsunamiSummary);
+  LinearLayout quake=section(card(page,"SISMO ASSOCIADO"));
+  Alert q=null;for(Alert candidate:events())if(candidate.kind.equals("earthquake")&&candidate.id.equals(a.relatedQuakeId)){q=candidate;break;}
+  Alert origin=q==null?a:q;
+  copy(quake,Double.isFinite(origin.magnitude)?magnitude(origin):"Magnitude não informada");
+  copy(quake,Double.isFinite(origin.depth)?depth(origin):"Profundidade não informada");
+  LinearLayout coastal=section(card(page,"MAPA DE TSUNAMI"));
+  space(coastal,button("Ver mapa de tsunami",()->showMapEvent(a)),0);
+  copy(coastal,"O mapa mostra os registros disponíveis. Epicentro não representa a extensão da ameaça costeira.");
+  LinearLayout forecast=section(card(page,"PREVISÃO E ORIENTAÇÕES"));
+  copy(forecast,"Altura e chegada das ondas: consulte o boletim oficial; dados estruturados não disponíveis nesta ficha.");
+  copy(forecast,"Siga as orientações das autoridades locais.");
+  space(forecast,button("Consultar boletins oficiais de tsunami",()->openUrl("https://www.tsunami.gov/")),8);
+  space(section(card(page,"COMPARTILHAR")),button("Compartilhar evento",()->share(a)),0);
+ }
  private void seismicVolumeActions(LinearLayout parent,Alert event){
   LinearLayout actions=new LinearLayout(this);space(parent,actions,8);
   addAction(actions,primaryButton("Subsolo 3D",()->openQuakeVolume(event,false)),1);
@@ -722,6 +746,7 @@ public class PhoneActivity extends Activity {
     ?(urgent>0?urgent+" aviso(s) oficial(is) de tsunami na consulta":"Nenhum aviso oficial de tsunami identificado na consulta")
     :(urgent>0?"Aviso de tsunami nos registros disponíveis · consulta atual não confirmada":"Consulta oficial ainda não confirmada");
   body.addView(text(message,17,urgent>0?AMBER:TEXT,5));
+  if(!tab.equals("tsunamis")){for(Alert a:events())if(officialWarning(a)){space(body,text(tsunamiState(a.state)+" · "+a.title+" · "+source(a),15,tsunamiColor(a.state),5),8);break;}Button open=button("Ver avisos de tsunami",()->go("tsunamis"));open.setTag("home-open-tsunamis");space(body,open,8);summary.setOnClickListener(v->go("tsunamis"));}
   footer(summary,snapshot==null?"Aguardando consulta":snapshot.feedStatus+(queried?" · "+BrDates.dateTime(snapshot.refreshedAt):""));
  }
  private void homeCivilStatus(LinearLayout page){
