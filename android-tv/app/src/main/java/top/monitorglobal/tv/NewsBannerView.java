@@ -228,6 +228,31 @@ final class NewsBannerView extends View {
       ?"BREAKING NEWS":"SISMO";
  }
  private void breaking(Canvas c,long elapsed){
+  long contentElapsed=summary?BannerTimeline.summaryElapsed(elapsed,presentationAnimated):elapsed;
+  int index=summary?BannerTimeline.summaryPage(contentElapsed,pages.length,presentationAnimated):BannerTimeline.page(elapsed,pages.length);
+  Alert active=pages[index].alert;
+  if("tsunami".equals(active.kind)){
+   String label;int color;
+   switch(active.state){
+    case "warning":label="TSUNAMI - ALERTA VERMELHO";color=0xffc90020;break;
+    case "advisory":label="TSUNAMI - ALERTA LARANJA";color=0xffea580c;break;
+    case "watch":label="TSUNAMI - ALERTA AMARELO";color=0xfffacc15;break;
+    case "noThreat":label="TSUNAMI - SEM AMEAÇA";color=0xff15803d;break;
+    case "ended":label="TSUNAMI - AVISO ENCERRADO";color=0xff6b7280;break;
+    case "information":label="TSUNAMI - INFORMATIVO";color=0xff2563eb;break;
+    default:label="TSUNAMI - NÃO CONFIRMADO";color=0xff6b7280;break;
+   }
+   float l=OledNewsChrome.LEFT,r=OledNewsChrome.LEFT_TAB_RIGHT;
+   paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(color);
+   c.drawRoundRect(l,-6,r,OledNewsChrome.TAB_BOTTOM,7,7,paint);
+   c.drawRect(l,22,r,OledNewsChrome.TAB_BOTTOM,paint);
+   paint.setTypeface(OledNewsChrome.titleFont(null));paint.setTextScaleX(1f);paint.setTextSize(18f);
+   while(paint.measureText(label)>r-l-16&&paint.getTextSize()>10f)paint.setTextSize(paint.getTextSize()-.5f);
+   if(paint.measureText(label)>r-l-16)paint.setTextScaleX((r-l-16)/paint.measureText(label));
+   paint.setColor("watch".equals(active.state)?Color.BLACK:Color.WHITE);
+   c.save();c.clipRect(l,0,r,OledNewsChrome.TAB_BOTTOM);c.drawText(label,l+(r-l-paint.measureText(label))/2,20.4f,paint);c.restore();paint.setTextScaleX(1f);
+   return;
+  }
   OledNewsChrome.tab(c,paint,leftTitle(),true);
   // Keep the native breaking-news shine, clipped to the approved left red label.
   if(effects.full()&&!replay&&!summary){
