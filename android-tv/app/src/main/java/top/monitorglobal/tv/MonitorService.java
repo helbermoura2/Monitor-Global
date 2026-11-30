@@ -230,6 +230,12 @@ public final class MonitorService extends Service {
     return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
    }
    if((TEST+"_TARGET").equals(action)){Alert a=new Alert("DEMO-TARGET","earthquake","demo","M5,4 · Katmandu, Nepal","","earthquake",System.currentTimeMillis(),System.currentTimeMillis(),false);a.magnitude=5.4;a.depth=12;a.source="EXEMPLO";a.targetArea="Katmandu · Nepal";a.countryCode="NP";a.compact=true;a.originLongitude=85.324;a.originLatitude=27.717;Prefs.status(this,"Aviso menor fictício em 10 segundos.");Runnable task=new Runnable(){public void run(){demoTasks.remove(this);if(!destroyed&&!localBusy()){showTargetCard(a,true);}}};demoTasks.add(task);main.postDelayed(task,10000);if(Prefs.get(this).getBoolean("enabled",false))ensurePolling();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;}
+  if(action!=null&&action.startsWith(TEST+"_LAB_")){
+   if(!localBusy()&&!daily.displaying()&&screenReady()&&android.provider.Settings.canDrawOverlays(this))scheduleDemo("lab-"+action.substring((TEST+"_LAB_").length()).toLowerCase(java.util.Locale.ROOT));
+   else Prefs.status(this,"Simulação indisponível durante alerta prioritário ou sem sobreposição.");
+   if(Prefs.get(this).getBoolean("enabled",false))ensurePolling();
+   return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
+  }
   if(TEST.equals(action)||TEST_REVISION.equals(action)||TEST_TSUNAMI.equals(action)||TEST_END.equals(action)||TEST_NO_THREAT.equals(action)||TEST_SEQUENCE.equals(action)){
    String scenario=TEST_REVISION.equals(action)?"revision":TEST_TSUNAMI.equals(action)?"tsunami":TEST_END.equals(action)?"ended":TEST_NO_THREAT.equals(action)?"noThreat":TEST_SEQUENCE.equals(action)?"sequence":"quake";
    scheduleDemo(scenario);if(Prefs.get(this).getBoolean("enabled",false)){ensurePolling();return START_STICKY;}return START_NOT_STICKY;
