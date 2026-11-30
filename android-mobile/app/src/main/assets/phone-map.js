@@ -25,7 +25,7 @@ function popup(event){
  const detailsList=[];
  if(Number.isFinite(event.magnitude))detailsList.push('Magnitude '+event.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}));
  if(Number.isFinite(event.depth))detailsList.push('Prof. '+Math.round(event.depth)+' km');
- if(event.kind==='tsunami')detailsList.push('Boletim de tsunami');
+ if(event.kind==='tsunami')detailsList.push(({warning:'Alerta de tsunami',advisory:'Aviso de tsunami',watch:'Vigilância de tsunami'})[event.state]||'Boletim de tsunami');
  specs.textContent=detailsList.join(' · ')||'Registro monitorado';content.appendChild(specs);
  const when=document.createElement('small');when.textContent=date(event.eventTime);content.appendChild(when);
  if(event.source){const source=document.createElement('small');source.textContent='Fonte: '+event.source;content.appendChild(source);}
@@ -80,6 +80,7 @@ function showEvents(){
   const item=group[0],many=group.length>1;
   const el=document.createElement('button');el.type='button';
   el.className='marker'+(many?' cluster':item.kind==='tsunami'?' tsunami':'');
+  if(!many&&item.kind==='tsunami')el.dataset.tsunamiState=item.state||'';
   el.setAttribute('aria-label',many?group.length+' eventos próximos · ampliar mapa':item.title||'Evento monitorado');
   if(many){
    el.textContent=String(group.length);
