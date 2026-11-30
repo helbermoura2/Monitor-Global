@@ -1,3 +1,9 @@
+# Argos Orbis Celular · 0.1.89 — Radar Nacional INPE
+
+- Painéis do radar nacional e da legenda ficam acessíveis sobre o mapa, com rolagem própria e respeito à área segura inferior do Android.
+- Camada CAPPI transparente ancorada ao contêiner do mapa; teste visual compara eco observado e fundo claro para detectar retângulo opaco.
+- Preserva observações reais, lacunas transparentes, histórico da sessão e fontes oficiais; não altera TV nem site.
+
 # Argos Orbis Celular · 0.1.85 — Radar Nacional INPE
 
 - Radar nacional automático CAPPI 3 km, consulta nacional por regiões, composição de refletividade máxima e transparência sem dados.
