@@ -35,7 +35,7 @@
  function drawLegacyTsunami(p,status){
   const white='#edf6fa',muted='#b4ceda',box=(...args)=>(p.roundRect||p.rect)(...args);
   const ts=status||{state:'unknown',headline:'TSUNAMI: SITUAÇÃO NÃO CONFIRMADA',areas:'Ausência de boletim não significa ausência de risco.'};
-  const tc={warning:'#ff867c',watch:'#ffb15e',advisory:'#ffe078',cancelled:'#8bd8bd',noThreat:'#8bd8bd'}[ts.state]||muted;
+  const tc={threat:'#c4a8ff',warning:'#ff867c',watch:'#ffb15e',advisory:'#ffe078',cancelled:'#8bd8bd',noThreat:'#8bd8bd'}[ts.state]||muted;
   const fit=(text,size,max=690)=>{text=String(text||'');while(p.measure(text,size)>max&&text.length>3)text=text.slice(0,-4)+'...';return text;};
   box(32,615,736,116,'#071722');p.rect(32,623,4,100,tc);const groups=ts.regionalGroups||[],mixed=new Set(groups.map(g=>g.state)).size>1;
   p.text(fit(mixed?'TSUNAMI · SITUAÇÃO POR REGIÃO':(ts.stale&&ts.state!=='unknown'?'ÚLTIMO BOLETIM · ':'')+ts.headline,18),48,626,18,tc,true);
@@ -60,7 +60,7 @@
  function drawTsunami(p,status){
   const ts=status||{state:'unknown',headline:'Situação não confirmada',areas:'Ausência de boletim não significa ausência de risco.'};
   box(p,24,TSUNAMI_Y,752,TSUNAMI_HEIGHT,'#10232c');p.text('TSUNAMI · SITUAÇÃO POR REGIÃO',38,TSUNAMI_Y+12,17,white,true);
-  const groups=ts.regionalGroups||[],color={warning:'#eda08a',watch:'#dfc58d',advisory:'#dfc58d',cancelled:'#9dcbbb',noThreat:'#9dcbbb'}[ts.state]||muted;
+  const groups=ts.regionalGroups||[],color={threat:'#c4a8ff',warning:'#eda08a',watch:'#dfc58d',advisory:'#dfc58d',cancelled:'#9dcbbb',noThreat:'#9dcbbb'}[ts.state]||muted;
   if(groups.length){
    for(const [i,g]of groups.slice(0,2).entries()){
     const y=TSUNAMI_Y+42+i*51,when=Number.isFinite(g.issuedAt)?new Date(g.issuedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' BRT':'';

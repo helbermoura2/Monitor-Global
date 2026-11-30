@@ -69,6 +69,7 @@
 .tsunami-status-strip strong,.tsunami-status-strip small{display:block;position:relative;z-index:1;line-height:1.5}
 .tsunami-status-strip small{font-size:10px;margin-top:4px;color:#c5dce8}
 .tsunami-status-strip::before{content:"";position:absolute;inset:auto -50% -22px;height:45px;border-radius:45% 55% 0 0;background:linear-gradient(180deg,#38bdf82b,#0284c750);animation:tsunami-status-water 5s ease-in-out 2}
+.tsunami-status-strip[data-level="threat"]{border-color:#a78bfa;background:#271750;color:#ede9fe}
 .tsunami-status-strip[data-level="warning"]{border-color:#fb923c;background:linear-gradient(135deg,#42200ce6,#162b3be6);color:#ffce99}
 .tsunami-status-strip[data-level="ended"]{border-color:#64748b;color:#cbd5e1}
 .tsunami-status-strip[data-level="ended"]::before{animation:none;opacity:.3}

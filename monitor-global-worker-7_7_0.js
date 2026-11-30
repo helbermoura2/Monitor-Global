@@ -453,8 +453,8 @@ async function getOfficialTsunamiCorrelation(lat, lon, time, mag) {
     const alerts = await getTsunamiAlerts();
     const now = Date.now();
     const quake={id:'correlation-query',type:'earthquake',coords:[lon,lat],time,mag};
-    const relevant = Number.isFinite(time)?globalThis.TsunamiLink.forQuake(quake,alerts.items||[],[quake],now).filter(x=>x.alert.hazardNature==='warning'&&!x.alert.cancelled).map(x=>x.alert):[];
-    return { online: alerts.ok, alerts: relevant.slice(0, 12) };
+    const relevant = Number.isFinite(time)?globalThis.TsunamiLink.forQuake(quake,alerts.items||[],[quake],now).filter(x=>['warning','threat'].includes(x.alert.hazardNature)&&!x.alert.cancelled).map(x=>x.alert):[];
+    return { online: alerts.ok, alerts: relevant.filter(a=>a.hazardNature==='warning').slice(0, 12), threats: relevant.filter(a=>a.hazardNature==='threat').slice(0, 12) };
 }
 
 async function handleCorrelation(reqUrl, env) {
@@ -494,12 +494,15 @@ async function handleCorrelation(reqUrl, env) {
 
     let level = 'BAIXO';
     if (officialCount > 0) level = 'ALERTA OFICIAL';
+    else if (official.threats.length) level = 'AMEAÇA INTERNACIONAL';
     else if (score >= 75) level = 'ALTO';
     else if (score >= 50) level = 'MODERADO';
     else if (score >= 30) level = 'ATENÇÃO';
 
     const action = officialCount > 0
         ? 'Há produto oficial de tsunami relacionado; consultar imediatamente a autoridade competente.'
+        : official.threats.length
+        ? 'Há uma previsão internacional de tsunami associada. Consulte o boletim e siga as orientações das autoridades locais.'
         : level === 'ALTO'
         ? 'Possibilidade automática elevada. Não é confirmação de tsunami; aguardar produto oficial.'
         : level === 'MODERADO'
@@ -514,6 +517,7 @@ async function handleCorrelation(reqUrl, env) {
             level, score: Math.min(100, score),
             offshore, shallow, intermediateShallow,
             officialAlerts: official.alerts,
+            internationalThreats: official.threats,
             officialOnline: official.online,
             nearestPlaceKm: nearest ? Number(nearest.distance) : null,
             nearestPlace: nearest?.name || null,

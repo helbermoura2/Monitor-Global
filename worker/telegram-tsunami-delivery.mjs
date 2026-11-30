@@ -7,7 +7,7 @@ export async function deliverTsunamiBulletins(env,{read,render,request=fetch,now
  let records=(await storage.get(KEY)||[]).filter(r=>now-r.at<TTL).slice(-24),changed=false,sent=0,updated=0;
  const candidates=globalThis.TsunamiLink.latest(feed.items||[],now);
  const clusters=[];for(const a of candidates){let cluster=clusters.find(c=>c.some(b=>related(a,b)));if(!cluster){cluster=[];clusters.push(cluster);}cluster.push(a);}
- for(const cluster of clusters){const own=records.find(r=>r.chatId===String(env.TELEGRAM_CHAT_ID)&&(r.bulletins.length?r.bulletins:[r.seed].filter(Boolean)).some(a=>cluster.some(b=>related(a,b))));if(!own&&records.length<24&&cluster.some(a=>!a.cancelled&&a.hazardNature==='warning'&&now-a.time<6*3600000)){records.push({key:crypto.randomUUID(),at:now,chatId:String(env.TELEGRAM_CHAT_ID),bulletins:[],history:[],seed:compactBulletin(cluster[0]),status:'new'});changed=true;}}
+ for(const cluster of clusters){const own=records.find(r=>r.chatId===String(env.TELEGRAM_CHAT_ID)&&(r.bulletins.length?r.bulletins:[r.seed].filter(Boolean)).some(a=>cluster.some(b=>related(a,b))));if(!own&&records.length<24&&cluster.some(a=>!a.cancelled&&['warning','threat'].includes(a.hazardNature)&&now-a.time<6*3600000)){records.push({key:crypto.randomUUID(),at:now,chatId:String(env.TELEGRAM_CHAT_ID),bulletins:[],history:[],seed:compactBulletin(cluster[0]),status:'new'});changed=true;}}
  const save=async()=>{await storage.put(KEY,records);changed=false;};
  let actions=0;
  for(const record of records){if(record.chatId!==String(env.TELEGRAM_CHAT_ID)||['sending','uncertain'].includes(record.status))continue;

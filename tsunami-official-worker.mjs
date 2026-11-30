@@ -143,7 +143,7 @@ export function parseNwsTsunamiProduct(p){
  const cancelled=p.productCode!=='TIB'&&/THREAT HAS (?:NOW )?PASSED|NO (?:LONGER A |FURTHER )?TSUNAMI THREAT|(?:WARNING|WATCH|ADVISORY)[\s\S]{0,60}(?:CANCELLED|CANCELED)|FINAL (?:TSUNAMI )?MESSAGE/i.test(evaluation);
  const threat=!cancelled&&/HAZARDOUS TSUNAMI WAVES (?:ARE|FROM)|TSUNAMI (?:WARNING|WATCH|ADVISORY) (?:IS|IN EFFECT|REMAINS)|WIDESPREAD\s+HAZARDOUS TSUNAMI WAVES/i.test(evaluation);
  const coastal=source==='NTWC'&&!cancelled?ntwcCoastalAreas(text):[];
- const level=cancelled?'Encerrado':coastal.some(a=>a.category==='warning')?'Aviso':coastal.some(a=>a.category==='advisory')?'Atenção':coastal.some(a=>a.category==='watch')?'Vigilância':threat?'Ameaça oficial':'Informativo';
+ const level=cancelled?'Encerrado':coastal.some(a=>a.category==='warning')?'Aviso':coastal.some(a=>a.category==='advisory')?'Atenção':coastal.some(a=>a.category==='watch')?'Vigilância':threat?'Ameaça internacional':'Informativo';
  const match=text.match(/(?:COORDINATES|COORDENADAS)\s+(\d+(?:\.\d+)?)\s+(NORTH|SOUTH|NORTE|SUR)\s+(\d+(?:\.\d+)?)\s+(EAST|WEST|ESTE|OESTE)/i);
  const coords=match?[Number(match[3])*(/^(WEST|OESTE)$/i.test(match[4])?-1:1),Number(match[1])*(/^(SOUTH|SUR)$/i.test(match[2])?-1:1)]:null;
  const forecast=text.split(/TSUNAMI THREAT FORECAST[^\n]*\n[-]+/i)[1]?.split(/RECOMMENDED ACTIONS/)[0]||evaluation;
