@@ -5,13 +5,13 @@ const now=1800000000000,bulletin={id:'map-test',type:'tsunami',official:true,sou
 test('TV coast is the named region, limited to the radius in the bulletin, with no inundation polygon',()=>{
  const m=tvCoastalMap(bulletin);assert(m.reference);assert(m.lines.length);assert(m.lines.every(l=>l.points.length>=2));assert(JSON.stringify(m).length<16000);
  for(const l of m.lines)for(const p of l.points)assert(TsunamiLink.distance(bulletin.coords,p)<=301);
- assert(m.frame.minLon<165.55&&m.frame.maxLon>165.55);assert(m.lines.every(l=>l.color==='#fb7148'));assert(!('polygons' in m));
+ assert(m.frame.minLon<165.55&&m.frame.maxLon>165.55);assert(m.lines.every(l=>l.color==='#dc2626'));assert(!('polygons' in m));
 });
 test('cancellation/no-threat replace threat color; another region remains independent; unknown coast is never invented',()=>{
  const clear=tvCoastalMap({...bulletin,hazardNature:'bulletin',affectedAreas:[{name:'Vanuatu',category:'No tsunami threat'}]});
  const ended=tvCoastalMap({...bulletin,cancelled:true,affectedAreas:[{name:'Vanuatu',category:'Cancellation'}]});
  assert(clear.lines.every(l=>l.color==='#70c9b5'));assert(ended.lines.every(l=>l.color==='#94a3b8'));
- assert(tvCoastalMap({...bulletin,affectedAreas:[{name:'Fiji',category:'Warning'}]}).lines.some(l=>l.color==='#fb7148'));
+ assert(tvCoastalMap({...bulletin,affectedAreas:[{name:'Fiji',category:'Warning'}]}).lines.some(l=>l.color==='#dc2626'));
  const missing=tvCoastalMap({...bulletin,affectedAreas:[{name:'Unknown fictional coast',category:'Warning'}]});assert(missing.partial);assert.equal(missing.lines.length,0);
  assert.equal(tvCoastalMap({...bulletin,coords:null,originTime:null,affectedAreas:[]}),null);
 });
