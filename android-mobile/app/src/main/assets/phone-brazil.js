@@ -608,7 +608,7 @@ function showInpeMosaic(url,coordinates,label){
    clearInpe();
    nationalMaxPitch=map.getMaxPitch();map.setPitch(0);map.setMaxPitch(0);
    nationalImage=document.createElement('img');nationalImage.className='inpe-national-image';nationalImage.alt='';nationalImage.draggable=false;nationalImage.setAttribute('aria-hidden','true');
-   map.getCanvas().after(nationalImage);
+   map.getContainer().append(nationalImage);
    map.on('move',positionNationalImage);map.on('resize',positionNationalImage);
   }
   nationalCoordinates=coordinates;positionNationalImage();

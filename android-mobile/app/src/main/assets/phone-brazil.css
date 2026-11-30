@@ -488,3 +488,10 @@ body:is(.map-expanded,.map-comparing,.meteo-menu-open,.regional-rain-mode) .map-
 #inpe-national-frame{flex:1 1 100%;min-width:0;width:100%;accent-color:#8ad9e8}
 #inpe-national-status{overflow-wrap:anywhere;line-height:1.5}
 #map-context,#map-details-panel{padding-bottom:24px}
+
+
+/* 0.1.89: controles INPE inteiros e acima da navegação Android. */
+#inpe-panels{position:fixed;z-index:30;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-height:min(42vh,320px);display:flex;flex-direction:column;gap:8px;overflow-y:auto;overscroll-behavior:contain;pointer-events:none;scrollbar-width:thin}
+#inpe-panels>.overlay-panel{position:relative;inset:auto;flex:none;margin:0;max-height:none;pointer-events:auto;border:1px solid #393939;border-radius:12px;background:#090909f2;box-shadow:0 8px 28px #0009}
+#inpe-panels>.overlay-panel[hidden]{display:none!important}
+.inpe-national-image{z-index:1;background:transparent;mix-blend-mode:normal}

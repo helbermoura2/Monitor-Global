@@ -5,11 +5,38 @@ const apk=process.argv[process.argv.indexOf('--apk')+1];if(!apk)throw Error('Use
 const output=path.resolve('android-mobile/app/build/reports/brazil-browser'),temporary=fs.mkdtempSync(path.join(os.tmpdir(),'phone-brazil-check-'));fs.mkdirSync(output,{recursive:true});
 const version=fs.readFileSync('android-mobile/app/build.gradle','utf8').match(/versionCode\s+(\d+)/)[1],prefix='/assets/v'+version+'/',origin='https://appassets.androidplatform.net';
 function png(rain,w=256){
- const raw=Buffer.alloc(w*(1+4*w));for(let y=0;y<w;y++)for(let x=0;x<w;x++){const i=y*(1+4*w)+1+4*x,d=Math.hypot(x-120,y-125),c=rain?(d<32?[255,68,0]:d<55?[255,220,0]:d<95?[40,190,60]:[0,0,0]):[21+(x>>4)%2*8,53+(y>>4)%2*8,66];raw.set(c,i);raw[i+3]=rain?(d<32?255:d<95?185:0):255;}
+ const raw=Buffer.alloc(w*(1+4*w));for(let y=0;y<w;y++)for(let x=0;x<w;x++){const i=y*(1+4*w)+1+4*x,d=Math.hypot(x-120,y-125),c=rain?(d<32?[255,68,0]:d<55?[255,220,0]:d<95?[40,190,60]:[0,0,0]):[232+(x>>4)%2*8,238+(y>>4)%2*8,232];raw.set(c,i);raw[i+3]=rain?(d<32?255:d<95?185:0):255;}
  function crc(b){let c=0xffffffff;for(const x of b){c^=x;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return(c^0xffffffff)>>>0;}
  function chunk(n,b){const t=Buffer.from(n),l=Buffer.alloc(4),c=Buffer.alloc(4);l.writeUInt32BE(b.length);c.writeUInt32BE(crc(Buffer.concat([t,b])));return Buffer.concat([l,t,b,c]);}
  const h=Buffer.alloc(13);h.writeUInt32BE(w);h.writeUInt32BE(w,4);h[8]=8;h[9]=6;return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',h),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
+function pngPixel(data,x,y){
+ let offset=8,width=0,height=0,depth=0,type=0,parts=[];
+ while(offset+12<=data.length){
+  const length=data.readUInt32BE(offset);offset+=4;
+  const name=data.toString('ascii',offset,offset+4);offset+=4;
+  const chunk=data.subarray(offset,offset+length);offset+=length+4;
+  if(name==='IHDR'){width=chunk.readUInt32BE(0);height=chunk.readUInt32BE(4);depth=chunk[8];type=chunk[9];}
+  if(name==='IDAT')parts.push(chunk);
+  if(name==='IEND')break;
+ }
+ const bpp=type===6?4:type===2?3:0;
+ if(!width||!height||depth!==8||!bpp)throw Error('Unsupported screenshot PNG');
+ const raw=zlib.inflateSync(Buffer.concat(parts)),stride=width*bpp,decoded=Buffer.alloc(height*stride);
+ const paeth=(a,b,c)=>{const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return pa<=pb&&pa<=pc?a:pb<=pc?b:c;};
+ for(let row=0;row<height;row++){
+  const start=row*(stride+1),filter=raw[start],base=row*stride;
+  for(let col=0;col<stride;col++){
+   const value=raw[start+1+col],left=col>=bpp?decoded[base+col-bpp]:0,up=row?decoded[base-stride+col]:0,upperLeft=row&&col>=bpp?decoded[base-stride+col-bpp]:0;
+   let predictor=0;
+   if(filter===1)predictor=left;else if(filter===2)predictor=up;else if(filter===3)predictor=Math.floor((left+up)/2);else if(filter===4)predictor=paeth(left,up,upperLeft);else if(filter!==0)throw Error('Unsupported PNG filter '+filter);
+   decoded[base+col]=(value+predictor)&255;
+  }
+ }
+ const px=Math.max(0,Math.min(width-1,Math.round(x))),py=Math.max(0,Math.min(height-1,Math.round(y))),i=py*stride+px*bpp;
+ return [decoded[i],decoded[i+1],decoded[i+2],bpp===4?decoded[i+3]:255];
+}
+
 let browser;
 (async()=>{
  execFileSync('python3',['-c',`import pathlib,sys,zipfile
@@ -99,15 +126,31 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.match(nationalDetail,/GFS \(sinal isolado\)/);
  assert.match(nationalDetail,/Contorno azul: dados CAPPI disponíveis, não confirma tempestade/);
  await page.locator('#national-monitor-close').click();assert.equal(await page.evaluate(()=>!!window.__map.getSource('national-weather-monitor')),false);
- // Regression: transparent national overlay is a DOM image and follows the camera.
+ // Regression: alpha compositing over a deliberately light basemap, camera alignment and fixed controls.
  const national=await page.evaluate(()=>{
+  const m=window.__map;m.jumpTo({center:[-53,-15],zoom:2.65});
   const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(20,20,10,10);
   const ok=window.MonitorMap.showInpeMosaic(c.toDataURL('image/png'),[[-77,7],[-25,7],[-25,-35],[-77,-35]],'National QA');
-  const image=document.querySelector('.inpe-national-image');return {ok,transform:image?.style.transform,source:!!window.__map.getSource('br-inpe-cappi')};
+  const image=document.querySelector('.inpe-national-image');
+  return {ok,transform:image?.style.transform,source:!!m.getSource('br-inpe-cappi'),parent:image?.parentElement===m.getContainer(),zIndex:image&&getComputedStyle(image).zIndex};
  });
- assert.ok(national.ok&&national.transform.startsWith('matrix('));assert.equal(national.source,false);
+ assert.ok(national.ok&&national.transform.startsWith('matrix(')&&national.parent&&national.zIndex==='1');assert.equal(national.source,false);
  await page.waitForFunction(()=>document.querySelector('.inpe-national-image')?.naturalWidth===64);
- assert.deepEqual(await page.evaluate(()=>{const i=document.querySelector('.inpe-national-image'),c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');ctx.drawImage(i,0,0);return [...ctx.getImageData(0,0,1,1).data];}),[0,0,0,0]);
+ await page.waitForFunction(()=>window.__map.areTilesLoaded(),null,{timeout:15000});
+ const overlayPoints=await page.evaluate(()=>{
+  const m=window.__map,tl=m.project([-77,7]),tr=m.project([-25,7]),bl=m.project([-77,-35]);
+  const p=(x,y)=>({x:tl.x+(tr.x-tl.x)*(x/64)+(bl.x-tl.x)*(y/64),y:tl.y+(tr.y-tl.y)*(x/64)+(bl.y-tl.y)*(y/64)});
+  return {clear:p(32.5,32.5),red:p(25,25)};
+ });
+ const mapBox=await page.locator('#brazil-map').boundingBox();
+ const composite=await page.screenshot({clip:{x:mapBox.x,y:mapBox.y,width:mapBox.width,height:mapBox.height}});
+ const clearPixel=pngPixel(composite,overlayPoints.clear.x,overlayPoints.clear.y),redPixel=pngPixel(composite,overlayPoints.red.x,overlayPoints.red.y);
+ assert.ok(clearPixel[0]>180&&clearPixel[1]>180&&clearPixel[2]>180,'Transparent CAPPI pixels must reveal the light basemap: '+clearPixel);
+ assert.ok(redPixel[0]>180&&redPixel[1]<100&&redPixel[2]<100,'Observed CAPPI echo must remain visible: '+redPixel);
+ await page.evaluate(()=>{document.querySelector('#inpe-national-controls').hidden=false;document.querySelector('#inpe-map-readout').hidden=false;});
+ const panelLayout=await page.locator('#inpe-panels').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {position:s.position,top:r.top,bottom:r.bottom,height:r.height,viewport:innerHeight};});
+ assert.equal(panelLayout.position,'fixed');assert.ok(panelLayout.height>0&&panelLayout.top>=0&&panelLayout.bottom<=panelLayout.viewport-8,'INPE controls must remain inside the visible screen: '+JSON.stringify(panelLayout));
+ await page.evaluate(()=>{document.querySelector('#inpe-national-controls').hidden=true;document.querySelector('#inpe-map-readout').hidden=true;});
  await page.evaluate(()=>window.__map.jumpTo({center:[-50,-17],zoom:3.2}));
  assert.notEqual(await page.locator('.inpe-national-image').evaluate(e=>e.style.transform),national.transform);
  await page.evaluate(()=>{window.MonitorMap.clearInpe();window.__map.jumpTo({center:[-53,-15],zoom:2.65});});
