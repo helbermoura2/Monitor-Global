@@ -66,9 +66,11 @@ function start(item,zoom){
  const official=window.OfficialMapPriority?.presentationFor(item.id);
  const context={...(official?{shaking:official.shaking}:{}),id:item.id,lng:item.coords[0],lat:item.coords[1],mag:item.mag,depth:item.depth,keepCamera:true,presentation:true};
  if(window.__mgQuakePresentationMode==='new'){
-  const j=job={id:item.id,context,endsAt:Date.now()+25000,past:false,paused:false};
+  const started=Date.now(),hold=waveHoldMs(item.mag);
+  const j=job={id:item.id,context,endsAt:started+hold,past:false,paused:false};
   const setDeadline=ms=>{
    clearTimeout(j.timer);j.endsAt=Date.now()+ms;
+   window.__mgPaintTourState={id:j.id,stage:j.live?'live-impact':'area-hold',until:j.endsAt,endsAt:j.endsAt,past:false};
    window.__mgHoldEndsAt=j.endsAt;
    if(window.__mgRevisionProtectedId===j.id)window.__mgRevisionProtectedUntil=j.endsAt;
    if(window.__mgLiveQuakeId===j.id)window.__mgLiveQuakeUntil=j.endsAt;
@@ -81,6 +83,7 @@ function start(item,zoom){
   };
   function check(){
    if(!valid(j)||document.hidden)return;
+   if(!j.live&&Date.now()-started>=25000){clearInterval(j.revealTimer);return;}
    const current=globalEvents.find(q=>q.id===j.id)||item;
    const age=Date.now()-current.time;
    if(current.mag>=5&&current.mag<6&&age>=0&&age<LIVE_WINDOW_MS&&!j.paused){
@@ -109,9 +112,13 @@ function start(item,zoom){
   SeismicImpact.start(context,true);SeismicImpact.setVisible(true);
   // New arrivals use the same globe journey as the rotation. Intensity and
   // wave updates must not interrupt its outward or travel legs.
-  if(owned(j)&&window.EventCamera)EventCamera.enter(j.id,area(j));
-  else move(j,area(j),3500);
-  setDeadline(25000);check();
+  const entryMs=owned(j)&&window.EventCamera?EventCamera.enter(j.id,area(j)):3500;
+  if(!window.EventCamera)move(j,area(j),entryMs);
+  if(typeof agendarViradaCardAlcance==='function'){
+   j.flipScheduled=true;
+   agendarViradaCardAlcance(context.lat,context.lng,item,entryMs+(official?7000:Number(item.mag)>=8?26000:18000));
+  }
+  setDeadline(hold);check();
   j.revealTimer=setInterval(check,1000);
   return true;
  }

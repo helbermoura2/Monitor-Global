@@ -34,12 +34,13 @@
     const level=t.level||'SEM DADO';
     const cls=level==='ALERTA OFICIAL'?'mg-risk-official':level==='ALTO'?'mg-risk-critical':level==='MODERADO'?'mg-risk-high':'';
     b.className=cls;
-    const badge=level==='ALERTA OFICIAL'?'🌊 ALERTA OFICIAL':level==='ALTO'?'🌊 RISCO ALTO':level==='MODERADO'?'🟠 MODERADO':level==='ATENÇÃO'?'🟡 ATENÇÃO':'🟢 BAIXO';
+    const badge=level==='ALERTA OFICIAL'?'🌊 ALERTA OFICIAL':level==='AMEAÇA INTERNACIONAL'?'🟣 AMEAÇA INTERNACIONAL':level==='ALTO'?'🌊 RISCO ALTO':level==='MODERADO'?'🟠 MODERADO':level==='ATENÇÃO'?'🟡 ATENÇÃO':'🟢 BAIXO';
     const factors=[];
     if(t.offshore)factors.push('🌊 Oceano/costa');
     if(t.shallow)factors.push('⬇️ Foco ≤30 km'); else if(t.intermediateShallow)factors.push('⬇️ Foco ≤70 km');
     if(Number(item.mag)>=7)factors.push('💥 M≥7'); else if(Number(item.mag)>=6.5)factors.push('💥 M≥6.5'); else if(Number(item.mag)>=6)factors.push('💥 M≥6');
-    if(t.officialAlerts?.length)factors.push('📡 Produto oficial');
+    if(t.officialAlerts?.length)factors.push('📡 Aviso oficial');
+    if(t.internationalThreats?.length)factors.push('📡 Previsão internacional');
     const official=t.officialAlerts?.length?'<div class="mg-corr-official">📡 Boletim oficial associado por localização e horário. Consulte os boletins relacionados neste cartão.</div>':'';
     const near=t.nearestPlaceKm!=null?` · localidade de referência mais próxima: ~${Math.round(t.nearestPlaceKm)} km`:'';
     b.innerHTML=`<div class="mg-corr-head"><span class="mg-corr-title">🧠 CORRELAÇÃO INTELIGENTE</span><span class="mg-corr-badge">${badge}</span></div><div class="mg-corr-score">Índice automático: <b>${Math.round(t.score||0)}/100</b>${t.offshore?' · ambiente oceânico/costeiro':''}${near}</div><div class="mg-corr-grid">${(factors.length?factors:['Nenhum fator de tsunami dominante']).map(x=>`<div class="mg-corr-factor">${esc(x)}</div>`).join('')}</div><div class="mg-corr-action">${esc(t.action||'Sem interpretação disponível.')}</div>${official}<div class="mg-corr-note">⚠️ Triagem automática. Não confirma tsunami e não substitui alerta de autoridade competente. A ausência de alerta oficial não significa risco zero.</div>`;
