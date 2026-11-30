@@ -19,13 +19,14 @@ public class TvNarrationTest {
  @Test public void tsunamiStatusMapsToDistinctAudio(){
   Alert a=event("earthquake","earthquake");a.magnitude=6.5;a.companion=event("tsunami","warning");
   assertEquals("tsunami_warning",TvNarration.clip(TvNarration.seismic(a,false,false,false)));
+  assertEquals("tsunami_threat",TvNarration.clip(TvNarration.seismic(event("tsunami","threat"),false,false,false)));
   a.companion=event("tsunami","noThreat");
   assertEquals("global",TvNarration.clip(TvNarration.seismic(a,false,true,false)));
   assertEquals("tsunami_no_threat",TvNarration.clip(TvNarration.seismic(a.companion,false,false,false)));
  }
- @Test public void allThreeVoicesHaveExactly21ApprovedCategories()throws Exception{
+ @Test public void allThreeVoicesHaveExactly22ApprovedCategories()throws Exception{
   android.content.Context c=org.robolectric.RuntimeEnvironment.getApplication();
-  assertEquals(21,TvNarration.PHRASES.length);
+  assertEquals(22,TvNarration.PHRASES.length);
   java.util.Set<String> ids=new java.util.HashSet<>();
   for(String phrase:TvNarration.PHRASES){
    String id=TvNarration.clip(phrase);assertFalse(id.isEmpty());assertTrue(ids.add(id));
