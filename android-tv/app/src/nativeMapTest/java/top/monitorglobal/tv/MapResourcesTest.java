@@ -32,7 +32,7 @@ public class MapResourcesTest {
   for(int i=0;i<stages.length();i++){org.json.JSONArray rows=stages.getJSONObject(i).getJSONObject("snapshot").getJSONArray("alerts");for(int j=0;j<rows.length();j++){Alert a=AlertCodec.read(rows.getJSONObject(j));if(a.kind.equals("tsunami")&&!a.mapJson.isEmpty()&&List.of("warning","noThreat","ended").contains(a.state)&&new org.json.JSONObject(a.mapJson).getJSONArray("lines").length()>0)examples.putIfAbsent(a.state,a);}}
   assertEquals(3,examples.size());MapInset inset=new MapInset(context,()->{});Map<Alert,Object> ready=ready(inset);
   try{for(Alert a:examples.values())inset.prepare(a);await(()->ready.size()==3);
-   for(Map.Entry<String,Alert> entry:examples.entrySet()){List<?> shores=(List<?>)value(ready.get(entry.getValue()),"shores");assertFalse(shores.isEmpty());int expected=Color.parseColor(entry.getKey().equals("warning")?"#fb7148":entry.getKey().equals("noThreat")?"#70c9b5":"#94a3b8");for(Object stroke:shores)assertEquals(expected,((Integer)value(stroke,"color")).intValue());}
+   for(Map.Entry<String,Alert> entry:examples.entrySet()){List<?> shores=(List<?>)value(ready.get(entry.getValue()),"shores");assertFalse(shores.isEmpty());int expected=Color.parseColor(entry.getKey().equals("warning")?"#dc2626":entry.getKey().equals("noThreat")?"#70c9b5":"#94a3b8");for(Object stroke:shores)assertEquals(expected,((Integer)value(stroke,"color")).intValue());}
   }finally{inset.close();}await(()->((ExecutorService)unchecked(inset,"worker")).isTerminated());assertTrue(ready.isEmpty());
  }
  @Test public void satelliteDrawsAndClosingReleasesQueueAndCallbacks() throws Exception {
