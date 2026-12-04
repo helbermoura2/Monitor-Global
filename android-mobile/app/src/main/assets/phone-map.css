@@ -9,3 +9,6 @@
 
 /* Keep zoom controls below the filter and boundary panels. */
 #map .maplibregl-ctrl-top-right{top:46px}
+
+.argos-event-list{max-height:min(30vh,14rem);overflow-y:auto;overscroll-behavior:contain}
+.argos-event-list section{padding:8px 2px;border-top:1px solid #31556a}

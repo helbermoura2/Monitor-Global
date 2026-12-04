@@ -127,6 +127,21 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    return markers.length===2&&Math.abs(markers[0].getBoundingClientRect().x-markers[1].getBoundingClientRect().x)>innerWidth*.8;
   },null,{timeout:5000});
   await dateLineMarkersVisible();
+  await page.evaluate(()=>{
+   const base={kind:'earthquake',longitude:-46.635,latitude:-23.555};
+   MonitorMap.setEvents([
+    {...base,id:'sp-one',title:'Primeiro sismo em SP',magnitude:2.1},
+    {...base,id:'sp-two',title:'Segundo sismo em SP',magnitude:2.8}
+   ]);
+   MonitorMap.focus(base);
+  });
+  await page.getByRole('button',{name:'2 eventos próximos · ver registros'}).click();
+  await page.getByRole('button',{name:'Abrir registro · Segundo sismo em SP'}).click();
+  await page.waitForFunction(()=>window.__mapSelected==='sp-two');
+  await page.locator('.maplibregl-popup-close-button').click();
+  await page.mouse.click(246,370);
+  await page.getByRole('button',{name:'Abrir registro · Primeiro sismo em SP'}).click();
+  await page.waitForFunction(()=>window.__mapSelected==='sp-one');
   assert.deepEqual(unexpected,[],'nenhuma rede fora dos recursos controlados');assert.deepEqual(errors,[],'sem erros JavaScript, CSP ou worker');
   // A missing optional module must leave explicit feedback, rather than silently show only the basemap.
   await page.addInitScript(()=>Object.defineProperty(window,'BrazilSatellite',{get:()=>undefined,set:()=>{},configurable:true}));

@@ -178,7 +178,7 @@ function create({map,host=document.body,onPlace=null,shouldOpen=()=>true,present
  }
  function handleClick(ev){
   if(selectAnywhere){if(alive&&active&&shouldOpen(ev.point))void resolveTap(ev);return;}
-  if(!alive||current==='off'||!stateData||!shouldOpen(ev.point))return;
+  if(!alive||current==='off'||!stateData||!shouldOpen(ev.point,ev.originalEvent))return;
   const selectedState=featuresAt(ev.point,STATE_FILL)[0];
   const selectedCity=current==='cities'?featuresAt(ev.point,CITY_FILL)[0]:null;
   if(!selectedState&&!selectedCity)return;

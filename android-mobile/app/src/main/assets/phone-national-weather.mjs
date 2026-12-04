@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id),panel=$('national-monitor-panel'),status=$('national-monitor-status'),details=$('national-monitor-detail');
+const localForecast=$('national-monitor-local');
 const url='https://black-sky-9ba0.terrestre.workers.dev/national-weather-monitor';
 const source='national-weather-monitor',layers=['national-monitor-pairs','national-monitor-points'];
 let map=null,active=false,controller=null,timer=null,serial=0,layerClick=null;
@@ -31,6 +32,7 @@ function render(data){if(!active||!map||data?.policy!=='national-meteo-v1'||!Arr
  layerClick=e=>{const selected=e.features?.[0];if(!selected)return;const text=document.createElement('p');text.textContent=selected.properties.label+' · '+new Date(Number(selected.properties.at)).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});details.prepend(text);panel.scrollIntoView({block:'start'});};for(const id of layers)map.on('click',id,layerClick);
  }
  const forecast=data.forecast.status==='unavailable'?'previsão indisponível':data.forecast.valid+'/'+data.forecast.total+' pontos válidos'+(Number.isInteger(data.forecast.complete)?' · '+data.forecast.complete+' com dois modelos':' · somente ICON')+(data.forecast.status==='partial'?' · cobertura parcial':'');
+ localForecast.hidden=data.forecast.status!=='unavailable';
  const radar=data.radar.status==='unavailable'?'catálogo indisponível':geo.features.filter(x=>x.properties.kind==='pair').length+' radares com pares'+(data.radar.status==='partial'?' · parcial':'');
  status.textContent=forecast+' · '+radar+' · atualização automática enquanto aberto. '+(data.forecast.at?'Consulta de modelos: '+new Date(data.forecast.at).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}):'');
  details.replaceChildren();
@@ -40,9 +42,9 @@ function render(data){if(!active||!map||data?.policy!=='national-meteo-v1'||!Arr
 }
 async function load(){if(!active||controller)return;const ticket=++serial,c=new AbortController();controller=c;const timeout=setTimeout(()=>c.abort(),65000);
  try{const r=await fetch(url,{signal:c.signal,credentials:'omit',redirect:'error'});if(!r.ok)throw Error('fonte');const raw=await r.text();if(raw.length>200000)throw Error('size');if(ticket===serial)render(JSON.parse(raw));}
- catch{if(ticket===serial&&active){if(map?.getSource(source))map.getSource(source).setData({type:'FeatureCollection',features:[]});details.replaceChildren();status.textContent='Monitor nacional temporariamente indisponível. Isso não significa ausência de tempestades.';}}
+ catch{if(ticket===serial&&active){if(map?.getSource(source))map.getSource(source).setData({type:'FeatureCollection',features:[]});details.replaceChildren();status.textContent='Monitor nacional temporariamente indisponível. Isso não significa ausência de tempestades.';localForecast.hidden=false;}}
  finally{clearTimeout(timeout);if(controller===c){controller=null;if(active)timer=setTimeout(load,5*60000);}}
 }
-$('national-monitor-toggle').addEventListener('click',()=>{cleanup();map=window.MonitorMap?.showNationalMonitor?.();panel.hidden=false;if(!map){status.textContent='Mapa ainda indisponível. Abra a Central novamente.';return;}active=true;status.textContent='Consultando fontes nacionais…';load();});
+$('national-monitor-toggle').addEventListener('click',()=>{cleanup();map=window.MonitorMap?.showNationalMonitor?.();panel.hidden=false;localForecast.hidden=true;if(!map){status.textContent='Mapa ainda indisponível. Abra a Central novamente.';return;}active=true;status.textContent='Consultando fontes nacionais…';load();});
 $('national-monitor-close').addEventListener('click',()=>{cleanup();window.MonitorMap?.returnToMap?.();});
 window.addEventListener('argos-national-monitor-pause',cleanup);

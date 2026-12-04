@@ -29,8 +29,8 @@ function removeMarkers(){for(const marker of markers)marker.remove();markers=[];
 function details(id){if(window.MonitorMapBridge&&typeof window.MonitorMapBridge.selectEvent==='function')window.MonitorMapBridge.selectEvent(id);}
 function date(epoch){return Number.isFinite(epoch)&&epoch>0?new Date(epoch).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'} )+' BRT':'Horário não informado';}
 function button(label,onClick){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',onClick);return b;}
-function popup(event){
- const content=document.createElement('section');content.className='argos-area-popup';
+function eventSummary(event,action='Ver detalhes'){
+ const content=document.createElement('section');
  const title=document.createElement('strong');title.textContent=event.title||'Evento monitorado';content.appendChild(title);
  const specs=document.createElement('div');
  const detailsList=[];
@@ -40,7 +40,24 @@ function popup(event){
  specs.textContent=detailsList.join(' · ')||'Registro monitorado';content.appendChild(specs);
  const when=document.createElement('small');when.textContent=date(event.eventTime);content.appendChild(when);
  if(event.source){const source=document.createElement('small');source.textContent='Fonte: '+event.source;content.appendChild(source);}
- content.appendChild(button('Ver detalhes',()=>details(event.id)));
+ const detailButton=button(action,()=>details(event.id));
+ if(action!=='Ver detalhes')detailButton.setAttribute('aria-label',action+' · '+title.textContent);
+ content.appendChild(detailButton);
+ return content;
+}
+function eventList(list){
+ const content=document.createElement('div');content.className='argos-event-list';
+ for(const event of list)content.appendChild(eventSummary(event,'Abrir registro'));
+ return content;
+}
+function popup(list,zoomIn){
+ const content=document.createElement('section');content.className='argos-area-popup';
+ if(list.length===1)content.appendChild(eventSummary(list[0]));
+ else{
+  const title=document.createElement('strong');title.textContent=list.length+' eventos neste grupo';
+  content.append(title,eventList(list));
+  if(zoomIn)content.appendChild(button('Ampliar no mapa',zoomIn));
+ }
  const pop=new maplibregl.Popup({offset:14,maxWidth:'270px',focusAfterOpen:false}).setDOMContent(content);
  pop.on('open',()=>{
   document.body.classList.add('argos-popup-active');
@@ -84,7 +101,7 @@ function showEvents(){
  const cells=new Map(),zoom=map.getZoom(),center=map.getCenter().lng;
  for(const event of list){
   const longitude=nearestLongitude(event.longitude,center);
-  const pt=map.project([longitude,event.latitude]),key=zoom<9?Math.floor(pt.x/51)+':'+Math.floor(pt.y/51):event.id;
+  const pt=map.project([longitude,event.latitude]),key=zoom<9?Math.floor(pt.x/51)+':'+Math.floor(pt.y/51):longitude+':'+event.latitude;
   if(!cells.has(key))cells.set(key,[]);
   cells.get(key).push({event,longitude});
  }
@@ -95,15 +112,15 @@ function showEvents(){
   const el=document.createElement('button');el.type='button';
   el.className='marker'+(many?' cluster':item.kind==='tsunami'?' tsunami':'');
   if(!many&&item.kind==='tsunami')el.dataset.tsunamiState=item.state||'';
-  el.setAttribute('aria-label',many?group.length+' eventos próximos · ampliar mapa':item.title||'Evento monitorado');
+  el.setAttribute('aria-label',many?group.length+' eventos próximos · ver registros':item.title||'Evento monitorado');
   if(many){
    el.textContent=String(group.length);
-   el.addEventListener('click',()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}));
   }else if(Number.isFinite(item.magnitude)){
    el.textContent='M'+item.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});el.dataset.level=item.magnitude>=6?'high':item.magnitude>=5?'medium':'low';
   }
   const marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([lon,lat]);
-  if(!many)marker.setPopup(popup(item));
+  const zoomIn=many?()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}):null;
+  marker.setPopup(popup(group.map(({event})=>event),zoomIn));
   marker.addTo(map);markers.push(marker);
  }
 }
@@ -115,11 +132,13 @@ function showFocus(){
  filter={region:'world',hours:0,minMagnitude:0};
  updateControls();map.jumpTo({center:[target.longitude,target.latitude],zoom:7});showEvents();
 }
-function nearby({lng,lat}){
- const closest=events.filter(valid).map(e=>({event:e,d:haversine(lat,lng,e.latitude,e.longitude)})).sort((a,b)=>a.d-b.d);
- const near=closest.filter(x=>x.d<=100);
+function nearby({lng,lat,element}){
+ const near=filtered().map(event=>({event,d:haversine(lat,lng,event.latitude,event.longitude)}))
+  .filter(({d})=>d<=100).sort((a,b)=>a.d-b.d);
  if(!near.length)return 'Nenhum evento localizado em até 100 km nesta consulta.';
- return near.length+' evento(s) a até 100 km · mais próximo a '+Math.round(near[0].d)+' km.';
+ const summary=document.createElement('small');
+ summary.textContent=near.length+' evento(s) a até 100 km · mais próximo a '+Math.round(near[0].d)+' km.';
+ element.append(summary,eventList(near.map(({event})=>event)));
 }
 function frameEvents(list){
  if(list.length===1){
@@ -200,7 +219,11 @@ function initialize(){
     if(!window.BrazilSatellite||typeof window.BrazilSatellite.create!=='function')throw Error('Satélite indisponível');
     satellite=window.BrazilSatellite.create({map,host:document.body});satellite.setActive(active);needsReload=false;
    }catch{needsReload=true;info('Não foi possível iniciar o satélite. Toque em Recarregar mapa.',true);}
-   try{boundaries=window.ArgosBoundaries.create({map,host:document.body,onPlace:nearby});boundaries?.setActive(active);}
+   try{
+    boundaries=window.ArgosBoundaries.create({map,host:document.body,onPlace:nearby,
+     shouldOpen:(_point,event)=>!event?.target?.closest?.('.marker')});
+    boundaries?.setActive(active);
+   }
    catch{info('Limites administrativos indisponíveis; eventos e imagens permanecem acessíveis.',false);}
    showEvents();showFocus();if(!active)map.stop();
   });
