@@ -68,6 +68,18 @@ final class RainViewerTvRadar implements AutoCloseable {
   }catch(Exception failure){if(closed||Thread.currentThread().isInterrupted())throw failure;WeatherSatelliteClient.Frame prior=cached(System.currentTimeMillis(),scope,false);if(prior!=null)return prior;throw failure;}
  }
  Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline)throws Exception{
+  return render(geography,scope,stamp,deadline,false);
+ }
+ WeatherSatelliteClient.Frame local(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
+  long now=System.currentTimeMillis(),deadline=SystemClock.elapsedRealtime()+budget;
+  check(deadline);
+  Stamp stamp=newest(new String(reader.read(META,30000,deadline),StandardCharsets.UTF_8),now);
+  if(stamp==null)return null;
+  Bitmap image=render(geography,scope,stamp,deadline,true);
+  if(closed||System.currentTimeMillis()-stamp.at>MAX_AGE){image.recycle();return null;}
+  return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope);
+ }
+ private Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline,boolean local)throws Exception{
   int left=(int)Math.floor(worldX(scope.west)/SIZE),right=(int)Math.floor(worldX(scope.east)/SIZE);
   int top=(int)Math.floor(worldY(scope.north)/SIZE),bottom=(int)Math.floor(worldY(scope.south)/SIZE);
   int cols=right-left+1,rows=bottom-top+1;if(cols<1||rows<1||cols*rows>6)throw new IOException("Região radar extensa");
@@ -77,6 +89,11 @@ final class RainViewerTvRadar implements AutoCloseable {
    Bitmap echo=png(tile(stamp,x,y),deadline);try{radar[index]=new int[SIZE*SIZE];echo.getPixels(radar[index],0,SIZE,0,0,SIZE,SIZE);}finally{echo.recycle();}
   }
   int w=InfraredPlan.WIDTH,h=scope.height,count=0;int[] pixels=new int[w*h];double x0=worldX(scope.west),x1=worldX(scope.east),y0=worldY(scope.north),y1=worldY(scope.south);
+  if(local){
+   int x=(int)worldX((scope.west+scope.east)/2),y=(int)worldY((scope.south+scope.north)/2);
+   int index=(y/SIZE-top)*cols+x/SIZE-left;
+   if(!covered(masks[index][(y%SIZE)*SIZE+x%SIZE]))throw new IOException("Ponto fora da cobertura do radar");
+  }
   for(int y=0;y<h;y++){if((y&63)==0)check(deadline);int gy=(int)(y0+(y+.5)*(y1-y0)/h);
    for(int x=0;x<w;x++){int gx=(int)(x0+(x+.5)*(x1-x0)/w),idx=(gy/SIZE-top)*cols+gx/SIZE-left,offset=(gy%SIZE)*SIZE+gx%SIZE;
     int coverage=masks[idx][offset];if(covered(coverage))count++;pixels[y*w+x]=overlayPixel(radar[idx][offset],coverage);

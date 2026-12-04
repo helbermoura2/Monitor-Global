@@ -11,7 +11,7 @@ import java.util.Locale;
  * Informational banners stay silent and preserve the existing timers.
  */
 final class TvBroadcastInfoView extends View {
- static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6;
+ static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6,STORM_FORECAST=7;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Typeface brand,data;
  private final int kind,accent,foreground,background;
@@ -131,8 +131,21 @@ final class TvBroadcastInfoView extends View {
  }
  /** All voice status results reuse the SAME official seismic broadcast geometry. */
  private android.text.StaticLayout dailyWeatherText;
+ private InfraredPlan.Scope forecastScope;
+ private Path forecastStateLines;
  static TvBroadcastInfoView dailyWeather(Context c,String title,String detail){
-  TvBroadcastInfoView view=voiceStatus(c,title,detail);
+  return weatherText(voiceStatus(c,title,detail),title,detail);
+ }
+ static TvBroadcastInfoView stormForecast(Context c,String title,String detail,
+                                         InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar){
+  TvBroadcastInfoView view=new TvBroadcastInfoView(c,STORM_FORECAST,null,null,null,null,radar,null,false);
+  view.forecastScope=scope;
+  weatherText(view,title,detail);
+  view.setContentDescription(view.ticker+(radar==null?" · Sem imagem recente no ponto":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
+  return view;
+ }
+ private static TvBroadcastInfoView weatherText(TvBroadcastInfoView view,String title,String detail){
+  view.voiceTitle=title;
   android.text.TextPaint text=new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
   text.setColor(0xffbdcfdd);text.setTypeface(view.data);text.setTextSize(15);
   view.dailyWeatherText=android.text.StaticLayout.Builder.obtain(detail,0,detail.length(),text,650)
@@ -334,7 +347,7 @@ final class TvBroadcastInfoView extends View {
   if(kind==RAIN)drawRain(c,elapsed);
   else if(kind==WEATHER)drawWeather(c,elapsed);
   else if(kind==BRENT)drawBrent(c,elapsed);
-  else if(kind==VOICE_STATUS)drawVoiceStatus(c,elapsed);
+  else if(kind==VOICE_STATUS||kind==STORM_FORECAST)drawVoiceStatus(c,elapsed);
   else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed);
   else drawSatelliteNews(c,frame);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,TvEffectsController.wet(rain),TvEffectsController.storm(rain,weather));
@@ -507,7 +520,7 @@ final class TvBroadcastInfoView extends View {
   return WeatherSatelliteSequence.displayFrame(frame,Math.max(0,now-mapFrameStart),System.currentTimeMillis());
  }
  private void drawMap(Canvas c,WeatherSatelliteClient.Frame displayed,long now){
-  if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE))return;
+  if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST))return;
   float sx=getWidth()/960f,sy=getHeight()/(126f+mapSpace);if(sx<=0||sy<=0)return;
   int placement=MapInset.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full());
   int save=mapReveal<1?c.saveLayerAlpha(0,0,200,250,Math.round(255*mapReveal)):c.save();
@@ -519,12 +532,16 @@ final class TvBroadcastInfoView extends View {
    float ratio=Math.min(196f/displayed.image.getWidth(),180f/displayed.image.getHeight());float w=displayed.image.getWidth()*ratio,h=displayed.image.getHeight()*ratio;
    c.drawBitmap(displayed.image,null,new RectF((200-w)/2,24+(180-h)/2,(200+w)/2,24+(180+h)/2),p);p.setAlpha(255);
   }
+  if(forecastScope!=null)drawForecastPoint(c,displayed);
   fill(c,0,0,200,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,200,1,OledNewsChrome.RED_DARK);
-  label(c,displayed==null?"MAPA METEOROLÓGICO":radar?(displayed.isStorm()?"STORM TRACKER · "+displayed.scope.name:"RADAR · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
+  label(c,displayed==null?(forecastScope==null?"MAPA METEOROLÓGICO":"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"STORM TRACKER · "+displayed.scope.name:"RADAR · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,displayed.storm.movement()+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
    label(c,displayed.storm.hailPossible()?"GRANIZO POSSÍVEL · NÃO CONFIRMADO":"INPE · deslocamento observado",8,232,8,0xffd3d7da,data,184);
+  }else if(forecastScope!=null){
+   label(c,"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
+   label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
   }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
    label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
@@ -543,6 +560,23 @@ final class TvBroadcastInfoView extends View {
   if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,245,10,0xffd3d7da,brand,184);
   p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,200,250,5,5,p);p.setStyle(Paint.Style.FILL);
   c.restoreToCount(save);c.restoreToCount(placement);
+ }
+ private void drawForecastPoint(Canvas c,WeatherSatelliteClient.Frame displayed){
+  InfraredPlan.Scope scope=forecastScope;
+  float ratio=Math.min(196f/InfraredPlan.WIDTH,180f/scope.height);
+  float left=(200-InfraredPlan.WIDTH*ratio)/2,top=24+(180-scope.height*ratio)/2;
+  float y=top+scope.y((scope.south+scope.north)/2)*ratio;
+  if(displayed==null){
+   if(forecastStateLines==null)forecastStateLines=WeatherBroadcastCartography.stateLines(getContext(),scope);
+   c.save();c.clipRect(left,top,left+InfraredPlan.WIDTH*ratio,top+scope.height*ratio);
+   c.translate(left,top);c.scale(ratio,ratio);
+   p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setColor(0xffa6b8c3);
+   c.drawPath(forecastStateLines,p);c.restore();
+  }
+  p.setShader(null);p.setStyle(Paint.Style.STROKE);
+  p.setColor(Color.BLACK);p.setStrokeWidth(4);c.drawCircle(100,y,8,p);
+  p.setColor(0xffffd778);p.setStrokeWidth(2);c.drawCircle(100,y,8,p);
+  p.setStyle(Paint.Style.FILL);
  }
  @Override protected void onDraw(Canvas canvas){
   super.onDraw(canvas);if(started==0)return;long drawStarted=SystemClock.elapsedRealtimeNanos();

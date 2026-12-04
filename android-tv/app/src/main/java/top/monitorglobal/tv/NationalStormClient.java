@@ -21,7 +21,14 @@ final class NationalStormClient implements AutoCloseable {
   String key(){return owner+"/"+radar;}
  }
  interface Reader {byte[] read(String address,int limit,long deadline)throws Exception;default void close(){}}
- static final class Scan {final String cursor,status,radarKey;final WeatherSatelliteClient.Frame frame;Scan(String cursor,String status,WeatherSatelliteClient.Frame frame){this(cursor,status,frame,cursor);}Scan(String cursor,String status,WeatherSatelliteClient.Frame frame,String radarKey){this.cursor=cursor;this.status=status;this.frame=frame;this.radarKey=radarKey;}}
+ static final class Scan {
+  final String cursor,status,radarKey;final WeatherSatelliteClient.Frame frame;final Forecast forecast;
+  Scan(String cursor,String status,WeatherSatelliteClient.Frame frame){this(cursor,status,frame,cursor);}
+  Scan(String cursor,String status,WeatherSatelliteClient.Frame frame,String radarKey){this(cursor,status,frame,radarKey,null);}
+  Scan(String cursor,String status,WeatherSatelliteClient.Frame frame,String radarKey,Forecast forecast){
+   this.cursor=cursor;this.status=status;this.frame=frame;this.radarKey=radarKey;this.forecast=forecast;
+  }
+ }
  private final Context context;private final Reader reader;private volatile boolean closed;
  NationalStormClient(Context c){this(c,new Network());}
  NationalStormClient(Context c,Reader reader){context=c;this.reader=reader;}
@@ -29,7 +36,7 @@ final class NationalStormClient implements AutoCloseable {
  static boolean bounds(double[] b){return b.length==4&&Double.isFinite(b[0])&&Double.isFinite(b[1])&&Double.isFinite(b[2])&&Double.isFinite(b[3])&&b[0]>=-85&&b[2]<=-20&&b[1]>=-40&&b[3]<=15&&b[2]>b[0]&&b[3]>b[1]&&b[2]-b[0]<=10&&b[3]-b[1]<=10;}
  static List<Pair> parse(String raw,long now)throws JSONException{
   JSONObject root=new JSONObject(raw);if(!"national-meteo-v1".equals(root.optString("policy"))||!"catalogue-only".equals(root.optString("tracking")))throw new JSONException("Contrato nacional incompatível");
-  JSONObject r=root.getJSONObject("radar");if("unavailable".equals(r.optString("status")))throw new JSONException("Catálogo indisponível");
+  JSONObject r=root.getJSONObject("radar");if("unavailable".equals(r.optString("status")))return Collections.emptyList();
   JSONArray rows=r.getJSONArray("pairs");if(rows.length()>100)throw new JSONException("Catálogo extenso");Map<String,Pair> out=new TreeMap<>();
   for(int i=0;i<rows.length();i++){JSONObject p=rows.optJSONObject(i);if(p==null||!"radar_pair".equals(p.optString("kind")))continue;
    String owner=p.optString("owner"),radar=p.optString("radar");long at=p.optLong("at",0),previous=p.optLong("previousAt",0);
@@ -57,33 +64,58 @@ final class NationalStormClient implements AutoCloseable {
   if(urls[0]==null||urls[1]==null||urls[0].equals(urls[1]))throw new JSONException("Par de arquivos indisponível");return urls;
  }
  private String readText(String url,int limit,long deadline)throws Exception{return new String(reader.read(url,limit,deadline),StandardCharsets.UTF_8);}
- static final class Risk {final double lat,lon;final int score;Risk(double lat,double lon,int score){this.lat=lat;this.lon=lon;this.score=score;}}
+ static final class Risk {
+  final double lat,lon;final int score;final boolean hail;final long at;final String models;
+  Risk(double lat,double lon,int score,boolean hail,long at,String models){
+   this.lat=lat;this.lon=lon;this.score=score;this.hail=hail;this.at=at;this.models=models;
+  }
+ }
+ private static String modelNames(JSONArray models){
+  boolean icon=false,gfs=false;
+  for(int i=0;models!=null&&i<models.length();i++){
+   icon|="icon_seamless".equals(models.optString(i));
+   gfs|="ncep_gfs_seamless".equals(models.optString(i));
+  }
+  return icon&&gfs?"ICON + GFS":icon?"ICON":gfs?"GFS":"Open-Meteo";
+ }
  static final class Forecast {
-  final List<Risk> risks;final int valid,total;
-  Forecast(List<Risk> risks,int valid,int total){this.risks=risks;this.valid=valid;this.total=total;}
-  String coverage(){return total>0?"previsão "+valid+"/"+total+" pontos":"previsão indisponível";}
+  final List<Risk> risks;final int valid,total;final long at;
+  Forecast(List<Risk> risks,int valid,int total,long at){this.risks=risks;this.valid=valid;this.total=total;this.at=at;}
+  String coverage(){
+   if(valid<=0)return "previsão indisponível";
+   int hail=0;for(Risk risk:risks)if(risk.hail)hail++;
+   return "previsão 6 h · "+valid+"/"+total+" pontos · "+
+    (risks.isEmpty()?"sem sinal de trovoada nos pontos válidos":risks.size()+" com sinal de trovoada, "+hail+" com possibilidade de granizo");
+  }
  }
  static Forecast forecast(JSONObject root,long now){
   List<Risk> risks=new ArrayList<>();JSONObject f=root.optJSONObject("forecast");
-  if(f==null||"unavailable".equals(f.optString("status")))return new Forecast(risks,0,0);
+  if(f==null||"unavailable".equals(f.optString("status")))return new Forecast(risks,0,0,0);
   long at=f.optLong("at",0);JSONArray samples=f.optJSONArray("samples");
-  if(at<=0||at>now+60000L||now-at>4*3600000L||samples==null||samples.length()>200)return new Forecast(risks,0,0);
+  if(at<=0||at>now+60000L||now-at>4*3600000L||samples==null||samples.length()>200)return new Forecast(risks,0,0,0);
   int valid=0,total=Math.max(samples.length(),Math.min(200,f.optInt("total",samples.length())));
   for(int i=0;i<samples.length();i++){
    JSONObject p=samples.optJSONObject(i);if(p==null)continue;
    double lat=p.optDouble("lat",Double.NaN),lon=p.optDouble("lon",Double.NaN);
    if(!Double.isFinite(lat)||!Double.isFinite(lon)||lat< -35||lat>6||lon< -75||lon> -28||p.optInt("validHours",0)<=0)continue;
    valid++;JSONArray signals=p.optJSONArray("signals");if(signals==null||signals.length()>12)continue;
-   int score=0;
+   Risk best=null;
    for(int j=0;j<signals.length();j++){JSONObject s=signals.optJSONObject(j);if(s==null)continue;
     long time=s.optLong("at",0);int code=s.optInt("code",-1);
-    if(time<now-3600000L||time>now+6*3600000L||(code!=95&&code!=96&&code!=99))continue;
+    if(time<=now-3600000L||time>now+6*3600000L||(code!=95&&code!=96&&code!=99))continue;
+    boolean hail=code==96||code==99;
     int value=(code==95?2:4)+("both".equals(s.optString("agreement"))?2:0)+(time<=now+2*3600000L?2:0);
-    score=Math.max(score,value);
+    Risk next=new Risk(lat,lon,value,hail,time,modelNames(s.optJSONArray(hail?"hailModels":"stormModels")));
+    if(best==null||stronger(next,best))best=next;
    }
-   if(score>0)risks.add(new Risk(lat,lon,score));
+   if(best!=null)risks.add(best);
   }
-  return new Forecast(risks,valid,total);
+  return new Forecast(risks,valid,total,at);
+ }
+ static boolean stronger(Risk a,Risk b){
+  if(a.hail!=b.hail)return a.hail;
+  if(a.score!=b.score)return a.score>b.score;
+  return a.at<b.at;
  }
  static int riskScore(Pair pair,Forecast forecast){
   int score=0;for(Risk r:forecast.risks)if(r.lon>=pair.bounds[0]&&r.lon<=pair.bounds[2]&&r.lat>=pair.bounds[1]&&r.lat<=pair.bounds[3])score=Math.max(score,r.score);return score;
@@ -107,9 +139,10 @@ final class NationalStormClient implements AutoCloseable {
  Scan scan(long now,String cursor,Map<String,Long> cooldowns)throws Exception{
   if(closed)throw new IOException("Cancelado");
   String raw=readText(CATALOG,200000,SystemClock.elapsedRealtime()+65000);
-  List<Pair> pairs=parse(raw,now);Forecast forecast=forecast(new JSONObject(raw),now);
+  List<Pair> pairs=parse(raw,now);JSONObject data=new JSONObject(raw);Forecast forecast=forecast(data,now);
   List<Candidate> batch=plan(pairs,cursor,forecast);
-  if(batch.isEmpty())return new Scan(cursor,"Brasil · "+forecast.coverage()+" · sem pares recentes de radar",null);
+  if(batch.isEmpty())return new Scan(cursor,"Brasil · "+forecast.coverage()+" · "+
+   ("unavailable".equals(data.getJSONObject("radar").optString("status"))?"catálogo de radar indisponível":"sem pares recentes de radar"),null,"",forecast);
   long deadline=SystemClock.elapsedRealtime()+120000;int inspected=0;String nextCursor=cursor,bestKey="";WeatherSatelliteClient.Frame best=null;
   try{
    for(Candidate candidate:batch){
@@ -123,7 +156,7 @@ final class NationalStormClient implements AutoCloseable {
     }
    }
    if(closed||Thread.currentThread().isInterrupted()){if(best!=null){best.close();best=null;}return new Scan(nextCursor,"Varredura cancelada",null);}
-   Scan result=new Scan(nextCursor,"Brasil · "+forecast.coverage()+" · "+inspected+"/"+pairs.size()+" radares elegíveis nesta rodada · cobertura parcial"+(best==null?"":" · núcleo observado "+best.scope.name),best,bestKey);
+   Scan result=new Scan(nextCursor,"Brasil · "+forecast.coverage()+" · "+inspected+"/"+pairs.size()+" radares elegíveis nesta rodada · cobertura parcial"+(best==null?"":" · núcleo observado "+best.scope.name),best,bestKey,forecast);
    best=null;return result;
   }finally{if(best!=null)best.close();}
  }

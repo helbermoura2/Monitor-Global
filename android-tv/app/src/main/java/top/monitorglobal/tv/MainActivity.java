@@ -252,7 +252,7 @@ public final class MainActivity extends Activity {
   label("A IA só interpreta observações validadas: consulte manualmente o tempo ou a chuva, ou descubra por que não existe destaque.",15,false);
   Switch hourly=new Switch(this);hourly.setText("Resumo do tempo na Liberdade · horas cheias; 00h05 à meia-noite");hourly.setTextColor(Color.WHITE);hourly.setTextSize(17);hourly.setPadding(12,10,12,10);hourly.setChecked(Prefs.get(this).getBoolean("weatherHourly",true));hourly.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean("weatherHourly",checked).apply();if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);});addSwitch(hourly);
   button("Ver tempo · Liberdade · em 10 segundos",v->launch(MonitorService.WEATHER_NOW));
-  Switch satellite=new Switch(this);satellite.setText("Satélite do Sudeste após o boletim do tempo");satellite.setTextColor(Color.WHITE);satellite.setTextSize(17);satellite.setPadding(12,10,12,10);satellite.setChecked(Prefs.get(this).getBoolean("weatherSatellite",true));satellite.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean("weatherSatellite",checked).apply();if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);});addSwitch(satellite);
+  Switch satellite=new Switch(this);satellite.setText("Satélite do Sudeste e monitor de tempestades do Brasil");satellite.setTextColor(Color.WHITE);satellite.setTextSize(17);satellite.setPadding(12,10,12,10);satellite.setChecked(Prefs.get(this).getBoolean("weatherSatellite",true));satellite.setOnCheckedChangeListener((v,checked)->{Prefs.get(this).edit().putBoolean("weatherSatellite",checked).apply();if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);});addSwitch(satellite);
   button("Mapa do satélite em tela cheia · consulta manual",v->startActivity(new Intent(this,WeatherSatelliteActivity.class)));
   label("Após o boletim horário: imagem estática do Sudeste por 15 segundos. O vídeo continua visível. No visualizador, escolha Brasil ou Sudeste e use Animar para consultar os horários disponíveis. Horários e idade da imagem são informados em Brasília. Infravermelho mostra temperatura de brilho, não milímetros de chuva. A fonte pode apresentar defasagem ou indisponibilidade. Avisos reais têm prioridade.",15,false);
 
@@ -837,7 +837,9 @@ public final class MainActivity extends Activity {
     p.getString("satelliteStatus","Satélite: aguardando atualização"):
     "Satélite desativado";
   String brent=p.getString("brentStatus","Aguardando cotação real");
-  setIfChanged(weatherStatus,"FONTES: "+source+"\n"+weather+"\n"+rain+"\n"+satellite+"\nBRENT: "+brent);
+  String storm=!enabled||!p.getBoolean("weatherSatellite",true)?"Monitor de tempestades desativado":
+    p.getString("stormStatus","Monitor de tempestades: aguardando consulta");
+  setIfChanged(weatherStatus,"FONTES: "+source+"\n"+weather+"\n"+rain+"\n"+satellite+"\n"+storm+"\nBRENT: "+brent);
   // Replay JSON is decoded only when the saved event changes, not every tick.
   String record=p.getString("lastTarget","");
   if(!record.equals(lastTargetEncoded)){

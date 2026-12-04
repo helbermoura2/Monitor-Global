@@ -2,8 +2,12 @@ package top.monitorglobal.tv;
 import java.util.*;
 import org.json.*;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class) @Config(sdk=35)
 public class NationalStormPriorityTest {
  private static final long NOW=1800000000000L;
  private NationalStormClient.Pair pair(String name,double west){
@@ -11,7 +15,8 @@ public class NationalStormPriorityTest {
  }
  private JSONObject sample(double lat,double lon,int code,long at,String agreement)throws Exception{
   return new JSONObject().put("lat",lat).put("lon",lon).put("validHours",6)
-    .put("signals",new JSONArray().put(new JSONObject().put("at",at).put("code",code).put("agreement",agreement)));
+    .put("signals",new JSONArray().put(new JSONObject().put("at",at).put("code",code).put("agreement",agreement)
+     .put("hailModels",new JSONArray().put("icon_seamless"))));
  }
  private JSONObject root(long at,JSONArray samples)throws Exception{
   return new JSONObject().put("forecast",new JSONObject().put("at",at).put("status","partial").put("total",70).put("samples",samples));
@@ -21,9 +26,23 @@ public class NationalStormPriorityTest {
     .put(sample(-22,-55,95,NOW+3600000,"single")).put(sample(-22,-65,99,NOW+8*3600000L,"both"));
   NationalStormClient.Forecast f=NationalStormClient.forecast(root(NOW-60000,samples),NOW);
   assertEquals(3,f.valid);assertEquals(70,f.total);
+  assertTrue(f.coverage().contains("2 com sinal de trovoada, 1 com possibilidade de granizo"));
   assertTrue(NationalStormClient.riskScore(pair("a",-50),f)>NationalStormClient.riskScore(pair("b",-56),f));
   assertEquals(0,NationalStormClient.riskScore(pair("c",-66),f));
   assertTrue(NationalStormClient.forecast(root(NOW-5*3600000L,samples),NOW).risks.isEmpty());
+ }
+ @Test public void scanReportsForecastWhenRadarIsUnavailable()throws Exception{
+  JSONObject data=root(NOW-60000,new JSONArray().put(sample(-22,-48,96,NOW+3600000,"both")))
+   .put("policy","national-meteo-v1").put("tracking","catalogue-only")
+   .put("radar",new JSONObject().put("status","unavailable"));
+  try(NationalStormClient client=new NationalStormClient(null,(url,limit,deadline)->data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))){
+   NationalStormClient.Scan scan=client.scan(NOW,"");
+   assertNull(scan.frame);
+   assertEquals("ICON",scan.forecast.risks.get(0).models);
+   assertEquals(NOW+3600000,scan.forecast.risks.get(0).at);
+   assertTrue(scan.status.contains("1 com possibilidade de granizo"));
+   assertTrue(scan.status.contains("catálogo de radar indisponível"));
+  }
  }
  @Test public void priorityNeverStarvesOrdinaryRadarRotation()throws Exception{
   List<NationalStormClient.Pair> pairs=new ArrayList<>();

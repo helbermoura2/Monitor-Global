@@ -88,4 +88,25 @@ public class AutomaticWeatherRadarTest {
   WeatherSatelliteClient.Frame f=new WeatherSatelliteClient.Frame(b,null,now-20*60000L,InfraredPlan.SOUTHEAST,Collections.emptyList(),WeatherSatelliteClient.Source.REALEARTH);
   try{assertFalse(f.isRadar());assertTrue(f.validAt(now));assertTrue(f.credit().contains("NOAA"));TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),f,"");assertTrue(v.getContentDescription().toString().contains("GOES-EAST"));assertFalse(v.getContentDescription().toString().contains("RADAR OBSERVADO"));}finally{f.close();}
  }
+ @Test public void forecastInsetUsesRadarOnlyWhenTargetIsCovered()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();
+  InfraredPlan.Scope scope=new InfraredPlan.Scope("PR",-49.92,-26.08,-48.62,-24.78);
+  long at=System.currentTimeMillis()/1000-300;
+  byte[] metadata=("{\"host\":\""+RainViewerTvRadar.HOST+"\",\"radar\":{\"past\":[{\"time\":"+at+",\"path\":\"/v2/radar/test\"}]}}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+  byte[] transparent=tilePng(Color.TRANSPARENT),echo=tilePng(Color.BLUE),missing=tilePng(Color.BLACK);
+  try(WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
+      RainViewerTvRadar available=new RainViewerTvRadar((url,limit,deadline)->url.equals(RainViewerTvRadar.META)?metadata:url.contains("/coverage/")?transparent:echo);
+      RainViewerTvRadar unavailable=new RainViewerTvRadar((url,limit,deadline)->url.equals(RainViewerTvRadar.META)?metadata:url.contains("/coverage/")?missing:echo)){
+   try(WeatherSatelliteClient.Frame radar=available.local(geography,scope,30000)){
+    assertNotNull(radar);assertSame(scope,radar.scope);assertEquals(at*1000,radar.at);
+    TvBroadcastInfoView observed=TvBroadcastInfoView.stormForecast(c,"GRANIZO POSSÍVEL","Previsão ICON",scope,radar);
+    TvBroadcastInfoView forecastOnly=TvBroadcastInfoView.stormForecast(c,"GRANIZO POSSÍVEL","Previsão ICON",scope,null);
+    assertEquals(observed.mapSpace,forecastOnly.mapSpace);
+    assertTrue(observed.getContentDescription().toString().contains("Radar observado RainViewer"));
+    assertTrue(forecastOnly.getContentDescription().toString().contains("Sem imagem recente no ponto"));
+   }
+   try{unavailable.local(geography,scope,30000);fail("Radar sem cobertura do ponto");}
+   catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Ponto fora da cobertura"));}
+  }
+ }
 }
