@@ -11,7 +11,7 @@ final class GlobalM6Intro {
  private GlobalM6Intro(){}
  static boolean eligible(Context context,Alert a,boolean demo,boolean replay,
                          boolean summary,boolean regional){
-  return !summary&&!regional&&!replay
+  return !CinemaMode.enabled(context)&&!summary&&!regional&&!replay
    &&a!=null&&"earthquake".equals(a.kind)&&!a.compact
    &&Double.isFinite(a.magnitude)&&a.magnitude>=6
    &&(a.revision==null||a.revision.isEmpty())

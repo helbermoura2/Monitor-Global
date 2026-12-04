@@ -3,7 +3,7 @@ import android.content.*;import android.graphics.PixelFormat;import android.os.*
 final class Banner {
  private static final int TRAVEL_DP=12;
  private static final long EXIT_MS=250;
- private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private View current;private CivilScreenEffect civilScreen;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly;private long seismicTail;private String narration="";private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss,clearCivilScreen=this::stopCivilScreen;
+ private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private View current;private CivilScreenEffect civilScreen;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss,clearCivilScreen=this::stopCivilScreen;
  Banner(Context c){context=c;}
  static int insetDp(Context c){return MapInset.insetDp(c);}
  private int dp(int n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
@@ -13,12 +13,12 @@ final class Banner {
   // Paired tsunami reports retain the existing multi-page seismic bulletin.
   View row=BrazilNationalBannerView.isBrazilAlert(context,a)&&!AlertPairing.isPair(a,a.companion)
    ?new BrazilNationalBannerView(context,a,demo,replay):new NewsBannerView(context,a,demo,replay);
-  return narrated(showSeismic(row,a,duration),TvNarration.seismic(a,demo,replay,false));
+  return narrated(showSeismic(row,a,duration,!demo&&!replay&&CinemaMode.allowsEarthquake(a)),TvNarration.seismic(a,demo,replay,false));
  }
  /** Regionally monitored M5.0–5.9 uses the genuine seismic bulletin and epicenter
   * map, preserving the original 15s regional slot and seismic 700ms wipe. */
  boolean showRegional(Alert alert,boolean demo,boolean replay){
-  return narrated(showSeismic(new NewsBannerView(context,alert,demo,replay,true),alert,CompactNotice.DURATION_MS),TvNarration.seismic(alert,demo,replay,true));
+  return narrated(showSeismic(new NewsBannerView(context,alert,demo,replay,true),alert,CompactNotice.DURATION_MS,false),TvNarration.seismic(alert,demo,replay,true));
  }
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete){return showSummary(alerts,day,replay,complete,null);}
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,Runnable finished){return showSummary(alerts,day,replay,complete,null,finished);}
@@ -46,10 +46,10 @@ final class Banner {
   return showCivilAlert(notice,duration,finished,false);
  }
  boolean showCivilAlert(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean demo){
-  return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished),TvNarration.civil(notice,demo,false));
+  return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished,!demo),TvNarration.civil(notice,demo,false));
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated,String sender){
-  return narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished),TvNarration.civil(notice,simulated,false));
+  return narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished,!simulated),TvNarration.civil(notice,simulated,false));
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated){
   return showCivilPhone(notice,duration,finished,simulated,"Celular sem identificação");
@@ -67,21 +67,27 @@ final class Banner {
   return showView(TvBroadcastInfoView.stormForecast(context,title,detail,scope,radar),duration,0,finished);
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){return showView(TvEffectsDemo.create(context,category),TvEffectsDemo.duration(category),category==TvEffectsController.EffectsCategory.SUMMARY?2:0,null);}
+ boolean applyCinemaMode(){stopCivilScreen();if(current==null||cinemaAllowed)return false;hide();return true;}
  View activeView(){return current;}
  boolean mapOnly(){return mapOnly;}
  void clearMapOnly(){if(mapOnly)hide();}
- private boolean showSeismic(View row,Alert a,long duration){
-  long tail=android.animation.ValueAnimator.areAnimatorsEnabled()&&!Prefs.get(context).getBoolean("themeTop",false)&&insetDp(context)>0?SeismicInsetModel.tail(a):0;
+ private boolean showSeismic(View row,Alert a,long duration,boolean allowedInCinema){
+  long tail=!CinemaMode.enabled(context)&&android.animation.ValueAnimator.areAnimatorsEnabled()&&!Prefs.get(context).getBoolean("themeTop",false)&&insetDp(context)>0?SeismicInsetModel.tail(a):0;
   TvEffectsController policy=row instanceof NewsBannerView?((NewsBannerView)row).effects:((BrazilNationalBannerView)row).effects;
   if(!policy.animated())tail=0;
   if(row instanceof NewsBannerView)((NewsBannerView)row).configureSeismic(duration,tail);
   else ((BrazilNationalBannerView)row).configureSeismic(duration,tail);
-  boolean shown=showView(row,duration,0,null);
+  boolean shown=showView(row,duration,0,null,allowedInCinema);
   if(shown)seismicTail=tail;
   return shown;
  }
  private boolean narrated(boolean shown,String text){if(shown)narration=text;return shown;}
  private boolean showView(View row,long duration,int summaryCount,Runnable finished){
+  return showView(row,duration,summaryCount,finished,false);
+ }
+ private boolean showView(View row,long duration,int summaryCount,Runnable finished,boolean allowedInCinema){
+  if(CinemaMode.enabled(context)&&!allowedInCinema)return false;
+  cinemaAllowed=allowedInCinema;
   TvNarration.cancel(this);narration="";
   stopCivilScreen();clearMapOnly();seismicTail=0;
   if(!Settings.canDrawOverlays(context))return false;main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;
@@ -143,7 +149,7 @@ final class Banner {
  }
  /** Ambient layer stops independently of the alert's reading time. */
  private void showCivilScreenBehind(View row,WindowManager wm){
-  if(!(row instanceof TvBroadcastInfoView)||!CivilScreenEffect.eligible(context))return;
+  if(CinemaMode.enabled(context)||!(row instanceof TvBroadcastInfoView)||!CivilScreenEffect.eligible(context))return;
   TvBroadcastInfoView civil=(TvBroadcastInfoView)row;
   if(civil.effects.category!=TvEffectsController.EffectsCategory.CIVIL||civil.civilIsReplay())return;
   CivilScreenEffect effect=new CivilScreenEffect(context,civil.civilIsExtreme(),civil.civilIsSimulation());

@@ -92,6 +92,24 @@ public final class MainActivity extends Activity {
   section("INÍCIO RÁPIDO");
   button("Autorizar sobreposição / ajuda para Fire Stick",v->OverlayPermissionHelp.show(this));
   start=button("Ativar monitoramento",v->{if(Prefs.get(this).getBoolean("enabled",false)){stopService(new Intent(this,MonitorService.class));Prefs.get(this).edit().putBoolean("enabled",false).apply();update();return;}if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);}Prefs.get(this).edit().putBoolean("enabled",true).apply();launch(MonitorService.START);update();});
+  cinemaToggle=new Switch(this);Switch cinema=cinemaToggle;cinema.setText("Modo Cinema · sismos M6+ e Defesa Civil");
+  cinema.setTextColor(Color.WHITE);cinema.setTextSize(17);cinema.setPadding(12,10,12,10);
+  cinema.setChecked(CinemaMode.enabled(this));
+  cinema.setOnCheckedChangeListener((v,checked)->Prefs.get(this).edit().putBoolean(CinemaMode.PREF,checked).apply());
+  addSwitch(cinema);
+  Switch remoteCinema=new Switch(this);remoteCinema.setText("Permitir que celulares vinculados controlem o Modo Cinema");
+  remoteCinema.setTextColor(Color.WHITE);remoteCinema.setTextSize(17);remoteCinema.setPadding(12,10,12,10);
+  remoteCinema.setChecked(Prefs.get(this).getBoolean(CinemaMode.REMOTE,false));
+  remoteCinema.setOnCheckedChangeListener((v,checked)->Prefs.get(this).edit().putBoolean(CinemaMode.REMOTE,checked).putBoolean(CinemaMode.SYNC,true).apply());
+  addSwitch(remoteCinema);
+  button("Vincular celular ao Modo Cinema",v->{
+   if(!remoteCinema.isChecked()){new AlertDialog.Builder(this).setMessage("Ative o controle pelo celular para gerar um código.").setPositiveButton("Entendi",null).show();return;}
+   TvCivilPhoneRelay.cinemaCode(this,message->{
+    if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
+    new AlertDialog.Builder(this).setTitle("Modo Cinema · Vincular celular").setMessage(message).setPositiveButton("Entendi",null).show();
+   });
+  });
+
   section("ESTADO DO SISTEMA E DAS FONTES");
   addStatusPanel();
   section("DEFESA CIVIL · ÚLTIMO ALERTA REAL RECEBIDO");
@@ -815,9 +833,11 @@ public final class MainActivity extends Activity {
  private void setIfChanged(TextView view,String value){
   if(view!=null&&!value.contentEquals(view.getText()))view.setText(value);
  }
+ private Switch cinemaToggle;
  private void update(){
   if(status==null)return;
   android.content.SharedPreferences p=Prefs.get(this);
+  if(cinemaToggle!=null)cinemaToggle.setChecked(CinemaMode.enabled(this));
   boolean overlay=Settings.canDrawOverlays(this),enabled=p.getBoolean("enabled",false);
   long now=System.currentTimeMillis(),last=p.getLong("lastCheck",0);
   String when=last==0?"nenhuma consulta confirmada":Math.max(0,(now-last)/1000)+" s atrás";

@@ -64,7 +64,7 @@ final class BrentMonitor {
   PowerManager power=context.getSystemService(PowerManager.class);return power==null||power.isInteractive();
  }
  void tick(){
-  if(closed||manualRequest||SystemClock.elapsedRealtime()<manualDisplayUntil)return;
+  if(closed||CinemaMode.enabled(context)||manualRequest||SystemClock.elapsedRealtime()<manualDisplayUntil)return;
   boolean enabled=Prefs.get(context).getBoolean("brentHourly",true);
   long now=System.currentTimeMillis();
   boolean brentOpen=BrentQuote.marketOpen(now);

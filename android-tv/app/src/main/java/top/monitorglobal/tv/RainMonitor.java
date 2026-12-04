@@ -20,10 +20,11 @@ final class RainMonitor {
   * newsroom strip only if rain is ongoing or forecast within the next hour.
   * Missing/stale input never becomes an artificial warning or dry-weather claim.
   */
+ private int manualRainRequest;
  void rainNow(){
   if(closed)return;
   if(manualRainBusy||manualWeather){Prefs.status(context,"Já existe uma consulta meteorológica em andamento.");return;}
-  if(storm!=null)storm.hide();manualRainBusy=true;
+  if(storm!=null)storm.hide();manualRainBusy=true;int request=++manualRainRequest;
   Prefs.status(context,"Consultando aviso de chuva real para a Liberdade…");
   if(worker==null)worker=Executors.newSingleThreadExecutor();
   worker.execute(()->{
@@ -31,7 +32,7 @@ final class RainMonitor {
    try{latest=reader.call();}catch(Exception ignored){}
    final JSONObject received=latest;
    main.post(()->{
-    if(closed)return;
+    if(closed||request!=manualRainRequest)return;
     manualRainBusy=false;
     if(manualWeather){manualFinished.run();return;}
     long now=System.currentTimeMillis();
@@ -76,7 +77,7 @@ final class RainMonitor {
  boolean presentationActive(){return storm!=null&&storm.showing()||overlay.showing()||satellite.pending()||manualWeather||manualRainBusy||SystemClock.elapsedRealtime()<demoUntil;}
  void tick(){
   // A voice-requested rain query takes precedence over routine hourly/rain cards.
-  if(closed||manualRainBusy)return;if(storm!=null)storm.tick();int selected=mode();boolean enabled=hourly();if(selected!=lastMode||enabled!=lastHourly||satelliteEnabled()!=lastSatellite){hide();lastMode=selected;lastHourly=enabled;lastSatellite=satelliteEnabled();}
+  if(closed||CinemaMode.enabled(context)||manualRainBusy)return;if(storm!=null)storm.tick();int selected=mode();boolean enabled=hourly();if(selected!=lastMode||enabled!=lastHourly||satelliteEnabled()!=lastSatellite){hide();lastMode=selected;lastHourly=enabled;lastSatellite=satelliteEnabled();}
   if(!screen()){hide();return;}if(SystemClock.elapsedRealtime()<demoUntil||storm!=null&&storm.showing())return;
   if(selected==0&&!enabled&&!manualPending()){hideWeather();return;}
   long now=System.currentTimeMillis();RainForecast.Summary rain=null;WeatherForecast.Summary weather=null;
@@ -116,6 +117,10 @@ final class RainMonitor {
  }
  void demo(){demo(false);}
  void demo(boolean stormPreview){try{long now=System.currentTimeMillis();JSONObject d=new JSONObject().put("version","tv-rain-v1").put("area","liberdade").put("ok",true).put("at",now).put("expiresAt",now+600000).put("loc",new JSONObject().put("lat",RainForecast.LATITUDE).put("lng",RainForecast.LONGITUDE));JSONArray points=new JSONArray();long start=now/60000*60000;for(int i=0;i<90;i++)points.put(new JSONObject().put("start",start+i*60000).put("end",start+(i+1)*60000).put("rate",i<30?(stormPreview?WeatherPreviewOptions.rate(context):8):0).put("type",i<30?"rain":"no_precipitation"));d.put("forecast",points);RainForecast.Summary s=RainForecast.summarize(d,now);if(s!=null){hide();demoUntil=SystemClock.elapsedRealtime()+RainOverlay.DURATION+700;WeatherForecast.Summary example=stormPreview?new WeatherForecast.Summary("22°C · sensação 23°C","Chuva · exemplo fictício","Vento 12 km/h · rajadas 19 km/h","Umidade 81%","SIMULAÇÃO · dados fictícios",now+600000):null;if(stormPreview)s=s.withPresentation(s.level,WeatherPreviewOptions.LEVELS[WeatherPreviewOptions.level(context)]+" · cenário fictício");overlay.showRain(s,true,true,example,stormPreview,null);main.postDelayed(demoEnd,RainOverlay.DURATION+700);}}catch(JSONException ignored){}}
+ void pauseForCinema(){
+  manualGeneration++;manualWeather=false;manualNotBefore=0;manualUntil=0;main.removeCallbacks(manualStart);
+  hide();
+ }
  void hide(){if(storm!=null)storm.hide();hideWeather();}
  private void hideWeather(){if(briefing!=null)briefing.pause();satellite.cancel();demoUntil=0;main.removeCallbacks(demoEnd);overlay.hide();}
  void close(){closed=true;if(storm!=null)storm.close();if(briefing!=null)briefing.close();satellite.close();manualWeather=false;manualRainBusy=false;manualUntil=0;manualNotBefore=0;hide();main.removeCallbacksAndMessages(null);if(connection!=null)connection.disconnect();if(worker!=null)worker.shutdownNow();data=null;weatherData=null;}

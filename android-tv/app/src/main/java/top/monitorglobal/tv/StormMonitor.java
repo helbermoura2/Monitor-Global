@@ -11,7 +11,7 @@ final class StormMonitor implements AutoCloseable {
  private final Context c;private final BooleanSupplier allowed;private final Handler main=new Handler(Looper.getMainLooper());private final Banner banner;
  private ExecutorService worker;private NationalStormClient client;private RainViewerTvRadar localRadar;private WeatherSatelliteClient.Frame frame;private boolean closed,started,busy;private int generation;private final Runnable pulse=()->tick();
  StormMonitor(Context c,BooleanSupplier allowed){this.c=c;this.allowed=allowed;banner=new Banner(c);}
- private boolean enabled(){PowerManager p=c.getSystemService(PowerManager.class);return Prefs.get(c).getBoolean("enabled",false)&&Prefs.get(c).getBoolean("weatherSatellite",true)&&(p==null||p.isInteractive())&&Settings.canDrawOverlays(c);}
+ private boolean enabled(){PowerManager p=c.getSystemService(PowerManager.class);return !CinemaMode.enabled(c)&&Prefs.get(c).getBoolean("enabled",false)&&Prefs.get(c).getBoolean("weatherSatellite",true)&&(p==null||p.isInteractive())&&Settings.canDrawOverlays(c);}
  boolean showing(){return banner.activeView()!=null;}
  void tick(){
   if(closed)return;started=true;main.removeCallbacks(pulse);main.postDelayed(pulse,60000);

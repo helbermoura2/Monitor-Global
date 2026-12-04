@@ -168,3 +168,37 @@ test('distinct updates on hazard or location remain distinct even within duplica
  assert.equal((await send(changed,now+1000)).data.duplicate,false);
  assert.equal((await call(db,'tv/poll',undefined,tv,now+2000)).data.events.length,2);
 });
+
+test('Cinema commands use their own pairing scope and require confirmation from the paired TV',async()=>{
+ const db=new Memory(),now=1795386000000,{tv,phone}=await setup(db,now);
+ const pin=(await call(db,'tv/cinema-code',{},tv,now)).data.code;
+ assert.equal((await call(db,'phone/pair',{code:pin},'',now)).code,404);
+ const control=(await call(db,'phone/cinema-pair',{code:pin},'',now)).data.phoneToken;
+ assert.match(control,/^[a-f0-9]{64}$/);
+ assert.equal((await call(db,'phone/send',{},control,now)).code,401);
+ assert.equal((await call(db,'phone/cinema',{enabled:true},phone,now)).code,401);
+ assert.equal((await call(db,'phone/cinema',{enabled:true},control,now)).code,409);
+ await call(db,'tv/cinema',{allowed:true,enabled:false},tv,now);
+ const {commandId}= (await call(db,'phone/cinema',{enabled:true},control,now)).data;
+ const status=async t=>(await call(db,'phone/cinema',undefined,control,t)).data;
+ assert.deepEqual((await status(now)).command,{id:commandId,state:'pending'});
+ assert.equal((await status(now)).enabled,false);
+ const delivery=await call(db,'tv/cinema',{allowed:true,enabled:false},tv,now+1000);
+ assert.equal(delivery.data.command.id,commandId);
+ assert.equal(delivery.data.command.enabled,true);
+ assert.equal((await call(db,'tv/cinema',{allowed:true,enabled:true,applied:commandId},control,now+1000)).code,401);
+ const ack=await call(db,'tv/cinema',{allowed:true,enabled:true,applied:commandId},tv,now+2000);
+ assert.equal(ack.data.command,null);
+ assert.deepEqual((await status(now+2000)).command,{id:commandId,state:'applied'});
+ assert.equal((await status(now+2000)).enabled,true);
+ const revert=await call(db,'phone/cinema',{enabled:false},control,now+3000);
+ assert.equal(revert.code,200);
+ assert.equal((await status(now+80_000)).command.state,'expired');
+ assert.equal((await status(now+80_000)).online,false);
+ assert.equal((await call(db,'tv/cinema',{allowed:true,enabled:true},tv,now+80_000)).data.command,null);
+ const next=await call(db,'phone/cinema',{enabled:false},control,now+81_000);
+ assert.equal(next.code,200);
+ await call(db,'tv/cinema',{allowed:false,enabled:true},tv,now+82_000);
+ assert.equal((await status(now+82_000)).command.state,'cancelled');
+ assert.equal((await call(db,'phone/cinema',{enabled:false},control,now+82_000)).code,409);
+});
