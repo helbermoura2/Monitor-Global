@@ -33,7 +33,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  const launch={headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']};
  if(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)launch.executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;else launch.channel='chrome';
  browser=await chromium.launch(launch);
- const page=await browser.newPage({viewport:{width:412,height:740},deviceScaleFactor:2});
+ const page=await browser.newPage({viewport:{width:412,height:740},deviceScaleFactor:2,hasTouch:true});
  const errors=[],unexpected=[],workers=[];let tiles=0;const png=tilePng(),satellitePng=tilePng(1200,1200);
  page.on('pageerror',error=>errors.push(error.message));
  page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
@@ -86,6 +86,47 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.evaluate(()=>MonitorMap.setEvents([{id:'quiet',kind:'tsunami',state:'noThreat',title:'Sem ameaça',longitude:-47,latitude:-15,eventTime:Date.now(),source:'PTWC'}]));
   assert.equal(await page.locator('.marker').count(),0,'boletim sem ameaça não recebe marcador');
   assert.match(await page.locator('#empty').textContent(),/Nenhum aviso ativo de tsunami/);
+  await page.evaluate(()=>{
+   MonitorMap.setEvents([
+    {id:'date-line-west',kind:'earthquake',title:'Sismo a oeste da linha',longitude:178,latitude:0},
+    {id:'date-line-east',kind:'earthquake',title:'Sismo a leste da linha',longitude:-178,latitude:0}
+   ]);
+  });
+  const filters=page.locator('.argos-map-filters');
+  async function useMapFilterAction(name){
+   await filters.locator('summary').click();
+   await filters.getByRole('button',{name,exact:true}).click();
+  }
+  async function dateLineMarkersVisible(){
+   await page.waitForFunction(()=>{
+    const markers=[...document.querySelectorAll('.marker:not(.cluster)')];
+    return markers.length===2&&markers.every(marker=>{
+     const box=marker.getBoundingClientRect();
+     return box.left>=0&&box.right<=innerWidth;
+    });
+   },null,{timeout:5000});
+  }
+  await useMapFilterAction('Enquadrar eventos');
+  await dateLineMarkersVisible();
+  const east=page.getByRole('button',{name:'Sismo a leste da linha',exact:true});
+  const before=await east.boundingBox();
+  const touch=await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:255,y:475}]});
+  for(let x=245;x>=185;x-=10){
+   await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:475}]});
+  }
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await page.waitForFunction(initialX=>{
+   const marker=document.querySelector('.marker[aria-label="Sismo a leste da linha"]');
+   const box=marker?.getBoundingClientRect();
+   return box&&box.left>=0&&box.left<initialX-50;
+  },before.x,{timeout:5000});
+  await useMapFilterAction('Visão mundial');
+  await page.waitForFunction(()=>{
+   const markers=[...document.querySelectorAll('.marker:not(.cluster)')];
+   return markers.length===2&&Math.abs(markers[0].getBoundingClientRect().x-markers[1].getBoundingClientRect().x)>innerWidth*.8;
+  },null,{timeout:5000});
+  await dateLineMarkersVisible();
   assert.deepEqual(unexpected,[],'nenhuma rede fora dos recursos controlados');assert.deepEqual(errors,[],'sem erros JavaScript, CSP ou worker');
   // A missing optional module must leave explicit feedback, rather than silently show only the basemap.
   await page.addInitScript(()=>Object.defineProperty(window,'BrazilSatellite',{get:()=>undefined,set:()=>{},configurable:true}));

@@ -6,9 +6,20 @@ const notice=$('notice'),retry=$('retry'),empty=$('empty'),reference=$('referenc
 let map=null,satellite=null,boundaries=null,loaded=false,active=true,events=[],focus=null,markers=[],fitted=false,tileErrors=0,needsReload=false;
 let filter={region:'world',hours:0,minMagnitude:0},opacity=70;
 const ACTIVE_TSUNAMI_STATES=new Set(['warning','watch','advisory']);
+const MIN_ZOOM=-1,MAX_ZOOM=14,MAX_LATITUDE=85.05112878;
 // Preserve quiet/ended bulletins in the native history, but do not pin them as an active threat.
 const onAlertMap=e=>e.kind!=='tsunami'||ACTIVE_TSUNAMI_STATES.has(String(e.state||''));
-const valid=e=>e&&Number.isFinite(e.longitude)&&Number.isFinite(e.latitude)&&Math.abs(e.longitude)<=180&&Math.abs(e.latitude)<=85.05112878;
+const valid=e=>e&&Number.isFinite(e.longitude)&&Number.isFinite(e.latitude)&&Math.abs(e.longitude)<=180&&Math.abs(e.latitude)<=MAX_LATITUDE;
+const nearestLongitude=(longitude,center)=>longitude+360*Math.round((center-longitude)/360);
+function constrainCamera(center,requestedZoom){
+ const zoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,requestedZoom));
+ // On a tall screen, allow margins above and below the world instead of forcing a zoom-in.
+ const margin=Math.min(.5,$('map').clientHeight/(2*512*2**zoom));
+ const latitude=Math.max(-MAX_LATITUDE,Math.min(MAX_LATITUDE,center.lat));
+ const mercator=maplibregl.MercatorCoordinate.fromLngLat([center.lng,latitude]);
+ mercator.y=Math.max(margin,Math.min(1-margin,mercator.y));
+ return {center:mercator.toLngLat(),zoom};
+}
 const haversine=(a,b,c,d)=>{
  const rad=Math.PI/180,dy=(c-a)*rad,dx=(d-b)*rad;
  return 12742*Math.asin(Math.sqrt(Math.min(1,Math.sin(dy/2)**2+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin(dx/2)**2)));
@@ -70,27 +81,27 @@ function showEvents(){
  // fitting guarantees only one set of markers survives the nested rendering.
  removeMarkers();
  // Cluster in projected screen space, without a glyph server or per-frame workload.
- const cells=new Map(),zoom=map.getZoom();
+ const cells=new Map(),zoom=map.getZoom(),center=map.getCenter().lng;
  for(const event of list){
-  const pt=map.project([event.longitude,event.latitude]),key=zoom<9?Math.floor(pt.x/51)+':'+Math.floor(pt.y/51):event.id;
+  const longitude=nearestLongitude(event.longitude,center);
+  const pt=map.project([longitude,event.latitude]),key=zoom<9?Math.floor(pt.x/51)+':'+Math.floor(pt.y/51):event.id;
   if(!cells.has(key))cells.set(key,[]);
-  cells.get(key).push(event);
+  cells.get(key).push({event,longitude});
  }
  for(const group of cells.values()){
-  const item=group[0],many=group.length>1;
+  const {event:item,longitude:anchor}=group[0],many=group.length>1;
+  const lon=group.reduce((sum,{longitude})=>sum+nearestLongitude(longitude,anchor),0)/group.length;
+  const lat=group.reduce((sum,{event})=>sum+event.latitude,0)/group.length;
   const el=document.createElement('button');el.type='button';
   el.className='marker'+(many?' cluster':item.kind==='tsunami'?' tsunami':'');
   if(!many&&item.kind==='tsunami')el.dataset.tsunamiState=item.state||'';
   el.setAttribute('aria-label',many?group.length+' eventos próximos · ampliar mapa':item.title||'Evento monitorado');
   if(many){
    el.textContent=String(group.length);
-   el.addEventListener('click',()=>{const lon=group.reduce((n,e)=>n+e.longitude,0)/group.length;
-    const lat=group.reduce((n,e)=>n+e.latitude,0)/group.length;
-    map.easeTo({center:[lon,lat],zoom:Math.min(14,map.getZoom()+2.2),duration:250});});
+   el.addEventListener('click',()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}));
   }else if(Number.isFinite(item.magnitude)){
    el.textContent='M'+item.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});el.dataset.level=item.magnitude>=6?'high':item.magnitude>=5?'medium':'low';
   }
-  const lon=group.reduce((n,e)=>n+e.longitude,0)/group.length,lat=group.reduce((n,e)=>n+e.latitude,0)/group.length;
   const marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([lon,lat]);
   if(!many)marker.setPopup(popup(item));
   marker.addTo(map);markers.push(marker);
@@ -110,6 +121,24 @@ function nearby({lng,lat}){
  if(!near.length)return 'Nenhum evento localizado em até 100 km nesta consulta.';
  return near.length+' evento(s) a até 100 km · mais próximo a '+Math.round(near[0].d)+' km.';
 }
+function frameEvents(list){
+ if(list.length===1){
+  map.easeTo({center:[list[0].longitude,list[0].latitude],zoom:5});
+  return;
+ }
+ // Start after the largest gap, so a catalog straddling the date line uses the short arc.
+ const sorted=[...list].sort((a,b)=>a.longitude-b.longitude);
+ let west=sorted[0].longitude,maxGap=west+360-sorted[sorted.length-1].longitude;
+ for(let i=1;i<sorted.length;i++){
+  const gap=sorted[i].longitude-sorted[i-1].longitude;
+  if(gap>maxGap){west=sorted[i].longitude;maxGap=gap;}
+ }
+ const bounds=new maplibregl.LngLatBounds();
+ for(const event of sorted){
+  bounds.extend([event.longitude<west?event.longitude+360:event.longitude,event.latitude]);
+ }
+ map.fitBounds(bounds,{padding:42,maxZoom:5,duration:250});
+}
 function createFilters(){
  const host=document.createElement('details');host.id='argos-map-filters';host.className='argos-map-filters';
  const summary=document.createElement('summary');summary.textContent='Filtros · eventos';host.appendChild(summary);
@@ -122,7 +151,16 @@ function createFilters(){
  const value=document.createElement('output');value.htmlFor='map-mag';value.textContent='Todas';
  const row=document.createElement('div');row.className='filter-mag';row.append(label,value);host.append(region,hours,row,mag);
  const caveat=document.createElement('small');caveat.textContent='* Até 7 dias, se houver registros no catálogo recebido. Não é cobertura garantida.';host.appendChild(caveat);
- host.appendChild(button('Enquadrar eventos',()=>{const list=filtered();if(!list.length||!map)return;const bounds=new maplibregl.LngLatBounds();list.forEach(e=>bounds.extend([e.longitude,e.latitude]));if(list.length===1)map.easeTo({center:[list[0].longitude,list[0].latitude],zoom:5});else map.fitBounds(bounds,{padding:42,maxZoom:5,duration:250});host.open=false;}));
+ host.appendChild(button('Enquadrar eventos',()=>{
+  const list=filtered();if(!list.length||!map)return;
+  fitted=true;frameEvents(list);host.open=false;
+ }));
+ host.appendChild(button('Visão mundial',()=>{
+  if(!map)return;
+  fitted=true;
+  map.fitBounds([[-180,-82],[180,82]],{padding:20,duration:250});
+  host.open=false;
+ }));
  region.addEventListener('change',()=>{filter.region=region.value;fitted=true;showEvents();});
  hours.addEventListener('change',()=>{filter.hours=Number(hours.value);fitted=true;showEvents();});
  mag.addEventListener('input',()=>{filter.minMagnitude=Number(mag.value);value.textContent=filter.minMagnitude?'M'+filter.minMagnitude.toFixed(1)+'+':'Todas';fitted=true;showEvents();});
@@ -153,7 +191,7 @@ function initialize(){
  removeMarkers();if(map){map.remove();map=null;}loaded=false;tileErrors=0;fitted=false;info('Carregando mapa…',false);
  try{
   if(!window.maplibregl||typeof maplibregl.Map!=='function'){info('Não foi possível carregar os recursos do mapa. Toque para tentar novamente.',true);return;}
-  map=new maplibregl.Map({container:'map',center:[-53,-14],zoom:3.1,minZoom:1.3,maxZoom:14,renderWorldCopies:false,pixelRatio:Math.min(window.devicePixelRatio||1,1.25),maxTileCacheSize:96,fadeDuration:0,attributionControl:false,style:{version:8,sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagens © Esri, Maxar, Earthstar Geographics e GIS User Community'}},layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-fade-duration':0,'raster-brightness-max':.86,'raster-saturation':-.17}}]}});
+  map=new maplibregl.Map({container:'map',center:[-53,-14],zoom:3.1,minZoom:MIN_ZOOM,maxZoom:MAX_ZOOM,renderWorldCopies:true,transformConstrain:constrainCamera,pixelRatio:Math.min(window.devicePixelRatio||1,1.25),maxTileCacheSize:96,fadeDuration:0,attributionControl:false,style:{version:8,sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagens © Esri, Maxar, Earthstar Geographics e GIS User Community'}},layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-fade-duration':0,'raster-brightness-max':.86,'raster-saturation':-.17}}]}});
   map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
   map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right');
   map.on('load',()=>{
