@@ -29,15 +29,19 @@ final class CivilSourceContext {
    out.append("CAP OFICIAL · EMISSOR: ").append(notice.issuer);
   }
   if(notice.sent>0&&notice.sent<=now){
-   ZonedDateTime emission=Instant.ofEpochMilli(notice.sent).atZone(BRASILIA);
-   boolean sameDay=emission.toLocalDate().equals(Instant.ofEpochMilli(now).atZone(BRASILIA).toLocalDate());
-   String prefix=sameDay?"EMITIDO ÀS ":"EMITIDO EM "+EMISSION_DATE.format(emission)+" ÀS ";
-   append(out,prefix+EMISSION_CLOCK.format(emission));
+   if(replay)append(out,"EMITIDO EM "+BrDates.dateTime(notice.sent));
+   else append(out,liveEmission(notice.sent,now));
   }else append(out,"HORÁRIO DE EMISSÃO INDISPONÍVEL");
   if(notice.expires>0){
    append(out,(notice.expires>now?"VALIDADE INFORMADA ATÉ ":"VALIDADE ENCERRADA EM ")+BrDates.dateTime(notice.expires));
   }else append(out,"VALIDADE NÃO INFORMADA");
   return out.toString();
+ }
+ private static String liveEmission(long sent,long now){
+   ZonedDateTime emission=Instant.ofEpochMilli(sent).atZone(BRASILIA);
+   boolean sameDay=emission.toLocalDate().equals(Instant.ofEpochMilli(now).atZone(BRASILIA).toLocalDate());
+   String prefix=sameDay?"EMITIDO ÀS ":"EMITIDO EM "+EMISSION_DATE.format(emission)+" ÀS ";
+   return prefix+EMISSION_CLOCK.format(emission);
  }
  private static void append(StringBuilder out,String value){
   if(out.length()>0)out.append(" · ");
