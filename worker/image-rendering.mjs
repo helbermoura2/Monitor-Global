@@ -1124,14 +1124,30 @@ async function renderDailySummaryPixels(quakes) {
 export { getDailySummaryFonts, summaryCardWrap, summaryCountry, summaryPlace, decodePng, textFontWidthProp, getHexColorFromMag, renderAlertImage, renderDailySummaryImage };
 
 // Bounded PNG surface shared by the dedicated official tsunami bulletin.
-export async function bulletinSurface(){
- const W=1080,H=1920,rgba=new Uint8Array(W*H*4);fillRect(rgba,W,0,0,W,H,16,31,39);
- const p=alertPainter(rgba,W,H,await getQuakeHdFonts());
- return {p,png:()=>rgbaToPng(rgba,W,H),map:async(frame,rect,{labels=false}={})=>{
-  const width=Math.round(rect.width*W/800),height=Math.round(rect.height*H/1440),midLat=(frame.minLat+frame.maxLat)/2,midLon=(frame.minLon+frame.maxLon)/2;
-  const image=await fetchEpicenterMap(midLat,midLon,frame.zoom||3,width,height,height/2,[frame.minLon,frame.minLat,frame.maxLon,frame.maxLat],true);
-  if(!image)return false;drawImageCover(rgba,W,H,image,rect.x*W/800,rect.y*H/1440,width,height);
-  if(labels)try{const bbox=[frame.minLon,frame.minLat,frame.maxLon,frame.maxLat].join(',');const overlay=await decodePng(await fetchBinaryWithTimeout('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/export?bbox='+encodeURIComponent(bbox)+'&bboxSR=4326&imageSR=4326&size='+width+','+height+'&format=png32&transparent=true&f=image',4000));drawImageCover(rgba,W,H,overlay,rect.x*W/800,rect.y*H/1440,width,height);}catch{}
+export async function bulletinSurface(background){
+ const W=1080,H=1920,rgba=new Uint8Array(W*H*4);
+ if(background){const art=await decodePng(base64ToBytes(background));drawImageCover(rgba,W,H,art,0,0,W,H);}
+ else fillRect(rgba,W,0,0,W,H,16,31,39);
+ const fonts=await getQuakeHdFonts();
+ const p=alertPainter(rgba,W,H,fonts),serif=alertPainter(rgba,W,H,fonts,(await getTualAssets()).serif);
+ return {p,serif,png:()=>rgbaToPng(rgba,W,H),map:async(frame,rect,{labels=false}={})=>{
+  const width=Math.round(rect.width*W/800),height=Math.round(rect.height*H/1440),midLat=(frame.minLat+frame.maxLat)/2,span=frame.maxLon-frame.minLon;
+  const boundaries=[frame.minLon];
+  for(let boundary=180+360*Math.floor((frame.minLon+180)/360);boundary<frame.maxLon;boundary+=360)if(boundary>frame.minLon)boundaries.push(boundary);
+  boundaries.push(frame.maxLon);
+  const parts=[];
+  for(let i=0;i<boundaries.length-1;i++){
+   const left=boundaries[i],right=boundaries[i+1],offset=360*Math.floor(((left+right)/2+180)/360);
+   const x0=Math.round((left-frame.minLon)/span*width),x1=Math.round((right-frame.minLon)/span*width),partWidth=x1-x0;
+   if(partWidth<1)continue;
+   const bbox=[left-offset,frame.minLat,right-offset,frame.maxLat];
+   const image=await fetchEpicenterMap(midLat,(bbox[0]+bbox[2])/2,frame.zoom||3,partWidth,height,height/2,bbox,true);
+   if(!image)return false;
+   let overlay=null;
+   if(labels)try{overlay=await decodePng(await fetchBinaryWithTimeout('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/export?bbox='+encodeURIComponent(bbox.join(','))+'&bboxSR=4326&imageSR=4326&size='+partWidth+','+height+'&format=png32&transparent=true&f=image',4000));}catch{}
+   parts.push({x0,partWidth,image,overlay});
+  }
+  for(const part of parts){const x=rect.x*W/800+part.x0,y=rect.y*H/1440;drawImageCover(rgba,W,H,part.image,x,y,part.partWidth,height);if(part.overlay)drawImageCover(rgba,W,H,part.overlay,x,y,part.partWidth,height);}
   return true;
  }};
 }
