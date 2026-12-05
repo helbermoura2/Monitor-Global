@@ -13,7 +13,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Read-only national public CAP catalogue, distinct from Cell Broadcast and SP TV alerts. */
+/** Read-only national public CAP catalogue, distinct from Cell Broadcast and the São Paulo municipal subset. */
 final class DefesaCivilBr {
  static final String SOURCE="https://idapfile.mdr.gov.br/idap/api/rss/cap";
  static final String SNAPSHOT="https://raw.githubusercontent.com/helbermoura2/Monitor-Global/main/data/defesa-civil-br.json";

@@ -590,38 +590,58 @@ public final class MonitorService extends Service {
     return;
    }
   }
-  private void pollCivilAlerts(){
+ private void pollCivilAlerts(){
   if(destroyed||!screenReady())return;
-  try{
-   DefesaCivilSp bulletin=DefesaCivilSp.read();
-   main.post(()->showCivilAlert(bulletin));
-  }catch(java.io.IOException|org.json.JSONException unavailable){
-   // The next scheduled poll can recover; never display an unofficial or stale message.
-  }
+  DefesaCivilSp local=null;
+  DefesaCivilBr national=null;
+  try{local=DefesaCivilSp.read();}catch(java.io.IOException|org.json.JSONException unavailable){}
+  try{national=DefesaCivilBr.read();}catch(java.io.IOException|org.json.JSONException unavailable){}
+  DefesaCivilSp localSnapshot=local;
+  DefesaCivilBr nationalSnapshot=national;
+  main.post(()->{
+   long now=System.currentTimeMillis();
+   Map<String,DefesaCivilSp.Notice> notices=new LinkedHashMap<>();
+   if(localSnapshot!=null&&localSnapshot.fresh(now))for(DefesaCivilSp.Notice n:localSnapshot.notices)
+    notices.put(civilKey(n),n);
+   if(nationalSnapshot!=null&&nationalSnapshot.fresh(now))for(DefesaCivilBr.Notice n:nationalSnapshot.alerts){
+    DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice(n.id,n.issuer,n.message,n.severity,n.sent,n.expires,n.area);
+    notices.put(civilKey(notice),notice);
+   }
+   List<DefesaCivilSp.Notice> ordered=new ArrayList<>(notices.values());
+   ordered.sort(Comparator.<DefesaCivilSp.Notice>comparingInt(n->"Extreme".equals(n.severity)?0:1)
+    .thenComparing(Comparator.comparingLong((DefesaCivilSp.Notice n)->n.sent).reversed()));
+   showCivilAlert(ordered);
+  });
  }
- private void showCivilAlert(DefesaCivilSp bulletin){
+ private static String civilKey(DefesaCivilSp.Notice notice){
+  boolean saoPaulo="Defesa Civil Estadual de São Paulo".equalsIgnoreCase(notice.issuer)
+   ||"Defesa Civil de São Paulo (SP)".equalsIgnoreCase(notice.issuer);
+  return saoPaulo?notice.id+"@"+notice.sent:
+   notice.issuer+"|"+notice.id+"|"+notice.sent+"@"+notice.expires;
+ }
+ private static boolean eligibleCivil(DefesaCivilSp.Notice notice,long now,Set<String> seen){
+  return notice.expires-now>=5000&&notice.sent<=now&&
+   (!notice.area.isEmpty()||now-notice.sent<=30*60_000L)&&!seen.contains(civilKey(notice));
+ }
+ private void showCivilAlert(List<DefesaCivilSp.Notice> notices){
   long now=System.currentTimeMillis();
-  if(destroyed||!screenReady()||!bulletin.fresh(now))return;
+  if(destroyed||!screenReady())return;
   android.content.SharedPreferences prefs=Prefs.get(this);
   if(!prefs.getBoolean("enabled",false))return;
   Set<String> seen=new HashSet<>(prefs.getStringSet("civilSpShown",Collections.emptySet()));
-  // A newly received official notice preempts a pending or visible historic replay.
-  if(civilReplayPending||civilReplayActive){
-   for(DefesaCivilSp.Notice candidate:bulletin.notices){
-    if(candidate.expires-now>=5000&&now-candidate.sent<=30*60_000L
-      &&!seen.contains(candidate.id+"@"+candidate.sent)){cancelDemos();break;}
-   }
-  }
-  if(!localBusy()&&banner.mapOnly())for(DefesaCivilSp.Notice n:bulletin.notices)if(n.expires-now>=5000&&now-n.sent<=30*60_000L&&!seen.contains(n.id+"@"+n.sent)){banner.clearMapOnly();break;}
-  if(localBusy()||banner.activeView()!=null||daily.displaying()||rain.presentationActive()||brent.showing())return;
-  for(DefesaCivilSp.Notice notice:bulletin.notices){
-   String key=notice.id+"@"+notice.sent;
-   if(notice.expires-now<5000||now-notice.sent>30*60_000L||seen.contains(key))continue;
+  for(DefesaCivilSp.Notice notice:notices){
+   if(!eligibleCivil(notice,now,seen))continue;
+   if(civilReplayPending||civilReplayActive)cancelDemos();
+   if(!localBusy()&&banner.mapOnly())banner.clearMapOnly();
+   if(localBusy()||banner.activeView()!=null||daily.displaying())return;
+   rain.hide();
+   brent.hide();
+   String key=civilKey(notice);
    long duration=Math.min(30_000,notice.expires-now);
    if(banner.showCivilAlert(notice,duration,()->{activeUntil=0;drain();})){
     TvSounds.play(this,TvSoundPattern.civil(notice.severity,false,false));
     activeUntil=android.os.SystemClock.uptimeMillis()+duration+1000;
-    seen.removeIf(item->{try{return now-Long.parseLong(item.substring(item.lastIndexOf('@')+1))>24*60*60_000L;}catch(NumberFormatException ignored){return true;}});
+    seen.removeIf(item->{try{return now-Long.parseLong(item.substring(item.lastIndexOf('@')+1))>7*24*60*60_000L;}catch(NumberFormatException ignored){return true;}});
     seen.add(key);
     prefs.edit().putStringSet("civilSpShown",seen).apply();
     CivilReplayStore.remember(this,notice);

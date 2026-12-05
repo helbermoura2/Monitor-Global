@@ -19,10 +19,13 @@ final class DefesaCivilSp {
  private static final String SNAPSHOT="https://raw.githubusercontent.com/helbermoura2/Monitor-Global/main/data/defesa-civil-sp.json";
 
  static final class Notice {
-  final String id,issuer,message,severity;
+  final String id,issuer,message,severity,area;
   final long sent,expires;
   Notice(String id,String issuer,String message,String severity,long sent,long expires){
-   this.id=id;this.issuer=issuer;this.message=message;this.severity=severity;this.sent=sent;this.expires=expires;
+   this(id,issuer,message,severity,sent,expires,"");
+  }
+  Notice(String id,String issuer,String message,String severity,long sent,long expires,String area){
+   this.id=id;this.issuer=issuer;this.message=message;this.severity=severity;this.sent=sent;this.expires=expires;this.area=area;
   }
   String level(){return "Extreme".equals(severity)?"Alerta extremo":"Alerta severo";}
  }

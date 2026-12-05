@@ -61,7 +61,7 @@ final class Banner {
   return narrated(showView(TvBroadcastInfoView.civilPhoneReplay(context,notice),duration,0,finished),TvNarration.civil(notice,false,true));
  }
  boolean showSatellite(WeatherSatelliteClient.Frame frame,String status,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished),frame!=null&&frame.isStorm()?(frame.storm.hailPossible()?"Possibilidade de granizo.":"Storm Tracker."):"");
+  return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
  }
  boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.weatherObservation(context,point,scope,radar),duration,0,finished);
