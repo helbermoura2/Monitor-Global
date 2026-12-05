@@ -95,7 +95,12 @@ public final class MainActivity extends Activity {
   cinemaToggle=new Switch(this);Switch cinema=cinemaToggle;cinema.setText("Modo Cinema · sismos M6+ e Defesa Civil");
   cinema.setTextColor(Color.WHITE);cinema.setTextSize(17);cinema.setPadding(12,10,12,10);
   cinema.setChecked(CinemaMode.enabled(this));
-  cinema.setOnCheckedChangeListener((v,checked)->Prefs.get(this).edit().putBoolean(CinemaMode.PREF,checked).apply());
+  cinemaPopup=new CinemaStatusPopup(this);
+  cinema.setOnCheckedChangeListener((v,checked)->{
+   if(CinemaMode.enabled(this)==checked)return;
+   Prefs.get(this).edit().putBoolean(CinemaMode.PREF,checked).apply();
+   if(!cinemaPopup.show(checked))Toast.makeText(this,CinemaStatusPopup.message(checked),Toast.LENGTH_SHORT).show();
+  });
   addSwitch(cinema);
   Switch remoteCinema=new Switch(this);remoteCinema.setText("Permitir que celulares vinculados controlem o Modo Cinema");
   remoteCinema.setTextColor(Color.WHITE);remoteCinema.setTextSize(17);remoteCinema.setPadding(12,10,12,10);
@@ -834,6 +839,7 @@ public final class MainActivity extends Activity {
   if(view!=null&&!value.contentEquals(view.getText()))view.setText(value);
  }
  private Switch cinemaToggle;
+ private CinemaStatusPopup cinemaPopup;
  private void update(){
   if(status==null)return;
   android.content.SharedPreferences p=Prefs.get(this);
@@ -880,7 +886,7 @@ public final class MainActivity extends Activity {
   setIfChanged(monitorBadge,enabled?(overlay?"● Monitoramento ativo":"! Sobreposição bloqueada"):"○ Monitoramento inativo");
   if(monitorBadge!=null)monitorBadge.setTextColor(enabled&&overlay?0xff75caa0:GOLD);
  }
- @Override protected void onDestroy(){TvNarration.cancel(this);TvSounds.stopPreview();endDirectVoice();if(updater!=null)updater.close();super.onDestroy();}
+ @Override protected void onDestroy(){if(cinemaPopup!=null)cinemaPopup.hide();TvNarration.cancel(this);TvSounds.stopPreview();endDirectVoice();if(updater!=null)updater.close();super.onDestroy();}
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);handler.removeCallbacks(refresh);update();handler.postDelayed(refresh,9000);}
  @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
 }
