@@ -1,10 +1,20 @@
 package top.monitorglobal.tv;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
 /**
- * Provenance and age for Civil Defense notices.
+ * Provenance and timing for Civil Defense notices.
  * Never turns a phone relay into an official CAP confirmation.
  */
 final class CivilSourceContext {
+ private static final ZoneId BRASILIA=ZoneId.of("America/Sao_Paulo");
+ private static final Locale PT_BR=Locale.forLanguageTag("pt-BR");
+ private static final DateTimeFormatter EMISSION_CLOCK=DateTimeFormatter.ofPattern("HH:mm 'BRT'",PT_BR);
+ private static final DateTimeFormatter EMISSION_DATE=DateTimeFormatter.ofPattern("dd/MM/uuuu",PT_BR);
  private CivilSourceContext(){}
 
  static String describe(DefesaCivilSp.Notice notice,long now,boolean phone,boolean replay,boolean demo){
@@ -19,9 +29,10 @@ final class CivilSourceContext {
    out.append("CAP OFICIAL · EMISSOR: ").append(notice.issuer);
   }
   if(notice.sent>0&&notice.sent<=now){
-   append(out,"EMITIDO EM "+BrDates.dateTime(notice.sent));
-   long age=(now-notice.sent)/60000;
-   append(out,age<1?"EMITIDO HÁ MENOS DE 1 MIN":"EMITIDO HÁ "+age+" MIN");
+   ZonedDateTime emission=Instant.ofEpochMilli(notice.sent).atZone(BRASILIA);
+   boolean sameDay=emission.toLocalDate().equals(Instant.ofEpochMilli(now).atZone(BRASILIA).toLocalDate());
+   String prefix=sameDay?"EMITIDO ÀS ":"EMITIDO EM "+EMISSION_DATE.format(emission)+" ÀS ";
+   append(out,prefix+EMISSION_CLOCK.format(emission));
   }else append(out,"HORÁRIO DE EMISSÃO INDISPONÍVEL");
   if(notice.expires>0){
    append(out,(notice.expires>now?"VALIDADE INFORMADA ATÉ ":"VALIDADE ENCERRADA EM ")+BrDates.dateTime(notice.expires));
