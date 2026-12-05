@@ -25,13 +25,54 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install 'shapely==2.1.2' 'pyproj==3.7.2'
       - run: python -m unittest discover -s tests/unit -p test_defesa_civil_sp.py
-      - run: python tools/update-defesa-civil-sp.py
+      - name: Collect CAP data, retrying transient failures
+        run: |
+          if ! timeout 75s python tools/update-defesa-civil-sp.py; then
+            echo "::warning::First CAP collection failed; retrying once"
+            sleep 5
+            timeout 75s python tools/update-defesa-civil-sp.py
+          fi
       - name: Publish official CAP snapshot
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/defesa-civil-sp.json data/defesa-civil-br.json
           git diff --cached --quiet && exit 0
-          git commit -m 'Refresh official Defesa Civil alerts for São Paulo'
+          git commit -m 'Refresh official Defesa Civil alerts for Brazil and São Paulo'
           git pull --rebase origin main
           git push origin HEAD:main
+      - name: Verify the public national feed used by Android
+        env:
+          CAP_PUBLIC_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/data/defesa-civil-br.json
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.request
+          from pathlib import Path
+
+          expected = json.loads(Path("data/defesa-civil-br.json").read_text())["checkedAt"]
+          for attempt in range(8):
+              minute = int(time.time() // 60)
+              url = f"{os.environ['CAP_PUBLIC_URL']}?minute={minute}"
+              try:
+                  with urllib.request.urlopen(url, timeout=5) as response:
+                      snapshot = json.load(response)
+                  now = int(time.time() * 1000)
+                  checked = snapshot["checkedAt"]
+                  updated = snapshot["updatedAt"]
+                  if (snapshot.get("version") == 1 and snapshot.get("scope") == "BRASIL"
+                          and isinstance(snapshot.get("alerts"), list)
+                          and expected <= checked and -60_000 <= now - checked <= 900_000
+                          and 0 < updated <= checked + 60_000):
+                      print(f"Public CAP snapshot verified (age {(now - checked) // 1000}s)")
+                      break
+                  print("Public CAP snapshot has not caught up or failed validation")
+              except (OSError, ValueError, KeyError, TypeError) as error:
+                  print(f"Public CAP check failed: {error}")
+              if attempt < 7:
+                  time.sleep(10)
+          else:
+              raise SystemExit("Public CAP snapshot did not become fresh")
+          PY
