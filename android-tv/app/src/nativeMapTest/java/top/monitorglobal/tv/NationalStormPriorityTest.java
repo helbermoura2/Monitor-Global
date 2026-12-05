@@ -10,6 +10,35 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=35)
 public class NationalStormPriorityTest {
  private static final long NOW=1800000000000L;
+ private JSONObject metar(String station,double lon,double lat,long age,String weather)throws Exception{
+  return new JSONObject().put("icaoId",station).put("lon",lon).put("lat",lat)
+   .put("obsTime",(NOW-age)/1000).put("wxString",weather);
+ }
+ @Test public void observationsKeepCoverageAndEvidenceDistinct()throws Exception{
+  BrazilGeoStates states=BrazilGeoStates.load(org.robolectric.RuntimeEnvironment.getApplication());
+  assertNotNull(states);
+  List<NationalStormClient.Observation> observations=NationalStormClient.metar(new JSONArray()
+   .put(metar("SBCT",-49.17,-25.53,60000,"+TSRAGR"))
+   .put(metar("SBMQ",-51.07,.05,60000,"-RA VCTS"))
+   .put(metar("SBPJ",-48.36,-10.29,60000,"TS VCSH"))
+   .put(metar("SBSP",-46.66,-23.63,60000,"SHGS"))
+   .put(metar("SBRJ",-43.16,-22.91,61*60000,"TSGR"))
+   .put(metar("SBCY",-56.12,-15.65,10*60000,"TS"))
+   .put(metar("SBCY",-56.12,-15.65,60000,"RA")),NOW,states);
+  Map<String,NationalStormClient.Phenomenon> byState=new HashMap<>();
+  for(NationalStormClient.Observation item:observations)byState.put(item.state.uf,item.kind);
+  assertEquals(Map.of("PR",NationalStormClient.Phenomenon.HAIL,"AP",NationalStormClient.Phenomenon.VICINITY_THUNDER,
+   "TO",NationalStormClient.Phenomenon.THUNDER),byState);
+  JSONObject glm=new JSONObject().put("version",1).put("source","NOAA GOES-19 GLM")
+   .put("resolution",.25).put("files",44).put("expected",45).put("start",NOW-16*60000).put("end",NOW-60000)
+   .put("cells",new JSONArray().put(new JSONArray().put(-49.125).put(-25.625).put(4))
+    .put(new JSONArray().put(-49.125).put(-25.375).put(11)));
+  List<NationalStormClient.Observation> lightning=NationalStormClient.lightning(glm,NOW,states);
+  assertEquals(1,lightning.size());
+  assertEquals(11,lightning.get(0).count);
+  assertEquals(NationalStormClient.Phenomenon.LIGHTNING,lightning.get(0).kind);
+  assertTrue(NationalStormClient.lightning(glm,NOW+60*60000,states).isEmpty());
+ }
  private NationalStormClient.Pair pair(String name,double west){
   return new NationalStormClient.Pair(name,"decea",NOW-600000,NOW-1200000,new double[]{west,-25,west+3,-20});
  }

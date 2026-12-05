@@ -13,6 +13,9 @@ import org.json.*;
 /** The shared national service selects candidates only. Decode two observed INPE files locally. */
 final class NationalStormClient implements AutoCloseable {
  static final String CATALOG="https://black-sky-9ba0.terrestre.workers.dev/national-weather-monitor";
+ static final String LIGHTNING="https://raw.githubusercontent.com/helbermoura2/Monitor-Global/main/data/goes-19-lightning.json";
+ static final String METAR="https://aviationweather.gov/api/data/metar?bbox=-35,-75,6,-28&format=json";
+ static final long LIGHTNING_MAX_AGE=35*60000L;
  static final String STAC="https://data.inpe.br/bdc/stac/v1/search";
  static final String COLLECTION="br-weather-radar-cappi-1";
  static final class Pair {
@@ -64,6 +67,93 @@ final class NationalStormClient implements AutoCloseable {
   if(urls[0]==null||urls[1]==null||urls[0].equals(urls[1]))throw new JSONException("Par de arquivos indisponível");return urls;
  }
  private String readText(String url,int limit,long deadline)throws Exception{return new String(reader.read(url,limit,deadline),StandardCharsets.UTF_8);}
+ enum Phenomenon { LIGHTNING, THUNDER, VICINITY_THUNDER, HAIL }
+ static final class Observation {
+  final double lon,lat;
+  final long start,end;
+  final int count;
+  final BrazilGeoStates.State state;
+  final Phenomenon kind;
+  final String station;
+  Observation(double lon,double lat,long start,long end,int count,BrazilGeoStates.State state,Phenomenon kind,String station){
+   this.lon=lon;this.lat=lat;this.start=start;this.end=end;this.count=count;this.state=state;this.kind=kind;this.station=station;
+  }
+  boolean fresh(long now){return end<=now&&now-end<=(kind==Phenomenon.LIGHTNING?LIGHTNING_MAX_AGE:60*60000L);}
+  String title(){
+   switch(kind){
+    case HAIL:return "GRANIZO REGISTRADO";
+    case THUNDER:return "TROVOADA REGISTRADA";
+    case VICINITY_THUNDER:return "TROVOADA NAS PROXIMIDADES";
+    default:return "RAIOS DETECTADOS";
+   }
+  }
+ }
+ List<Observation> observations(long now){
+  BrazilGeoStates states=BrazilGeoStates.load(context);
+  if(states==null)return Collections.emptyList();
+  List<Observation> out=new ArrayList<>();
+  try{out.addAll(metar(new JSONArray(readText(METAR,300000,SystemClock.elapsedRealtime()+10000)),now,states));}
+  catch(Exception unavailable){}
+  try{out.addAll(lightning(new JSONObject(readText(LIGHTNING,900000,SystemClock.elapsedRealtime()+10000)),now,states));}
+  catch(Exception unavailable){}
+  return out;
+ }
+ static List<Observation> metar(JSONArray rows,long now,BrazilGeoStates states){
+  if(rows.length()>600)return Collections.emptyList();
+  Map<String,Observation> byStation=new TreeMap<>();
+  for(int i=0;i<rows.length();i++){
+   JSONObject row=rows.optJSONObject(i);
+   if(row==null)continue;
+   String station=row.optString("icaoId");
+   if(!station.matches("S[BDNSW][A-Z]{2}"))continue;
+   long seconds=row.optLong("obsTime",0);
+   if(seconds<now/1000-3600||seconds>now/1000)continue;
+   double lon=row.optDouble("lon"),lat=row.optDouble("lat");
+   if(!Double.isFinite(lon)||!Double.isFinite(lat))continue;
+   BrazilGeoStates.State state=states.fromCoordinates(lon,lat);
+   if(state==null)continue;
+   long at=seconds*1000;
+   Observation previous=byStation.get(station);
+   if(previous!=null&&previous.end>at)continue;
+   Phenomenon kind=metarPhenomenon(row.optString("wxString"));
+   // A newer report without the phenomenon supersedes an older report at the same station.
+   byStation.put(station,new Observation(lon,lat,at,at,0,state,kind,station));
+  }
+  List<Observation> out=new ArrayList<>();
+  for(Observation observation:byStation.values())if(observation.kind!=null)out.add(observation);
+  return out;
+ }
+ private static Phenomenon metarPhenomenon(String weather){
+  Phenomenon result=null;
+  for(String token:weather.trim().split("\\s+")){
+   if(token.matches("[+-]?(TS|SH)?(?:DZ|RA|SN|SG|IC|PL|GR|GS|UP)*GR(?:DZ|RA|SN|SG|IC|PL|GR|GS|UP)*"))return Phenomenon.HAIL;
+   if(token.matches("[+-]?TS(?:DZ|RA|SN|SG|IC|PL|GS|UP)*"))result=Phenomenon.THUNDER;
+   else if(token.equals("VCTS")&&result==null)result=Phenomenon.VICINITY_THUNDER;
+  }
+  return result;
+ }
+ static List<Observation> lightning(JSONObject root,long now,BrazilGeoStates states){
+  long start=root.optLong("start",0),end=root.optLong("end",0);
+  JSONArray cells=root.optJSONArray("cells");
+  if(root.optInt("version")!=1||!"NOAA GOES-19 GLM".equals(root.optString("source"))||
+    root.optDouble("resolution")!=.25||root.optInt("expected")!=45||
+    root.optInt("files")<38||root.optInt("files")>45||start<=0||end>now||
+    now-end>LIGHTNING_MAX_AGE||end-start<11*60000L||end-start>16*60000L||
+    cells==null||cells.length()>8000)return Collections.emptyList();
+  Map<String,Observation> byState=new TreeMap<>();
+  for(int i=0;i<cells.length();i++){
+   JSONArray cell=cells.optJSONArray(i);
+   if(cell==null||cell.length()!=3)continue;
+   double lon=cell.optDouble(0),lat=cell.optDouble(1);
+   int count=cell.optInt(2,0);
+   if(!Double.isFinite(lon)||!Double.isFinite(lat)||lon< -75||lon> -28||lat< -35||lat>6||count<=0)continue;
+   BrazilGeoStates.State state=states.fromCoordinates(lon,lat);
+   if(state==null)continue;
+   Observation previous=byState.get(state.uf);
+   if(previous==null||count>previous.count)byState.put(state.uf,new Observation(lon,lat,start,end,count,state,Phenomenon.LIGHTNING,""));
+  }
+  return new ArrayList<>(byState.values());
+ }
  static final class Risk {
   final double lat,lon;final int score;final boolean hail;final long at;final String models;
   Risk(double lat,double lon,int score,boolean hail,long at,String models){
@@ -204,7 +294,7 @@ final class NationalStormClient implements AutoCloseable {
  private static final class Network implements Reader{
   private volatile boolean closed;private volatile HttpURLConnection active;
   public byte[] read(String address,int limit,long deadline)throws Exception{
-   URI u=URI.create(address);if(closed||Thread.currentThread().isInterrupted()||!"https".equals(u.getScheme())||u.getPort()!=-1||u.getUserInfo()!=null||u.getFragment()!=null||!(address.equals(CATALOG)||"data.inpe.br".equals(u.getHost())&&(u.getPath().equals("/bdc/stac/v1/search")||u.getQuery()==null&&u.getRawPath().matches("/bdc/data/br-weather-radar-cappi/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,64}/cappi/cappi3km_nc/[0-9]{4}/[0-9]{2}/cappi3km_[0-9]{12}[.]nc"))))throw new IOException("Fonte inválida");
+   URI u=URI.create(address);if(closed||Thread.currentThread().isInterrupted()||!"https".equals(u.getScheme())||u.getPort()!=-1||u.getUserInfo()!=null||u.getFragment()!=null||!(address.equals(CATALOG)||address.equals(LIGHTNING)||address.equals(METAR)||"data.inpe.br".equals(u.getHost())&&(u.getPath().equals("/bdc/stac/v1/search")||u.getQuery()==null&&u.getRawPath().matches("/bdc/data/br-weather-radar-cappi/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,64}/cappi/cappi3km_nc/[0-9]{4}/[0-9]{2}/cappi3km_[0-9]{12}[.]nc"))))throw new IOException("Fonte inválida");
    long remaining=deadline-SystemClock.elapsedRealtime();if(remaining<=0)throw new IOException("Tempo esgotado");
    HttpURLConnection c=(HttpURLConnection)u.toURL().openConnection();active=c;c.setInstanceFollowRedirects(false);c.setConnectTimeout((int)Math.min(5000,remaining));c.setReadTimeout((int)Math.min(address.equals(CATALOG)?65000:8000,remaining));c.setRequestProperty("User-Agent","ArgosOrbisTV/"+BuildConfig.VERSION_NAME);
    try{if(closed||c.getResponseCode()!=200||c.getContentLengthLong()>limit)throw new IOException("Fonte indisponível");ByteArrayOutputStream out=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>deadline||out.size()+n>limit)throw new IOException("Limite de leitura");out.write(buf,0,n);}}return out.toByteArray();}finally{active=null;c.disconnect();}

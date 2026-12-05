@@ -11,7 +11,7 @@ import java.util.Locale;
  * Informational banners stay silent and preserve the existing timers.
  */
 final class TvBroadcastInfoView extends View {
- static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6,STORM_FORECAST=7;
+ static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6,STORM_FORECAST=7,WEATHER_OBSERVATION=8;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Typeface brand,data;
  private final int kind,accent,foreground,background;
@@ -60,7 +60,7 @@ final class TvBroadcastInfoView extends View {
   brentSession=brent==null?closedBrentOrUnknown():brent.session;dollarSession=dollar==null?MarketState.unknown():dollar.session;
   this.satellite=satellite;this.satelliteStatus=status==null?"":status;this.demo=demo;
   this.mapBelow=Prefs.get(c).getBoolean("themeTop",false);
-  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||kind==CIVIL_ALERT||(kind==WEATHER||kind==RAIN)&&!Prefs.get(c).getBoolean("weatherSatellite",true)?0:weatherInsetDp(c);
+  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||kind==CIVIL_ALERT||(kind==WEATHER_OBSERVATION&&satellite==null)||(kind==WEATHER||kind==RAIN)&&!Prefs.get(c).getBoolean("weatherSatellite",true)?0:weatherInsetDp(c);
   brand=OledNewsChrome.titleFont(null);
   data=OledNewsChrome.regularFont();
   accent=Color.parseColor(Prefs.get(c).getInt("themeVersion",0)<2?"#38bdf8":Prefs.get(c).getString("themeAccent","#38bdf8"));
@@ -132,6 +132,7 @@ final class TvBroadcastInfoView extends View {
  /** All voice status results reuse the SAME official seismic broadcast geometry. */
  private android.text.StaticLayout dailyWeatherText;
  private InfraredPlan.Scope forecastScope;
+ private boolean satelliteLightning;
  private Path forecastStateLines;
  static TvBroadcastInfoView dailyWeather(Context c,String title,String detail){
   return weatherText(voiceStatus(c,title,detail),title,detail);
@@ -142,6 +143,21 @@ final class TvBroadcastInfoView extends View {
   view.forecastScope=scope;
   weatherText(view,title,detail);
   view.setContentDescription(view.ticker+(radar==null?" · Sem imagem recente no ponto":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
+  return view;
+ }
+ static TvBroadcastInfoView weatherObservation(Context c,NationalStormClient.Observation point,
+                                            InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar){
+  TvBroadcastInfoView view=new TvBroadcastInfoView(c,WEATHER_OBSERVATION,null,null,null,null,radar,null,false);
+  view.forecastScope=scope;
+  view.satelliteLightning=point.kind==NationalStormClient.Phenomenon.LIGHTNING;
+  String title=point.title()+" · "+point.state.uf;
+  String detail=view.satelliteLightning
+   ?point.state.name+" · "+BrDates.time(point.start)+" a "+BrDates.time(point.end)
+    +"\n"+point.count+(point.count==1?" detecção":" detecções")+" na área · NOAA GOES-19"
+   :point.state.name+" · "+point.station+" · "+BrDates.time(point.end)+"\nBoletim de observação METAR";
+  weatherText(view,title,detail);
+  view.ticker=title+" · "+detail.replace('\n',' ');
+  view.setContentDescription(view.ticker);
   return view;
  }
  private static TvBroadcastInfoView weatherText(TvBroadcastInfoView view,String title,String detail){
@@ -347,7 +363,7 @@ final class TvBroadcastInfoView extends View {
   if(kind==RAIN)drawRain(c,elapsed);
   else if(kind==WEATHER)drawWeather(c,elapsed);
   else if(kind==BRENT)drawBrent(c,elapsed);
-  else if(kind==VOICE_STATUS||kind==STORM_FORECAST)drawVoiceStatus(c,elapsed);
+  else if(kind==VOICE_STATUS||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION)drawVoiceStatus(c,elapsed);
   else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed);
   else drawSatelliteNews(c,frame);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,TvEffectsController.wet(rain),TvEffectsController.storm(rain,weather));
@@ -465,7 +481,8 @@ final class TvBroadcastInfoView extends View {
   civilEdgeSweep(c,elapsed);
  }
  private void drawVoiceStatus(Canvas c,long elapsed){
-  eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
+  if(kind==WEATHER_OBSERVATION)eventCategory(c,"OBSERVADO",satelliteLightning?"GOES-19":"METAR");
+  else eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
   if(dailyWeatherText!=null){
    label(c,voiceTitle,170,52,23,foreground,brand,650);
    c.save();c.translate(170,56);dailyWeatherText.draw(c);c.restore();
@@ -520,7 +537,8 @@ final class TvBroadcastInfoView extends View {
   return WeatherSatelliteSequence.displayFrame(frame,Math.max(0,now-mapFrameStart),System.currentTimeMillis());
  }
  private void drawMap(Canvas c,WeatherSatelliteClient.Frame displayed,long now){
-  if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST))return;
+  if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION))return;
+  if(kind==WEATHER_OBSERVATION&&displayed==null)return;
   float sx=getWidth()/960f,sy=getHeight()/(126f+mapSpace);if(sx<=0||sy<=0)return;
   int placement=MapInset.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full());
   int save=mapReveal<1?c.saveLayerAlpha(0,0,200,250,Math.round(255*mapReveal)):c.save();
@@ -540,7 +558,7 @@ final class TvBroadcastInfoView extends View {
    label(c,displayed.storm.movement()+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
    label(c,displayed.storm.hailPossible()?"GRANIZO POSSÍVEL · NÃO CONFIRMADO":"INPE · deslocamento observado",8,232,8,0xffd3d7da,data,184);
   }else if(forecastScope!=null){
-   label(c,"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
+   label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
   }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
