@@ -297,7 +297,7 @@ public class PhoneActivity extends Activity {
   if(tab.equals("home")&&homeCity.id.equals(PhoneLocalWeather.DEFAULT.id)&&snapshot!=null){
    WeatherForecast.Summary weather=snapshot.weather;RainForecast.Summary rain=snapshot.rain;
    if(weather!=null&&weather.expiresAt>now)
-    space(body,text("Liberdade · "+PhoneWeatherReading.skyLabel(weather,now)+" · "+weather.temperatureValue,14,MUTED,4),8);
+    space(body,text("Liberdade · "+PhoneWeatherReading.skyLabel(weather,now)+" · "+weather.temperatureValue+" · "+weather.humidity,14,MUTED,4),8);
    if(rain!=null&&rain.expiresAt>now)space(body,text(rain.title,14,MUTED,4),5);
   }
   if(tab.equals("home"))space(body,button("Ver previsão e mapas",()->go("weather")),8);

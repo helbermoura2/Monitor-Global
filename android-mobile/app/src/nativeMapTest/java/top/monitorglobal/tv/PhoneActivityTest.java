@@ -230,7 +230,7 @@ public class PhoneActivityTest {
  @Test public void foregroundRefreshPreservesTheCurrentScrollPosition(){
   PhoneRepository.Snapshot fixture=data();List<Alert> list=new ArrayList<>();for(int i=0;i<8;i++){Alert a=new Alert("q"+i,"earthquake","v","M5,4 · Região de Kathmandu, Nepal","","earthquake",1800000000000L,1800000000000L,true);a.magnitude=5.4;a.depth=12;a.source="EXEMPLO";list.add(a);}PhoneRepository.Snapshot longer=new PhoneRepository.Snapshot(list,fixture.weather,fixture.rain,fixture.refreshedAt,fixture.feedStatus,fixture.weatherStatus,fixture.rainStatus,false,true,true);
   activity.applySnapshot(longer);layout();Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();ScrollView first=scroll(root());assertNotNull(first);assertTrue("visible phone content must be attached",first.isAttachedToWindow());first.scrollTo(0,150);int position=first.getScrollY();assertTrue(position>0);
-  activity.applySnapshot(longer);layout();Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertTrue(scroll(root()).isAttachedToWindow());assertEquals(position,scroll(root()).getScrollY());
+  activity.applySnapshot(longer);layout();Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertSame(first,scroll(root()));assertTrue(first.isAttachedToWindow());assertEquals(position,first.getScrollY());
  }
  @Test public void rainPreviewLivesUnderWeatherAndKeepsTheSameViewOnRefresh()throws Exception{
   activity.applySnapshot(data());root().findViewWithTag("tab-weather").performClick();root().findViewWithTag("open-rain").performClick();layout();assertTrue(root().findViewWithTag("tab-weather").isSelected());assertNotNull(root().findViewWithTag("open-weather"));
