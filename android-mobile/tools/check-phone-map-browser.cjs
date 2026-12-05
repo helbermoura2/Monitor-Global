@@ -68,9 +68,17 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   assert.equal(await page.locator('.brazil-satellite-control').count(),1,'retomar não duplica os controles');
   await page.locator('.brazil-satellite-control summary').click();
   await page.evaluate(()=>{window.__mapSelected=null;window.__mapInjected=false;window.MonitorMapBridge={selectEvent(id){window.__mapSelected=id;}};window.MonitorMap.setEvents([{id:'map-test',kind:'earthquake',title:'M6,0 · Exemplo <img src=x onerror="window.__mapInjected=true">',longitude:85,latitude:27}]);});
-  await page.locator('.marker').click();await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
-  await page.waitForFunction(()=>window.__mapSelected==='map-test',null,{timeout:5000});assert.equal(await page.locator('.maplibregl-popup img').count(),0);assert.equal(await page.evaluate(()=>window.__mapInjected),false);
+  await page.locator('.marker').click();
+  assert.equal(await page.locator('#event-sheet-title').evaluate(el=>el===document.activeElement),true);
+  await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
+  await page.waitForFunction(()=>window.__mapSelected==='map-test',null,{timeout:5000});assert.equal(await page.locator('#event-sheet img').count(),0);assert.equal(await page.evaluate(()=>window.__mapInjected),false);
   await page.screenshot({path:path.join(output,'map-ready.png')});
+  await page.locator('#event-sheet-close').click();
+  await page.getByRole('button',{name:'Só mapa',exact:true}).click();
+  assert.equal(await page.locator('.argos-map-filters').isVisible(),false);
+  assert.equal(await page.locator('.maplibregl-ctrl-attrib').isVisible(),true);
+  await page.getByRole('button',{name:'Mostrar controles'}).click();
+  assert.equal(await page.locator('.argos-map-filters').isVisible(),true);
   // Informational/closed tsunami bulletins belong in history, never among active map alerts.
   await page.evaluate(()=>{
    const base={title:'Boletim de teste',longitude:-47,latitude:-15,eventTime:Date.now(),source:'PTWC'};
@@ -138,10 +146,41 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.getByRole('button',{name:'2 eventos próximos · ver registros'}).click();
   await page.getByRole('button',{name:'Abrir registro · Segundo sismo em SP'}).click();
   await page.waitForFunction(()=>window.__mapSelected==='sp-two');
-  await page.locator('.maplibregl-popup-close-button').click();
+  await page.locator('#event-sheet-close').click();
   await page.mouse.click(246,370);
   await page.getByRole('button',{name:'Abrir registro · Primeiro sismo em SP'}).click();
   await page.waitForFunction(()=>window.__mapSelected==='sp-one');
+  await page.locator('#event-sheet-expand').click();
+  assert.equal(await page.locator('#event-sheet-expand').getAttribute('aria-expanded'),'true');
+  const groupMarker=await page.locator('.marker.cluster').elementHandle();
+  const previousPosition=await groupMarker.boundingBox();
+  await page.evaluate(()=>{
+   const base={kind:'earthquake',longitude:-46.635,latitude:-23.555};
+   MonitorMap.setEvents([
+    {...base,id:'sp-one',title:'Primeiro sismo em SP',magnitude:2.1},
+    {...base,id:'sp-two',title:'Segundo sismo em SP',magnitude:2.8},
+    {...base,id:'br-new',title:'Novo sismo no Brasil',longitude:-50,latitude:-25,magnitude:3.2}
+   ]);
+  });
+  assert.equal(await groupMarker.evaluate(el=>el.isConnected),true);
+  assert.deepEqual(await groupMarker.boundingBox(),previousPosition);
+  assert.equal(await page.locator('#event-sheet-expand').getAttribute('aria-expanded'),'true');
+  await page.locator('#event-sheet-close').click();
+  await page.setViewportSize({width:320,height:640});
+  await page.evaluate(()=>{
+   document.documentElement.style.fontSize='23px';
+   const event={id:'long-title',kind:'earthquake',title:'M5,0 · '+('LocalidadeExtremamenteLonga'.repeat(10)),longitude:-46.635,latitude:-23.555};
+   MonitorMap.setEvents([event]);MonitorMap.focus(event);
+  });
+  await page.locator('.marker').click();
+  await page.waitForFunction(()=>{
+   const sheet=document.getElementById('event-sheet'),content=document.getElementById('event-sheet-content');
+   const bounds=sheet.getBoundingClientRect();
+   return !sheet.hidden&&bounds.left>=0&&bounds.right<=innerWidth&&content.scrollWidth<=content.clientWidth+1;
+  });
+  await page.locator('#event-sheet-title').press('Escape');
+  assert.equal(await page.locator('#event-sheet').isVisible(),false);
+  await page.setViewportSize({width:412,height:740});
   assert.deepEqual(unexpected,[],'nenhuma rede fora dos recursos controlados');assert.deepEqual(errors,[],'sem erros JavaScript, CSP ou worker');
   // A missing optional module must leave explicit feedback, rather than silently show only the basemap.
   await page.addInitScript(()=>Object.defineProperty(window,'BrazilSatellite',{get:()=>undefined,set:()=>{},configurable:true}));

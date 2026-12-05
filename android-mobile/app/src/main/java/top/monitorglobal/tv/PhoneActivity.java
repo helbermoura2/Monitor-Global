@@ -24,7 +24,15 @@ public class PhoneActivity extends Activity {
  private final LinkedHashMap<String,Integer> scrollPositions=new LinkedHashMap<>(16,.75f,true);private ScrollView visibleScroll;private String displayedRoute="";
  private LinearLayout root,header,navigation;private FrameLayout content;private TextView status;private String shownSection="";
  private SiteEventImage siteImage;
- private boolean hourlyRainExpanded,severeRequested;
+ private Button severeOfficialStatus;
+ private boolean hourlyRainExpanded,severeRequested,radarRequested,severeModeOpen;
+ private PhoneLocalWeather.City homeCity=PhoneLocalWeather.DEFAULT;
+ private List<PhoneLocalWeather.City> municipalityCatalog;
+ private ExecutorService localityWorker;
+ private PhoneLocalWeather.Forecast localForecast;
+ private long localForecastNextCheck;
+ private int localForecastRequest;
+ private boolean localForecastLoading;
  private android.app.AlertDialog quakeVolumeDialog;
  private DefesaCivilSp civilAlerts;
  private DefesaCivilBr nationalCapAlerts;
@@ -37,12 +45,12 @@ public class PhoneActivity extends Activity {
  private PhoneCinemaControl cinemaControl;private WeatherBriefingClient briefing;private PhoneMapView map,rainMap,brazilMap;private PhoneUpdater updater;private ExecutorService worker;private SharedPreferences cache;
  private String tab="home",returnTab="home",mapFilter="all",quakeRegion="all",settingsReturnTab="more",advancedReturnTab="more",mapReturnTab="sismos";private Alert selected,mappedEvent;
  private boolean active,destroyed,refreshing,centralRequested,forecastRequested,weeklyRequested,weeklyVisible,focusMappedEvent,detailLoading,dailyExpanded,mapFiltersExpanded;private long nextDetailAttempt,nextDailyAttempt;private int generation;
- private final Runnable pulse=new Runnable(){public void run(){if(!active||destroyed)return;refresh(false);if(selected==null&&(tab.equals("notices")||tab.equals("home")))refreshCivilAlerts(false);if(selected==null&&tab.equals("home"))refreshDailyRain();main.postDelayed(this,60000);}};
+ private final Runnable pulse=new Runnable(){public void run(){if(!active||destroyed)return;refresh(false);if(selected==null&&(tab.equals("notices")||tab.equals("home")||tab.equals("brazil")&&severeModeOpen))refreshCivilAlerts(false);if(selected==null&&(tab.equals("home")||tab.equals("weather")))refreshLocalForecast(false);main.postDelayed(this,60000);}};
 
  protected PhoneRepository createRepository(){return new PhoneRepository();}
  protected boolean automaticRefresh(){return true;}
  @Override public void onCreate(Bundle saved){
-  super.onCreate(saved);if(automaticRefresh())briefing=new WeatherBriefingClient(this,()->{if(active&&!destroyed)render();});brand=loadBrand();cache=getSharedPreferences("monitor-phone",MODE_PRIVATE);repository=createRepository();
+  super.onCreate(saved);if(automaticRefresh())briefing=new WeatherBriefingClient(this,()->{if(active&&!destroyed)refreshSections(LiveData.BRIEFING);});brand=loadBrand();cache=getSharedPreferences("monitor-phone",MODE_PRIVATE);homeCity=PhoneLocalWeather.restore(cache.getString("homeCity",""));repository=createRepository();
   try{repository.importCache(cache.getString("snapshot",""),System.currentTimeMillis());}catch(RuntimeException ignored){}
   snapshot=repository.snapshot(System.currentTimeMillis());
   if(saved!=null){weatherBriefDate=saved.getString("weatherBriefDate","");weatherBriefMessage=saved.getString("weatherBriefMessage","");hourlyRainExpanded=saved.getBoolean("hourlyRainExpanded");tab=saved.getString("tab","home");returnTab=saved.getString("returnTab","home");mapFilter=saved.getString("mapFilter","all");quakeRegion=saved.getString("quakeRegion","all");settingsReturnTab=saved.getString("settingsReturnTab","more");advancedReturnTab=saved.getString("advancedReturnTab","more");mapReturnTab=saved.getString("mapReturnTab","sismos");if(mapReturnTab.equals("map"))mapReturnTab="sismos";ArrayList<String> keys=saved.getStringArrayList("scrollKeys");ArrayList<Integer> positions=saved.getIntegerArrayList("scrollPositions");if(keys!=null&&positions!=null)for(int i=0;i<Math.min(64,Math.min(keys.size(),positions.size()));i++)scrollPositions.put(keys.get(i),Math.max(0,positions.get(i)));try{String record=saved.getString("selected","");if(!record.isEmpty())selected=AlertCodec.read(new org.json.JSONObject(record));String mapped=saved.getString("mappedEvent","");if(!mapped.isEmpty()){mappedEvent=AlertCodec.read(new org.json.JSONObject(mapped));focusMappedEvent=true;}}catch(org.json.JSONException ignored){}}
@@ -82,21 +90,51 @@ public class PhoneActivity extends Activity {
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();}
  @Override protected void onStart(){super.onStart();PhonePlaceAlerts.sync(this);PhoneWeatherBriefJob.sync(this);active=true;generation++;if(map!=null&&selected==null&&tab.equals("map"))map.resume();if(rainMap!=null&&selected==null&&tab.equals("rain"))rainMap.resume();if(brazilMap!=null&&selected==null&&tab.equals("brazil"))brazilMap.resume();if(automaticRefresh())main.post(pulse);}
  @Override protected void onStop(){if(quakeVolumeDialog!=null)quakeVolumeDialog.dismiss();rememberScroll();if(siteImage!=null){siteImage.cancel();siteImage=null;}active=false;generation++;refreshing=false;detailLoading=false;nextDetailAttempt=nextDailyAttempt=0;main.removeCallbacks(pulse);if(repository!=null)repository.cancel();if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();if(briefing!=null)briefing.pause();super.onStop();}
- @Override protected void onDestroy(){destroyed=true;active=false;if(cinemaControl!=null)cinemaControl.close();if(updater!=null)updater.close();if(briefing!=null)briefing.close();generation++;main.removeCallbacksAndMessages(null);if(repository!=null)repository.close();if(worker!=null)worker.shutdownNow();if(map!=null){map.close();map=null;}if(rainMap!=null){rainMap.close();rainMap=null;}if(brazilMap!=null){brazilMap.close();brazilMap=null;}clearFlags();super.onDestroy();}
+ @Override protected void onDestroy(){destroyed=true;active=false;if(cinemaControl!=null)cinemaControl.close();if(updater!=null)updater.close();if(briefing!=null)briefing.close();generation++;main.removeCallbacksAndMessages(null);if(repository!=null)repository.close();if(worker!=null)worker.shutdownNow();if(localityWorker!=null)localityWorker.shutdownNow();if(map!=null){map.close();map=null;}if(rainMap!=null){rainMap.close();rainMap=null;}if(brazilMap!=null){brazilMap.close();brazilMap=null;}clearFlags();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle out){rememberScroll();out.putString("weatherBriefDate",weatherBriefDate);out.putString("weatherBriefMessage",weatherBriefMessage);out.putBoolean("hourlyRainExpanded",hourlyRainExpanded);out.putString("tab",tab);out.putString("returnTab",returnTab);out.putString("mapFilter",mapFilter);out.putString("quakeRegion",quakeRegion);out.putString("mapReturnTab",mapReturnTab);out.putString("settingsReturnTab",settingsReturnTab);out.putString("advancedReturnTab",advancedReturnTab);if(mappedEvent!=null)try{out.putString("mappedEvent",AlertCodec.write(mappedEvent).toString());}catch(org.json.JSONException ignored){}out.putStringArrayList("scrollKeys",new ArrayList<>(scrollPositions.keySet()));out.putIntegerArrayList("scrollPositions",new ArrayList<>(scrollPositions.values()));if(selected!=null)try{out.putString("selected",AlertCodec.write(selected).toString());}catch(org.json.JSONException ignored){}super.onSaveInstanceState(out);}
  private void refresh(boolean force){
+  if(force&&selected==null&&(tab.equals("home")||tab.equals("weather")))refreshLocalForecast(true);
   if(!active||destroyed||refreshing)return;refreshing=true;status.setText("Atualizando dados…");final int token=generation;
   if(worker==null)worker=Executors.newSingleThreadExecutor();worker.execute(()->{
    try{PhoneRepository.Snapshot next=force?repository.refresh(System.currentTimeMillis(),true):repository.refresh(System.currentTimeMillis());String raw=repository.exportCache();main.post(()->{if(!active||destroyed||generation!=token)return;refreshing=false;if(force)nextDetailAttempt=0;cache.edit().putString("snapshot",raw).apply();applySnapshot(next);});}
    catch(RuntimeException e){main.post(()->{if(!active||destroyed||generation!=token)return;refreshing=false;applySnapshot(repository.snapshot(System.currentTimeMillis()));status.setText("Não foi possível atualizar agora. Tente novamente.");});}
   });
  }
- void applySnapshot(PhoneRepository.Snapshot next){snapshot=next;if(briefing!=null&&active){briefing.prefetch("hourly",next.weather,null);}if(selected!=null)for(Alert latest:next.events)if(latest.id.equals(selected.id)){selected=latest.copy();break;}render();}
+ private enum LiveData { SNAPSHOT, LOCAL, CIVIL, DAILY_RAIN, BRIEFING }
+ private final java.util.EnumMap<LiveData,List<Runnable>> liveSections=new java.util.EnumMap<>(LiveData.class);
+ private LinearLayout liveSection(LinearLayout parent,LiveData source,java.util.function.Consumer<LinearLayout> draw){
+  LinearLayout section=new LinearLayout(this);
+  section.setOrientation(LinearLayout.VERTICAL);
+  parent.addView(section,new LinearLayout.LayoutParams(-1,-2));
+  liveSections.computeIfAbsent(source,key->new ArrayList<>()).add(()->{
+   section.removeAllViews();
+   draw.accept(section);
+  });
+  draw.accept(section);
+  return section;
+ }
+ private void refreshSections(LiveData source){
+  if(destroyed)return;
+  List<Runnable> sections=liveSections.get(source);
+  if(sections!=null)for(Runnable update:sections)update.run();
+ }
+ void applySnapshot(PhoneRepository.Snapshot next){
+  snapshot=next;
+  if(briefing!=null&&active)briefing.prefetch("hourly",next.weather,null);
+  updateStatus();
+  if(selected!=null)return;
+  if(tab.equals("map"))updateSeismicMapEvents();
+  if(tab.equals("weather"))requestDetails(false);
+  if(tab.equals("history")&&dailyExpanded)requestDetails(true);
+  refreshSections(LiveData.SNAPSHOT);
+  if(homeCity.id.equals(PhoneLocalWeather.DEFAULT.id))refreshSections(LiveData.LOCAL);
+  refreshSections(LiveData.BRIEFING);
+ }
  private void rememberScroll(){if(visibleScroll==null||displayedRoute.isEmpty())return;scrollPositions.put(displayedRoute,visibleScroll.getScrollY());while(scrollPositions.size()>64)scrollPositions.remove(scrollPositions.keySet().iterator().next());}
  private boolean climateTheme(){return selected==null&&(tab.equals("weather")||tab.equals("rain")||tab.equals("brazil"));}
  private void render(){
   if(content==null||destroyed)return;
-  boolean oled=climateTheme();root.setBackgroundColor(oled?0xff000000:BACK);header.setBackground(oled?surface(0xff101010,0xff000000,0xff303030,0):surface(0xff132733,BACK,0xff233744,0));navigation.setBackground(oled?surface(0xff101010,0xff000000,0xff303030,0):surface(0xff11232f,BACK,0xff233744,0));for(int k=2;k<header.getChildCount();k++)header.getChildAt(k).setBackground(ripple(oled?0xff141414:BODY));rememberScroll();visibleScroll=null;String previousRoute=displayedRoute;displayedRoute=selected==null?"tab:"+tab:"event:"+selected.id;if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();content.removeAllViews();clearFlags();updateStatus();renderNavigation();
+  boolean oled=climateTheme();root.setBackgroundColor(oled?0xff000000:BACK);header.setBackground(oled?surface(0xff101010,0xff000000,0xff303030,0):surface(0xff132733,BACK,0xff233744,0));navigation.setBackground(oled?surface(0xff101010,0xff000000,0xff303030,0):surface(0xff11232f,BACK,0xff233744,0));for(int k=2;k<header.getChildCount();k++)header.getChildAt(k).setBackground(ripple(oled?0xff141414:BODY));rememberScroll();visibleScroll=null;String previousRoute=displayedRoute;displayedRoute=selected==null?"tab:"+tab:"event:"+selected.id;if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();content.removeAllViews();liveSections.clear();severeOfficialStatus=null;clearFlags();updateStatus();renderNavigation();
   if(!previousRoute.isEmpty()&&!previousRoute.equals(displayedRoute)&&!tab.equals("map")&&!tab.equals("rain")&&!tab.equals("brazil")&&android.animation.ValueAnimator.areAnimatorsEnabled()){content.animate().cancel();content.setAlpha(.65f);content.animate().alpha(1f).setDuration(150).start();}
   if(selected!=null){LinearLayout page=page();eventPage(page,selected);return;}
   if(tab.equals("map")){mapPage();return;}
@@ -159,12 +197,164 @@ public class PhoneActivity extends Activity {
  private void footer(LinearLayout card,String value){TextView t=text(value,13,MUTED,10);t.setBackgroundColor(0x25000000);t.setPadding(dp(16),dp(10),dp(16),dp(12));card.addView(t,new LinearLayout.LayoutParams(-1,-2));}
  private void homePage(LinearLayout page){
   heading(page,"Monitoramento agora");
-  refreshCivilAlerts(false);refreshDailyRain();
-  homeCivilStatus(page);homeRainStatus(page);alertStatus(page);
-  heading(page,"Sismos recentes");eventList(page,1);
-  space(page,button("Ver lista de sismos",()->go("sismos")),4);
-  heading(page,"Clima na Liberdade");weatherCard(page,false);rainCard(page,false);
-  space(page,button("Ver previsão e mapas",()->go("weather")),4);
+  cityPickerButton(page);
+  refreshCivilAlerts(false);
+  liveSection(page,LiveData.CIVIL,this::localCivilStatus);
+  liveSection(page,LiveData.LOCAL,this::localForecastCard);
+  if(homeCity.id.equals(PhoneLocalWeather.DEFAULT.id)){refreshDailyRain();liveSection(page,LiveData.DAILY_RAIN,this::homeRainStatus);}
+  heading(page,"Sismos recentes");liveSection(page,LiveData.SNAPSHOT,part->eventList(part,1));
+  LinearLayout actions=metricRow(page);
+  Button list=button("Ver sismos",()->go("sismos"));actions.addView(list,new LinearLayout.LayoutParams(0,-2,1));
+  Button mapButton=button("Abrir mapa",()->{mappedEvent=null;mapReturnTab="home";mapFilter="earthquake";go("map");});
+  mapButton.setTag("home-seismic-map");actions.addView(mapButton,new LinearLayout.LayoutParams(0,-2,1));
+  liveSection(page,LiveData.SNAPSHOT,this::alertStatus);
+ }
+ private void cityPickerButton(LinearLayout page){
+  Button city=button(homeCity.title()+" · Trocar cidade",this::chooseHomeCity);
+  city.setTag("choose-home-city");space(page,city,0);
+ }
+ private void chooseHomeCity(){
+  LinearLayout body=dialogBody();
+  EditText query=placeField(body,"Município ou município, UF","",false);
+  LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);body.addView(results);
+  ScrollView scroll=new ScrollView(this);scroll.addView(body);
+  android.app.AlertDialog dialog=panelDialog(scroll);
+  Runnable update=()->{
+   if(!dialog.isShowing())return;
+   results.removeAllViews();
+   if(municipalityCatalog==null){copy(results,"Carregando municípios…");return;}
+   String input=query.getText().toString();
+   if(input.trim().length()<2){copy(results,"Digite ao menos duas letras.");return;}
+   List<PhoneLocalWeather.City> matches=PhoneLocalWeather.search(municipalityCatalog,input);
+   if(matches.isEmpty())copy(results,"Nenhum município encontrado.");
+   for(PhoneLocalWeather.City city:matches)space(results,button(city.title(),()->{
+    dialog.dismiss();
+    if(!homeCity.id.equals(city.id)){
+     homeCity=city;cache.edit().putString("homeCity",city.encode().toString()).apply();
+     localForecast=null;localForecastNextCheck=0;localForecastLoading=false;++localForecastRequest;
+     if(brazilMap!=null)brazilMap.setWeatherCity(city.id);
+    }
+    render();
+   }),4);
+  };
+  query.addTextChangedListener(new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+   public void onTextChanged(CharSequence s,int start,int before,int count){update.run();}
+   public void afterTextChanged(android.text.Editable s){}
+  });
+  showPanel(dialog);update.run();
+  if(municipalityCatalog==null){
+   localityWorker().execute(()->{
+    List<PhoneLocalWeather.City> loaded;
+    try{loaded=PhoneLocalWeather.catalog(getApplicationContext());}catch(Exception unavailable){loaded=null;}
+    List<PhoneLocalWeather.City> cities=loaded;
+    main.post(()->{
+     if(destroyed)return;
+     municipalityCatalog=cities;
+     if(cities!=null)update.run();
+     else if(dialog.isShowing()){results.removeAllViews();copy(results,"Catálogo de municípios indisponível.");}
+    });
+   });
+  }
+ }
+ private ExecutorService localityWorker(){
+  if(localityWorker==null)localityWorker=Executors.newFixedThreadPool(2);
+  return localityWorker;
+ }
+ private void refreshLocalForecast(boolean force){
+  long now=System.currentTimeMillis();
+  if(!automaticRefresh()||!active||destroyed||localForecastLoading||!force&&now<localForecastNextCheck)return;
+  PhoneLocalWeather.City target=homeCity;int ticket=++localForecastRequest;
+  localForecastLoading=true;localForecastNextCheck=now+5*60_000L;
+  localityWorker().execute(()->{
+   PhoneLocalWeather.Forecast result;
+   try{result=PhoneLocalWeather.forecast(target);}catch(Exception unavailable){result=null;}
+   PhoneLocalWeather.Forecast forecast=result;
+   main.post(()->{
+    if(destroyed||ticket!=localForecastRequest)return;
+    localForecastLoading=false;
+    if(forecast!=null){localForecast=forecast;localForecastNextCheck=forecast.checkedAt+15*60_000L;}
+    if(active)refreshSections(LiveData.LOCAL);
+   });
+  });
+ }
+ private LinearLayout localForecastCard(LinearLayout page){
+  refreshLocalForecast(false);
+  LinearLayout panel=card(page,"PRÓXIMAS HORAS · "+homeCity.title()),body=section(panel);
+  long now=System.currentTimeMillis();
+  if(localForecast==null||!localForecast.fresh(now)){
+   copy(body,localForecastLoading||snapshot==null||snapshot.weatherStatus.startsWith("Aguardando")
+    ?"Consultando previsão horária…":"Previsão do município indisponível.");
+  }else{
+   for(PhoneLocalWeather.Hour hour:localForecast.hours){
+    if(hour.at+WeatherForecast.HOUR<=now)continue;
+    String temperature=Double.isFinite(hour.temperature)?Math.round(hour.temperature)+" °C":"Temperatura indisponível";
+    String rain=Double.isFinite(hour.probability)?Math.round(hour.probability)+"% de chance de chuva":"Chance de chuva indisponível";
+    space(body,text(WeatherForecast.time(hour.at)+" · "+temperature+" · "+rain,15,TEXT,4),5);
+   }
+   footer(panel,"Previsão Open-Meteo · consultada às "+WeatherForecast.time(localForecast.checkedAt));
+  }
+  if(tab.equals("home")&&homeCity.id.equals(PhoneLocalWeather.DEFAULT.id)&&snapshot!=null){
+   WeatherForecast.Summary weather=snapshot.weather;RainForecast.Summary rain=snapshot.rain;
+   if(weather!=null&&weather.expiresAt>now)
+    space(body,text("Liberdade · "+PhoneWeatherReading.skyLabel(weather,now)+" · "+weather.temperatureValue,14,MUTED,4),8);
+   if(rain!=null&&rain.expiresAt>now)space(body,text(rain.title,14,MUTED,4),5);
+  }
+  if(tab.equals("home"))space(body,button("Ver previsão e mapas",()->go("weather")),8);
+  return panel;
+ }
+ private boolean nationalCapCurrent(long now){return nationalCapAlerts!=null&&nationalCapAlerts.fresh(now);}
+ private List<DefesaCivilBr.Notice> localCapNotices(long now){
+  List<DefesaCivilBr.Notice> matches=new ArrayList<>();
+  if(nationalCapCurrent(now))for(DefesaCivilBr.Notice notice:nationalCapAlerts.alerts)
+   if(notice.expires>now&&PhoneLocalWeather.includesCity(notice.area,homeCity))matches.add(notice);
+  return matches;
+ }
+ private boolean capitalCapCurrent(long now){
+  return homeCity.id.equals(PhoneLocalWeather.DEFAULT.id)&&civilAlerts!=null&&civilAlerts.fresh(now);
+ }
+ private void updateSevereOfficialStatus(){
+  if(severeOfficialStatus==null)return;
+  long now=System.currentTimeMillis();
+  int count=localCapNotices(now).size();
+  if(count==0&&capitalCapCurrent(now))for(DefesaCivilSp.Notice notice:civilAlerts.notices)
+   if(notice.expires>now)count++;
+  String summary=count>0?(count==1?"1 aviso identificado":count+" avisos identificados"):
+   nationalCapCurrent(now)&&nationalCapAlerts.truncated?"Consulta parcial":
+   nationalCapCurrent(now)||capitalCapCurrent(now)?"Sem aviso local identificado":
+   civilLoading?"Consultando…":"Consulta indisponível";
+  severeOfficialStatus.setText("Defesa Civil · "+homeCity.name+" · "+summary);
+  severeOfficialStatus.setTextColor(count>0?AMBER:TEXT);
+  severeOfficialStatus.setContentDescription("Defesa Civil em "+homeCity.title()+". "+summary+". Abrir Central de Alertas.");
+ }
+ private void localCivilStatus(LinearLayout page){
+  LinearLayout panel=card(page,"AVISOS OFICIAIS · "+homeCity.title()),body=section(panel);
+  long now=System.currentTimeMillis();
+  List<DefesaCivilBr.Notice> matches=localCapNotices(now);
+  boolean current=nationalCapCurrent(now);
+  matches.sort(Comparator.comparing((DefesaCivilBr.Notice n)->!"Extreme".equals(n.severity)).thenComparingLong(n->-n.sent));
+  if(!matches.isEmpty()){
+   DefesaCivilBr.Notice notice=matches.get(0);
+   body.addView(text(notice.level()+" · "+notice.message,16,TEXT,8));
+   space(body,text(notice.area+" · válido até "+BrDates.dateTime(notice.expires),13,MUTED,4),6);
+   if(matches.size()>1)space(body,text("Mais "+(matches.size()-1)+" aviso(s) na Central de Alertas.",13,AMBER,3),5);
+  }else if(capitalCapCurrent(now)){
+   DefesaCivilSp.Notice first=null;
+   for(DefesaCivilSp.Notice notice:civilAlerts.notices)
+    if(notice.expires>now&&(first==null||!"Extreme".equals(first.severity)&&"Extreme".equals(notice.severity)))first=notice;
+   if(first==null)copy(body,"Nenhum aviso municipal identificado na consulta.");
+   else{
+    body.addView(text(first.level()+" · "+first.message,16,TEXT,8));
+    space(body,text(first.issuer+" · válido até "+BrDates.dateTime(first.expires),13,MUTED,4),6);
+   }
+  }else{
+   String message=!current?(civilLoading?"Consultando avisos oficiais…":"Consulta de avisos oficiais indisponível.")
+    :nationalCapAlerts.truncated?"Consulta parcial. Confira os avisos na Central."
+    :"Nenhum aviso com esse município identificado na consulta.";
+   copy(body,message);
+  }
+  space(body,button("Ver Central de Alertas",()->go("notices")),8);
+  footer(panel,"Defesa Civil · IDAP/CAP");
  }
  private void sismosPage(LinearLayout page){
   heading(page,"Sismos");copy(page,"Brasil, regiões monitoradas e sismos mundiais M5,0+ · USGS dos últimos 7 dias e demais fontes disponíveis.");
@@ -179,33 +369,55 @@ public class PhoneActivity extends Activity {
    filters.addView(filter,new LinearLayout.LayoutParams(0,-2,1));
   }
   space(page,filters,8);
+  heading(page,"Registros recentes");
+  liveSection(page,LiveData.SNAPSHOT,this::seismicRecords);
+ }
+ private void seismicRecords(LinearLayout page){
   List<Alert> quakes=new ArrayList<>();
   for(Alert a:events()){
    if(!a.kind.equals("earthquake"))continue;
    boolean brazil="BR".equalsIgnoreCase(a.countryCode);
    if(quakeRegion.equals("all")||(quakeRegion.equals("BR")&&brazil)||(quakeRegion.equals("world")&&!brazil))quakes.add(a);
   }
-  heading(page,"Registros recentes");
   for(Alert quake:quakes)eventCard(page,quake);
   if(quakes.isEmpty())copy(page,"Nenhum registro sísmico disponível na consulta atual.");
  }
  private void weatherPage(LinearLayout page){
+  heading(page,"Clima");
+  cityPickerButton(page);
+  LinearLayout tools=new LinearLayout(this);
+  Button forecast=button("Previsão",()->{});
+  forecast.setTag("climate-forecast");styleClimateButton(forecast,true);
+  Button radar=button("Radar",()->{radarRequested=true;openLayer("brazil");});
+  radar.setTag("climate-radar");styleClimateButton(radar,false);
+  Button severe=button("Tempo severo",()->{severeRequested=true;openLayer("brazil");});
+  severe.setTag("climate-severe");styleClimateButton(severe,false);
+  for(Button action:new Button[]{forecast,radar,severe}){
+   action.setTextSize(13);action.setPadding(dp(4),dp(6),dp(4),dp(6));
+   LinearLayout.LayoutParams sizing=new LinearLayout.LayoutParams(0,-2,1);sizing.setMarginEnd(dp(4));
+   tools.addView(action,sizing);
+  }
+  space(page,tools,8);
+  LinearLayout localForecastCardView=liveSection(page,LiveData.LOCAL,this::localForecastCard);
+  forecast.setOnClickListener(v->visibleScroll.smoothScrollTo(0,localForecastCardView.getTop()));
+  Button central=primaryButton("Central Meteorológica · Brasil",()->{centralRequested=true;openLayer("brazil");});
+  central.setTag("open-meteo-center");space(page,central,0);
+  Button week=button("Próximos 7 dias",()->{weeklyRequested=true;openLayer("brazil");});
+  week.setTag("open-weekly-forecast");space(page,week,8);
+  Button forecastMap=button("Mapa de previsão de 24 h",()->openLayer("brazil"));
+  forecastMap.setTag("open-brazil");space(page,forecastMap,8);
+  heading(page,"Tempo na Liberdade · São Paulo");
+  Button localRain=button("Chuva agora · Liberdade",()->openLayer("rain"));
+  localRain.setTag("open-rain");space(page,localRain,0);
   if(!weatherBriefDate.isEmpty()){
    LinearLayout brief=card(page,"BOLETIM DO TEMPO · LIBERDADE"),body=section(brief);
    body.addView(text(BrDates.day(weatherBriefDate),17,AMBER,2));
    body.addView(text(weatherBriefMessage,16,TEXT,5));
    footer(brief,"Resumo recebido na notificação · Open-Meteo");
   }
-  requestDetails(false);heading(page,"Clima");
-  copy(page,"Tempo na Liberdade · São Paulo");
-  layerButtons(page,"weather");
-  Button central=primaryButton("Central Meteorológica · Brasil",()->{centralRequested=true;openLayer("brazil");});central.setTag("open-meteo-center");space(page,central,0);
-  copy(page,"Radar INPE, satélite, estações, modelos, comparação e histórico.");
-  Button week=button("Próximos 7 dias",()->{weeklyRequested=true;openLayer("brazil");});
-  week.setTag("open-weekly-forecast");space(page,week,8);
-  hourlyCard(page);weatherCard(page,true);rainCard(page,true);
-  space(page,button("Abrir mapa de tempo severo",()->{severeRequested=true;go("brazil");}),0);
-  copy(page,"Previsão para um ponto da Liberdade. No Mapa 24 h, consulte a previsão de outros municípios.");
+  requestDetails(false);liveSection(page,LiveData.SNAPSHOT,this::hourlyCard);
+  liveSection(page,LiveData.BRIEFING,part->weatherCard(part,true));
+  liveSection(page,LiveData.SNAPSHOT,part->rainCard(part,true));
  }
  private void layerButtons(LinearLayout box,String current){
   LinearLayout row=new LinearLayout(this);row.setPadding(dp(8),0,dp(8),0);
@@ -235,7 +447,7 @@ public class PhoneActivity extends Activity {
  }
  private void requestDetails(boolean daily){requestDetails(daily,false);}
  private void requestDetails(boolean daily,boolean force){
-  if(!automaticRefresh()||!active||destroyed||detailLoading||(!force&&System.currentTimeMillis()<(daily?nextDailyAttempt:nextDetailAttempt)))return;detailLoading=true;if(daily)nextDailyAttempt=System.currentTimeMillis()+300000;else nextDetailAttempt=System.currentTimeMillis()+300000;int token=generation;if(worker==null)worker=Executors.newSingleThreadExecutor();worker.execute(()->{PhoneRepository.Snapshot next=repository.details(System.currentTimeMillis(),daily,force);main.post(()->{if(!active||destroyed||generation!=token)return;detailLoading=false;cache.edit().putString("snapshot",repository.exportCache()).apply();snapshot=next;render();});});
+  if(!automaticRefresh()||!active||destroyed||detailLoading||(!force&&System.currentTimeMillis()<(daily?nextDailyAttempt:nextDetailAttempt)))return;detailLoading=true;if(daily)nextDailyAttempt=System.currentTimeMillis()+300000;else nextDetailAttempt=System.currentTimeMillis()+300000;int token=generation;if(worker==null)worker=Executors.newSingleThreadExecutor();worker.execute(()->{PhoneRepository.Snapshot next=repository.details(System.currentTimeMillis(),daily,force);main.post(()->{if(!active||destroyed||generation!=token)return;detailLoading=false;cache.edit().putString("snapshot",repository.exportCache()).apply();applySnapshot(next);});});
  }
  private void hourlyCard(LinearLayout page){
   if(snapshot==null||snapshot.hours.isEmpty()){LinearLayout card=card(page,"PREVISÃO POR HORA"),body=section(card);body.addView(text(detailLoading?"Consultando os próximos horários…":"Não foi possível carregar os próximos horários",16,MUTED,3));space(body,text("Isso não significa ausência de chuva. A estimativa por minuto está no quadro de chuva.",14,MUTED,4),7);Button retry=button("Consultar próximas horas",()->{requestDetails(false,true);render();});retry.setTag("retry-hourly");retry.setEnabled(!detailLoading);space(body,retry,8);return;}
@@ -749,28 +961,6 @@ public class PhoneActivity extends Activity {
   if(!tab.equals("tsunamis")){for(Alert a:events())if(officialWarning(a)){space(body,text(tsunamiState(a.state)+" · "+a.title+" · "+source(a),15,tsunamiColor(a.state),5),8);break;}Button open=button("Ver avisos de tsunami",()->go("tsunamis"));open.setTag("home-open-tsunamis");space(body,open,8);summary.setOnClickListener(v->go("tsunamis"));}
   footer(summary,snapshot==null?"Aguardando consulta":snapshot.feedStatus+(queried?" · "+BrDates.dateTime(snapshot.refreshedAt):""));
  }
- private void homeCivilStatus(LinearLayout page){
-  LinearLayout box=card(page,"DEFESA CIVIL · SÃO PAULO CAPITAL"),body=section(box);
-  long now=System.currentTimeMillis();
-  if(civilAlerts==null||!civilAlerts.fresh(now)){
-   body.addView(text(civilLoading?"Consultando avisos oficiais…":"Consulta de avisos oficiais indisponível.",15,MUTED,3));
-  }else{
-   int count=0;DefesaCivilSp.Notice first=null;
-   for(DefesaCivilSp.Notice notice:civilAlerts.notices){
-    if(notice.expires<=now)continue;
-    if(first==null||(!"Extreme".equals(first.severity)&&"Extreme".equals(notice.severity)))first=notice;
-    count++;
-   }
-   if(first==null)body.addView(text("Nenhum aviso severo ou extremo vigente encontrado para a capital.",15,MUTED,3));
-   else{
-    body.addView(text(first.level()+" · "+first.message,16,TEXT,8));
-    space(body,text(first.issuer+" · válido até "+BrDates.dateTime(first.expires),12,MUTED,3),6);
-    if(count>1)space(body,text("Mais "+(count-1)+" aviso(s) vigente(s) na Central de Alertas.",13,AMBER,3),4);
-   }
-  }
-  space(body,button("Ver avisos oficiais",()->go("notices")),8);
-  footer(box,"Fonte oficial · IDAP / Defesa Civil");
- }
  private void refreshDailyRain(){
   long now=System.currentTimeMillis();
   java.time.LocalDate day=java.time.Instant.ofEpochMilli(now).atZone(DailyWeatherBrief.ZONE).toLocalDate();
@@ -790,7 +980,7 @@ public class PhoneActivity extends Activity {
      dailyRainMm=total;dailyRainForecastDay=day;dailyRainCheckedAt=System.currentTimeMillis();
      dailyRainNextCheck=dailyRainCheckedAt+30*60_000L;
     }
-    if(active&&tab.equals("home")&&selected==null)render();
+    if(active)refreshSections(LiveData.DAILY_RAIN);
    });
   });
  }
@@ -810,7 +1000,7 @@ public class PhoneActivity extends Activity {
  private void refreshCivilAlerts(boolean force){
   long now=System.currentTimeMillis();
   if(!active||destroyed||!automaticRefresh()||civilLoading||!force&&now<civilNextCheck)return;
-  civilLoading=true;civilNextCheck=now+60_000;
+  civilLoading=true;civilNextCheck=now+60_000;updateSevereOfficialStatus();
   // Large national catalogue is informational; never poll every minute.
   final boolean readNational=now>=nationalCapNextCheck;
   if(readNational)nationalCapNextCheck=now+5*60_000L;
@@ -827,7 +1017,8 @@ public class PhoneActivity extends Activity {
     if(destroyed)return;
     civilAlerts=checked;
     if(readNational)nationalCapAlerts=nationalChecked;
-    if(active&&(tab.equals("notices")||tab.equals("home"))&&selected==null)render();
+    updateSevereOfficialStatus();
+    if(active)refreshSections(LiveData.CIVIL);
    });
   });
  }
@@ -878,18 +1069,21 @@ public class PhoneActivity extends Activity {
   footer(card,"Informação nacional pública. Não é um novo Cell Broadcast. As classificações INMET/CEMADEN permanecem independentes.");
  }
  private void noticesPage(LinearLayout page){
-  heading(page,"Central de Alertas");refreshCivilAlerts(false);civilAlertsCard(page);nationalCapCard(page);alertStatus(page);
+  heading(page,"Central de Alertas");refreshCivilAlerts(false);liveSection(page,LiveData.CIVIL,part->{civilAlertsCard(part);nationalCapCard(part);});liveSection(page,LiveData.SNAPSHOT,this::alertStatus);
   Button tsunamis=button("Avisos de tsunami",()->go("tsunamis"));tsunamis.setTag("open-tsunamis");space(page,tsunamis,0);
   Button history=button("Boletins e resumo diário",()->go("history"));history.setTag("open-history");space(page,history,8);
   space(page,button("Configurar notificações",()->openSettings("notices")),8);
   copy(page,"As fontes consultadas e o histórico de notificações do Android são independentes. A ausência de registros não garante ausência de perigo.");
  }
  private void tsunamisPage(LinearLayout page){
-  space(page,button("‹ Voltar aos avisos",()->go("notices")),0);heading(page,"Tsunamis");alertStatus(page);
+  space(page,button("‹ Voltar aos avisos",()->go("notices")),0);heading(page,"Tsunamis");liveSection(page,LiveData.SNAPSHOT,this::alertStatus);
+  liveSection(page,LiveData.SNAPSHOT,this::tsunamiRecords);
+  space(page,button("Ver boletins informativos",()->go("history")),8);
+ }
+ private void tsunamiRecords(LinearLayout page){
   int shown=0;
   for(Alert a:events())if(a.kind.equals("tsunami")&&!informational(a)){eventCard(page,a);if(++shown>=20)break;}
   if(shown==0)copy(page,snapshot==null||snapshot.refreshedAt<=0||snapshot.saved||!snapshot.tsunamiOk?"Dados oficiais indisponíveis ou consulta em andamento.":"Nenhum boletim de tsunami relevante disponível nesta consulta.");
-  space(page,button("Ver boletins informativos",()->go("history")),8);
  }
  private void morePage(LinearLayout page){
   heading(page,"Mais");
@@ -914,11 +1108,17 @@ public class PhoneActivity extends Activity {
   page.addView(button("‹ Voltar aos alertas",()->{tab="notices";render();}),new LinearLayout.LayoutParams(-1,-2));
   heading(page,"Boletins e histórico");
   copy(page,"Informações sem ameaça ativa ficam aqui, separadas dos alertas importantes.");
+  liveSection(page,LiveData.SNAPSHOT,this::historicalRecords);
+  Button summary=button(dailyExpanded?"Fechar resumo diário":"Ver resumo diário · dia anterior",()->{dailyExpanded=!dailyExpanded;if(dailyExpanded)requestDetails(true);render();});summary.setTag("daily-summary");space(page,summary,8);
+  if(dailyExpanded){requestDetails(true);liveSection(page,LiveData.SNAPSHOT,this::dailySummary);}
+ }
+ private void historicalRecords(LinearLayout page){
   int shown=0;
   for(Alert a:events())if(informational(a)){eventCard(page,a);if(++shown>=30)break;}
   if(shown==0)copy(page,snapshot==null?"Aguardando consulta dos boletins.":"Nenhum boletim informativo disponível nesta consulta.");
-  Button summary=button(dailyExpanded?"Fechar resumo diário":"Ver resumo diário · dia anterior",()->{dailyExpanded=!dailyExpanded;if(dailyExpanded)requestDetails(true);render();});summary.setTag("daily-summary");space(page,summary,8);
-  if(dailyExpanded){requestDetails(true);LinearLayout daily=card(page,"MAIORES SISMOS · DIA ANTERIOR"),body=section(daily);if(snapshot!=null&&snapshot.dailyAvailable){copy(body,"Dia "+snapshot.dailyDay+" · horário de Brasília");if(snapshot.daily.isEmpty())copy(body,"Nenhum registro disponível nas fontes para este período.");for(Alert a:snapshot.daily)eventCard(body,a);footer(daily,"Até cinco maiores registros disponíveis. Não corresponde à contagem global de sismos.");}else copy(body,detailLoading?"Consultando resumo diário…":"Resumo diário indisponível nesta consulta.");}
+ }
+ private void dailySummary(LinearLayout page){
+  LinearLayout daily=card(page,"MAIORES SISMOS · DIA ANTERIOR"),body=section(daily);if(snapshot!=null&&snapshot.dailyAvailable){copy(body,"Dia "+snapshot.dailyDay+" · horário de Brasília");if(snapshot.daily.isEmpty())copy(body,"Nenhum registro disponível nas fontes para este período.");for(Alert a:snapshot.daily)eventCard(body,a);footer(daily,"Até cinco maiores registros disponíveis. Não corresponde à contagem global de sismos.");}else copy(body,detailLoading?"Consultando resumo diário…":"Resumo diário indisponível nesta consulta.");
  }
  private void settingsPage(LinearLayout page){
   page.addView(button("‹ Voltar",()->go(settingsReturnTab)),new LinearLayout.LayoutParams(-1,-2));
@@ -939,13 +1139,16 @@ public class PhoneActivity extends Activity {
   page.addView(button("Testar notificação neste aparelho",()->{boolean ok=PhonePush.testLocal(this);Toast.makeText(this,ok?"Teste local criado; não confirma entrega pelo Firebase.":"Ative a permissão do Android antes de testar.",Toast.LENGTH_LONG).show();}),new LinearLayout.LayoutParams(-1,-2));
   if(top.monitorglobal.mobile.BuildConfig.DEBUG&&PhonePush.configured())space(page,button("Copiar código para teste push",()->PhonePush.copyTestToken(this)),6);
   copy(page,"O recebimento de notificações depende da rede, das permissões e das restrições do Android. Não é garantido tempo real.");
+  liveSection(page,LiveData.SNAPSHOT,this::sourceDiagnostics);
+  page.addView(button("Abrir Argos Orbis no navegador",()->openUrl("https://argosorbis.com.br/")),new LinearLayout.LayoutParams(-1,-2));
+ }
+ private void sourceDiagnostics(LinearLayout page){
   LinearLayout sources=card(page,"FONTES E COBERTURA"),body=section(sources);
   body.addView(text("M5+ globais na lista · Brasil e áreas monitoradas",19,TEXT,4));
   space(body,text(snapshot==null?"Aguardando consulta":snapshot.feedStatus,15,MUTED,5),8);
   space(body,text(snapshot==null?"Meteorologia aguardando consulta":snapshot.weatherStatus,15,MUTED,5),5);
   space(body,text(snapshot==null?"Chuva aguardando consulta":snapshot.rainStatus,15,MUTED,5),5);
   footer(sources,"Ausência de dados não significa ausência de risco. Siga as orientações das autoridades responsáveis.");
-  page.addView(button("Abrir Argos Orbis no navegador",()->openUrl("https://argosorbis.com.br/")),new LinearLayout.LayoutParams(-1,-2));
  }
  private void pushSettings(LinearLayout page){
   LinearLayout card=card(page,"AVISOS NO CELULAR"),body=section(card);
@@ -957,20 +1160,29 @@ public class PhoneActivity extends Activity {
   for(int i=0;i<PhonePush.CATEGORIES.length;i++){final String category=PhonePush.CATEGORIES[i];android.widget.Switch toggle=new android.widget.Switch(this);toggle.setText(names[i]);toggle.setTextSize(16);toggle.setTextColor(TEXT);toggle.setTypeface(Typeface.DEFAULT);toggle.setPadding(0,dp(8),0,dp(8));toggle.setMinimumHeight(dp(52));toggle.setChecked(PhonePush.categoryEnabled(this,category));toggle.setTag("push-category-"+category);toggle.setOnCheckedChangeListener((v,on)->PhonePush.setCategory(this,category,on,()->{if(!destroyed)render();}));body.addView(toggle,new LinearLayout.LayoutParams(-1,-2));}
   footer(card,"Chuva e previsão: Liberdade, São Paulo. Os horários e a entrega dependem dos serviços e permissões do aparelho.");
  }
- private void openLayer(String target){weeklyVisible=weeklyRequested&&target.equals("brazil");forecastRequested=target.equals("brazil");tab=target;selected=null;render();}
+ private void openLayer(String target){severeModeOpen=target.equals("brazil")&&severeRequested;weeklyVisible=weeklyRequested&&target.equals("brazil");forecastRequested=target.equals("brazil");tab=target;selected=null;render();}
  private Button backButton(String label,Runnable action){Button b=button(label,action);b.setTextSize(14);return b;}
  private void mapPage(){
   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);content.addView(box,new FrameLayout.LayoutParams(-1,-1));box.addView(backButton("‹ "+(mappedEvent==null?"Sismos":"Detalhes do evento"),this::closeSeismicMap));Button filterButton=button("Filtrar eventos · "+(mapFilter.equals("all")?"Todos":mapFilter.equals("earthquake")?"Sismos":"Tsunamis")+(mapFiltersExpanded?"  ▴":"  ▾"),()->{mapFiltersExpanded=!mapFiltersExpanded;render();});filterButton.setTag("map-show-filters");filterButton.setTextSize(14);filterButton.setMinHeight(dp(36));filterButton.setMinimumHeight(dp(36));box.addView(filterButton,new LinearLayout.LayoutParams(-1,-2));LinearLayout filters=new LinearLayout(this);filters.setPadding(dp(8),0,dp(8),dp(3));if(mapFiltersExpanded)box.addView(filters,new LinearLayout.LayoutParams(-1,-2));String[] names={"Todos","Sismos","Tsunami"},ids={"all","earthquake","tsunami"};for(int i=0;i<ids.length;i++){final String id=ids[i];Button b=button(names[i],()->{mapFilter=id;render();});b.setSelected(mapFilter.equals(id));b.setTextColor(mapFilter.equals(id)?CYAN:MUTED);b.setMinHeight(dp(38));b.setMinimumHeight(dp(38));b.setPadding(dp(4),dp(2),dp(4),dp(2));b.setTextSize(14);filters.addView(b,new LinearLayout.LayoutParams(0,-2,1));}
-  if(map==null)map=new PhoneMapView(this,this::showEvent);if(map.getParent()!=null)((ViewGroup)map.getParent()).removeView(map);box.addView(map,new LinearLayout.LayoutParams(-1,0,1));List<Alert> visible=new ArrayList<>();for(Alert a:events())if(mapFilter.equals("all")||mapFilter.equals(a.kind))visible.add(a);if(mappedEvent!=null&&visible.stream().noneMatch(a->a.id.equals(mappedEvent.id)))visible.add(0,mappedEvent);map.setEvents(visible);if(mappedEvent!=null&&"earthquake".equals(mappedEvent.kind)&&MapFrame.located(mappedEvent.originLongitude,mappedEvent.originLatitude))seismicVolumeActions(box,mappedEvent);if(focusMappedEvent&&mappedEvent!=null){focusMappedEvent=false;map.focus(mappedEvent);}if(active)map.resume();else map.pause();
+  if(map==null)map=new PhoneMapView(this,this::showEvent);if(map.getParent()!=null)((ViewGroup)map.getParent()).removeView(map);box.addView(map,new LinearLayout.LayoutParams(-1,0,1));updateSeismicMapEvents();if(mappedEvent!=null&&"earthquake".equals(mappedEvent.kind)&&MapFrame.located(mappedEvent.originLongitude,mappedEvent.originLatitude))seismicVolumeActions(box,mappedEvent);if(focusMappedEvent&&mappedEvent!=null){focusMappedEvent=false;map.focus(mappedEvent);}if(active)map.resume();else map.pause();
+ }
+ private void updateSeismicMapEvents(){
+  if(map==null)return;
+  List<Alert> visible=new ArrayList<>();for(Alert a:events())if(mapFilter.equals("all")||mapFilter.equals(a.kind))visible.add(a);if(mappedEvent!=null&&visible.stream().noneMatch(a->a.id.equals(mappedEvent.id)))visible.add(0,mappedEvent);map.setEvents(visible);
  }
  private void rainPage(){
   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);content.addView(box,new FrameLayout.LayoutParams(-1,-1));layerButtons(box,"rain");
-  if(snapshot!=null)briefingCard(box,"rain",snapshot.weather,snapshot.rain);
   if(rainMap==null)rainMap=new PhoneMapView(this,null,true);if(rainMap.getParent()!=null)((ViewGroup)rainMap.getParent()).removeView(rainMap);box.addView(rainMap,new LinearLayout.LayoutParams(-1,0,1));if(active)rainMap.resume();else rainMap.pause();
  }
  private void brazilPage(){
   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);content.addView(box,new FrameLayout.LayoutParams(-1,-1));layerButtons(box,weeklyVisible?"weather":"brazil");
-  if(brazilMap==null){brazilMap=new PhoneMapView(this,null,false,true);brazilMap.setWeeklyListener(this::showWeeklySelection);}if(brazilMap.getParent()!=null)((ViewGroup)brazilMap.getParent()).removeView(brazilMap);box.addView(brazilMap,new LinearLayout.LayoutParams(-1,0,1));if(active)brazilMap.resume();else brazilMap.pause();if(centralRequested){centralRequested=false;forecastRequested=false;weeklyRequested=false;showWeeklySelection(false);brazilMap.showCentral();}else if(severeRequested){severeRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showSevere();}else if(weeklyRequested){weeklyRequested=false;forecastRequested=false;brazilMap.showWeekly();}else if(forecastRequested){forecastRequested=false;brazilMap.showForecast();}
+  if(severeModeOpen){
+   severeOfficialStatus=button("Defesa Civil",()->go("notices"));
+   severeOfficialStatus.setTag("severe-official-alerts");
+   box.addView(severeOfficialStatus,new LinearLayout.LayoutParams(-1,-2));
+   refreshCivilAlerts(false);updateSevereOfficialStatus();
+  }
+  if(brazilMap==null){brazilMap=new PhoneMapView(this,null,false,true);brazilMap.setWeeklyListener(this::showWeeklySelection);brazilMap.setWeatherCity(homeCity.id);}if(brazilMap.getParent()!=null)((ViewGroup)brazilMap.getParent()).removeView(brazilMap);box.addView(brazilMap,new LinearLayout.LayoutParams(-1,0,1));if(active)brazilMap.resume();else brazilMap.pause();if(centralRequested){centralRequested=false;forecastRequested=false;weeklyRequested=false;showWeeklySelection(false);brazilMap.showCentral();}else if(radarRequested){radarRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showRadar();}else if(severeRequested){severeRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showSevere();}else if(weeklyRequested){weeklyRequested=false;forecastRequested=false;brazilMap.showWeekly();}else if(forecastRequested){forecastRequested=false;brazilMap.showForecast();}
  }
  private void showMapEvent(Alert a){
   if(!tab.equals("map")){mappedEvent=a.copy();mapReturnTab=returnTab;}

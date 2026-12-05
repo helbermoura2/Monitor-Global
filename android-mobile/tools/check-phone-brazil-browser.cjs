@@ -51,6 +51,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  const page=await browser.newPage({viewport:{width:390,height:760},deviceScaleFactor:1});let mode='hold',metadataCalls=0,releaseFirst;const errors=[],tiles=[],unexpected=[],base=png(false),rain=png(true),now=Date.now(),stamp=Math.floor(now/600000)*600;
  const metadata={version:'2.0',host:'https://tilecache.rainviewer.com',radar:{past:[{time:stamp-600,path:'/v2/radar/9a4fd3f6a0e5'},{time:stamp,path:'/v2/radar/ead16661a2c1'}]}};
  const day=new Date(now-3*3600000).toISOString().slice(0,10),start=Date.parse(day+'T00:00:00Z'),hours=Array.from({length:168},(_,i)=>new Date(start+i*3600000).toISOString().slice(0,16));const forecast={latitude:-23.555,longitude:-46.635,timezone:'America/Sao_Paulo',hourly:{time:hours,temperature_2m:hours.map(()=>22),wind_speed_10m:hours.map(()=>9),wind_direction_10m:hours.map(()=>90),precipitation:hours.map(()=>.1),pressure_msl:hours.map(()=>1013)}};
+ forecast.hourly.weather_code=hours.map(()=>96);
  forecast.hourly.precipitation_probability=hours.map(()=>55);
  forecast.daily={time:hours.filter((_,i)=>i%24===0).map(value=>value.slice(0,10)),
   temperature_2m_min:Array(7).fill(18),temperature_2m_max:Array(7).fill(28),weather_code:Array(7).fill(61),
@@ -99,7 +100,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   }
   if(u.pathname==='/national-weather-monitor'){
    if(mode==='national-offline')return route.fulfill({headers:cors,json:{policy:'national-meteo-v1',forecast:{status:'unavailable',samples:[]},radar:{status:'unavailable',pairs:[]}}});
-   return route.fulfill({headers:cors,json:{policy:'national-meteo-v1',forecast:{at:now,status:'sampled',valid:2,total:2,complete:2,samples:[{lat:-30,lon:-51,signals:[{at:now+3600000,code:96,agreement:'both',hailModels:['icon_seamless','ncep_gfs_seamless']}]},{lat:-3,lon:-60,signals:[{at:now+3600000,code:95,agreement:'single',stormModels:['ncep_gfs_seamless']}]}]},radar:{at:now,status:'partial',pairs:[{radar:'fixture',bounds:[-52,-31,-50,-29],at:now-600000}]}}});
+   return route.fulfill({headers:cors,json:{policy:'national-meteo-v1',forecast:{at:now,validUntil:now+6*3600000,status:'sampled',valid:2,total:2,complete:2,environmentValid:2,samples:[{lat:-30,lon:-51,potential:[{at:now+3600000,profiles:[{model:'ncep_gfs_seamless',cape:1700,shear850500:18.4}]}],signals:[{at:now+3600000,code:96,agreement:'both',hailModels:['icon_seamless','ncep_gfs_seamless']}]},{lat:-3,lon:-60,signals:[{at:now+3600000,code:95,agreement:'single',stormModels:['ncep_gfs_seamless']}]}]},radar:{at:now,status:'partial',pairs:[{radar:'fixture',bounds:[-52,-31,-50,-29],at:now-600000}]}}});
   }
   if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('hourly')==='weather_code'){
    const first=Math.ceil(Date.now()/3600000)*3600;
@@ -118,7 +119,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.ok(initialToolbar.y+initialToolbar.height<=initialMap.y+2,'toolbar must not overlap map');
  assert.ok(initialActions.y>=initialMap.y+initialMap.height-2,'footer must not overlap map');
  assert.equal(await page.locator('.map-stage .map-dock').count(),0,'detail controls must live outside map stage');
- assert.equal(await page.locator('.map-stage #map-city-card').count(),0);
+ assert.equal(await page.locator('.brazil-map-panel #map-city-card.phone-map-sheet').count(),1);
  assert.ok(await page.locator('#map-context').evaluate(el=>parseFloat(getComputedStyle(el).minHeight)===0),'context must not force an empty viewport');
  assert.ok(await page.locator('#map-details-panel').evaluate(el=>parseFloat(getComputedStyle(el).minHeight)===0));
  assert.ok((await page.locator('#map-playback').boundingBox()).y>=initialMap.y+initialMap.height-2,'playback outside map');
@@ -133,6 +134,11 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.match(nationalDetail,/ICON \+ GFS \(concordância\)/);
  assert.match(nationalDetail,/GFS \(sinal isolado\)/);
  assert.match(nationalDetail,/Contorno azul: dados CAPPI disponíveis, não confirma tempestade/);
+ assert.match(nationalDetail,/previsão válida até/);
+ assert.match(nationalDetail,/Cobertura de CAPE e cisalhamento: 2\/2 pontos/);
+ assert.match(nationalDetail,/Ambiente favorável: 1/);
+ assert.match(nationalDetail,/CAPE 1700 J\/kg/);
+ assert.equal(await page.evaluate(()=>window.__map.getLayer('national-monitor-potential')?.type),'fill');
  await page.locator('#national-monitor-close').click();assert.equal(await page.evaluate(()=>!!window.__map.getSource('national-weather-monitor')),false);
  // Regression: alpha compositing over a deliberately light basemap, camera alignment and fixed controls.
  const national=await page.evaluate(()=>{
@@ -221,6 +227,9 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await page.locator('.brazil-dot').click();
  const cityCard=page.locator('#map-city-card');
  await cityCard.waitFor();
+ const mapAtSelection=await page.locator('#brazil-map').boundingBox(),sheetAtSelection=await cityCard.boundingBox();
+ assert.ok(Math.abs(mapAtSelection.y+mapAtSelection.height-(sheetAtSelection.y+sheetAtSelection.height)-8)<2,'ficha fica na base do mapa');
+ assert.equal(await page.locator('.brazil-main').evaluate(el=>el.scrollTop),0,'abrir cidade mantém o mapa na tela');
  assert.match(await cityCard.innerText(),/São Paulo.*SP/s);
  assert.match(await page.locator('#map-city-total').innerText(),/mm previstos/);
  assert.equal(await page.locator('#map-city-chart #city-rain-summary').count(),0);
@@ -238,7 +247,9 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  const pointSelection=page.locator('#map-selection-content');
  await pointSelection.getByText('Coordenadas do ponto').waitFor();
  assert.match(await pointSelection.innerText(),/-?\d+\.\d{6},\s*-?\d+\.\d{6}/);
- await page.locator('#map-selection-close').click();
+ await page.locator('#map-selection-expand').click();
+ assert.equal(await page.locator('#map-selection-expand').getAttribute('aria-expanded'),'true');
+ await page.locator('#map-selection-title').press('Escape');
  assert.equal(await page.locator('#map-selection').isVisible(),false);
  await page.locator('.brazil-toolbar [data-layer=wind]').click();
  assert.equal(await page.locator('.brazil-toolbar [data-layer=wind]').getAttribute('aria-pressed'),'true');
@@ -370,6 +381,22 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.equal(await page.locator('#hail-values [data-hail]').count(),1);
  assert.equal(await page.locator('#national-monitor-panel').isVisible(),false);
  await page.locator('#hail-close').click();mode=previousMode;
+ await page.evaluate(()=>{MonitorMap.setHomeCity('3550308',true);MonitorMap.showSevereOverview();});
+ await expect(page.locator('#severe-model-status')).toContainText('Possibilidade de granizo');
+ await expect(page.locator('#severe-model-status')).toContainText('Open-Meteo');
+ await page.evaluate(()=>MonitorMap.setHomeCity('4106902'));
+ await page.waitForFunction(()=>MonitorMap.inpeCity().name==='Curitiba · PR');
+ await page.evaluate(()=>MonitorMap.showMainRadar());
+ await page.waitForFunction(()=>document.querySelector('#radar-toggle').getAttribute('aria-pressed')==='true');
+ await page.evaluate(()=>MonitorMap.showSevereOverview());
+ await expect(page.locator('#severe-overview-city')).toHaveText('Curitiba · PR');
+ await expect(page.locator('#severe-overview-title')).toBeFocused();
+ await page.locator('#severe-return-map').click();
+ await expect(page.locator('#severe-toggle')).toBeFocused();
+ await page.evaluate(()=>MonitorMap.showSevereOverview());
+ await page.locator('#severe-hail-forecast').click();
+ await expect(page.locator('#hail-point')).toContainText('Curitiba · PR');
+ await page.locator('#hail-close').click();
  const live={attempted:process.argv.includes('--live-proof')};if(live.attempted){const r=await fetch('https://api.rainviewer.com/public/weather-maps.json',{signal:AbortSignal.timeout(12000)});assert(r.ok,'live metadata unavailable');const data=await r.json();const frames=await page.evaluate(d=>PhoneBrazilRadar.parseMetadata(d,Date.now()),data);assert(frames.length>0,'packaged parser must accept current real metadata');const frame=frames.at(-1),url=await page.evaluate(f=>PhoneBrazilRadar.tileUrl(f).replace('{z}','5').replace('{x}','11').replace('{y}','18'),frame),tile=await fetch(url,{signal:AbortSignal.timeout(12000)});assert(tile.ok,'real Sao Paulo tile unavailable');const bytes=Buffer.from(await tile.arrayBuffer());assert(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'provider must return PNG');Object.assign(live,{passed:true,frames:frames.length,frameTime:frame.time,provider:'RainViewer',tileBytes:bytes.length,coverage:'PNG receipt does not assert local coverage or rain'});}
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);const report={passed:true,renderer:'Chromium WebGL2 with packaged APK assets',metadataCalls,radarTileCalls:tiles.length,opaqueFrameIds:true,abortResume:true,manualRecovery:true,separateObservedTimestamp:true,live};fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));await browser.close();browser=null;
 })().catch(async error=>{console.error(error);if(browser)await browser.close();process.exitCode=1;}).finally(()=>fs.rmSync(temporary,{recursive:true,force:true}));

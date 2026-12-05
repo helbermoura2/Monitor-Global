@@ -5,7 +5,7 @@ const regional=window.PhoneRainRegion.create(()=>ready?map:null,showWeekly,setRe
 let regionalAmount=null;
 const LAYERS={temperature:{field:'temperature_2m',label:'Temperatura',unit:'°C'},wind:{field:'wind_speed_10m',label:'Vento a 10 m',unit:'km/h'},rain:{field:'precipitation',label:'Precipitação prevista',unit:'mm na hora anterior'},pressure:{field:'pressure_msl',label:'Pressão ao nível do mar',unit:'hPa'},humidity:{field:'relative_humidity_2m',label:'Umidade',unit:'%'},gusts:{field:'wind_gusts_10m',label:'Rajadas',unit:'km/h'},feels:{field:'apparent_temperature',label:'Sensação térmica',unit:'°C'}};
 const CACHE_MS=3*3600000,MIN_RETRY=10*60000,MAX_DAILY=120,CACHE_KEY='mg-brazil-city-v2',BUDGET_KEY='mg-brazil-budget-v1',ATTEMPT_KEY='mg-brazil-last-attempt-v2';
-let pendingSevere=false,mapSize=null;
+let pendingSevere=false,pendingSevereOverview=false,pendingRadar=false,mapSize=null,homeCityId="";
 let city={name:'São Paulo',uf:'SP',id:'3550308',lat:-23.555,lon:-46.635},cities=[],map=null,markers=[],satellite=null,radar=null,boundaries=null,severe=null,severeOn=false,inpeOn=false,pendingSatellite=false,ready=false,active=true,closed=false,loading=false,controller=null,playTimer=0,forecast=null,lastAttempt=0,lastSuccess=0,layer='temperature',step=0,requestId=0;
 function note(message){const box=$('brazil-status');box.textContent=message;box.hidden=!message;box.dataset.kind=/aguarde|limite|indispon|falha|tente|recente/i.test(message)?'warning':'info';if(message&&!forecast&&/aguarde|limite|indispon|falha|tente|recente/i.test(message)){$('headline').textContent='Previsão não disponível no momento';$('time-label').textContent='Aguardando dados';}updateCityCard();renderWeek();}
 function stored(key){try{return JSON.parse(localStorage.getItem(key));}catch(e){return null;}}
@@ -160,7 +160,7 @@ function setRegionalMarker(amount){
  }
 }
 function showValues(){
- renderWeek();
+ renderWeek();if(severeOn)renderSevereForecast();
  if(!forecast)return;
  const at=forecast.times[forecast.first+step],v=value(LAYERS[layer].field);
  $('time-label').textContent=at.substring(8,10)+'/'+at.substring(5,7)+' · '+at.substring(11,16)+' BRT';
@@ -212,8 +212,10 @@ function openCityCard(scroll=true){
  closeSelection();
  setLayerMenu(false);
  $('map-city-card').hidden=false;
+ $('map-city-card').scrollTop=0;
  updateCityCard();
- if(scroll){$('map-context').scrollIntoView({block:'start'});$('map-city-title').focus({preventScroll:true});}
+ const focus=()=>$('map-city-title').focus({preventScroll:true});
+ if(scroll)returnToMap(focus);else focus();
 }
 function setLayerMenu(open){
  document.body.classList.toggle('meteo-menu-open',open);
@@ -228,7 +230,7 @@ $('layers-toggle').addEventListener('click',()=>{
 });
 $('meteo-center-close').addEventListener('click',()=>{setLayerMenu(false);$('layers-toggle').focus();});
 function closeScientificPanels(){window.dispatchEvent(new Event("argos-inpe-national-stop"));for(const event of ['argos-national-monitor-pause','argos-hail-pause','argos-history-pause','argos-models-pause','argos-stations-pause','argos-compare-pause'])window.dispatchEvent(new Event(event));closeSelection();closeCityCard();setLayerMenu(false);}
-function showMainRadar(){closeScientificPanels();dismissInpe();if(severeOn)setSevere(false);if(satellite?.state.enabled)satelliteCheckbox()?.click();if(radar&&!radar.enabled)radar.toggle(true);syncOverlays();returnToMap();}
+function showMainRadar(){pendingSevere=false;pendingSevereOverview=false;pendingRadar=!ready;if(!ready)return;if(regional.opened)regional.close();setWeeklyMode(false);closeScientificPanels();dismissInpe();if(severeOn)setSevere(false);if(satellite?.state.enabled)satelliteCheckbox()?.click();if(radar&&!radar.enabled)radar.toggle(true);syncOverlays();returnToMap();}
 $('radar-direct').addEventListener('click',showMainRadar);$('inpe-alternate-radar').addEventListener('click',showMainRadar);
 $('goes-direct').addEventListener('click',()=>{closeScientificPanels();if(severeOn)setSevere(false);showSatellite();returnToMap();});
 $('inpe-alternate-goes').addEventListener('click',()=>{closeScientificPanels();if(severeOn)setSevere(false);showSatellite();returnToMap();});
@@ -252,12 +254,6 @@ $('layer-menu').addEventListener('keydown',event=>{
 $('map-city-close').addEventListener('click',()=>{
  closeCityCard();returnToMap();markers[0]?.getElement().focus({preventScroll:true});
 });
-const grip=$('map-city-grip');let gripY=null;
- grip.addEventListener('click',()=>{if(!$('map-city-more').hidden)$('map-city-more').open=!$('map-city-more').open;});
- grip.addEventListener('pointerdown',e=>{gripY=e.clientY;grip.setPointerCapture(e.pointerId);});
- grip.addEventListener('pointercancel',()=>{gripY=null;});
- grip.addEventListener('pointerup',e=>{if(gripY===null)return;const dy=e.clientY-gripY;gripY=null;if(Math.abs(dy)>24&&!$('map-city-more').hidden){$('map-city-more').open=dy<0;grip.dataset.swiped='true';setTimeout(()=>delete grip.dataset.swiped,350);}});
- grip.addEventListener('click',e=>{if(grip.dataset.swiped){delete grip.dataset.swiped;e.stopImmediatePropagation();}},true);
  $('map-city-more').addEventListener('toggle',()=>{
  if($('map-city-more').open)$('map-city-chart').append($('city-rain-summary'));
  else $('facts').after($('city-rain-summary'));
@@ -328,7 +324,7 @@ function initMap(){
     const rain=forecast&&M.nextRain(forecast);
     return rain?{coords:[city.lon,city.lat],place:city.name,rain:rain.amount}:null;
    },showSelection);}catch(e){note('Camadas de tempo severo indisponíveis.');}
-   syncOverlays();if(pendingSatellite)showSatellite();if(pendingSevere)showSevere();
+   syncOverlays();if(pendingSatellite)showSatellite();if(pendingSevereOverview)showSevereOverview();else if(pendingSevere)showSevere();if(pendingRadar)showMainRadar();
    if(regional.opened)regional.position();
    if(forecast)note('');
   });
@@ -359,9 +355,16 @@ function selectCity(p,recenter=true,requestForecast=true){
  if(city.id===p.id){if(requestForecast&&!forecast)load(false);return;}
  requestId++;controller?.abort();controller=null;loading=false;stop();city={id:p.id,name:p.name,uf:p.uf,lat:p.lat,lon:p.lon};forecast=null;lastSuccess=0;step=0;$('city-rain-summary').hidden=true;
  $('frame').disabled=true;$('play').disabled=true;$('place').textContent=city.name.toUpperCase()+' · '+city.uf;
- $('headline').textContent='Consultando '+city.name+'…';$('facts').replaceChildren();updateCityCard();
+ $('headline').textContent='Consultando '+city.name+'…';$('facts').replaceChildren();updateCityCard();if(severeOn)renderSevereForecast();
  createMarker();if(map&&recenter)map.jumpTo({center:[city.lon,city.lat],zoom:Math.max(5,map.getZoom())});
  if(restore()){note('');}else if(requestForecast){load(false);}else{note('Previsão sob demanda. Use Consultar previsão deste município.');}
+}
+function setHomeCity(id,focus=false){
+ if(typeof id!=='string'||!/^\d{7}$/.test(id)||(!focus&&id===homeCityId))return;
+ homeCityId=id;
+ const selected=cities.find(item=>item.id===id);
+ if(selected&&selected.id!==city.id)selectCity(selected);
+ else if(selected&&focus&&map)map.jumpTo({center:[selected.lon,selected.lat],zoom:Math.max(5,map.getZoom())});
 }
 async function loadCities(){
  try{
@@ -370,6 +373,8 @@ async function loadCities(){
   cities=data.filter(x=>Array.isArray(x)&&x.length===5&&/^\d{7}$/.test(x[0])&&typeof x[1]==='string'&&typeof x[2]==='string'&&Number.isFinite(x[3])&&Number.isFinite(x[4])).map(([id,name,uf,lon,lat])=>({id,name,uf,lon,lat,normal:normalize(name)}));
   if(cities.length<5000)throw Error('cadastro incompleto');
  }catch(e){note('Busca de municípios indisponível. A previsão de São Paulo continua acessível.');}
+ if(homeCityId){const id=homeCityId;homeCityId='';setHomeCity(id);}
+ if(!restore())load(false);
 }
 async function load(force=false){
  if(!active||closed||loading)return;
@@ -421,24 +426,28 @@ function setExpanded(expanded){
  button.textContent=expanded?'Mostrar controles':'Só mapa';
  requestAnimationFrame(()=>map?.resize());
 }
+function expandSelection(expanded){
+ const button=$('map-selection-expand');
+ $('map-selection').classList.toggle('is-expanded',expanded);
+ button.setAttribute('aria-expanded',String(expanded));
+ button.textContent=expanded?'Recolher':'Expandir';
+}
 function closeSelection(){
  $('map-selection').hidden=true;
+ expandSelection(false);
  $('map-selection-content').replaceChildren();
 }
 function showSelection(content){
  const panel=$('map-selection');closeCityCard();setLayerMenu(false);
- if(document.body.classList.contains('map-expanded'))setExpanded(false);
  // A single destination for both map click handlers.
  content.className='weather-selection-data';
  $('map-selection-content').replaceChildren(content);
- panel.hidden=false;
- requestAnimationFrame(()=>{
-  if(panel.hidden)return;
-  const heading=$('map-selection-title');
-  heading.focus({preventScroll:true});
-  panel.scrollIntoView({block:'nearest'});
- });
+ panel.hidden=false;panel.scrollTop=0;expandSelection(false);
+ $('map-selection-title').focus({preventScroll:true});
 }
+$('map-selection-expand').addEventListener('click',()=>expandSelection($('map-selection-expand').getAttribute('aria-expanded')!=='true'));
+for(const [sheet,close] of [['map-selection','map-selection-close'],['map-city-card','map-city-close']])
+ $(sheet).addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();$(close).click();}});
 $('map-selection-close').addEventListener('click',()=>{
  closeSelection();document.querySelector('.brazil-main').scrollTop=0;$('map-expand').focus({preventScroll:true});
 });
@@ -510,9 +519,46 @@ function setSevere(next){
  }
  if(severeOn&&!radar.enabled)radar.toggle(true);
  if(!severeOn&&radar.enabled&&satellite?.state.enabled)satelliteCheckbox()?.click();
- severe.toggle(severeOn);syncOverlays();
+ severe.toggle(severeOn);if(severeOn)renderSevereForecast();syncOverlays();
 }
+function renderSevereForecast(){
+ $('severe-overview-city').textContent=city.name+' · '+city.uf;
+ const label=$('severe-model-status');
+ const codes=forecast?.series[0]?.weather_code;
+ if(!codes||Date.now()-lastSuccess>CACHE_MS){
+  label.textContent='Sinais horários indisponíveis na previsão principal.';
+  return;
+ }
+ const first=forecast.times.findIndex(time=>time>=M.brHour(Date.now()));
+ const hours=first<0?[]:codes.slice(first,first+6);
+ const valid=hours.filter(code=>code!==null).length;
+ if(!valid){label.textContent='Sinais horários indisponíveis na previsão principal.';return;}
+ const hail=hours.findIndex(code=>code===96||code===99),thunder=hours.indexOf(95);
+ const signal=(text,index)=>text+' às '+forecast.times[first+index].slice(11,16)+' BRT';
+ const signals=[];
+ if(hail>=0)signals.push(signal('Possibilidade de granizo',hail));
+ if(thunder>=0)signals.push(signal('Sinal de trovoada',thunder));
+ label.textContent=(signals.length?signals.join(' · '):'Sem sinal de trovoada ou granizo nos horários válidos')+
+  ' · Open-Meteo · '+valid+'/6 horários.';
+}
+function showSevereOverview(){
+ pendingSevereOverview=true;
+ closeScientificPanels();
+ if(document.body.classList.contains('map-expanded'))setExpanded(false);
+ showSevere();
+ if(!severeOn)return;
+ pendingSevereOverview=false;
+ renderSevereForecast();
+ if(forecast&&!forecast.series[0]?.weather_code)load(true);
+ requestAnimationFrame(()=>{
+  if(!severeOn||$('severe-panel').hidden)return;
+  $('severe-panel').scrollIntoView({block:'start'});
+  $('severe-overview-title').focus({preventScroll:true});
+ });
+}
+$('severe-return-map').addEventListener('click',()=>returnToMap(()=> $('severe-toggle').focus({preventScroll:true})));
 function showSevere(){
+ pendingRadar=false;
  if(regional.opened)regional.close();
  setWeeklyMode(false);
  if(!ready||!severe||!radar){pendingSevere=true;return;}
@@ -529,7 +575,7 @@ function showForecast(){
  closeScientificPanels();
  if(regional.opened)regional.close();
  setWeeklyMode(false);
- dismissInpe(); pendingSevere=false;pendingSatellite=false;
+ dismissInpe(); pendingSevere=false;pendingSevereOverview=false;pendingSatellite=false;pendingRadar=false;
  if(severeOn)setSevere(false);
  if(radar?.enabled)radar.toggle(false);
  if(satellite?.state.enabled)satelliteCheckbox()?.click();
@@ -640,8 +686,8 @@ function showStations(geo){
   map.on('click','br-inmet-stations',stationClick);return true;
  }catch{clearStations();return false;}
 }
-window.MonitorMap={showNationalMonitor:()=>{showForecast();returnToMap();map?.jumpTo({center:[-53,-15],zoom:2.65});return ready&&active&&!closed?map:null;},comparisonMap:()=>ready&&active&&!closed?map:null,clearStations,showStations,closeScientificPanels,closeStationMenu:()=>{setLayerMenu(false);closeSelection();closeCityCard();},clearInpe,showInpe,showInpeMosaic,inpeNationalView,pause,resume,close,showSatellite,showSevere,showForecast,showWeekly,showCentral,inpeCenter:()=>ready&&active&&!closed&&map?{lon:map.getCenter().lng,lat:map.getCenter().lat,zoom:map.getZoom()}:null,inpeCity:()=>({lon:city.lon,lat:city.lat,name:city.name+' · '+city.uf}),returnToMap,openInpeCatalog:()=>{setLayerMenu(false);closeSelection();closeCityCard();$('inpe-catalog').hidden=false;$('inpe-catalog').scrollIntoView({block:'start'});}};window.addEventListener('pagehide',close);
-initMap();restore();load(false);loadCities();
+window.MonitorMap={showNationalMonitor:()=>{showForecast();returnToMap();map?.jumpTo({center:[-53,-15],zoom:2.65});return ready&&active&&!closed?map:null;},comparisonMap:()=>ready&&active&&!closed?map:null,clearStations,showStations,closeScientificPanels,closeStationMenu:()=>{setLayerMenu(false);closeSelection();closeCityCard();},clearInpe,showInpe,showInpeMosaic,inpeNationalView,pause,resume,close,showSatellite,showSevere,showSevereOverview,showForecast,showWeekly,showCentral,showMainRadar,setHomeCity,inpeCenter:()=>ready&&active&&!closed&&map?{lon:map.getCenter().lng,lat:map.getCenter().lat,zoom:map.getZoom()}:null,inpeCity:()=>({lon:city.lon,lat:city.lat,name:city.name+' · '+city.uf}),returnToMap,openInpeCatalog:()=>{setLayerMenu(false);closeSelection();closeCityCard();$('inpe-catalog').hidden=false;$('inpe-catalog').scrollIntoView({block:'start'});}};window.addEventListener('pagehide',close);
+initMap();loadCities();
 })();
 
 

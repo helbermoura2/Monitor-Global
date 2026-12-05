@@ -1,0 +1,28 @@
+.phone-map-sheet{
+ position:absolute;z-index:18;inset:auto 8px 8px;max-width:640px;width:auto;
+ max-height:45%;margin:0 auto;overflow:auto;overscroll-behavior:contain;
+ padding:0 12px 12px;border:1px solid #476070;border-radius:16px;
+ background:#101923;color:#f1f7fa;font:1rem/1.4 system-ui,sans-serif;
+ box-shadow:0 4px 18px #0009;overflow-wrap:anywhere;
+}
+.phone-map-sheet.is-expanded{max-height:78%}
+.phone-map-sheet[hidden]{display:none!important}
+.phone-map-sheet .sheet-heading{
+ position:sticky;top:0;z-index:1;display:flex;align-items:center;
+ justify-content:space-between;flex-wrap:wrap;column-gap:8px;
+ padding:6px 0;background:inherit;border-bottom:1px solid #3b505d;
+}
+.phone-map-sheet .sheet-heading :is(h2,strong){margin:0;color:#b4e8f0;font-size:1rem;line-height:1.25;flex:1 1 10ch}
+.phone-map-sheet .sheet-actions{display:flex;flex-wrap:wrap;gap:4px}
+.phone-map-sheet button,.phone-map-sheet summary{
+ min-height:44px;cursor:pointer;font:600 .9rem/1.25 system-ui,sans-serif;
+}
+.phone-map-sheet button{
+ border:1px solid #527485;border-radius:8px;background:#182d3a;color:#f4fafc;padding:6px 10px;
+}
+.phone-map-sheet summary{padding:10px 0}
+.phone-map-sheet button:focus-visible,.phone-map-sheet summary:focus-visible{
+ outline:2px solid #8de5f5;outline-offset:-2px;
+}
+.phone-map-sheet :is(p,div,strong,small,button){min-width:0;overflow-wrap:anywhere}
+.phone-map-sheet small{font-size:.85rem;color:#c9dbe5}

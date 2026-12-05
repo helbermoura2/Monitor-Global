@@ -46,7 +46,7 @@ final class PhoneMapView extends FrameLayout {
  private final Bridge bridge=new Bridge();
  private WebView web;
  private boolean closed,ready,active=true;
- private String pendingEvents="[]",pendingFocus="";
+ private String pendingEvents="[]",pendingFocus="",sentEvents="";
 
  PhoneMapView(Context context,Listener selected){this(context,selected,false);}
  PhoneMapView(Context context,Listener selected,boolean rain){this(context,selected,rain,false);}
@@ -56,7 +56,7 @@ final class PhoneMapView extends FrameLayout {
   open();
  }
  private void open(){
-  if(closed)return;disposeWeb();removeAllViews();ready=false;
+  if(closed)return;disposeWeb();removeAllViews();ready=false;sentEvents="";
   try{
    WebView current=new WebView(getContext());web=current;
    current.setBackgroundColor(0xff071724);
@@ -88,7 +88,7 @@ final class PhoneMapView extends FrameLayout {
      if(request.isForMainFrame()&&request.hasGesture()&&attributionLink(request.getUrl()))try{getContext().startActivity(new Intent(Intent.ACTION_VIEW,request.getUrl()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException ignored){}
      return true;
     }
-    @Override public void onPageFinished(WebView view,String url){if(!closed&&web==view&&allowedPage(Uri.parse(url))){ready=true;sendSatellite();sendEvents();sendFocus();if(!active)script("window.MonitorMap&&window.MonitorMap.pause()");}}
+    @Override public void onPageFinished(WebView view,String url){if(!closed&&web==view&&allowedPage(Uri.parse(url))){ready=true;sendWeatherCity();sendSatellite();sendEvents();sendFocus();if(!active)script("window.MonitorMap&&window.MonitorMap.pause()");}}
     @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){if(request.isForMainFrame()&&web==view)unavailable();}
     @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response){if(request.isForMainFrame()&&web==view)unavailable();}
     @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){if(web==view)unavailable();return true;}
@@ -213,21 +213,28 @@ final class PhoneMapView extends FrameLayout {
   pendingEvents=payload.toString();sendEvents();
  }
  void focus(Alert event){if(closed||event==null||!MapFrame.located(event.originLongitude,event.originLatitude))return;try{pendingFocus=new JSONObject().put("id",event.id).put("longitude",event.originLongitude).put("latitude",event.originLatitude).toString();sendFocus();}catch(JSONException ignored){}}
- private void sendEvents(){if(!rainPage&&!brazilPage&&ready&&active)script("window.MonitorMap&&window.MonitorMap.setEvents(JSON.parse("+quote(pendingEvents)+"))");}
+ private void sendEvents(){if(rainPage||brazilPage||!ready||!active||pendingEvents.equals(sentEvents))return;
+  sentEvents=pendingEvents;
+  script("window.MonitorMap&&window.MonitorMap.setEvents(JSON.parse("+quote(sentEvents)+"))");}
  private void sendFocus(){if(!rainPage&&!brazilPage&&ready&&active&&web!=null&&!pendingFocus.isEmpty()){String value=pendingFocus;pendingFocus="";script("window.MonitorMap&&window.MonitorMap.focus(JSON.parse("+quote(value)+"))");}}
  private static String quote(String value){return JSONObject.quote(value).replace("\u2028","\\u2028").replace("\u2029","\\u2029");}
- private String pendingWeatherMode;
+ private String pendingWeatherMode,weatherCity;
+ void setWeatherCity(String id){if(brazilPage&&id.matches("[0-9]{7}")){weatherCity=id;sendWeatherCity();}}
+ private void sendWeatherCity(){if(ready&&active&&weatherCity!=null)script("window.MonitorMap?.setHomeCity?.("+quote(weatherCity)+")");}
  private java.util.function.Consumer<Boolean> weeklyListener;
  void setWeeklyListener(java.util.function.Consumer<Boolean> listener){weeklyListener=listener;}
  void showCentral(){requestWeatherMode("showCentral");}
  void showWeekly(){requestWeatherMode("showWeekly");}
  void showForecast(){requestWeatherMode("showForecast");}
- void showSevere(){requestWeatherMode("showSevere");}
+ void showSevere(){requestWeatherMode("showSevereOverview");}
+ void showRadar(){requestWeatherMode("showMainRadar");}
  private void requestWeatherMode(String mode){if(closed)return;pendingWeatherMode=mode;sendSatellite();}
- private void sendSatellite(){if(ready&&active&&pendingWeatherMode!=null){String mode=pendingWeatherMode;pendingWeatherMode=null;script("window.MonitorMap?.["+quote(mode)+"]?.()");}}
+ private void sendSatellite(){if(ready&&active&&pendingWeatherMode!=null){String mode=pendingWeatherMode;pendingWeatherMode=null;
+  if(weatherCity!=null&&("showMainRadar".equals(mode)||"showSevereOverview".equals(mode)))script("window.MonitorMap?.setHomeCity?.("+quote(weatherCity)+",true)");
+  script("window.MonitorMap?.["+quote(mode)+"]?.()");}}
  private void script(String value){if(web!=null&&!closed)web.evaluateJavascript(value,null);}
  void pause(){active=false;if(web!=null){script("window.MonitorMap&&window.MonitorMap.pause()");web.onPause();}}
- void resume(){if(closed)return;active=true;if(web!=null){web.onResume();sendSatellite();script("window.MonitorMap&&window.MonitorMap.resume()");sendEvents();sendFocus();}}
+ void resume(){if(closed)return;active=true;if(web!=null){web.onResume();script("window.MonitorMap&&window.MonitorMap.resume()");sendWeatherCity();sendSatellite();sendEvents();sendFocus();}}
  void close(){if(closed)return;closed=true;ready=false;active=false;main.removeCallbacksAndMessages(null);events.clear();pendingEvents="[]";pendingFocus="";disposeWeb();removeAllViews();}
  private void disposeWeb(){WebView old=web;web=null;if(old!=null){removeView(old);old.removeJavascriptInterface("MonitorMapBridge");old.stopLoading();old.destroy();}}
  private void unavailable(){if(closed)return;ready=false;disposeWeb();removeAllViews();LinearLayout panel=new LinearLayout(getContext());panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);int pad=Math.round(20*getResources().getDisplayMetrics().density);panel.setPadding(pad,pad,pad,pad);TextView message=new TextView(getContext());message.setText(brazilPage?"Mapa meteorológico indisponível. Volte para Tempo para tentar novamente.":rainPage?"Mapa de chuva indisponível. Volte para Tempo para consultar a previsão.":"Mapa indisponível no momento. Os dados dos eventos continuam acessíveis na lista.");message.setTextColor(Color.WHITE);message.setTextSize(17);message.setGravity(Gravity.CENTER);panel.addView(message,new LinearLayout.LayoutParams(-1,-2));Button retry=new Button(getContext());retry.setText("Recarregar mapa");retry.setAllCaps(false);retry.setOnClickListener(v->open());panel.addView(retry,new LinearLayout.LayoutParams(-2,-2));TextView credit=new TextView(getContext());credit.setText("Imagens: Esri e colaboradores");credit.setTextColor(0xffbfd1df);credit.setTextSize(12);credit.setGravity(Gravity.CENTER);panel.addView(credit,new LinearLayout.LayoutParams(-1,-2));addView(panel,new LayoutParams(-1,-1));}

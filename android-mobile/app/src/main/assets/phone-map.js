@@ -3,7 +3,7 @@
 (function(){'use strict';
 const $=id=>document.getElementById(id);
 const notice=$('notice'),retry=$('retry'),empty=$('empty'),reference=$('reference');
-let map=null,satellite=null,boundaries=null,loaded=false,active=true,events=[],focus=null,markers=[],fitted=false,tileErrors=0,needsReload=false;
+let map=null,satellite=null,boundaries=null,loaded=false,active=true,events=[],focus=null,markers=new Map(),fitted=false,tileErrors=0,needsReload=false;
 let filter={region:'world',hours:0,minMagnitude:0},opacity=70;
 const ACTIVE_TSUNAMI_STATES=new Set(['warning','watch','advisory']);
 const MIN_ZOOM=-1,MAX_ZOOM=14,MAX_LATITUDE=85.05112878;
@@ -25,7 +25,7 @@ const haversine=(a,b,c,d)=>{
  return 12742*Math.asin(Math.sqrt(Math.min(1,Math.sin(dy/2)**2+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin(dx/2)**2)));
 };
 function info(message,canRetry){empty.hidden=true;notice.textContent=message;notice.hidden=false;retry.hidden=!canRetry;}
-function removeMarkers(){for(const marker of markers)marker.remove();markers=[];}
+function removeMarkers(){for(const {marker} of markers.values())marker.remove();markers.clear();}
 function details(id){if(window.MonitorMapBridge&&typeof window.MonitorMapBridge.selectEvent==='function')window.MonitorMapBridge.selectEvent(id);}
 function date(epoch){return Number.isFinite(epoch)&&epoch>0?new Date(epoch).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'} )+' BRT':'Horário não informado';}
 function button(label,onClick){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',onClick);return b;}
@@ -50,26 +50,57 @@ function eventList(list){
  for(const event of list)content.appendChild(eventSummary(event,'Abrir registro'));
  return content;
 }
-function popup(list,zoomIn){
- const content=document.createElement('section');content.className='argos-area-popup';
- if(list.length===1)content.appendChild(eventSummary(list[0]));
- else{
-  const title=document.createElement('strong');title.textContent=list.length+' eventos neste grupo';
-  content.append(title,eventList(list));
-  if(zoomIn)content.appendChild(button('Ampliar no mapa',zoomIn));
+let sheetTrigger=null;
+function expandSheet(expanded){
+ const sheet=$('event-sheet'),toggle=$('event-sheet-expand');
+ sheet.classList.toggle('is-expanded',expanded);
+ toggle.setAttribute('aria-expanded',String(expanded));
+ toggle.textContent=expanded?'Recolher':'Expandir';
+}
+function closeSheet(restoreFocus=false){
+ const sheet=$('event-sheet');
+ if(sheet.hidden)return;
+ sheet.hidden=true;
+ $('event-sheet-content').replaceChildren();
+ document.body.classList.remove('event-sheet-open');
+ if(restoreFocus){
+  const target=sheetTrigger?.isConnected?sheetTrigger:map?.getCanvas();
+  target?.focus({preventScroll:true});
  }
- const pop=new maplibregl.Popup({offset:14,maxWidth:'270px',focusAfterOpen:false}).setDOMContent(content);
- pop.on('open',()=>{
-  document.body.classList.add('argos-popup-active');
-  for(const marker of markers){
-   if(marker.getPopup()!==pop)continue;
-   const icon=marker.getElement();
-   icon.classList.remove('epicenter-pulse');
-   requestAnimationFrame(()=>{if(pop.isOpen())icon.classList.add('epicenter-pulse');});
-  }
+ sheetTrigger=null;
+}
+function presentSheet(title,content,trigger=null){
+ const sheet=$('event-sheet'),heading=$('event-sheet-title');
+ expandSheet(false);sheetTrigger=trigger;
+ heading.textContent=title;
+ $('event-sheet-content').replaceChildren(content);
+ sheet.hidden=false;sheet.scrollTop=0;
+ document.body.classList.add('event-sheet-open');
+ heading.focus({preventScroll:true});
+}
+function presentEvents(list,trigger,zoomIn){
+ const content=document.createElement('div');
+ if(list.length===1)content.appendChild(eventSummary(list[0]));
+ else content.append(eventList(list),button('Ampliar no mapa',()=>{closeSheet();zoomIn();}));
+ presentSheet(list.length>1?list.length+' eventos neste grupo':'Detalhes do evento',content,trigger);
+ trigger.classList.remove('epicenter-pulse');
+ requestAnimationFrame(()=>{if(sheetTrigger===trigger)trigger.classList.add('epicenter-pulse');});
+}
+function setupSheets(){
+ const expand=$('event-sheet-expand');
+ expand.addEventListener('click',()=>expandSheet(expand.getAttribute('aria-expanded')!=='true'));
+ $('event-sheet-close').addEventListener('click',()=>closeSheet(true));
+ $('event-sheet').addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();closeSheet(true);}});
+ const mapOnly=$('seismic-map-only');
+ mapOnly.addEventListener('click',()=>{
+  const on=document.body.classList.toggle('seismic-map-only');
+  mapOnly.setAttribute('aria-pressed',String(on));
+  mapOnly.textContent=on?'Mostrar controles':'Só mapa';
+  if(on){closeSheet();for(const control of document.querySelectorAll('details[open]'))control.open=false;}
  });
- pop.on('close',()=>document.body.classList.remove('argos-popup-active'));
- return pop;
+ if(typeof ResizeObserver==='function'){
+  new ResizeObserver(()=>{document.body.style.setProperty('--event-sheet-height',$('event-sheet').offsetHeight+'px');}).observe($('event-sheet'));
+ }
 }
 function filtered(){
  const now=Date.now();
@@ -94,9 +125,7 @@ function showEvents(){
   if(list.length===1)map.jumpTo({center:[list[0].longitude,list[0].latitude],zoom:5});
   else map.jumpTo({center:[-53,-14],zoom:3.1}); // Brazil overview first; distant events remain browsable.
  }
- // Fit can fire a synchronous moveend and reenter showEvents. Clearing after
- // fitting guarantees only one set of markers survives the nested rendering.
- removeMarkers();
+ const nextMarkers=new Map();
  // Cluster in projected screen space, without a glyph server or per-frame workload.
  const cells=new Map(),zoom=map.getZoom(),center=map.getCenter().lng;
  for(const event of list){
@@ -109,25 +138,35 @@ function showEvents(){
   const {event:item,longitude:anchor}=group[0],many=group.length>1;
   const lon=group.reduce((sum,{longitude})=>sum+nearestLongitude(longitude,anchor),0)/group.length;
   const lat=group.reduce((sum,{event})=>sum+event.latitude,0)/group.length;
-  const el=document.createElement('button');el.type='button';
+  const key=JSON.stringify(group.map(({event})=>event.id).sort());
+  let entry=markers.get(key);
+  if(entry&&Math.abs(lon-entry.longitude)>180){entry.marker.remove();entry=null;}
+  if(!entry){
+   const el=document.createElement('button');el.type='button';
+   entry={el,marker:new maplibregl.Marker({element:el,anchor:'center'}),items:[],zoomIn:null};
+   el.addEventListener('click',()=>presentEvents(entry.items,el,entry.zoomIn));
+   entry.marker.setLngLat([lon,lat]).addTo(map);
+  }else entry.marker.setLngLat([lon,lat]);
+  entry.longitude=lon;
+  const {el}=entry;
   el.className='marker'+(many?' cluster':item.kind==='tsunami'?' tsunami':'');
-  if(!many&&item.kind==='tsunami')el.dataset.tsunamiState=item.state||'';
-  el.setAttribute('aria-label',many?group.length+' eventos próximos · ver registros':item.title||'Evento monitorado');
-  if(many){
-   el.textContent=String(group.length);
-  }else if(Number.isFinite(item.magnitude)){
-   el.textContent='M'+item.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});el.dataset.level=item.magnitude>=6?'high':item.magnitude>=5?'medium':'low';
-  }
-  const marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([lon,lat]);
-  const zoomIn=many?()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}):null;
-  marker.setPopup(popup(group.map(({event})=>event),zoomIn));
-  marker.addTo(map);markers.push(marker);
+  el.dataset.tsunamiState=!many&&item.kind==='tsunami'?item.state||'':'';
+  el.dataset.level=!many&&Number.isFinite(item.magnitude)?item.magnitude>=6?'high':item.magnitude>=5?'medium':'low':'';
+  const label=many?group.length+' eventos próximos · ver registros':item.title||'Evento monitorado';
+  if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
+  const caption=many?String(group.length):Number.isFinite(item.magnitude)?'M'+item.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'';
+  if(el.textContent!==caption)el.textContent=caption;
+  entry.items=group.map(({event})=>event);
+  entry.zoomIn=many?()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}):null;
+  nextMarkers.set(key,entry);
  }
+ for(const [key,{marker}] of markers)if(!nextMarkers.has(key))marker.remove();
+ markers=nextMarkers;
 }
 function showFocus(){
  if(!active||!focus||!map)return;
  if(!valid(focus)){focus=null;info('Evento fora da área desta projeção; consulte os detalhes.',false);return;}
- if(!loaded)return;const target=focus;focus=null;fitted=true;
+ if(!loaded)return;closeSheet();const target=focus;focus=null;fitted=true;
  if(tileErrors===0&&!needsReload){notice.hidden=true;retry.hidden=true;}
  filter={region:'world',hours:0,minMagnitude:0};
  updateControls();map.jumpTo({center:[target.longitude,target.latitude],zoom:7});showEvents();
@@ -172,17 +211,17 @@ function createFilters(){
  const caveat=document.createElement('small');caveat.textContent='* Até 7 dias, se houver registros no catálogo recebido. Não é cobertura garantida.';host.appendChild(caveat);
  host.appendChild(button('Enquadrar eventos',()=>{
   const list=filtered();if(!list.length||!map)return;
-  fitted=true;frameEvents(list);host.open=false;
+  closeSheet();fitted=true;frameEvents(list);host.open=false;
  }));
  host.appendChild(button('Visão mundial',()=>{
   if(!map)return;
-  fitted=true;
+  closeSheet();fitted=true;
   map.fitBounds([[-180,-82],[180,82]],{padding:20,duration:250});
   host.open=false;
  }));
- region.addEventListener('change',()=>{filter.region=region.value;fitted=true;showEvents();});
- hours.addEventListener('change',()=>{filter.hours=Number(hours.value);fitted=true;showEvents();});
- mag.addEventListener('input',()=>{filter.minMagnitude=Number(mag.value);value.textContent=filter.minMagnitude?'M'+filter.minMagnitude.toFixed(1)+'+':'Todas';fitted=true;showEvents();});
+ region.addEventListener('change',()=>{closeSheet();filter.region=region.value;fitted=true;showEvents();});
+ hours.addEventListener('change',()=>{closeSheet();filter.hours=Number(hours.value);fitted=true;showEvents();});
+ mag.addEventListener('input',()=>{closeSheet();filter.minMagnitude=Number(mag.value);value.textContent=filter.minMagnitude?'M'+filter.minMagnitude.toFixed(1)+'+':'Todas';fitted=true;showEvents();});
  host.addEventListener('pointerdown',e=>e.stopPropagation());document.body.appendChild(host);
  return {host,region,hours,mag,value};
 }
@@ -206,6 +245,7 @@ function createOpacity(){
  panel.appendChild(slider);$('map-legend').appendChild(panel);
 }
 function initialize(){
+ if(typeof document.createElement==='function')closeSheet();
  satellite?.destroy();satellite=null;boundaries?.destroy();boundaries=null;
  removeMarkers();if(map){map.remove();map=null;}loaded=false;tileErrors=0;fitted=false;info('Carregando mapa…',false);
  try{
@@ -220,7 +260,7 @@ function initialize(){
     satellite=window.BrazilSatellite.create({map,host:document.body});satellite.setActive(active);needsReload=false;
    }catch{needsReload=true;info('Não foi possível iniciar o satélite. Toque em Recarregar mapa.',true);}
    try{
-    boundaries=window.ArgosBoundaries.create({map,host:document.body,onPlace:nearby,
+    boundaries=window.ArgosBoundaries.create({map,host:document.body,onPlace:nearby,presentPlace:content=>presentSheet('Localidade e sismos próximos',content),
      shouldOpen:(_point,event)=>!event?.target?.closest?.('.marker')});
     boundaries?.setActive(active);
    }
@@ -236,7 +276,7 @@ function initialize(){
   map.on('webglcontextlost',()=>{loaded=false;info('O mapa foi pausado pelo aparelho. Toque para recarregar.',true);});
  }catch{info('Não foi possível abrir o mapa. Os eventos continuam acessíveis na lista.',true);}
 }
-if(typeof document.createElement==='function'){controls=createFilters();createOpacity();}
+if(typeof document.createElement==='function'){controls=createFilters();createOpacity();setupSheets();}
 window.MonitorMap={
  setEvents(value){
   events=Array.isArray(value)?value.slice(0,600).filter(e=>valid(e)&&typeof e.id==='string'&&typeof e.title==='string'):[];

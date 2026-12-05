@@ -41,8 +41,8 @@ test('event filters only show data present in the catalog, no false safety claim
  assert.match(map,/e\.countryCode/);
  assert.match(map,/nesta consulta\. Isso não significa ausência de eventos/);
  assert.match(map,/clusters|Cluster in projected screen space/i);
- assert.match(map,/maplibregl\.Popup/);
- assert.match(map,/setDOMContent\(content\)/);
+ assert.match(map,/presentEvents/);
+ assert.match(map,/event-sheet-content.*replaceChildren\(content\)/);
 });
 test('three maps share boundary overlays and explicit source modes',()=>{
  for(const page of [html,brHtml,rainHtml]){

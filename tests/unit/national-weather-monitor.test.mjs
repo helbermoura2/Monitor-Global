@@ -24,6 +24,8 @@ test('shared snapshot reserves bounded attempts and refuses arbitrary query',asy
  const data=await (await handleNationalWeatherInObject(req,storage,{now,fetcher})).json();
  assert.equal(data.tracking,'catalogue-only');assert.equal(data.forecast.status,'unavailable');assert.equal(data.officialAlert,false);
  const count=calls;assert.ok(count>0);await handleNationalWeatherInObject(req,storage,{now:now+1000,fetcher});assert.equal(calls,count);
+ await handleNationalWeatherInObject(req,storage,{now:now+10*60000,fetcher});assert.equal(calls,count+BOXES.length);
+ await handleNationalWeatherInObject(req,storage,{now:now+30*60000,fetcher});assert.equal(calls,2*count+BOXES.length);
  assert.equal((await handleNationalWeatherInObject(new Request(req.url+'?lat=1'),storage,{now,fetcher})).status,400);
 });
 
@@ -63,4 +65,38 @@ test('both model responses are combined across all national samples',async()=>{
  const result=await scanForecast(now,fetcher);
  assert.equal(result.status,'sampled');assert.equal(result.complete,POINTS.length);
  assert.ok(result.samples.every(p=>p.signals.every(s=>s.agreement==='both')));
+});
+
+test('edge-compatible calls refuse source redirects without following them',async()=>{
+ const redirects=async (_url,options)=>{
+  assert.equal(options.redirect,'manual');
+  return new Response(null,{status:302,headers:{location:'https://example.invalid'}});
+ };
+ const forecast=await scanForecast(now,redirects),radar=await scanRadar(now,redirects);
+ assert.equal(forecast.status,'unavailable');assert.equal(radar.status,'unavailable');
+ // All-settled scanning intentionally handles exceptions, so count successful option checks.
+ let verified=0;
+ const checked=async (url,options)=>{const response=await redirects(url,options);verified++;return response;};
+ await Promise.all([scanForecast(now,checked),scanRadar(now,checked)]);
+ assert.equal(verified,Math.ceil(POINTS.length/16)*MODELS.length+BOXES.length);
+});
+
+test('potential requires valid CAPE and vector shear in the same hour above terrain',()=>{
+ const point=POINTS[0],data=row(point);
+ for(const [field,unit,value] of [['cape','J/kg',1800],['surface_pressure','hPa',950],
+  ['wind_speed_850hPa','km/h',20],['wind_direction_850hPa','°',180],
+  ['wind_speed_500hPa','km/h',55],['wind_direction_500hPa','°',0]]){
+  data.hourly_units[field]=unit;data.hourly[field]=Array(48).fill(value);
+ }
+ data.hourly.surface_pressure[0]=849;
+ data.hourly.wind_direction_500hPa[1]=180;
+ data.hourly.cape[2]=null;
+ const pointForecast=forecastPoint(data,point,now);
+ assert.equal(pointForecast.environmentHours,4);
+ assert.deepEqual(pointForecast.potential.map(p=>p.at),[3,4,5].map(h=>now+h*3600000));
+ assert.equal(pointForecast.potential[0].shear850500,20.8);
+ const combined=combineForecast(point,{[MODELS[0]]:pointForecast});
+ assert.equal(combined.potential[0].profiles[0].model,MODELS[0]);
+ assert.equal(combined.potential[0].profiles[0].cape,1800);
+ assert.equal(combined.environmentHours,4);
 });

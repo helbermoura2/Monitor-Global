@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://tilecache.rainviewer.com; connect-src 'self' data: https://server.arcgisonline.com https://api.open-meteo.com https://ensemble-api.open-meteo.com https://data.inpe.br https://apitempo.inmet.gov.br https://black-sky-9ba0.terrestre.workers.dev https://gibs.earthdata.nasa.gov https://api.rainviewer.com https://tilecache.rainviewer.com https://cdn.jsdelivr.net https://raw.githubusercontent.com; worker-src 'self' blob:; child-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Explorar Brasil · Argos Orbis</title>
-<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="phone-rain.css"><link rel="stylesheet" href="brazil-satellite.css"><link rel="stylesheet" href="phone-brazil.css"><link rel="stylesheet" href="phone-boundaries.css">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="phone-rain.css"><link rel="stylesheet" href="brazil-satellite.css"><link rel="stylesheet" href="phone-brazil.css"><link rel="stylesheet" href="phone-boundaries.css"><link rel="stylesheet" href="phone-map-sheet.css">
 <script defer src="vendor/maplibre-gl.js"></script><script defer src="phone-goes-model.js"></script><script defer src="phone-goes.js"></script><script defer src="phone-boundaries.js"></script><script defer src="phone-brazil-model.js"></script><script defer src="phone-storm-signals.js"></script><script defer src="phone-brazil-radar.js"></script><script defer src="phone-severe-weather.js"></script><script defer src="phone-rain-region.js"></script><script defer src="phone-brazil.js"></script><script type="module" src="inpe-radar-panel.mjs"></script><script type="module" src="inpe-national-panel.mjs"></script><script type="module" src="phone-stations-panel.mjs"></script><script type="module" src="phone-models-panel.mjs"></script><script type="module" src="phone-map-compare.mjs"></script><script type="module" src="phone-meteo-history-panel.mjs"></script><script type="module" src="phone-hail-panel.mjs"></script><script type="module" src="phone-national-weather.mjs"></script>
 </head><body>
 <main class="brazil-main">
@@ -69,6 +69,24 @@
   <div id="brazil-map"></div>
   <section id="compare-pane" aria-label="Segundo mapa meteorológico" hidden><div id="compare-map"></div><div class="compare-title">SATÉLITE · GOES-19 <div><button type="button" id="compare-settings" aria-label="Configurações da comparação">Dados</button> <button type="button" id="compare-close" aria-label="Fechar comparação">Fechar</button></div></div><small id="compare-frame-label" role="status">Aguardando imagem da fonte</small></section>
 
+  <section id="map-city-card" class="phone-map-sheet" aria-labelledby="map-city-title" hidden>
+  <div class="sheet-heading"><h2 id="map-city-title" tabindex="-1"></h2><button id="map-city-close" type="button" aria-label="Fechar resumo do município">Fechar</button></div>
+  <div id="map-city-facts" class="map-city-facts"></div><p id="map-city-total" role="status"></p>
+  <p id="map-city-peak"></p><button type="button" id="city-request" hidden>Consultar previsão deste município</button>
+  <details id="map-city-more" hidden>
+   <summary>Gráfico e possíveis efeitos</summary>
+   <div id="map-city-chart"></div>
+  </details>
+ </section>
+ <section id="map-selection" class="phone-map-sheet" aria-labelledby="map-selection-title" hidden>
+  <div class="sheet-heading">
+   <h2 id="map-selection-title" tabindex="-1">Detalhes do mapa</h2>
+   <div class="sheet-actions"><button id="map-selection-expand" type="button" aria-controls="map-selection-content" aria-expanded="false">Expandir</button>
+    <button id="map-selection-close" type="button" aria-label="Fechar detalhes do mapa">Fechar</button></div>
+  </div>
+  <div id="map-selection-content"></div>
+ </section>
+
  </section>
  <section id="region-rain-panel" aria-label="Chuva prevista na região" hidden>
   <div class="region-rain-heading"><div><strong>Chuva prevista · GFS</strong><small id="region-rain-place"></small></div><button id="region-rain-back" type="button">7 dias</button></div>
@@ -93,15 +111,6 @@
  <section id="map-context" aria-label="Controles e detalhes da camada">
  <div class="context-heading"><strong>Dados da camada</strong><button id="context-return" type="button">↑ Voltar ao mapa</button></div>
  <section id="national-monitor-panel" hidden><div class="map-city-head"><strong>MONITOR BRASIL · AUTOMÁTICO</strong><button type="button" id="national-monitor-close">×</button></div><p id="national-monitor-status" role="status">Consultando fontes…</p><p>Roxo: código de granizo previsto · amarelo: trovoada prevista · azul tracejado: região de produto com pares de radar, não tempestade confirmada.</p><p>Amostragem nacional; não cobre cada município. Sem marca não significa ausência de fenômenos.</p><button id="national-monitor-local" type="button" hidden>Consultar previsão do município selecionado</button><div id="national-monitor-detail"></div><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo / DWD ICON</a> · <a href="https://data.inpe.br/" target="_blank" rel="noopener">INPE / CAPPI</a></section>
-  <section id="map-city-card" aria-labelledby="map-city-title" hidden>
-  <button id="map-city-grip" type="button" aria-label="Expandir ou recolher previsão" aria-controls="map-city-more"></button><div class="map-city-head"><strong id="map-city-title" tabindex="-1"></strong><button id="map-city-close" type="button" aria-label="Fechar resumo do município">×</button></div>
-  <div id="map-city-facts" class="map-city-facts"></div><p id="map-city-total" role="status"></p>
-  <p id="map-city-peak"></p><button type="button" id="city-request" hidden>Consultar previsão deste município</button>
-  <details id="map-city-more" hidden>
-   <summary>Gráfico e possíveis efeitos</summary>
-   <div id="map-city-chart"></div>
-  </details>
- </section>
  <div class="map-dock">
 
  <section class="brazil-controls" aria-label="Variáveis da previsão">
@@ -180,24 +189,30 @@
   <div id="inpe-catalog-results"></div><div class="inpe-alternatives"><button id="inpe-alternate-radar" type="button">Radar principal</button><button id="inpe-alternate-goes" type="button">Satélite GOES</button><button id="inpe-return-map" type="button">Escolher outra região</button></div>
   <small>Catálogo oficial INPE · CC BY 4.0. A disponibilidade de produtos não equivale à cobertura integral. Refletividade observada, não previsão nem alerta oficial.</small>
  </section>
- <section id="map-selection" aria-labelledby="map-selection-title" hidden>
-  <div class="map-selection-head">
-   <strong id="map-selection-title" tabindex="-1">Detalhes do mapa</strong>
-   <button id="map-selection-close" type="button" aria-label="Fechar detalhes do mapa">Fechar</button>
-  </div>
-  <div id="map-selection-content"></div>
- </section>
  <section class="map-reading" id="map-reading" aria-label="Legenda e resumo do mapa" hidden>
   <div id="severe-map-readout" class="map-summary" hidden></div>
   <div id="radar-key" hidden></div>
  </section>
- <section id="severe-panel" class="severe-panel" aria-label="Observações e alertas" hidden>
-  <div class="severe-heading"><strong>Observações e alertas</strong><button id="severe-refresh" type="button">Atualizar dados</button></div>
-  <small id="severe-cell-status" role="status">Comparando radar e raios…</small>
-  <small id="severe-lightning-status" role="status">Consultando dados de raios…</small>
-  <small id="severe-notice-status" role="status">Consultando alertas municipais…</small>
+ <section id="severe-panel" class="severe-panel" aria-labelledby="severe-overview-title" hidden>
+  <div class="severe-heading"><h1 id="severe-overview-title" tabindex="-1">Tempo severo</h1><button id="severe-return-map" type="button">Ver mapa</button></div>
+  <p id="severe-overview-city"></p>
+  <div class="severe-reading">
+   <h2>Observações · radar e raios</h2>
+   <small id="severe-cell-status" role="status">Comparando radar e raios…</small>
+   <small id="severe-lightning-status" role="status">Consultando dados de raios…</small>
+   <button id="severe-refresh" type="button">Atualizar observações</button>
+  </div>
+  <div class="severe-reading">
+   <h2>Previsão · próximas 6 horas</h2>
+   <p id="severe-model-status" role="status">Consultando a previsão local…</p>
+   <button id="severe-hail-forecast" type="button">Consultar trovoadas e granizo no ICON</button>
+  </div>
+  <div class="severe-reading">
+   <h2>Alertas municipais · Cemaden</h2>
+   <small id="severe-notice-status" role="status">Consultando alertas municipais…</small>
+  </div>
   <details><summary>Como ler o mapa</summary>
-   <p>Os anéis laranja mostram sinais combinados de radar e raios. A identificação é experimental. Radar e satélite têm horários próprios. Os ícones de raio destacam células com descargas na janela indicada acima, inclusive durante a animação do radar. O pulso facilita a leitura do mapa.</p>
+   <p>Os anéis laranja mostram sinais combinados de radar e raios. A identificação é experimental. Radar e satélite têm horários próprios. Os ícones de raio destacam células com descargas na janela indicada acima, inclusive durante a animação do radar.</p>
    <p>Os pontos do Cemaden referem-se a municípios com alerta hidrológico ou geológico. O GLM detecta descargas em nuvens e no solo. A cobertura do radar varia por região.</p>
   </details>
  </section>

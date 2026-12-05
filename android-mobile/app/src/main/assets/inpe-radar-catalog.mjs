@@ -43,7 +43,7 @@ export function normalize(data,bounds,now=Date.now()){
  return {radars:radars.slice(0,12),rejected,stale,partial:(data.links||[]).some(l=>l.rel==='next')||radars.length>12,at:now};
 }
 export async function discover(bounds,{fetcher=fetch,now=Date.now(),signal,product=null}={}){
- const response=await fetcher(searchUrl(bounds,now,90,product),{signal:signal||AbortSignal.timeout(15000),credentials:'omit',redirect:'error',headers:{Accept:'application/geo+json, application/json'}});
+ const response=await fetcher(searchUrl(bounds,now,90,product),{signal:signal||AbortSignal.timeout(15000),credentials:'omit',redirect:'manual',headers:{Accept:'application/geo+json, application/json'}});
  if(!response.ok)throw Error('INPE STAC HTTP '+response.status);
  if(Number(response.headers.get('content-length')||0)>MAX_BYTES)throw Error('STAC response too large');
  const reader=response.body.getReader();let size=0,parts=[];

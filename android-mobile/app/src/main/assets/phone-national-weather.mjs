@@ -1,44 +1,93 @@
 const $=id=>document.getElementById(id),panel=$('national-monitor-panel'),status=$('national-monitor-status'),details=$('national-monitor-detail');
 const localForecast=$('national-monitor-local');
 const url='https://black-sky-9ba0.terrestre.workers.dev/national-weather-monitor';
-const source='national-weather-monitor',layers=['national-monitor-pairs','national-monitor-points'];
+const source='national-weather-monitor',layers=['national-monitor-pairs','national-monitor-potential','national-monitor-potential-edge','national-monitor-points'];
 let map=null,active=false,controller=null,timer=null,serial=0,layerClick=null;
-function cleanup(){clearTimeout(timer);controller?.abort();controller=null;serial++;if(map){if(layerClick)for(const id of layers)map.off('click',id,layerClick);layerClick=null;for(const id of layers)if(map.getLayer(id))map.removeLayer(id);if(map.getSource(source))map.removeSource(source);}map=null;active=false;panel.hidden=true;}
+function cleanup(){clearTimeout(timer);controller?.abort();controller=null;serial++;if(map){if(layerClick)map.off('click',layerClick);layerClick=null;for(const id of layers)if(map.getLayer(id))map.removeLayer(id);if(map.getSource(source))map.removeSource(source);}map=null;active=false;panel.hidden=true;}
 function validPoint(lon,lat){return Number.isFinite(lon)&&Number.isFinite(lat)&&lon>=-75&&lon<=-28&&lat>=-35&&lat<=6;}
+const modelName=model=>model==='icon_seamless'?'ICON':model==='ncep_gfs_seamless'?'GFS':'';
+const clock=at=>new Date(at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' BRT';
+const hour=3600000;
+function validHour(sig,now){return Number.isFinite(sig?.at)&&sig.at+hour>now&&sig.at<=now+7*hour;}
+function box(w,s,e,n){return {type:'Polygon',coordinates:[[[w,s],[e,s],[e,n],[w,n],[w,s]]]};}
+function potentialFeature(point,now){
+ const periods=(Array.isArray(point.potential)?point.potential:[]).slice(0,6).filter(item=>validHour(item,now)&&Array.isArray(item.profiles));
+ for(const item of periods){
+  const profiles=item.profiles.slice(0,2).filter(p=>p&&modelName(p.model)&&Number.isFinite(p.cape)&&p.cape>=1000&&p.cape<=15000&&
+   Number.isFinite(p.shear850500)&&p.shear850500>=15&&p.shear850500<=225);
+  if(!profiles.length)continue;
+  const readings=profiles.map(p=>modelName(p.model)+': CAPE '+p.cape+' J/kg · cisalhamento '+p.shear850500.toLocaleString('pt-BR')+' m/s');
+  const {lon,lat}=point,half=.4;
+  return {type:'Feature',geometry:box(lon-half,lat-half,lon+half,lat+half),properties:{
+   kind:'potential',label:'Ambiente favorável no ponto · '+readings.join(' | '),at:item.at,lon,lat}};
+ }
+ return null;
+}
 function features(data,now){
  const f=[];
  for(const p of (data.forecast?.samples||[]).slice(0,100)){
-  if(!validPoint(p.lon,p.lat)||!Array.isArray(p.signals))continue;
-  const signals=p.signals.filter(x=>Number.isFinite(x.at)&&x.at>=now-3600000&&x.at<=now+7*3600000&&[95,96,99].includes(x.code));
+  if(!p||!validPoint(p.lon,p.lat)||!Array.isArray(p.signals))continue;
+  const environment=potentialFeature(p,now);if(environment)f.push(environment);
+  const signals=p.signals.filter(x=>validHour(x,now)&&[95,96,99].includes(x.code));
   if(!signals.length)continue;const hail=signals.some(x=>x.code===96||x.code===99);
   const relevant=signals.filter(x=>hail?[96,99].includes(x.code):x.code===95),chosen=relevant.find(x=>x.agreement==='both')||relevant[0];
-  const modelNames=(hail?chosen.hailModels:chosen.stormModels)||['icon_seamless'];
-  const models=modelNames.map(m=>m==='icon_seamless'?'ICON':m==='ncep_gfs_seamless'?'GFS':'').filter(Boolean).join(' + ');
+  const modelNames=hail?chosen.hailModels:chosen.stormModels;
+  const models=(Array.isArray(modelNames)?modelNames:[]).map(modelName).filter(Boolean).join(' + ');
   const agreement=chosen.agreement==='both'?'both':'single';
   f.push({type:'Feature',geometry:{type:'Point',coordinates:[p.lon,p.lat]},properties:{kind:hail?'hail':'thunder',agreement,label:(hail?'Possibilidade de granizo':'Possibilidade de trovoada')+' · '+(models||'modelo')+(agreement==='both'?' (concordância)':' (sinal isolado)'),at:chosen.at}});
  }
  for(const p of (data.radar?.pairs||[]).slice(0,100)){
   const b=p.bounds;if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[0]< -85||b[2]> -20||b[1]< -40||b[3]>15||b[2]<=b[0]||b[3]<=b[1]||b[2]-b[0]>15||b[3]-b[1]>15||!Number.isFinite(p.at)||p.at>now||now-p.at>5400000)continue;
-  f.push({type:'Feature',geometry:{type:'Polygon',coordinates:[[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]],[b[0],b[1]]]]},properties:{kind:'pair',label:String(p.radar).slice(0,80)+' · pares CAPPI disponíveis',at:p.at}});
+  f.push({type:'Feature',geometry:box(...b),properties:{kind:'pair',label:String(p.radar).slice(0,80)+' · pares CAPPI disponíveis',at:p.at}});
  }
  return {type:'FeatureCollection',features:f};
 }
 function render(data){if(!active||!map||data?.policy!=='national-meteo-v1'||!Array.isArray(data.forecast?.samples)||!Array.isArray(data.radar?.pairs))throw Error('Dados indisponíveis');
- const geo=features(data,Date.now());
+ const now=Date.now();
+ const forecastReady=data.forecast.status!=='unavailable'&&Number.isFinite(data.forecast.at)&&data.forecast.at<=now+60000&&
+  now-data.forecast.at<4*hour&&(!Number.isFinite(data.forecast.validUntil)||data.forecast.validUntil>now);
+ const geo=features({...data,forecast:forecastReady?data.forecast:null},now);
  if(map.getSource(source))map.getSource(source).setData(geo);else{
  map.addSource(source,{type:'geojson',data:geo});
  map.addLayer({id:layers[0],type:'line',source,filter:['==',['get','kind'],'pair'],paint:{'line-color':'#72c9ff','line-dasharray':[2,2],'line-width':2}});
- map.addLayer({id:layers[1],type:'circle',source,filter:['!=',['get','kind'],'pair'],paint:{'circle-color':['match',['get','kind'],'hail','#bb72fa','#ffd259'],'circle-radius':['case',['==',['get','agreement'],'both'],9,5],'circle-stroke-color':['case',['==',['get','agreement'],'both'],'#fff','#111'],'circle-stroke-width':['case',['==',['get','agreement'],'both'],2,1]}});
- layerClick=e=>{const selected=e.features?.[0];if(!selected)return;const text=document.createElement('p');text.textContent=selected.properties.label+' · '+new Date(Number(selected.properties.at)).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});details.prepend(text);panel.scrollIntoView({block:'start'});};for(const id of layers)map.on('click',id,layerClick);
+ map.addLayer({id:layers[1],type:'fill',source,filter:['==',['get','kind'],'potential'],paint:{'fill-color':'#e98334','fill-opacity':.36}});
+ map.addLayer({id:layers[2],type:'line',source,filter:['==',['get','kind'],'potential'],paint:{'line-color':'#ffb66d','line-width':2}});
+ map.addLayer({id:layers[3],type:'circle',source,filter:['in',['get','kind'],['literal',['hail','thunder']]],paint:{'circle-color':['match',['get','kind'],'hail','#bb72fa','#ffd259'],'circle-radius':['case',['==',['get','agreement'],'both'],9,5],'circle-stroke-color':['case',['==',['get','agreement'],'both'],'#fff','#111'],'circle-stroke-width':['case',['==',['get','agreement'],'both'],2,1]}});
+ layerClick=e=>{
+  const selected=map.queryRenderedFeatures(e.point,{layers:[layers[3],layers[1],layers[0]]})[0];
+  if(!selected)return;
+  const result=details.querySelector('[data-national-selection]')||document.createElement('p');
+  result.dataset.nationalSelection='true';
+  result.textContent=selected.properties.label+' · '+clock(Number(selected.properties.at));
+  details.prepend(result);panel.scrollIntoView({block:'start'});
+ };map.on('click',layerClick);
  }
- const forecast=data.forecast.status==='unavailable'?'previsão indisponível':data.forecast.valid+'/'+data.forecast.total+' pontos válidos'+(Number.isInteger(data.forecast.complete)?' · '+data.forecast.complete+' com dois modelos':' · somente ICON')+(data.forecast.status==='partial'?' · cobertura parcial':'');
- localForecast.hidden=data.forecast.status!=='unavailable';
+ const forecast=!forecastReady?'previsão indisponível':data.forecast.valid+'/'+data.forecast.total+' pontos válidos'+(Number.isInteger(data.forecast.complete)?' · '+data.forecast.complete+' com dois modelos':' · somente ICON')+(data.forecast.status==='partial'?' · cobertura parcial':'');
+ localForecast.hidden=forecastReady;
  const radar=data.radar.status==='unavailable'?'catálogo indisponível':geo.features.filter(x=>x.properties.kind==='pair').length+' radares com pares'+(data.radar.status==='partial'?' · parcial':'');
- status.textContent=forecast+' · '+radar+' · atualização automática enquanto aberto. '+(data.forecast.at?'Consulta de modelos: '+new Date(data.forecast.at).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}):'');
+ status.textContent=forecast+' · '+radar;
  details.replaceChildren();
- const legend=document.createElement('p');legend.textContent='Amarelo: trovoada prevista · roxo: granizo possível · círculo maior: ICON e GFS concordam na mesma hora. Contorno azul: dados CAPPI disponíveis, não confirma tempestade. Previsão não é alerta oficial.';details.append(legend);
- for(const kind of ['hail','thunder','pair']){const count=geo.features.filter(x=>x.properties.kind===kind).length;const p=document.createElement('p');p.textContent=(kind==='hail'?'Possibilidade de granizo':kind==='thunder'?'Possibilidade de trovoada':'Pares de radar para análise')+': '+count+' '+(kind==='pair'?'regiões':'pontos da amostragem');details.append(p);}
- for(const feature of geo.features.filter(x=>x.properties.kind!=='pair').slice(0,15)){const [lon,lat]=feature.geometry.coordinates;const button=document.createElement('button');button.type='button';button.textContent=feature.properties.label+' · '+lat.toFixed(2)+', '+lon.toFixed(2);button.addEventListener('click',()=>{map?.jumpTo({center:[lon,lat],zoom:6});window.MonitorMap?.returnToMap?.();});details.append(button);}
+ const line=text=>{const p=document.createElement('p');p.textContent=text;details.append(p);};
+ if(forecastReady){
+  line('Modelos consultados em '+clock(data.forecast.at)+(Number.isFinite(data.forecast.validUntil)?' · previsão válida até '+clock(data.forecast.validUntil):'')+'.');
+  if(Number.isInteger(data.forecast.environmentValid))line('Cobertura de CAPE e cisalhamento: '+data.forecast.environmentValid+'/'+data.forecast.total+' pontos.');
+ }
+ if(data.radar.status!=='unavailable'&&data.radar.at>0){
+  const regions=Array.isArray(data.radar.regions)?data.radar.regions:null;
+  line('Catálogo INPE consultado em '+clock(data.radar.at)+(regions?' · '+regions.filter(r=>r.status!=='unavailable').length+'/'+regions.length+' regiões consultadas':'')+'. O mapa exibe somente pares recentes.');
+ }
+ line('Amarelo: trovoada prevista · roxo: granizo possível · círculo maior: ICON e GFS concordam na mesma hora. Contorno azul: dados CAPPI disponíveis, não confirma tempestade.');
+ line('Quadrícula laranja: ambiente favorável no ponto amostrado (CAPE ≥ 1.000 J/kg e cisalhamento 850–500 hPa ≥ 15 m/s). Os limites da quadrícula servem para localizar a amostra. A previsão não é alerta oficial.');
+ for(const [kind,label] of [['hail','Possibilidade de granizo'],['thunder','Possibilidade de trovoada'],['potential','Ambiente favorável'],['pair','Pares de radar para análise']]){
+  const available=kind==='pair'?data.radar.status!=='unavailable':forecastReady&&(kind!=='potential'||data.forecast.environmentValid>0);
+  if(available)line(label+': '+geo.features.filter(x=>x.properties.kind===kind).length+' '+(kind==='pair'?'regiões':'pontos da amostragem'));
+ }
+ for(const feature of geo.features.filter(x=>x.properties.kind!=='pair').slice(0,15)){
+  const [lon,lat]=feature.properties.kind==='potential'?[feature.properties.lon,feature.properties.lat]:feature.geometry.coordinates;
+  const button=document.createElement('button');button.type='button';button.textContent=feature.properties.label+' · '+lat.toFixed(2)+', '+lon.toFixed(2);
+  button.addEventListener('click',()=>{map?.jumpTo({center:[lon,lat],zoom:6});window.MonitorMap?.returnToMap?.();});details.append(button);
+ }
+
 }
 async function load(){if(!active||controller)return;const ticket=++serial,c=new AbortController();controller=c;const timeout=setTimeout(()=>c.abort(),65000);
  try{const r=await fetch(url,{signal:c.signal,credentials:'omit',redirect:'error'});if(!r.ok)throw Error('fonte');const raw=await r.text();if(raw.length>200000)throw Error('size');if(ticket===serial)render(JSON.parse(raw));}
