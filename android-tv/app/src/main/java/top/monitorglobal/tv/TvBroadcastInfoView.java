@@ -527,7 +527,7 @@ final class TvBroadcastInfoView extends View {
   if(frame!=null&&frame.isStorm()){
    eventCategory(c,"OBSERVADO","INPE / CAPPI");
    fitted(c,"NÚCLEO INTENSO OBSERVADO · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),
-    170f,52f,24f,18f,foreground,650f);
+    170f,52f,24f,18f,foreground,brand,650f);
    String evidence="Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.storm.movement();
    if(frame.storm.hailPossible())evidence+=" · Granizo possível";
    label(c,evidence,170,74,15,0xffb8d2df,data,650);
