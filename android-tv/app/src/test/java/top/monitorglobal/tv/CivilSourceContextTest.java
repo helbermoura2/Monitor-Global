@@ -57,5 +57,7 @@ public class CivilSourceContextTest {
   assertTrue(text.contains("REPLAY HISTÓRICO"));
   assertTrue(text.contains("NÃO É ALERTA ATUAL"));
   assertTrue(text.contains("VALIDADE ENCERRADA EM"));
+  assertTrue(text.contains("EMITIDO EM "+BrDates.dateTime(notice.sent)));
+  assertFalse(text.contains("EMITIDO HÁ"));
  }
 }
