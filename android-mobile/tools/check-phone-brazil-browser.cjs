@@ -4,8 +4,8 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib
 const apk=process.argv[process.argv.indexOf('--apk')+1];if(!apk)throw Error('Use --apk arquivo.apk');
 const output=path.resolve('android-mobile/app/build/reports/brazil-browser'),temporary=fs.mkdtempSync(path.join(os.tmpdir(),'phone-brazil-check-'));fs.mkdirSync(output,{recursive:true});
 const version=fs.readFileSync('android-mobile/app/build.gradle','utf8').match(/versionCode\s+(\d+)/)[1],prefix='/assets/v'+version+'/',origin='https://appassets.androidplatform.net';
-function png(rain,w=256){
- const raw=Buffer.alloc(w*(1+4*w));for(let y=0;y<w;y++)for(let x=0;x<w;x++){const i=y*(1+4*w)+1+4*x,d=Math.hypot(x-120,y-125),c=rain?(d<32?[255,68,0]:d<55?[255,220,0]:d<95?[40,190,60]:[0,0,0]):[232+(x>>4)%2*8,238+(y>>4)%2*8,232];raw.set(c,i);raw[i+3]=rain?(d<32?255:d<95?185:0):255;}
+function png(rain,w=256,offset=0){
+ const raw=Buffer.alloc(w*(1+4*w));for(let y=0;y<w;y++)for(let x=0;x<w;x++){const i=y*(1+4*w)+1+4*x,d=Math.hypot(x-120-offset,y-125),c=rain?(d<32?[255,68,0]:d<55?[255,220,0]:d<95?[40,190,60]:[0,0,0]):[232+(x>>4)%2*8,238+(y>>4)%2*8,232];raw.set(c,i);raw[i+3]=rain==='coverage'?0:rain==='tracker'?(d<32?255:0):rain?(d<32?255:d<95?185:0):255;}
  function crc(b){let c=0xffffffff;for(const x of b){c^=x;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return(c^0xffffffff)>>>0;}
  function chunk(n,b){const t=Buffer.from(n),l=Buffer.alloc(4),c=Buffer.alloc(4);l.writeUInt32BE(b.length);c.writeUInt32BE(crc(Buffer.concat([t,b])));return Buffer.concat([l,t,b,c]);}
  const h=Buffer.alloc(13);h.writeUInt32BE(w);h.writeUInt32BE(w,4);h[8]=8;h[9]=6;return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',h),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
@@ -48,7 +48,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   target=dest.joinpath(*p.parts);target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(archive.read(e))
 `,path.resolve(apk),temporary]);
  const launch={headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']};if(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)launch.executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;else launch.channel='chrome';browser=await chromium.launch(launch);
- const page=await browser.newPage({viewport:{width:390,height:760},deviceScaleFactor:1});let mode='hold',metadataCalls=0,releaseFirst;const errors=[],tiles=[],unexpected=[],base=png(false),rain=png(true),now=Date.now(),stamp=Math.floor(now/600000)*600;
+ const page=await browser.newPage({viewport:{width:390,height:760},deviceScaleFactor:1});let mode='hold',metadataCalls=0,releaseFirst;const errors=[],tiles=[],unexpected=[],base=png(false),rain=png(true),coverage=png('coverage'),trackerRain=png('tracker'),shiftedRain=png('tracker',256,2),now=Date.now(),stamp=Math.floor(now/600000)*600;
  const metadata={version:'2.0',host:'https://tilecache.rainviewer.com',radar:{past:[{time:stamp-600,path:'/v2/radar/9a4fd3f6a0e5'},{time:stamp,path:'/v2/radar/ead16661a2c1'}]}};
  const day=new Date(now-3*3600000).toISOString().slice(0,10),start=Date.parse(day+'T00:00:00Z'),hours=Array.from({length:168},(_,i)=>new Date(start+i*3600000).toISOString().slice(0,16));const forecast={latitude:-23.555,longitude:-46.635,timezone:'America/Sao_Paulo',hourly:{time:hours,temperature_2m:hours.map(()=>22),wind_speed_10m:hours.map(()=>9),wind_direction_10m:hours.map(()=>90),precipitation:hours.map(()=>.1),pressure_msl:hours.map(()=>1013)}};
  forecast.hourly.weather_code=hours.map(()=>96);
@@ -109,6 +109,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   }
   if(u.hostname==='api.open-meteo.com'){forecastCalls++;return route.fulfill({headers:cors,contentType:'application/json',body:JSON.stringify(forecast)});}
   if(u.hostname==='api.rainviewer.com'){metadataCalls++;if(mode==='hold'&&metadataCalls===1)await new Promise(r=>releaseFirst=r);try{return await route.fulfill({status:mode==='fail'?503:200,headers:cors,contentType:'application/json',body:JSON.stringify(mode==='empty'?{...metadata,radar:{past:[]}}:metadata)});}catch{return;}}
+  if(u.hostname==='tilecache.rainviewer.com'&&u.pathname.startsWith('/v2/coverage/0/'))return route.fulfill({headers:cors,contentType:'image/png',body:coverage});
+  if(u.hostname==='tilecache.rainviewer.com'&&mode==='tracker')return route.fulfill({headers:cors,contentType:'image/png',body:u.pathname.includes('ead16661a2c1')?shiftedRain:trackerRain});
   if(u.hostname==='tilecache.rainviewer.com'){assert.match(u.pathname,/^\/v2\/radar\/[A-Za-z0-9_-]{1,64}\/256\/[0-7]\/\d{1,3}\/\d{1,3}\/2\/1_1\.png$/);tiles.push(u.pathname);return route.fulfill({headers:cors,contentType:'image/png',body:rain});}
   unexpected.push(u.hostname+u.pathname);return route.abort();
  });
@@ -130,9 +132,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.match(await page.locator('#national-monitor-status').innerText(),/2\/2 pontos válidos/);
  const nationalDetail=await page.locator('#national-monitor-detail').innerText();
  assert.match(nationalDetail,/Possibilidade de granizo: 1/);
- assert.match(nationalDetail,/Possibilidade de trovoada: 1/);
+ assert.doesNotMatch(nationalDetail,/Possibilidade de trovoada/);
  assert.match(nationalDetail,/ICON \+ GFS \(concordância\)/);
- assert.match(nationalDetail,/GFS \(sinal isolado\)/);
  assert.match(nationalDetail,/Contorno azul: dados CAPPI disponíveis, não confirma tempestade/);
  assert.match(nationalDetail,/previsão válida até/);
  assert.match(nationalDetail,/Cobertura de CAPE e cisalhamento: 2\/2 pontos/);
@@ -377,7 +378,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await page.locator('#national-monitor-local').click();
  await page.locator('#hail-query').click();
  await expect(page.locator('#hail-values')).toContainText('Tempestade com granizo leve');
- await expect(page.locator('#hail-values')).toContainText('Sinal de trovoada');
+ await expect(page.locator('#hail-values')).not.toContainText('Sinal de trovoada');
  assert.equal(await page.locator('#hail-values [data-hail]').count(),1);
  assert.equal(await page.locator('#national-monitor-panel').isVisible(),false);
  await page.locator('#hail-close').click();mode=previousMode;
@@ -397,6 +398,11 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await page.locator('#severe-hail-forecast').click();
  await expect(page.locator('#hail-point')).toContainText('Curitiba · PR');
  await page.locator('#hail-close').click();
+ mode='tracker';
+ await page.evaluate(()=>{window.__radarOffset=0;document.getElementById('storm-tracker-toggle').click();});
+ await expect(page.locator('#inpe-map-label')).toContainText('Storm Tracker · RainViewer',{timeout:30000});
+ await expect(page.locator('#inpe-query-point')).toContainText('Brasil');
+ assert.ok(await page.locator('.inpe-motion-marker').count(),'tracker renders the observed motion markers nationwide');
  const live={attempted:process.argv.includes('--live-proof')};if(live.attempted){const r=await fetch('https://api.rainviewer.com/public/weather-maps.json',{signal:AbortSignal.timeout(12000)});assert(r.ok,'live metadata unavailable');const data=await r.json();const frames=await page.evaluate(d=>PhoneBrazilRadar.parseMetadata(d,Date.now()),data);assert(frames.length>0,'packaged parser must accept current real metadata');const frame=frames.at(-1),url=await page.evaluate(f=>PhoneBrazilRadar.tileUrl(f).replace('{z}','5').replace('{x}','11').replace('{y}','18'),frame),tile=await fetch(url,{signal:AbortSignal.timeout(12000)});assert(tile.ok,'real Sao Paulo tile unavailable');const bytes=Buffer.from(await tile.arrayBuffer());assert(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'provider must return PNG');Object.assign(live,{passed:true,frames:frames.length,frameTime:frame.time,provider:'RainViewer',tileBytes:bytes.length,coverage:'PNG receipt does not assert local coverage or rain'});}
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);const report={passed:true,renderer:'Chromium WebGL2 with packaged APK assets',metadataCalls,radarTileCalls:tiles.length,opaqueFrameIds:true,abortResume:true,manualRecovery:true,separateObservedTimestamp:true,live};fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));await browser.close();browser=null;
 })().catch(async error=>{console.error(error);if(browser)await browser.close();process.exitCode=1;}).finally(()=>fs.rmSync(temporary,{recursive:true,force:true}));

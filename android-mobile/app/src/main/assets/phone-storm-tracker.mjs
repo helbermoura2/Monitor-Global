@@ -43,7 +43,10 @@ export function identify(frame){
  return {grid,objects:objects.length>MAX_OBJECTS?[]:objects,overflow:objects.length>MAX_OBJECTS,validFraction:valid/n};
 }
 function compatible(a,b,now){
- if(!a||!b||typeof a.radar!=='string'||!a.radar||a.radar!==b.radar||typeof a.owner!=='string'||!a.owner||a.owner!==b.owner||a.altitude!==3000||b.altitude!==3000||a.product!==b.product||!['cappi3km','cappi15l'].includes(a.product))return false;
+ if(!a||!b||typeof a.radar!=='string'||!a.radar||a.radar!==b.radar||typeof a.owner!=='string'||!a.owner||a.owner!==b.owner||a.product!==b.product)return false;
+ if(a.product==='rainviewer'){
+  if(a.owner!=='RainViewer'||a.altitude!==null||b.altitude!==null)return false;
+ }else if(a.altitude!==3000||b.altitude!==3000||!['cappi3km','cappi15l'].includes(a.product))return false;
  const dt=b.time-a.time;
  return finite(now)&&finite(a.time)&&finite(b.time)&&dt>=MIN_INTERVAL&&dt<=MAX_INTERVAL&&b.time<=now&&now-a.time<=MAX_AGE;
 }

@@ -159,6 +159,7 @@ final class NationalStormClient implements AutoCloseable {
   Risk(double lat,double lon,int score,boolean hail,long at,String models){
    this.lat=lat;this.lon=lon;this.score=score;this.hail=hail;this.at=at;this.models=models;
   }
+  boolean hailInNextHour(long now){return hail&&at>now-3600000L&&at<=now+3600000L;}
  }
  private static String modelNames(JSONArray models){
   boolean icon=false,gfs=false;
@@ -235,7 +236,8 @@ final class NationalStormClient implements AutoCloseable {
     boolean hail=code==96||code==99;
     int value=(code==95?2:4)+("both".equals(s.optString("agreement"))?2:0)+(time<=now+2*3600000L?2:0);
     Risk next=new Risk(lat,lon,value,hail,time,modelNames(s.optJSONArray(hail?"hailModels":"stormModels")));
-    if(best==null||stronger(next,best))best=next;
+    if(best==null||next.hailInNextHour(now)&&!best.hailInNextHour(now)||
+       next.hailInNextHour(now)==best.hailInNextHour(now)&&stronger(next,best))best=next;
    }
    if(best!=null)risks.add(best);
   }

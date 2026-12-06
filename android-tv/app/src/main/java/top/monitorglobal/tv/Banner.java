@@ -72,6 +72,9 @@ final class Banner {
  boolean showSatellite(WeatherSatelliteClient.Frame frame,String status,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
  }
+ boolean showHailForecast(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
+  return showView(TvBroadcastInfoView.hailForecast(context,risk,state,scope,radar),duration,0,finished);
+ }
  boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished);
  }

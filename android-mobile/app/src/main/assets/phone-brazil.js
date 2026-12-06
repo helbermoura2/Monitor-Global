@@ -533,12 +533,9 @@ function renderSevereForecast(){
  const hours=first<0?[]:codes.slice(first,first+6);
  const valid=hours.filter(code=>code!==null).length;
  if(!valid){label.textContent='Sinais horários indisponíveis na previsão principal.';return;}
- const hail=hours.findIndex(code=>code===96||code===99),thunder=hours.indexOf(95);
- const signal=(text,index)=>text+' às '+forecast.times[first+index].slice(11,16)+' BRT';
- const signals=[];
- if(hail>=0)signals.push(signal('Possibilidade de granizo',hail));
- if(thunder>=0)signals.push(signal('Sinal de trovoada',thunder));
- label.textContent=(signals.length?signals.join(' · '):'Sem sinal de trovoada ou granizo nos horários válidos')+
+ const hail=hours.findIndex(code=>code===96||code===99);
+ label.textContent=(hail>=0?'Possibilidade de granizo às '+forecast.times[first+hail].slice(11,16)+' BRT':
+  'Sem sinal de granizo nos horários válidos')+
   ' · Open-Meteo · '+valid+'/6 horários.';
 }
 function showSevereOverview(){
@@ -605,20 +602,20 @@ function clearInpe(){
  if(map?.getSource('br-inpe-motion'))map.removeSource('br-inpe-motion');
  if(map?.getLayer('br-inpe-cappi-layer'))map.removeLayer('br-inpe-cappi-layer');
  if(map?.getSource('br-inpe-cappi'))map.removeSource('br-inpe-cappi');
- inpeOn=false;$('inpe-map-readout').hidden=true;if(ready)syncOverlays();
+ inpeOn=false;$('inpe-map-legend').hidden=false;$('inpe-map-readout').hidden=true;if(ready)syncOverlays();
 }
 function dismissInpe(){window.dispatchEvent(new Event('argos-inpe-dismiss'));clearInpe();}
-function showInpe(url,coordinates,label,motion=null){
+function showInpe(url,coordinates,label,motion=null,provider="INPE",fitArea=false){
  if(!ready||!active||closed||!map||typeof url!=='string'||!url.startsWith('data:image/png;base64,')||url.length>8*1024*1024||!Array.isArray(coordinates)||coordinates.length!==4||!coordinates.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return false;
  if(severeOn)setSevere(false);
  if(radar?.enabled)radar.toggle(false);
  if(satellite?.state.enabled)satelliteCheckbox()?.click();
  clearInpe();
  try{
-  map.addSource('br-inpe-cappi',{type:'image',url,coordinates});
+  map.addSource('br-inpe-cappi',{type:'image',url,coordinates,attribution:provider});
   map.addLayer({id:'br-inpe-cappi-layer',type:'raster',source:'br-inpe-cappi',paint:{'raster-opacity':.86,'raster-fade-duration':0,'raster-resampling':'nearest'}});
   if(motion?.type==='FeatureCollection'&&Array.isArray(motion.features)&&motion.features.length<=160&&motion.features.length){
-   map.addSource('br-inpe-motion',{type:'geojson',data:motion,attribution:'Deslocamento estimado entre observações CAPPI INPE'});
+   map.addSource('br-inpe-motion',{type:'geojson',data:motion,attribution:'Deslocamento estimado entre quadros observados · '+provider});
    map.addLayer({id:'br-inpe-motion-line',type:'line',source:'br-inpe-motion',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':'#ffffff','line-width':3,'line-opacity':.95}});
    map.addLayer({id:'br-inpe-motion-point',type:'circle',source:'br-inpe-motion',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':6,'circle-color':'#ff9b32','circle-stroke-color':'#ffffff','circle-stroke-width':2}});
    // Local DOM text avoids unavailable vector glyph endpoints and works offline.
@@ -629,6 +626,7 @@ function showInpe(url,coordinates,label,motion=null){
     inpeMotionMarkers.push(new maplibregl.Marker({element:el,anchor:'top',offset:[0,9]}).setLngLat(feature.geometry.coordinates).addTo(map));
    }
   }
+  $('inpe-map-legend').hidden=provider==='RainViewer';
   inpeOn=true;$('inpe-map-label').textContent=label;$('inpe-map-readout').hidden=false;
   if(document.body.classList.contains('map-expanded'))setExpanded(false);
   syncOverlays();
@@ -636,7 +634,7 @@ function showInpe(url,coordinates,label,motion=null){
   returnToMap(()=>{
    if(!motion||!active||closed||!inpeOn||map.getSource('br-inpe-cappi')!==overlay)return;
    const positions=(motion.features||[]).flatMap(({geometry})=>geometry.type==='Point'?[geometry.coordinates]:geometry.type==='LineString'?geometry.coordinates:[]);
-   const points=positions.length?positions:coordinates;
+   const points=positions.length&&!fitArea?positions:coordinates;
    const bounds=points.reduce((box,point)=>box.extend(point),new maplibregl.LngLatBounds());
    map.fitBounds(bounds,{padding:36,maxZoom:positions.length?8:7,duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:550});
   });

@@ -28,13 +28,12 @@ function features(data,now){
  for(const p of (data.forecast?.samples||[]).slice(0,100)){
   if(!p||!validPoint(p.lon,p.lat)||!Array.isArray(p.signals))continue;
   const environment=potentialFeature(p,now);if(environment)f.push(environment);
-  const signals=p.signals.filter(x=>validHour(x,now)&&[95,96,99].includes(x.code));
-  if(!signals.length)continue;const hail=signals.some(x=>x.code===96||x.code===99);
-  const relevant=signals.filter(x=>hail?[96,99].includes(x.code):x.code===95),chosen=relevant.find(x=>x.agreement==='both')||relevant[0];
-  const modelNames=hail?chosen.hailModels:chosen.stormModels;
-  const models=(Array.isArray(modelNames)?modelNames:[]).map(modelName).filter(Boolean).join(' + ');
+  const signals=p.signals.filter(x=>validHour(x,now)&&[96,99].includes(x.code));
+  const chosen=signals.find(x=>x.agreement==='both')||signals[0];
+  if(!chosen)continue;
+  const models=(Array.isArray(chosen.hailModels)?chosen.hailModels:[]).map(modelName).filter(Boolean).join(' + ');
   const agreement=chosen.agreement==='both'?'both':'single';
-  f.push({type:'Feature',geometry:{type:'Point',coordinates:[p.lon,p.lat]},properties:{kind:hail?'hail':'thunder',agreement,label:(hail?'Possibilidade de granizo':'Possibilidade de trovoada')+' · '+(models||'modelo')+(agreement==='both'?' (concordância)':' (sinal isolado)'),at:chosen.at}});
+  f.push({type:'Feature',geometry:{type:'Point',coordinates:[p.lon,p.lat]},properties:{kind:'hail',agreement,label:'Possibilidade de granizo · '+(models||'modelo')+(agreement==='both'?' (concordância)':' (sinal isolado)'),at:chosen.at}});
  }
  for(const p of (data.radar?.pairs||[]).slice(0,100)){
   const b=p.bounds;if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[0]< -85||b[2]> -20||b[1]< -40||b[3]>15||b[2]<=b[0]||b[3]<=b[1]||b[2]-b[0]>15||b[3]-b[1]>15||!Number.isFinite(p.at)||p.at>now||now-p.at>5400000)continue;
@@ -52,7 +51,7 @@ function render(data){if(!active||!map||data?.policy!=='national-meteo-v1'||!Arr
  map.addLayer({id:layers[0],type:'line',source,filter:['==',['get','kind'],'pair'],paint:{'line-color':'#72c9ff','line-dasharray':[2,2],'line-width':2}});
  map.addLayer({id:layers[1],type:'fill',source,filter:['==',['get','kind'],'potential'],paint:{'fill-color':'#e98334','fill-opacity':.36}});
  map.addLayer({id:layers[2],type:'line',source,filter:['==',['get','kind'],'potential'],paint:{'line-color':'#ffb66d','line-width':2}});
- map.addLayer({id:layers[3],type:'circle',source,filter:['in',['get','kind'],['literal',['hail','thunder']]],paint:{'circle-color':['match',['get','kind'],'hail','#bb72fa','#ffd259'],'circle-radius':['case',['==',['get','agreement'],'both'],9,5],'circle-stroke-color':['case',['==',['get','agreement'],'both'],'#fff','#111'],'circle-stroke-width':['case',['==',['get','agreement'],'both'],2,1]}});
+ map.addLayer({id:layers[3],type:'circle',source,filter:['==',['get','kind'],'hail'],paint:{'circle-color':'#bb72fa','circle-radius':['case',['==',['get','agreement'],'both'],9,5],'circle-stroke-color':['case',['==',['get','agreement'],'both'],'#fff','#111'],'circle-stroke-width':['case',['==',['get','agreement'],'both'],2,1]}});
  layerClick=e=>{
   const selected=map.queryRenderedFeatures(e.point,{layers:[layers[3],layers[1],layers[0]]})[0];
   if(!selected)return;
@@ -76,9 +75,9 @@ function render(data){if(!active||!map||data?.policy!=='national-meteo-v1'||!Arr
   const regions=Array.isArray(data.radar.regions)?data.radar.regions:null;
   line('Catálogo INPE consultado em '+clock(data.radar.at)+(regions?' · '+regions.filter(r=>r.status!=='unavailable').length+'/'+regions.length+' regiões consultadas':'')+'. O mapa exibe somente pares recentes.');
  }
- line('Amarelo: trovoada prevista · roxo: granizo possível · círculo maior: ICON e GFS concordam na mesma hora. Contorno azul: dados CAPPI disponíveis, não confirma tempestade.');
+ line('Roxo: granizo possível · círculo maior: ICON e GFS concordam na mesma hora. Contorno azul: dados CAPPI disponíveis, não confirma tempestade.');
  line('Quadrícula laranja: ambiente favorável no ponto amostrado (CAPE ≥ 1.000 J/kg e cisalhamento 850–500 hPa ≥ 15 m/s). Os limites da quadrícula servem para localizar a amostra. A previsão não é alerta oficial.');
- for(const [kind,label] of [['hail','Possibilidade de granizo'],['thunder','Possibilidade de trovoada'],['potential','Ambiente favorável'],['pair','Pares de radar para análise']]){
+ for(const [kind,label] of [['hail','Possibilidade de granizo'],['potential','Ambiente favorável'],['pair','Pares de radar para análise']]){
   const available=kind==='pair'?data.radar.status!=='unavailable':forecastReady&&(kind!=='potential'||data.forecast.environmentValid>0);
   if(available)line(label+': '+geo.features.filter(x=>x.properties.kind===kind).length+' '+(kind==='pair'?'regiões':'pontos da amostragem'));
  }

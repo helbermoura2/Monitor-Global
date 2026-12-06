@@ -12,10 +12,15 @@ final class WeatherSatelliteClient implements AutoCloseable {
   static Frame radar(Bitmap image,RadarMapClient.Frame radar,InfraredPlan.Scope scope){return new Frame(image,null,radar.at,scope,Collections.singletonList(radar.at),Source.RADAR,radar.credit());}
   static Frame rainViewer(Bitmap image,long at,InfraredPlan.Scope scope){return new Frame(image,null,at,scope,Collections.singletonList(at),Source.RAINVIEWER,"RainViewer · rainviewer.com · cobertura parcial possível");}
   static Frame storm(Bitmap image,StormTrack t,InfraredPlan.Scope scope,String owner,String radar,String state){Frame f=new Frame(image,null,t.at,scope,Arrays.asList(t.previousAt,t.at),Source.STORM,"INPE / "+owner.toUpperCase(Locale.ROOT)+" · "+radar+" · CAPPI 3 km");f.storm=t;f.stormPlace=state;return f;}
-  boolean isStorm(){return source==Source.STORM&&storm!=null;}
+  static Frame rainViewerStorm(Bitmap image,StormTrack track,InfraredPlan.Scope scope,String state){
+   Frame f=new Frame(image,null,track.at,scope,Arrays.asList(track.previousAt,track.at),Source.RAINVIEWER,"RainViewer · mosaico de radar observado · cobertura parcial");
+   f.storm=track;f.stormPlace=state;return f;
+  }
+  boolean isStorm(){return storm!=null;}
+  boolean hasHailSignal(){return source==Source.STORM&&storm!=null&&storm.hailPossible();}
   boolean isRadar(){return source==Source.RADAR||source==Source.RAINVIEWER||isStorm();}
   boolean isRainViewer(){return source==Source.RAINVIEWER;}
-  String radarSource(){return isStorm()?"INPE / CAPPI":isRainViewer()?"RAINVIEWER":"INPE / DECEA";}
+  String radarSource(){return isRainViewer()?"RAINVIEWER":isStorm()?"INPE / CAPPI":"INPE / DECEA";}
   String radarUnits(){return isRainViewer()?"Refletividade · escala RainViewer · cobertura variável":"Refletividade dBZ, não mm/h";}
   boolean validAt(long now){if(isStorm())return storm.fresh(now);return at>0&&at<=now&&now-at<=(isRadar()?60*60000L:InfraredPlan.MAX_AGE);}
   String credit(){if(isRadar())return radarCredit;return source==Source.REALEARTH?"GOES-East · SSEC RealEarth / NOAA":"GOES-East · NASA GIBS / NOAA";}

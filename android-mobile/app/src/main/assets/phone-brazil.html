@@ -31,9 +31,9 @@
     <button type="button" id="radar-direct"><strong>Radar principal</strong><small>RainViewer · observações</small></button>
     <button type="button" id="inpe-national-toggle" aria-pressed="false"><strong>Radar INPE · Brasil</strong><small>Todos os radares disponíveis · automático</small></button>
     <button type="button" id="inpe-catalog-toggle"><strong>Radar INPE · regional</strong><small>CAPPI e altitude por radar</small></button>
-    <button type="button" id="national-monitor-toggle"><strong>Monitor Brasil · automático</strong><small>Trovoadas, granizo e pares de radar</small></button>
+    <button type="button" id="national-monitor-toggle"><strong>Monitor Brasil · automático</strong><small>Granizo, potencial severo e pares de radar</small></button>
     <button type="button" id="storm-tracker-toggle"><strong>Storm Tracker regional</strong><small>Direção e velocidade observadas</small></button>
-    <button type="button" id="hail-toggle"><strong>Trovoadas e granizo</strong><small>Previsão local do modelo ICON</small></button>
+    <button type="button" id="hail-toggle"><strong>Granizo</strong><small>Previsão local do modelo ICON</small></button>
     <button type="button" id="goes-direct"><strong>Satélite GOES</strong><small>Imagem de nuvens observada</small></button>
     <button type="button" id="lightning-direct"><strong>Descargas elétricas</strong><small>Raios observados · GOES GLM</small></button>
     <button type="button" id="severe-direct"><strong>Tempo severo</strong><small>Radar, células e alertas</small></button>
@@ -175,7 +175,7 @@
  <small>Fonte: Open-Meteo · NOAA GFS/GEFS, ECMWF e DWD ICON. Uso não comercial. Horário válido da previsão; rodada do modelo não informada. Faixas ensemble não calibradas.</small>
  </section>
  <section id="hail-panel" class="severe-panel" aria-label="Previsão de granizo" hidden>
- <div class="severe-heading"><strong>TROVOADAS E GRANIZO · PREVISÃO</strong><button id="hail-close" type="button">Fechar</button></div>
+ <div class="severe-heading"><strong>GRANIZO · PREVISÃO</strong><button id="hail-close" type="button">Fechar</button></div>
  <p id="hail-point"></p><button id="hail-query" type="button">Consultar previsão ICON para este ponto</button>
  <p id="hail-status" role="status">Selecione a consulta.</p><div id="hail-values"></div>
  <small>Os códigos 96 e 99 do modelo indicam previsão de tempestade com granizo. Não indicam observação, diâmetro, probabilidade calibrada ou alerta oficial. A ausência desses códigos não exclui granizo.</small>
@@ -184,7 +184,7 @@
  <section id="inpe-catalog" class="severe-panel" aria-label="Radares oficiais INPE" hidden>
   <div class="severe-heading"><strong id="inpe-panel-title">RADARES OFICIAIS · INPE</strong><button type="button" id="inpe-catalog-close">Fechar</button></div>
   <p id="inpe-mode-description">Consulta manual da região central do mapa. Aproxime o zoom para selecionar outra região.</p>
-  <p id="inpe-query-point"></p><details id="inpe-advanced"><summary>Alterar região de busca</summary><label for="inpe-region">Região</label><select id="inpe-region"><option value="center">Centro do mapa</option><option value="city">Município selecionado</option></select></details><button type="button" id="inpe-catalog-search">Tentar novamente</button>
+  <p id="inpe-query-point"></p><details id="inpe-advanced"><summary>Alterar região de busca</summary><label for="inpe-region">Região</label><select id="inpe-region"><option value="brazil">Brasil · visão nacional</option><option value="center">Centro do mapa</option><option value="city">Município selecionado</option></select></details><button type="button" id="inpe-catalog-search">Tentar novamente</button>
   <p id="inpe-catalog-status" role="status">Selecione uma região no mapa e consulte.</p>
   <div id="inpe-catalog-results"></div><div class="inpe-alternatives"><button id="inpe-alternate-radar" type="button">Radar principal</button><button id="inpe-alternate-goes" type="button">Satélite GOES</button><button id="inpe-return-map" type="button">Escolher outra região</button></div>
   <small>Catálogo oficial INPE · CC BY 4.0. A disponibilidade de produtos não equivale à cobertura integral. Refletividade observada, não previsão nem alerta oficial.</small>
@@ -205,7 +205,7 @@
   <div class="severe-reading">
    <h2>Previsão · próximas 6 horas</h2>
    <p id="severe-model-status" role="status">Consultando a previsão local…</p>
-   <button id="severe-hail-forecast" type="button">Consultar trovoadas e granizo no ICON</button>
+   <button id="severe-hail-forecast" type="button">Consultar granizo no ICON</button>
   </div>
   <div class="severe-reading">
    <h2>Alertas municipais · Cemaden</h2>

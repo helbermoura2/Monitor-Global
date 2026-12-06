@@ -65,6 +65,14 @@ public class NationalStormPriorityTest {
   NationalStormClient.Forecast weak=NationalStormClient.forecast(root(NOW-1000,new JSONArray().put(point)),NOW);
   assertNull(weak.nearbyPotential(-25.4,-49.1,NOW));
  }
+ @Test public void imminentHailBeatsLaterOrThunderOnlyForecasts()throws Exception{
+  JSONObject point=sample(-25.5,-49.2,96,NOW+3600000,"single");
+  point.getJSONArray("signals").put(new JSONObject().put("at",NOW+2*3600000).put("code",99).put("agreement","both"));
+  NationalStormClient.Forecast result=NationalStormClient.forecast(root(NOW-1000,new JSONArray().put(point)),NOW);
+  assertTrue(result.risks.get(0).hailInNextHour(NOW));
+  assertEquals(NOW+3600000,result.risks.get(0).at);
+  assertFalse(new NationalStormClient.Risk(-25.5,-49.2,4,false,NOW+3600000,"ICON").hailInNextHour(NOW));
+ }
  @Test public void forecastScoresOnlyFreshGeographicSignals()throws Exception{
   JSONArray samples=new JSONArray().put(sample(-22,-48,96,NOW+3600000,"both"))
     .put(sample(-22,-55,95,NOW+3600000,"single")).put(sample(-22,-65,99,NOW+8*3600000L,"both"));

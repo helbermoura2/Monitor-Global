@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 final class StormMonitor implements AutoCloseable {
  static final long INTERVAL=5*60000L,COOLDOWN=60*60000L,GLOBAL_GAP=5*60000L,DURATION=15000;
  private final Context c;private final BooleanSupplier allowed;private final Handler main=new Handler(Looper.getMainLooper());private final Banner banner;
- private ExecutorService worker;private NationalStormClient client;private RainViewerTvRadar localRadar;private WeatherSatelliteClient.Frame frame;private boolean closed,started,busy;private int generation;private final Runnable pulse=()->tick();
+ private ExecutorService worker;private NationalStormClient client;private RainViewerTvRadar localRadar,trackingRadar;private WeatherSatelliteClient.Frame frame;private boolean closed,started,busy;private int generation;private final Runnable pulse=()->tick();
  StormMonitor(Context c,BooleanSupplier allowed){this.c=c;this.allowed=allowed;banner=new Banner(c);}
  private boolean enabled(){PowerManager p=c.getSystemService(PowerManager.class);return !CinemaMode.enabled(c)&&Prefs.get(c).getBoolean("enabled",false)&&Prefs.get(c).getBoolean("weatherSatellite",true)&&(p==null||p.isInteractive())&&Settings.canDrawOverlays(c);}
  boolean showing(){return banner.activeView()!=null;}
@@ -23,19 +23,34 @@ final class StormMonitor implements AutoCloseable {
   for(java.util.Map.Entry<String,?> entry:Prefs.get(c).getAll().entrySet())if(entry.getKey().startsWith("stormNoticeAt:")&&entry.getValue() instanceof Long){long at=(Long)entry.getValue();if(at>0&&at<=now&&now-at<COOLDOWN)cooldowns.put(entry.getKey().substring("stormNoticeAt:".length()),at);}
   busy=true;int ticket=++generation;
   NationalStormClient operation=new NationalStormClient(c);client=operation;
+  RainViewerTvRadar radar=new RainViewerTvRadar(c);trackingRadar=radar;
+  int rainViewerCursor=Prefs.get(c).getInt("stormRainViewerCursor",0);
   if(worker==null)worker=Executors.newSingleThreadExecutor();
   worker.execute(()->{
    NationalStormClient.Scan result=null;
+   RainViewerStormTrack.Result fallback=null;
    java.util.List<NationalStormClient.Observation> detections=java.util.Collections.emptyList();
    try{
     try{result=operation.scan(now,cursor,cooldowns);}catch(Exception|OutOfMemoryError ignored){}
+    if(result==null||result.frame==null)try{
+     fallback=RainViewerStormTrack.scan(c,radar,rainViewerCursor,cooldowns);
+    }catch(Exception|OutOfMemoryError ignored){}
     try{detections=operation.observations(System.currentTimeMillis());}catch(Exception|OutOfMemoryError ignored){}
-   }finally{operation.close();}
+   }finally{operation.close();radar.close();}
+   RainViewerStormTrack.Result secondary=fallback;
+   if(secondary!=null){
+    String prior=result==null?"Catálogo INPE indisponível":result.status;
+    result=new NationalStormClient.Scan(result==null?cursor:result.cursor,
+     prior+" · RainViewer · "+secondary.compared+" áreas comparadas",
+     secondary.frame,secondary.key,result==null?null:result.forecast);
+   }
    NationalStormClient.Scan ready=result;
    java.util.List<NationalStormClient.Observation> observed=detections;
    main.post(()->{
     if(client==operation){client=null;busy=false;}
+    if(trackingRadar==radar)trackingRadar=null;
     if(closed||ticket!=generation){if(ready!=null&&ready.frame!=null)ready.frame.close();return;}
+    if(secondary!=null)Prefs.get(c).edit().putInt("stormRainViewerCursor",secondary.cursor).apply();
     if(ready==null){Prefs.get(c).edit().putString("stormStatus","Catálogo de radar indisponível").apply();showObservation(observed,null);return;}
     Prefs.get(c).edit().putString("stormCursor",ready.cursor).putString("stormStatus",ready.status).apply();
     if(ready.frame==null){showObservation(observed,ready.forecast);return;}
@@ -44,7 +59,7 @@ final class StormMonitor implements AutoCloseable {
      ready.frame.close();showObservation(observed,ready.forecast);return;
     }
     frame=ready.frame;
-    NationalStormClient.Potential potential=ready.forecast.nearbyPotential(frame.storm.lat,frame.storm.lon,current);
+    NationalStormClient.Potential potential=ready.forecast==null?null:ready.forecast.nearbyPotential(frame.storm.lat,frame.storm.lon,current);
     if(!banner.showStormObservation(frame,potential,DURATION,this::hide)){hide();return;}
     Prefs.get(c).edit().putString("stormNoticeKey",id).putLong("stormNoticeAt",current).putLong(radarKey,current).apply();
     // The banner also dismisses normally; this bounds ownership even if drawing never starts.
@@ -61,20 +76,44 @@ final class StormMonitor implements AutoCloseable {
   NationalStormClient.Observation selected=null;
   long oldest=Long.MAX_VALUE;
   for(NationalStormClient.Observation point:detections){
+   if(point.kind!=NationalStormClient.Phenomenon.HAIL)continue;
    long previous=prefs.getLong("stormObservationAt:"+point.state.uf,0);
    if(!point.fresh(now+DURATION)||
     point.end<=prefs.getLong("stormObservationAtSource:"+point.state.uf,0)||!canNotify(now,last,previous))continue;
-   boolean hail=point.kind==NationalStormClient.Phenomenon.HAIL;
-   boolean selectedHail=selected!=null&&selected.kind==NationalStormClient.Phenomenon.HAIL;
-   if(selected==null||hail&&!selectedHail||hail==selectedHail&&(previous<oldest||
-    previous==oldest&&(point.end>selected.end||point.end==selected.end&&point.count>selected.count))){selected=point;oldest=previous;}
+   if(selected==null||previous<oldest||previous==oldest&&point.end>selected.end){selected=point;oldest=previous;}
   }
-  if(selected==null){showPotential(forecast,prefs,now);return;}
+  if(selected==null){
+   if(!showHailForecast(forecast,prefs,now))showPotential(forecast,prefs,now);
+   return;
+  }
   InfraredPlan.Scope scope=localScope(selected.state.uf,selected.lon,selected.lat);
-  NationalStormClient.Potential potential=forecast==null||selected.kind==NationalStormClient.Phenomenon.VICINITY_THUNDER?null:
+  NationalStormClient.Potential potential=forecast==null?null:
    forecast.nearbyPotential(selected.lat,selected.lon,now);
-  if(potential==null&&now-prefs.getLong("stormStandalonePotentialAt",0)>=20*60000L&&showPotential(forecast,prefs,now))return;
   loadObservationMap(selected,scope,potential);
+ }
+ private boolean showHailForecast(NationalStormClient.Forecast forecast,android.content.SharedPreferences prefs,long now){
+  if(forecast==null)return false;
+  BrazilGeoStates states=BrazilGeoStates.load(c);
+  if(states==null)return false;
+  NationalStormClient.Risk selected=null;
+  BrazilGeoStates.State region=null;
+  for(NationalStormClient.Risk risk:forecast.risks){
+   if(!risk.hailInNextHour(now))continue;
+   BrazilGeoStates.State state=states.fromCoordinates(risk.lon,risk.lat);
+   if(state==null||!canNotify(now,0,prefs.getLong("stormHailForecastAt:"+state.uf,0)))continue;
+   if(selected==null||NationalStormClient.stronger(risk,selected)){selected=risk;region=state;}
+  }
+  if(selected==null)return false;
+  NationalStormClient.Risk risk=selected;
+  BrazilGeoStates.State state=region;
+  InfraredPlan.Scope scope=localScope(state.uf,risk.lon,risk.lat);
+  loadLocalRadar(scope,(radar,current)->{
+   if(!risk.hailInNextHour(current+DURATION)){if(radar!=null)radar.close();return;}
+   frame=radar;
+   if(!banner.showHailForecast(risk,state,scope,frame,DURATION,this::hide)){hide();return;}
+   prefs.edit().putLong("stormHailForecastAt:"+state.uf,current).putLong("stormNoticeAt",current).apply();
+  });
+  return true;
  }
  private boolean showPotential(NationalStormClient.Forecast forecast,android.content.SharedPreferences prefs,long now){
   if(forecast==null)return false;
@@ -101,7 +140,7 @@ final class StormMonitor implements AutoCloseable {
    if(!point.nearTerm(current+DURATION)){if(radar!=null)radar.close();return;}
    frame=radar;
    if(!banner.showPotentialForecast(point,state,scope,frame,DURATION,this::hide)){hide();return;}
-   prefs.edit().putLong("stormPotentialAt:"+state.uf,current).putLong("stormNoticeAt",current).putLong("stormStandalonePotentialAt",current).apply();
+   prefs.edit().putLong("stormPotentialAt:"+state.uf,current).putLong("stormNoticeAt",current).apply();
   });
   return true;
  }
@@ -141,6 +180,6 @@ final class StormMonitor implements AutoCloseable {
   });
  }
  static boolean canNotify(long now,long lastAny,long lastRadar){return (lastAny<=0||lastAny>now||now-lastAny>=GLOBAL_GAP)&&(lastRadar<=0||lastRadar>now||now-lastRadar>=COOLDOWN);}
- void hide(){generation++;if(client!=null){client.close();client=null;}if(localRadar!=null){localRadar.close();localRadar=null;}busy=false;banner.hide();if(frame!=null){frame.close();frame=null;}}
+ void hide(){generation++;if(client!=null){client.close();client=null;}if(localRadar!=null){localRadar.close();localRadar=null;}if(trackingRadar!=null){trackingRadar.close();trackingRadar=null;}busy=false;banner.hide();if(frame!=null){frame.close();frame=null;}}
  public void close(){closed=true;main.removeCallbacksAndMessages(null);hide();if(worker!=null)worker.shutdownNow();}
 }

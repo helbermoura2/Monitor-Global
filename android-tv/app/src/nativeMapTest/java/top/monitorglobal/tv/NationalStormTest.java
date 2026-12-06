@@ -28,6 +28,30 @@ public class NationalStormTest {
   assertTrue(StormTrack.match(grid(0,false,false),grid(5,false,true),A,B,NOW).isEmpty());
   assertTrue(StormTrack.match(grid(0,false,false),grid(5,false,false),A,B,NOW+StormTrack.MAX_AGE).isEmpty());
  }
+ @Test public void rainViewerTracksOnlySupportedEchoesInsideCoverage(){
+  int[] earlier=new int[256*256],latest=earlier.clone(),mask=earlier.clone();
+  for(int y=110;y<116;y++)for(int x=110;x<116;x++){
+   earlier[y*256+x]=0xffffaaff;latest[y*256+x+2]=0xffffaaff;
+  }
+  RadarCappi a=RainViewerStormTrack.grid(earlier,mask,11,18);
+  RadarCappi b=RainViewerStormTrack.grid(latest,mask,11,18);
+  List<StormTrack> motion=StormTrack.match(a,b,A,B,NOW);
+  assertEquals(1,motion.size());
+  assertEquals("L",motion.get(0).direction());
+  Arrays.fill(mask,0xff000000);
+  assertTrue(StormTrack.match(a,RainViewerStormTrack.grid(latest,mask,11,18),A,B,NOW).isEmpty());
+  List<RainViewerTvRadar.Stamp> stamps=List.of(new RainViewerTvRadar.Stamp(B,"latest"),new RainViewerTvRadar.Stamp(A,"earlier"));
+  assertEquals(A,RainViewerStormTrack.previous(stamps).at);
+  assertNull(RainViewerStormTrack.previous(stamps.subList(0,1)));
+  try(WeatherSatelliteClient.Frame frame=WeatherSatelliteClient.Frame.rainViewerStorm(
+     Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888),motion.get(0),InfraredPlan.SOUTHEAST,"São Paulo")){
+   assertTrue(frame.isRadar());
+   assertTrue(frame.isStorm());
+   assertFalse(frame.hasHailSignal());
+   assertEquals("RAINVIEWER",frame.radarSource());
+   assertEquals("19:40 → 19:50 BRT",TvBroadcastInfoView.stormTime(frame));
+  }
+ }
  @Test public void catalogueOnlyNeverBecomesAnAlertAndAssetsAreStrict()throws Exception{
   JSONObject row=new JSONObject().put("kind","radar_pair").put("owner","decea").put("radar","teste").put("at",B).put("previousAt",A).put("bounds",new JSONArray(Arrays.asList(-56,-26,-51,-21)));
   JSONObject json=new JSONObject().put("policy","national-meteo-v1").put("tracking","catalogue-only").put("radar",new JSONObject().put("status","partial").put("pairs",new JSONArray().put(row)));

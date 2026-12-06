@@ -16,7 +16,12 @@ final class RadarCappi {
   if(input==null||input.length<32||input.length>MAX_BYTES)throw new IOException("CAPPI size");
   try{return new Reader(input).read();}catch(BufferUnderflowException|IndexOutOfBoundsException|ArithmeticException|IllegalArgumentException ex){throw new IOException("Invalid CAPPI header",ex);}
  }
- float at(int y,int x){return dbz[y*SIZE+x];}
+ static RadarCappi sampledGrid(double[] lat,double[] lon,float[] dbz){
+  if(lat.length<2||lon.length<2||lat.length>512||lon.length>512||dbz.length!=lat.length*lon.length)
+   throw new IllegalArgumentException("Grade radar inválida");
+  return new RadarCappi(lat,lon,dbz);
+ }
+ float at(int y,int x){return dbz[y*lon.length+x];}
  /** Nearest observed cell only; do not extrapolate outside the sampled grid. */
  float sample(double latitude,double longitude){
   int y=nearest(lat,latitude),x=nearest(lon,longitude);

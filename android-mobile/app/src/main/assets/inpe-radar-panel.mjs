@@ -1,3 +1,4 @@
+import {scanRainViewer} from './rainviewer-storm-tracker.mjs';
 import {discover} from './inpe-radar-catalog.mjs';
 import {regionBounds,describeRadar} from './inpe-radar-panel-model.mjs';
 import {availableLevels,selectCappi,fetchCappi,officialCappiUrl,MAX_AGE} from './inpe-radar-layer-model.mjs';
@@ -87,8 +88,29 @@ async function showMotion(frames){
   window.dispatchEvent(new CustomEvent('argos-meteo-history',{detail:{kind:'radar',product:'Storm Tracker',radar:pair.current.radar,owner:pair.current.owner,time:pair.current.time,previousTime:pair.previous.time,altitude:3000,tracks:count}}));
   status.textContent=label;
   expiry=setTimeout(()=>{removeLayer();status.textContent='Observações expiradas. Consulte novamente.';},Math.max(0,pair.previous.time+MAX_AGE-Date.now()));
- }catch(e){if(ticket===serial){removeLayer();status.textContent='Storm Tracker: '+String(e.message||e).slice(0,160)+'. RainViewer continua disponível.';}}
+ }catch(e){if(ticket===serial){removeLayer();if(trackingMode)void showRainViewer(searchPoint());else status.textContent='Storm Tracker: '+String(e.message||e).slice(0,160);}}
  finally{clearTimeout(timer);if(controller===c){controller=null;search.disabled=false;}}
+}
+function searchPoint(){
+ return $('inpe-region').value==='city'?window.MonitorMap?.inpeCity?.():window.MonitorMap?.inpeCenter?.();
+}
+async function showRainViewer(point=null){
+ cancel();removeLayer();const ticket=++serial,c=new AbortController();controller=c;search.disabled=true;
+ status.textContent='RainViewer · comparando dois quadros observados'+(point?' na região…':' nas áreas cobertas do Brasil…');
+ const timer=setTimeout(()=>c.abort(),30000);
+ try{
+  const data=await scanRainViewer(point,c.signal);
+  if(ticket!==serial||panel.hidden||c.signal.aborted)return;
+  const label='Storm Tracker · RainViewer · '+clock(data.previous)+' → '+clock(data.current)+' · '+
+   data.count+' deslocamento(s) observado(s) · '+data.checked+'/'+data.total+' áreas comparadas';
+  if(!window.MonitorMap?.showInpe?.(data.url,data.coordinates,label,data.motion,'RainViewer',!point))throw Error('Mapa indisponível');
+  status.textContent=label+(data.count?'':' · sem deslocamentos confiáveis nos quadros analisados');
+  expiry=setTimeout(()=>{removeLayer();status.textContent='Observações expiradas. Consulte novamente.';},
+   Math.max(0,data.previous+MAX_AGE-Date.now()));
+ }catch(error){
+  if(ticket===serial&&!panel.hidden)status.textContent=c.signal.aborted?'Consulta RainViewer excedeu o tempo disponível.':
+   'Storm Tracker · '+String(error.message||error).slice(0,160)+'. Sem conclusão sobre a área.';
+ }finally{clearTimeout(timer);if(controller===c){controller=null;search.disabled=false;}}
 }
 let trackingMode=false;
 function display(data){
@@ -118,11 +140,17 @@ function display(data){
  if(data.expanded)status.textContent+=' · busca regional ampliada';
  if(!data.radars.length&&(data.rejected||data.stale))status.textContent+=' · '+data.rejected+' registros rejeitados, '+data.stale+' antigos.';
  if(trackingMode&&trackable.length===1)void showMotion(trackable[0]);
+ if(trackingMode&&!trackable.length)void showRainViewer(searchPoint());
 }
 async function query(){
  if(controller||panel.hidden)return;
  removeLayer();
- const point=$('inpe-region').value==='city'?window.MonitorMap?.inpeCity?.():window.MonitorMap?.inpeCenter?.();
+ if(trackingMode&&$('inpe-region').value==='brazil'){
+  const now=Date.now();
+  if(now-lastAttempt<10000){status.textContent='Consulta recente. Aguarde alguns segundos e tente novamente.';return;}
+  lastAttempt=now;clear();$('inpe-query-point').textContent='Brasil · cobertura de radar variável';void showRainViewer();return;
+ }
+ const point=searchPoint();
  const bounds=regionBounds(point);
  if(!bounds){clear();status.textContent='Centralize o mapa em uma região do Brasil.';return;}
  $('inpe-query-point').textContent=point.name||('Centro: '+point.lat.toFixed(2)+', '+point.lon.toFixed(2));
@@ -147,15 +175,19 @@ async function query(){
   if(serial!==ticket||panel.hidden)return;
   cache.set(key,data);if(cache.size>8)cache.delete(cache.keys().next().value);
   display(data);
- }catch{if(serial===ticket&&!panel.hidden)status.textContent='Catálogo INPE indisponível nesta consulta. O RainViewer continua disponível.';}
+ }catch{if(serial===ticket&&!panel.hidden){
+  if(trackingMode)void showRainViewer(point);
+  else status.textContent='Catálogo INPE indisponível nesta consulta. O RainViewer continua disponível.';
+ }}
  finally{clearTimeout(timeout);if(controller===c){controller=null;search.disabled=false;}}
 }
 function openMode(tracking){
  cancel();removeLayer();clear();trackingMode=tracking;
  window.MonitorMap?.closeScientificPanels?.();window.MonitorMap?.openInpeCatalog?.();
- const center=window.MonitorMap?.inpeCenter?.();$('inpe-region').value=center?.zoom>=5?'center':'city';$('inpe-advanced').open=false;$('inpe-query-point').textContent='';
- $('inpe-panel-title').textContent=tracking?'STORM TRACKER · INPE':'RADARES OFICIAIS · INPE';
- $('inpe-mode-description').textContent=tracking?'Rastreamento observado entre dois quadros CAPPI recentes de um mesmo radar. Não extrapola trajetória futura.':'Consulta manual da região central do mapa. Mova o mapa para selecionar outra região.';
+ const center=window.MonitorMap?.inpeCenter?.();$('inpe-region').options[0].hidden=!tracking;
+ $('inpe-region').value=tracking?'brazil':center?.zoom>=5?'center':'city';$('inpe-advanced').open=false;$('inpe-query-point').textContent='';
+ $('inpe-panel-title').textContent=tracking?'STORM TRACKER · BRASIL':'RADARES OFICIAIS · INPE';
+ $('inpe-mode-description').textContent=tracking?'Compara dois quadros recentes do mesmo radar. Visão nacional pelo RainViewer; consulte o INPE ao escolher uma região. Direção e velocidade observadas, sem trajetória futura.':'Consulta manual da região central do mapa. Mova o mapa para selecionar outra região.';
  search.textContent='Tentar novamente';
  status.textContent='Buscando observações recentes…';query();
 }

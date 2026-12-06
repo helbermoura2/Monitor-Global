@@ -12,9 +12,6 @@ function open(selected,severe=false){
 function render(data,at){const result=normalizeHail(data,point);values.replaceChildren();if(!result||!result.available){status.textContent='Previsão de granizo indisponível. Não é ausência de granizo.';return;}
  status.textContent=result.signals.length?result.signals.length+' horário(s) com sinal de granizo no modelo ICON · '+result.available+'/24 válidos.': 'Nenhum código de granizo nos '+result.available+'/24 horários válidos. Isso não exclui ocorrência.';
  for(const r of result.signals){const p=document.createElement('p');p.dataset.hail='true';p.textContent=br(r.time)+' · '+(r.code===96?'Tempestade com granizo leve':'Tempestade com granizo forte')+' (código '+r.code+', previsão do modelo)';values.append(p);}
- for(const r of result.rows.filter(row=>row.code===95)){
-  const p=document.createElement('p');p.textContent=br(r.time)+' · Sinal de trovoada (código 95, previsão do modelo)';values.append(p);
- }
  const source=document.createElement('p');source.textContent='DWD ICON via Open-Meteo · consulta '+br(at)+' · sem observação confirmada';values.append(source);
  clearTimeout(expiry);expiry=setTimeout(()=>{if(!panel.hidden){values.replaceChildren();status.textContent='Consulta expirada. Consulte novamente.';}},Math.max(10,at+600000-Date.now()));
 }

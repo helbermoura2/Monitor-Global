@@ -118,8 +118,8 @@ final class PhoneMapView extends FrameLayout {
   if(!"https".equalsIgnoreCase(uri.getScheme())||uri.getUserInfo()!=null||uri.getPort()!=-1||uri.getQuery()!=null||uri.getFragment()!=null)return false;
   String host=uri.getHost(),path=uri.getPath();if("api.rainviewer.com".equalsIgnoreCase(host))return "/public/weather-maps.json".equals(path);
   if(!"tilecache.rainviewer.com".equalsIgnoreCase(host)||path==null)return false;
-  java.util.regex.Matcher m=java.util.regex.Pattern.compile("/v2/radar/[A-Za-z0-9_-]{1,64}/256/([0-7])/([0-9]{1,3})/([0-9]{1,3})/2/1_1[.]png").matcher(path);
-  if(!m.matches())return false;int size=1<<Integer.parseInt(m.group(1));return Integer.parseInt(m.group(2))<size&&Integer.parseInt(m.group(3))<size;
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("/v2/(?:radar/[A-Za-z0-9_-]{1,64}|coverage/0)/256/([0-7])/([0-9]{1,3})/([0-9]{1,3})/(?:2/[01]_1|0/0_0)[.]png").matcher(path);
+  if(!m.matches()||path.startsWith("/v2/coverage/")!=path.endsWith("/0/0_0.png"))return false;int size=1<<Integer.parseInt(m.group(1));return Integer.parseInt(m.group(2))<size&&Integer.parseInt(m.group(3))<size;
  }
 
  /** Pin municipal meshes to a single immutable, attributed geodata snapshot.

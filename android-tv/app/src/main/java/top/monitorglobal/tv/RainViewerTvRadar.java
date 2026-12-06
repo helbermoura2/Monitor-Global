@@ -23,25 +23,37 @@ final class RainViewerTvRadar implements AutoCloseable {
  RainViewerTvRadar(Context ignored){this(new Network());}
  RainViewerTvRadar(Reader reader){this.reader=reader;}
  static Stamp newest(String json,long now)throws JSONException{
-  if(json==null||json.length()>30000)return null;
-  JSONObject root=new JSONObject(json);
-  if(!HOST.equals(root.optString("host")))return null;
-  JSONArray past=root.getJSONObject("radar").getJSONArray("past");if(past.length()>40)return null;
-  Stamp newest=null;
-  for(int i=0;i<past.length();i++){JSONObject f=past.optJSONObject(i);if(f==null)continue;
-   long seconds=f.optLong("time",-1);String path=f.optString("path");
-   if(seconds<=0||seconds>now/1000||now-seconds*1000>MAX_AGE||!path.matches("/v2/radar/[A-Za-z0-9_-]{1,64}"))continue;
-   long at=seconds*1000;if(newest==null||at>newest.at)newest=new Stamp(at,path);
-  }return newest;
+  List<Stamp> frames=observations(json,now,MAX_AGE);
+  return frames.isEmpty()?null:frames.get(0);
  }
+ static List<Stamp> observations(String json,long now,long maxAge)throws JSONException{
+  if(json==null||json.length()>30000)return Collections.emptyList();
+  JSONObject root=new JSONObject(json);
+  if(!HOST.equals(root.optString("host")))return Collections.emptyList();
+  JSONArray past=root.getJSONObject("radar").getJSONArray("past");
+  if(past.length()>40)return Collections.emptyList();
+  List<Stamp> frames=new ArrayList<>();
+  for(int i=0;i<past.length();i++){
+   JSONObject f=past.optJSONObject(i);if(f==null)continue;
+   long seconds=f.optLong("time",-1);String path=f.optString("path");
+   if(seconds<=0||seconds>now/1000||now-seconds*1000>maxAge||!path.matches("/v2/radar/[A-Za-z0-9_-]{1,64}"))continue;
+   frames.add(new Stamp(seconds*1000,path));
+  }
+  frames.sort(Comparator.comparingLong((Stamp frame)->frame.at).reversed());
+  return frames;
+ }
+ static String trackingTile(Stamp frame,int x,int y){return HOST+frame.path+"/256/"+Z+"/"+x+"/"+y+"/2/0_1.png";}
  static String tile(Stamp frame,int x,int y){return HOST+frame.path+"/256/"+Z+"/"+x+"/"+y+"/2/0_0.png";}
  static String mask(int x,int y){return HOST+"/v2/coverage/0/256/"+Z+"/"+x+"/"+y+"/0/0_0.png";}
  static double worldX(double lon){return (lon+180)/360*WORLD;}
  static double worldY(double lat){return (1-InfraredPlan.merc(lat)/Math.PI)*WORLD/2;}
  static boolean covered(int maskPixel){return Color.alpha(maskPixel)<32;}
  static int overlayPixel(int radarPixel,int maskPixel){return covered(maskPixel)?radarPixel:MISSING;}
- private void check(long deadline)throws IOException{if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)throw new IOException("Tempo de radar esgotado");}
- private Bitmap png(String url,long deadline)throws Exception{
+ String metadata(long deadline)throws Exception{
+  return new String(reader.read(META,30000,deadline),StandardCharsets.UTF_8);
+ }
+ void check(long deadline)throws IOException{if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)throw new IOException("Tempo de radar esgotado");}
+ Bitmap png(String url,long deadline)throws Exception{
   check(deadline);byte[] bytes=reader.read(url,512*1024,deadline);
   if(bytes.length<24||(bytes[0]&255)!=137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71)throw new IOException("Radar não é PNG");
   BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
@@ -118,7 +130,7 @@ final class RainViewerTvRadar implements AutoCloseable {
   private volatile boolean closed;private volatile HttpURLConnection active;
   public byte[] read(String address,int limit,long deadline)throws Exception{
    if(closed||Thread.currentThread().isInterrupted())throw new IOException("Cancelado");
-   URI uri=URI.create(address);if(!META.equals(address)&&!("https".equals(uri.getScheme())&&"tilecache.rainviewer.com".equals(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getPath().matches("/v2/(?:radar/[A-Za-z0-9_-]{1,64}/256/5/[0-9]{1,2}/[0-9]{1,2}/2/0_0|coverage/0/256/5/[0-9]{1,2}/[0-9]{1,2}/0/0_0)[.]png")))throw new IOException("Fonte inválida");
+   URI uri=URI.create(address);if(!META.equals(address)&&!("https".equals(uri.getScheme())&&"tilecache.rainviewer.com".equals(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getPath().matches("/v2/(?:radar/[A-Za-z0-9_-]{1,64}/256/5/[0-9]{1,2}/[0-9]{1,2}/2/0_[01]|coverage/0/256/5/[0-9]{1,2}/[0-9]{1,2}/0/0_0)[.]png")))throw new IOException("Fonte inválida");
    long left=deadline-SystemClock.elapsedRealtime();if(left<=0)throw new IOException("Tempo esgotado");
    HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();active=c;c.setInstanceFollowRedirects(false);c.setConnectTimeout((int)Math.min(3000,left));c.setReadTimeout((int)Math.min(4000,left));c.setRequestProperty("User-Agent","ArgosOrbisTV/"+BuildConfig.VERSION_NAME);
    try{if(closed||c.getResponseCode()!=200||c.getContentLengthLong()>limit)throw new IOException("Fonte indisponível");ByteArrayOutputStream out=new ByteArrayOutputStream();
