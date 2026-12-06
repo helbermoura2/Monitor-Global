@@ -42,6 +42,15 @@ final class Banner {
  boolean showVoiceStatus(String title,String detail,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.voiceStatus(context,title,detail),duration,0,finished);
  }
+ private WeatherSatelliteClient.Frame ownedCivilRadar;
+ boolean showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
+  boolean shown=showView(TvBroadcastInfoView.civilAlert(context,notice,false,false,radar),duration,0,finished);
+  if(shown)ownedCivilRadar=radar;
+  return narrated(shown,TvNarration.civil(notice,false,false));
+ }
+ private void releaseCivilRadar(){
+  if(ownedCivilRadar!=null){ownedCivilRadar.close();ownedCivilRadar=null;}
+ }
  boolean showCivilAlert(DefesaCivilSp.Notice notice,long duration,Runnable finished){
   return showCivilAlert(notice,duration,finished,false);
  }
@@ -62,6 +71,9 @@ final class Banner {
  }
  boolean showSatellite(WeatherSatelliteClient.Frame frame,String status,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
+ }
+ boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
+  return showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished);
  }
  boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
   TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,frame,"");
@@ -117,6 +129,7 @@ final class Banner {
    showCivilScreenBehind(row,wm);
    BannerRevealLayout host;if(current instanceof BannerRevealLayout){host=(BannerRevealLayout)current;host.reveal(activeEffects.animated()?0:1);host.removeAllViews();host.addView(row,new FrameLayout.LayoutParams(-1,-1));wm.updateViewLayout(host,p);}
    else{host=new BannerRevealLayout(context);host.setPadding(0,dp(TRAVEL_DP),0,dp(TRAVEL_DP));host.setClipToPadding(false);host.reveal(activeEffects.animated()?0:1);host.addView(row,new FrameLayout.LayoutParams(-1,-1));wm.addView(host,p);current=host;}
+   releaseCivilRadar();
    host.configure(activeEffects,summaryCount>0?BannerTimeline.summaryContentDuration(summaryCount,animated):duration);onFinished=finished;awaiting=row;
    starter=new ViewTreeObserver.OnPreDrawListener(){public boolean onPreDraw(){
     clearStarter();if(current!=host||host.getChildAt(0)!=row)return true;
@@ -182,6 +195,6 @@ final class Banner {
   try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(effect);}
   catch(RuntimeException ignored){}
  }
- void hide(){TvNarration.cancel(this);narration="";mapOnly=false;seismicTail=0;stopCivilScreen();if(activeEffects!=null)activeEffects.stop();main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;if(current!=null){try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(current);}catch(RuntimeException ignored){}current=null;}}
+ void hide(){TvNarration.cancel(this);narration="";mapOnly=false;seismicTail=0;stopCivilScreen();if(activeEffects!=null)activeEffects.stop();main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;if(current!=null){try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(current);}catch(RuntimeException ignored){}current=null;}releaseCivilRadar();}
 }
 

@@ -69,13 +69,56 @@ final class StormMonitor implements AutoCloseable {
    if(selected==null||hail&&!selectedHail||hail==selectedHail&&(previous<oldest||
     previous==oldest&&(point.end>selected.end||point.end==selected.end&&point.count>selected.count))){selected=point;oldest=previous;}
   }
-  if(selected==null)return;
-  InfraredPlan.Scope scope=new InfraredPlan.Scope(selected.state.uf,selected.lon-.65,selected.lat-.65,selected.lon+.65,selected.lat+.65);
+  if(selected==null){showPotential(forecast,prefs,now);return;}
+  InfraredPlan.Scope scope=localScope(selected.state.uf,selected.lon,selected.lat);
   NationalStormClient.Potential potential=forecast==null||selected.kind==NationalStormClient.Phenomenon.VICINITY_THUNDER?null:
    forecast.nearbyPotential(selected.lat,selected.lon,now);
+  if(potential==null&&now-prefs.getLong("stormStandalonePotentialAt",0)>=20*60000L&&showPotential(forecast,prefs,now))return;
   loadObservationMap(selected,scope,potential);
  }
+ private boolean showPotential(NationalStormClient.Forecast forecast,android.content.SharedPreferences prefs,long now){
+  if(forecast==null)return false;
+  BrazilGeoStates states=BrazilGeoStates.load(c);
+  if(states==null)return false;
+  NationalStormClient.Potential selected=null;
+  BrazilGeoStates.State region=null;
+  long oldest=Long.MAX_VALUE;
+  for(NationalStormClient.Potential point:forecast.potential){
+   if(!point.nearTerm(now))continue;
+   BrazilGeoStates.State state=states.fromCoordinates(point.lon,point.lat);
+   if(state==null)continue;
+   long previous=prefs.getLong("stormPotentialAt:"+state.uf,0);
+   if(!canNotify(now,0,previous))continue;
+   if(selected==null||previous<oldest||previous==oldest&&point.at<selected.at){
+    selected=point;region=state;oldest=previous;
+   }
+  }
+  if(selected==null)return false;
+  NationalStormClient.Potential point=selected;
+  BrazilGeoStates.State state=region;
+  InfraredPlan.Scope scope=localScope(state.uf,point.lon,point.lat);
+  loadLocalRadar(scope,(radar,current)->{
+   if(!point.nearTerm(current+DURATION)){if(radar!=null)radar.close();return;}
+   frame=radar;
+   if(!banner.showPotentialForecast(point,state,scope,frame,DURATION,this::hide)){hide();return;}
+   prefs.edit().putLong("stormPotentialAt:"+state.uf,current).putLong("stormNoticeAt",current).putLong("stormStandalonePotentialAt",current).apply();
+  });
+  return true;
+ }
+ private static InfraredPlan.Scope localScope(String uf,double lon,double lat){
+  return new InfraredPlan.Scope(uf,lon-.65,lat-.65,lon+.65,lat+.65);
+ }
  private void loadObservationMap(NationalStormClient.Observation point,InfraredPlan.Scope scope,NationalStormClient.Potential potential){
+  loadLocalRadar(scope,(radar,now)->{
+   if(!point.fresh(now+DURATION)){if(radar!=null)radar.close();return;}
+   frame=radar;
+   if(frame!=null&&Math.abs(frame.at-point.end)>15*60000L){frame.close();frame=null;}
+   if(!banner.showWeatherObservation(point,scope,frame,potential,DURATION,this::hide)){hide();return;}
+   Prefs.get(c).edit().putLong("stormObservationAt:"+point.state.uf,now)
+    .putLong("stormObservationAtSource:"+point.state.uf,point.end).putLong("stormNoticeAt",now).apply();
+  });
+ }
+ private void loadLocalRadar(InfraredPlan.Scope scope,java.util.function.BiConsumer<WeatherSatelliteClient.Frame,Long> show){
   RainViewerTvRadar operation=new RainViewerTvRadar(c);localRadar=operation;busy=true;
   int ticket=generation;
   worker.execute(()->{
@@ -87,15 +130,13 @@ final class StormMonitor implements AutoCloseable {
    main.post(()->{
     if(localRadar==operation){localRadar=null;busy=false;}
     long now=System.currentTimeMillis();
-    if(closed||ticket!=generation||!enabled()||!allowed.getAsBoolean()||!point.fresh(now+DURATION)){
+    if(closed||ticket!=generation||!enabled()||!allowed.getAsBoolean()){
      if(ready!=null)ready.close();return;
     }
-    frame=ready;
-    if(frame!=null&&(!frame.validAt(now+DURATION)||Math.abs(frame.at-point.end)>15*60000L)){frame.close();frame=null;}
-    if(!banner.showWeatherObservation(point,scope,frame,potential,DURATION,this::hide)){hide();return;}
-    Prefs.get(c).edit().putLong("stormObservationAt:"+point.state.uf,now)
-     .putLong("stormObservationAtSource:"+point.state.uf,point.end).putLong("stormNoticeAt",now).apply();
-    main.postDelayed(()->{if(ticket==generation)hide();},DURATION+3000);
+    WeatherSatelliteClient.Frame radar=ready;
+    if(radar!=null&&(!radar.validAt(now+DURATION)||now-radar.at>30*60000L)){radar.close();radar=null;}
+    show.accept(radar,now);
+    if(frame!=null||banner.activeView()!=null)main.postDelayed(()->{if(ticket==generation)hide();},DURATION+3000);
    });
   });
  }

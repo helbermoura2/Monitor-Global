@@ -596,58 +596,77 @@ public final class MonitorService extends Service {
   DefesaCivilBr national=null;
   try{local=DefesaCivilSp.read();}catch(java.io.IOException|org.json.JSONException unavailable){}
   try{national=DefesaCivilBr.read();}catch(java.io.IOException|org.json.JSONException unavailable){}
-  DefesaCivilSp localSnapshot=local;
-  DefesaCivilBr nationalSnapshot=national;
-  main.post(()->{
-   long now=System.currentTimeMillis();
-   Map<String,DefesaCivilSp.Notice> notices=new LinkedHashMap<>();
-   if(localSnapshot!=null&&localSnapshot.fresh(now))for(DefesaCivilSp.Notice n:localSnapshot.notices)
-    notices.put(civilKey(n),n);
-   if(nationalSnapshot!=null&&nationalSnapshot.fresh(now))for(DefesaCivilBr.Notice n:nationalSnapshot.alerts){
-    DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice(n.id,n.issuer,n.message,n.severity,n.sent,n.expires,n.area);
-    notices.put(civilKey(notice),notice);
-   }
-   List<DefesaCivilSp.Notice> ordered=new ArrayList<>(notices.values());
-   ordered.sort(Comparator.<DefesaCivilSp.Notice>comparingInt(n->"Extreme".equals(n.severity)?0:1)
-    .thenComparing(Comparator.comparingLong((DefesaCivilSp.Notice n)->n.sent).reversed()));
-   showCivilAlert(ordered);
-  });
+  long now=System.currentTimeMillis();
+  Map<String,DefesaCivilSp.Notice> notices=new LinkedHashMap<>();
+  if(local!=null&&local.fresh(now))for(DefesaCivilSp.Notice n:local.notices)notices.put(civilKey(n),n);
+  if(national!=null&&national.fresh(now))for(DefesaCivilBr.Notice n:national.alerts){
+   DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice(n.id,n.issuer,n.message,n.severity,n.sent,n.expires,n.area);
+   notices.put(civilKey(notice),notice);
+  }
+  Set<String> seen=Prefs.get(this).getStringSet("civilSpShown",Collections.emptySet());
+  DefesaCivilSp.Notice selected=notices.values().stream().filter(n->eligibleCivil(n,now,seen))
+   .min(Comparator.<DefesaCivilSp.Notice>comparingInt(n->"Extreme".equals(n.severity)?0:1)
+    .thenComparing(Comparator.comparingLong((DefesaCivilSp.Notice n)->n.sent).reversed())).orElse(null);
+  if(selected==null||destroyed||CinemaMode.enabled(this))return;
+  WeatherSatelliteClient.Frame radar=civilRadar(selected);
+  main.post(()->showCivilAlert(selected,radar));
  }
+ private WeatherSatelliteClient.Frame civilRadar(DefesaCivilSp.Notice notice){
+  if(!Prefs.get(this).getBoolean("weatherSatellite",true))return null;
+  InfraredPlan.Scope scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
+  if(scope==null)return null;
+  try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this);RainViewerTvRadar radar=new RainViewerTvRadar(this)){
+   return radar.regional(geography,scope,8000);
+  }catch(Exception|OutOfMemoryError unavailable){return null;}
+ }
+ static InfraredPlan.Scope civilRadarScope(BrazilGeoStates states,String area){
+  if(area.isEmpty())return new InfraredPlan.Scope("SÃO PAULO",-47.28,-24.20,-45.98,-22.90);
+  if(states==null)return null;
+  // Recognize a single explicit state. A CAP area name does not locate a storm.
+  String label=java.text.Normalizer.normalize(area.trim(),java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","");
+  for(BrazilGeoStates.State state:states.states){
+   String name=java.text.Normalizer.normalize(state.name,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","");
+   if(label.equalsIgnoreCase(name)||label.equalsIgnoreCase(state.uf)||label.equalsIgnoreCase(name+"/"+state.uf))
+    return new InfraredPlan.Scope(state.uf,state.west-.15,state.south-.15,state.east+.15,state.north+.15);
+  }
+  return null;
+ }
+
  private static String civilKey(DefesaCivilSp.Notice notice){
   boolean saoPaulo="Defesa Civil Estadual de São Paulo".equalsIgnoreCase(notice.issuer)
    ||"Defesa Civil de São Paulo (SP)".equalsIgnoreCase(notice.issuer);
   return saoPaulo?notice.id+"@"+notice.sent:
    notice.issuer+"|"+notice.id+"|"+notice.sent+"@"+notice.expires;
  }
- private static boolean eligibleCivil(DefesaCivilSp.Notice notice,long now,Set<String> seen){
-  return notice.expires-now>=5000&&notice.sent<=now&&
+ static boolean eligibleCivil(DefesaCivilSp.Notice notice,long now,Set<String> seen){
+  return notice.sent>0&&notice.sent<=now&&notice.expires-now>=5000&&notice.expires-notice.sent<=60*60_000L&&
    (!notice.area.isEmpty()||now-notice.sent<=30*60_000L)&&!seen.contains(civilKey(notice));
  }
- private void showCivilAlert(List<DefesaCivilSp.Notice> notices){
-  long now=System.currentTimeMillis();
-  if(destroyed||CinemaMode.enabled(this)||!screenReady())return;
-  android.content.SharedPreferences prefs=Prefs.get(this);
-  if(!prefs.getBoolean("enabled",false))return;
-  Set<String> seen=new HashSet<>(prefs.getStringSet("civilSpShown",Collections.emptySet()));
-  for(DefesaCivilSp.Notice notice:notices){
-   if(!eligibleCivil(notice,now,seen))continue;
+ private void showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar){
+  try{
+   long now=System.currentTimeMillis();
+   if(destroyed||CinemaMode.enabled(this)||!screenReady())return;
+   android.content.SharedPreferences prefs=Prefs.get(this);
+   if(!prefs.getBoolean("enabled",false))return;
+   Set<String> seen=new HashSet<>(prefs.getStringSet("civilSpShown",Collections.emptySet()));
+   if(!eligibleCivil(notice,now,seen))return;
    if(civilReplayPending||civilReplayActive)cancelDemos();
    if(!localBusy()&&banner.mapOnly())banner.clearMapOnly();
    if(localBusy()||banner.activeView()!=null||daily.displaying())return;
    rain.hide();
    brent.hide();
-   String key=civilKey(notice);
    long duration=Math.min(30_000,notice.expires-now);
-   if(banner.showCivilAlert(notice,duration,()->{activeUntil=0;drain();})){
+   if(radar!=null&&(!radar.validAt(now+duration)||now-radar.at>30*60_000L)){radar.close();radar=null;}
+   if(banner.showCivilAlert(notice,radar,duration,()->{activeUntil=0;drain();})){
+    radar=null; // Banner now owns the snapshot.
     TvSounds.play(this,TvSoundPattern.civil(notice.severity,false,false));
     activeUntil=android.os.SystemClock.uptimeMillis()+duration+1000;
     seen.removeIf(item->{try{return now-Long.parseLong(item.substring(item.lastIndexOf('@')+1))>7*24*60*60_000L;}catch(NumberFormatException ignored){return true;}});
-    seen.add(key);
+    seen.add(civilKey(notice));
     prefs.edit().putStringSet("civilSpShown",seen).apply();
     CivilReplayStore.remember(this,notice);
    }
-   return;
-  }
+  }finally{if(radar!=null)radar.close();}
  }
  private void poll(){if(destroyed)return;try{boolean enabledTargets=Prefs.get(this).getBoolean("targetAlerts",true);long settingsRevision=Prefs.get(this).getLong("targetSettingsRevision",0);if(enabledTargets!=targetsEnabled||settingsRevision!=targetSettingsRevision){targetSettingsRevision=settingsRevision;feed.invalidate();tracker.targetsReady=false;targetsEnabled=enabledTargets;main.post(()->{targetQueue.clear();stopTarget();});}FeedClient.Snapshot snapshot=feed.read();if(destroyed)return;long now=System.currentTimeMillis();Prefs.get(this).edit().putLong("lastCheck",now).apply();if(snapshot.unchanged){refreshOfficialConfig();return;}Set<String> disabled=Prefs.get(this).getStringSet("disabledTargetAreas",Collections.emptySet());for(Alert a:snapshot.alerts){if(!a.targetAreas.isEmpty())a.targetArea=a.targetAreas.stream().filter(area->!disabled.contains(area)).findFirst().orElse("");else if(disabled.contains(a.targetArea))a.targetArea="";}List<Alert> all=tracker.accept(snapshot.alerts,snapshot.quakeOk,snapshot.tsunamiOk,now,snapshot.catalogs,targetsEnabled);List<Alert> small=new ArrayList<>(),alerts=new ArrayList<>();for(Alert a:all){if(a.compact)small.add(a);else alerts.add(a);}AlertPairing.attach(alerts,snapshot.alerts,snapshot.quakeOk,snapshot.tsunamiOk);Prefs.save(this,tracker);StringBuilder health=new StringBuilder();for(Map.Entry<String,Boolean> e:snapshot.catalogs.entrySet())if(!e.getValue()){if(health.length()>0)health.append(", ");health.append(catalogLabel(e.getKey()));}if(!snapshot.tsunamiOk){if(health.length()>0)health.append(", ");health.append("boletins de tsunami");}Prefs.get(this).edit().putString("sourceHealth",health.length()==0?"Fontes disponíveis":"Indisponível: "+health).apply();Prefs.status(this,health.length()==0?"Conectado · fontes disponíveis":"Monitoramento parcial · "+health);main.post(()->{if(destroyed)return;enqueue(alerts,snapshot.alerts,snapshot.quakeOk,snapshot.tsunamiOk);if(!small.isEmpty()&&effectsDemoActive)cancelDemos();if(!CinemaMode.enabled(this))for(Alert a:small)targetQueue.add(a);tryTarget();});refreshOfficialConfig();
  }catch(Exception e){Prefs.status(this,"Sem atualização confirmada. Tentando novamente em 30 s.");}}

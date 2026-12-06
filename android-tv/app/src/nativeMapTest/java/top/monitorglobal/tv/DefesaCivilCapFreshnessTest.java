@@ -12,6 +12,19 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class DefesaCivilCapFreshnessTest {
+ @Test public void tvOnlyShowsOfficialNoticesIssuedForAtMostOneHour(){
+  long now=1800000000000L,sent=now-600000L;
+  DefesaCivilSp.Notice shortNotice=new DefesaCivilSp.Notice("1","Defesa Civil","Aviso","Severe",sent,sent+3600000,"PARANÁ/PR");
+  DefesaCivilSp.Notice longNotice=new DefesaCivilSp.Notice("2","Defesa Civil","Aviso","Extreme",sent,sent+3600001,"PARANÁ/PR");
+  assertTrue(MonitorService.eligibleCivil(shortNotice,now,java.util.Collections.emptySet()));
+  assertFalse(MonitorService.eligibleCivil(longNotice,now,java.util.Collections.emptySet()));
+  assertFalse(MonitorService.eligibleCivil(shortNotice,sent+3600000,java.util.Collections.emptySet()));
+  BrazilGeoStates states=BrazilGeoStates.load(org.robolectric.RuntimeEnvironment.getApplication());
+  assertNotNull(states);
+  assertEquals("PR",MonitorService.civilRadarScope(states,"PARANÁ/PR").name);
+  assertNull(MonitorService.civilRadarScope(states,"PARANÁ/PR; SANTA CATARINA/SC"));
+ }
+
  @Test public void officialSevereAndExtremeRemainValidWhenFeedDidNotChangeRecently()throws Exception {
   long now=System.currentTimeMillis();
   JSONArray alerts=new JSONArray()

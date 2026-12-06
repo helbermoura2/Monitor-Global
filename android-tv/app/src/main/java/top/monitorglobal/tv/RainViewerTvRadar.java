@@ -71,11 +71,17 @@ final class RainViewerTvRadar implements AutoCloseable {
   return render(geography,scope,stamp,deadline,false);
  }
  WeatherSatelliteClient.Frame local(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
+  return regional(geography,scope,budget,true);
+ }
+ WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
+  return regional(geography,scope,budget,false);
+ }
+ private WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget,boolean local)throws Exception{
   long now=System.currentTimeMillis(),deadline=SystemClock.elapsedRealtime()+budget;
   check(deadline);
   Stamp stamp=newest(new String(reader.read(META,30000,deadline),StandardCharsets.UTF_8),now);
   if(stamp==null)return null;
-  Bitmap image=render(geography,scope,stamp,deadline,true);
+  Bitmap image=render(geography,scope,stamp,deadline,local);
   if(closed||System.currentTimeMillis()-stamp.at>MAX_AGE){image.recycle();return null;}
   return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope);
  }

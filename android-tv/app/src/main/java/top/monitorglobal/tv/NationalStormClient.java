@@ -173,6 +173,7 @@ final class NationalStormClient implements AutoCloseable {
   final long at;
   final String models;
   Potential(double lat,double lon,long at,String models){this.lat=lat;this.lon=lon;this.at=at;this.models=models;}
+  boolean nearTerm(long now){return at>now-3600000L&&at<=now+3600000L;}
   String label(){return "POTENCIAL SEVERO · MODELO "+models+" · "+BrDates.time(at);}
  }
  private static void addPotential(List<Potential> out,JSONArray periods,double lat,double lon,long now){
@@ -200,7 +201,7 @@ final class NationalStormClient implements AutoCloseable {
    Potential best=null;
    double nearest=75;
    for(Potential candidate:potential){
-    if(candidate.at<=now-3600000L||candidate.at>now+2*3600000L)continue;
+    if(!candidate.nearTerm(now))continue;
     double distance=StormTrack.distance(lat,lon,candidate.lat,candidate.lon);
     if(distance>nearest||distance==nearest&&best!=null&&candidate.at>=best.at)continue;
     best=candidate;nearest=distance;
