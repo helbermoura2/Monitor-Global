@@ -1,23 +1,52 @@
 name: Refresh official CAP Severe / Extreme alerts for Brazil and São Paulo
+run-name: Civil Defense CAP · ${{ inputs.scheduler_tick || github.event_name }}
 on:
   schedule:
     - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
   workflow_dispatch:
+    inputs:
+      scheduler_tick:
+        description: 'UTC tick from Cloudflare Cron. Leave blank for a manual run.'
+        type: string
+      public_health:
+        description: 'Public feed health at the tick'
+        type: choice
+        options: [fresh, stale, unavailable]
+        default: fresh
   push:
     branches: [main]
     paths:
       - 'tools/update-defesa-civil-sp.py'
       - 'tests/unit/test_defesa_civil_sp.py'
+      - 'tools/check-cap-publication.py'
+      - 'tests/unit/test_cap_publication.py'
       - '.github/workflows/defesa-civil-sp.yml'
 permissions:
   contents: write
-concurrency:
-  group: defesa-civil-sp
-  cancel-in-progress: false
 jobs:
+  public-feed-warning:
+    if: inputs.scheduler_tick != '' && inputs.public_health != 'fresh'
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Raise a feed freshness incident
+        env:
+          HEALTH: ${{ inputs.public_health }}
+        run: |
+          if [[ "$HEALTH" == stale ]]; then
+            echo "::error::National Civil Defense feed age is at least 15 minutes"
+          else
+            echo "::error::National Civil Defense feed could not be verified"
+          fi
+          exit 1
   refresh:
     runs-on: ubuntu-latest
+    concurrency:
+      group: defesa-civil-sp
+      cancel-in-progress: false
     timeout-minutes: 5
+    outputs:
+      expected: ${{ steps.publish.outputs.expected }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,6 +54,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install 'shapely==2.1.2' 'pyproj==3.7.2'
       - run: python -m unittest discover -s tests/unit -p test_defesa_civil_sp.py
+      - run: python -m unittest discover -s tests/unit -p test_cap_publication.py
       - name: Collect CAP data, retrying transient failures
         run: |
           if ! timeout 75s python tools/update-defesa-civil-sp.py; then
@@ -33,16 +63,42 @@ jobs:
             timeout 75s python tools/update-defesa-civil-sp.py
           fi
       - name: Publish official CAP snapshot
+        id: publish
         run: |
+          set -eu
+          candidate=$(mktemp -d)
+          cp data/defesa-civil-{sp,br}.json "$candidate/"
+          # Keep the reviewed verifier even if main advances while collecting.
+          cp tools/check-cap-publication.py "$candidate/check.py"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/defesa-civil-sp.json data/defesa-civil-br.json
-          git diff --cached --quiet && exit 0
-          git commit -m 'Refresh official Defesa Civil alerts for Brazil and São Paulo'
-          git pull --rebase origin main
-          git push origin HEAD:main
+          for attempt in 1 2 3 4; do
+            git fetch origin main
+            git restore --source=HEAD -- data/defesa-civil-{sp,br}.json
+            git switch --detach FETCH_HEAD
+            status=0
+            python "$candidate/check.py" "$candidate" data || status=$?
+            if [ "$status" = 3 ]; then
+              echo 'An equal or newer CAP snapshot is already published; retaining it.'
+              break
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cp "$candidate"/defesa-civil-{sp,br}.json data/
+            git add data/defesa-civil-{sp,br}.json
+            git commit -m 'Refresh official Defesa Civil alerts for Brazil and São Paulo'
+            if git push origin HEAD:main; then break; fi
+            [ "$attempt" != 4 ] || exit 1
+          done
+          expected=$(python -c 'import json; print(json.load(open("data/defesa-civil-br.json"))["checkedAt"])')
+          echo "expected=$expected" >> "$GITHUB_OUTPUT"
+  verify-public-feed:
+    needs: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
       - name: Verify the public national feed used by Android
         env:
+          CAP_EXPECTED: ${{ needs.refresh.outputs.expected }}
           CAP_PUBLIC_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/data/defesa-civil-br.json
         run: |
           python - <<'PY'
@@ -50,10 +106,9 @@ jobs:
           import os
           import time
           import urllib.request
-          from pathlib import Path
 
-          expected = json.loads(Path("data/defesa-civil-br.json").read_text())["checkedAt"]
-          for attempt in range(8):
+          expected = int(os.environ["CAP_EXPECTED"])
+          for attempt in range(24):
               minute = int(time.time() // 60)
               url = f"{os.environ['CAP_PUBLIC_URL']}?minute={minute}"
               try:
@@ -63,6 +118,7 @@ jobs:
                   checked = snapshot["checkedAt"]
                   updated = snapshot["updatedAt"]
                   if (snapshot.get("version") == 1 and snapshot.get("scope") == "BRASIL"
+                          and snapshot.get("source") == "https://idapfile.mdr.gov.br/idap/api/rss/cap"
                           and isinstance(snapshot.get("alerts"), list)
                           and expected <= checked and -60_000 <= now - checked <= 900_000
                           and 0 < updated <= checked + 60_000):
@@ -71,7 +127,7 @@ jobs:
                   print("Public CAP snapshot has not caught up or failed validation")
               except (OSError, ValueError, KeyError, TypeError) as error:
                   print(f"Public CAP check failed: {error}")
-              if attempt < 7:
+              if attempt < 23:
                   time.sleep(10)
           else:
               raise SystemExit("Public CAP snapshot did not become fresh")

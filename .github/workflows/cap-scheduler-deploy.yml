@@ -1,0 +1,28 @@
+name: Deploy external CAP scheduler
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - worker/cap-scheduler.mjs
+      - wrangler-cap-scheduler.toml
+      - tests/unit/cap-scheduler.test.mjs
+      - .github/workflows/cap-scheduler-deploy.yml
+permissions:
+  contents: read
+concurrency: argos-orbis-cap-scheduler-deploy
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/unit/cap-scheduler.test.mjs
+      - run: npx --yes wrangler@4.45.0 deploy --config wrangler-cap-scheduler.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
