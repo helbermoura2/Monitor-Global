@@ -507,3 +507,10 @@ body:is(.map-expanded,.map-comparing,.meteo-menu-open,.regional-rain-mode) .map-
 .brazil-map-panel .map-city-facts{font-size:.8rem}
 .brazil-map-panel .map-city-facts strong{font-size:1rem}
 #map-selection-content{padding-top:8px}
+.storm-tracker-mode .brazil-dot{display:none}
+.storm-tracker-mode #inpe-map-readout{padding:8px 10px}
+.storm-tracker-mode #inpe-map-label{font-size:14px}
+#storm-tracker-details{margin:4px 0}
+#storm-tracker-details summary{cursor:pointer;color:#e4c993;font-size:13px}
+#storm-tracker-details p{margin:5px 0}
+.inpe-readout-actions{display:flex;flex-wrap:wrap;gap:6px}

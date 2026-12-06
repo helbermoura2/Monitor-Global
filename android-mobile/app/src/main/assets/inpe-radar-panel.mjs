@@ -7,6 +7,8 @@ import {selectTrackingPair,track,observedFeatures} from './phone-storm-tracker.m
 const $=id=>document.getElementById(id);
 const panel=$('inpe-catalog'),status=$('inpe-catalog-status'),results=$('inpe-catalog-results'),search=$('inpe-catalog-search');
 let controller=null,serial=0,lastAttempt=0,cache=new Map(),day='',used=0,worker=null,abortDecode=null,savedFile=null,expiry=0,renderCount=0;
+const movementCount=count=>count===1?'1 deslocamento':count+' deslocamentos';
+const trackerHeading=(provider,count)=>'Storm Tracker · '+provider+' · '+movementCount(count);
 const clock=ms=>new Date(ms).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' BRT';
 function cancel(){serial++;controller?.abort();controller=null;abortDecode?.();abortDecode=null;worker?.terminate();worker=null;search.disabled=false;}
 function removeLayer(){clearTimeout(expiry);window.MonitorMap?.clearInpe?.();}
@@ -84,7 +86,7 @@ async function showMotion(frames){
   canvas.getContext('2d').putImageData(new ImageData(current.rgba,500,500),0,0);
   const count=features.features.filter(f=>f.geometry.type==='Point').length;
   const label='Storm Tracker · '+pair.current.radar+' · '+clock(pair.previous.time)+' → '+clock(pair.current.time)+' · '+count+' deslocamento(s) estimado(s) entre quadros · '+result.unmatched+' núcleo(s) sem associação · não é previsão';
-  if(!window.MonitorMap?.showInpe?.(canvas.toDataURL('image/png'),current.coordinates,label,features))throw Error('Mapa indisponível');
+  if(!window.MonitorMap?.showInpe?.(canvas.toDataURL('image/png'),current.coordinates,label,features,'INPE',false,trackerHeading('INPE',count)))throw Error('Mapa indisponível');
   window.dispatchEvent(new CustomEvent('argos-meteo-history',{detail:{kind:'radar',product:'Storm Tracker',radar:pair.current.radar,owner:pair.current.owner,time:pair.current.time,previousTime:pair.previous.time,altitude:3000,tracks:count}}));
   status.textContent=label;
   expiry=setTimeout(()=>{removeLayer();status.textContent='Observações expiradas. Consulte novamente.';},Math.max(0,pair.previous.time+MAX_AGE-Date.now()));
@@ -102,8 +104,8 @@ async function showRainViewer(point=null){
   const data=await scanRainViewer(point,c.signal);
   if(ticket!==serial||panel.hidden||c.signal.aborted)return;
   const label='Storm Tracker · RainViewer · '+clock(data.previous)+' → '+clock(data.current)+' · '+
-   data.count+' deslocamento(s) observado(s) · '+data.checked+'/'+data.total+' áreas comparadas';
-  if(!window.MonitorMap?.showInpe?.(data.url,data.coordinates,label,data.motion,'RainViewer',!point))throw Error('Mapa indisponível');
+   movementCount(data.count)+' · '+data.checked+'/'+data.total+' áreas comparadas';
+  if(!window.MonitorMap?.showInpe?.(data.url,data.coordinates,label,data.motion,'RainViewer',!point,trackerHeading('RainViewer',data.count)))throw Error('Mapa indisponível');
   status.textContent=label+(data.count?'':' · sem deslocamentos confiáveis nos quadros analisados');
   expiry=setTimeout(()=>{removeLayer();status.textContent='Observações expiradas. Consulte novamente.';},
    Math.max(0,data.previous+MAX_AGE-Date.now()));

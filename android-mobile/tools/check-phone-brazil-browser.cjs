@@ -403,6 +403,19 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await expect(page.locator('#inpe-map-label')).toContainText('Storm Tracker · RainViewer',{timeout:30000});
  await expect(page.locator('#inpe-query-point')).toContainText('Brasil');
  assert.ok(await page.locator('.inpe-motion-marker').count(),'tracker renders the observed motion markers nationwide');
+ assert.equal(await page.locator('#map-city-card').isVisible(),false);
+ assert.equal(await page.locator('.brazil-dot').isVisible(),false);
+ assert.equal(await page.locator('#storm-tracker-details').getAttribute('open'),null);
+ await page.locator('#storm-tracker-details summary').click();
+ await expect(page.locator('#storm-tracker-source')).toContainText('áreas comparadas');
+ await page.evaluate(()=>document.querySelector('.brazil-dot').click());
+ assert.equal(await page.locator('#map-city-card').isVisible(),true);
+ assert.equal(await page.locator('#inpe-map-readout').isVisible(),false);
+ await page.locator('#map-city-close').click();
+ assert.equal(await page.locator('#inpe-map-readout').isVisible(),true);
+ await page.locator('#inpe-map-brazil').click();
+ await expect.poll(()=>page.evaluate(()=>window.__map.getZoom())).toBeLessThanOrEqual(4);
+
  const live={attempted:process.argv.includes('--live-proof')};if(live.attempted){const r=await fetch('https://api.rainviewer.com/public/weather-maps.json',{signal:AbortSignal.timeout(12000)});assert(r.ok,'live metadata unavailable');const data=await r.json();const frames=await page.evaluate(d=>PhoneBrazilRadar.parseMetadata(d,Date.now()),data);assert(frames.length>0,'packaged parser must accept current real metadata');const frame=frames.at(-1),url=await page.evaluate(f=>PhoneBrazilRadar.tileUrl(f).replace('{z}','5').replace('{x}','11').replace('{y}','18'),frame),tile=await fetch(url,{signal:AbortSignal.timeout(12000)});assert(tile.ok,'real Sao Paulo tile unavailable');const bytes=Buffer.from(await tile.arrayBuffer());assert(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'provider must return PNG');Object.assign(live,{passed:true,frames:frames.length,frameTime:frame.time,provider:'RainViewer',tileBytes:bytes.length,coverage:'PNG receipt does not assert local coverage or rain'});}
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);const report={passed:true,renderer:'Chromium WebGL2 with packaged APK assets',metadataCalls,radarTileCalls:tiles.length,opaqueFrameIds:true,abortResume:true,manualRecovery:true,separateObservedTimestamp:true,live};fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));await browser.close();browser=null;
 })().catch(async error=>{console.error(error);if(browser)await browser.close();process.exitCode=1;}).finally(()=>fs.rmSync(temporary,{recursive:true,force:true}));

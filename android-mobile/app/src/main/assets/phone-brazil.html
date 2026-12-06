@@ -128,7 +128,15 @@
  </section>
  <div id="inpe-panels" aria-label="Controles do radar nacional">
  <section id="inpe-national-controls" class="overlay-panel" hidden aria-label="Radar nacional INPE"><strong>RADAR NACIONAL · INPE</strong><p id="inpe-national-status" role="status">Consultando…</p><div><button type="button" id="inpe-national-play" disabled>Reproduzir</button><input type="range" id="inpe-national-frame" min="0" max="0" value="0" aria-label="Observações nacionais coletadas" disabled><button type="button" id="inpe-national-latest">Mais recente</button></div><div><button type="button" id="inpe-national-refresh">Atualizar</button><button type="button" id="inpe-national-close">Fechar radar</button></div><small>Observações CAPPI a 3 km · horários reais · cobertura depende do INPE. Animação dos mosaicos coletados nesta sessão; não é previsão.</small></section>
- <section id="inpe-map-readout" class="overlay-panel" hidden><strong id="inpe-map-label"></strong><p>Refletividade observada · dBZ</p><div id="inpe-map-legend" aria-label="Escala de refletividade"></div><small>Transparente: dado ausente ou fora da faixa exibida; não equivale a ausência de chuva.</small><div><button type="button" id="inpe-map-return">Radar / altitude / horário</button><button type="button" id="inpe-map-clear">Remover camada</button></div></section>
+ <section id="inpe-map-readout" class="overlay-panel" hidden>
+  <strong id="inpe-map-label"></strong>
+  <div id="inpe-radar-details">
+   <p>Refletividade observada · dBZ</p><div id="inpe-map-legend" aria-label="Escala de refletividade"></div>
+   <small>Transparente: dado ausente ou fora da faixa exibida; não equivale a ausência de chuva.</small>
+  </div>
+  <details id="storm-tracker-details" hidden><summary>Horários e cobertura</summary><p id="storm-tracker-source"></p><small>As setas ligam as posições identificadas nos dois quadros. A cobertura varia por região.</small></details>
+  <div class="inpe-readout-actions"><button type="button" id="inpe-map-brazil" hidden>Brasil</button><button type="button" id="inpe-map-return">Radar / altitude / horário</button><button type="button" id="inpe-map-clear">Remover camada</button></div>
+ </section>
  </div>
  <div id="radar-mini-key" hidden aria-label="Escala aproximada em milímetros por hora"></div>
  <section id="stations-readout" class="overlay-panel" aria-label="Estações meteorológicas" hidden>
