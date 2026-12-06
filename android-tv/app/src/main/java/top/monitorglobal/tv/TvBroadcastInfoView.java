@@ -508,7 +508,7 @@ final class TvBroadcastInfoView extends View {
   String level=civilNotice.level().toUpperCase(java.util.Locale.ROOT);
   fitted(c,national?"ALERTA OFICIAL "+("Extreme".equals(civilNotice.severity)?"EXTREMO":"SEVERO"):level,
     190f,52f,25f,19f,0xffffb49c,brand,622f);
-  if(national)fitted(c,"Válido até "+BrDates.dateTime(civilNotice.expires)+" · "+civilNotice.area,
+  if(national)fitted(c,civilNotice.area+" · Até "+BrDates.dateTime(civilNotice.expires),
     190f,70f,15f,12f,0xffdae2e8,data,622f);
   c.save();c.translate(190f,national?74f:56f);civilMessage.draw(c);c.restore();
   // The logo boundary is also shared with every other event.
@@ -611,7 +611,7 @@ final class TvBroadcastInfoView extends View {
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,displayed.storm.movement()+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
-   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL · NÃO CONFIRMADO":stormTime(displayed),8,232,8,0xffd3d7da,data,184);
+   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL · CINZA: SEM DADOS":"CINZA: SEM DADOS DE RADAR",8,232,8,0xffd3d7da,data,184);
   }else if(forecastScope!=null){
    label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);

@@ -14,8 +14,8 @@ android {
   // Cotação horária Yahoo BRL=X: painel nativo, sem WebView nem sobreposição externa.
   // Câmbio internacional e Brent possuem consultas/sessões independentes.
   // Fim de semana no Brasil não é confundido com abertura da referência global.
-  versionCode 10191
-  versionName '1.0.191'
+  versionCode 10192
+  versionName '1.0.192'
   // Rebuild the unpublished release with full historical replay timestamps.
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
@@ -63,6 +63,7 @@ if (project.hasProperty('nativeMapChecks')) {
 
 tasks.register('prepareWeatherSatellite', Sync) {
  from('../../data') { include 'brazil-satellite-border.json'; into 'data' }
+ from('../../assets/weather') { include 'br-municipalities.json'; into 'data' }
  into layout.buildDirectory.dir('generated/weatherSatellite')
 }
 tasks.named('preBuild').configure { dependsOn 'prepareWeatherSatellite' }

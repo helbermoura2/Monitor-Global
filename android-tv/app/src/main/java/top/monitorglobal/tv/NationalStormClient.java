@@ -318,8 +318,10 @@ final class NationalStormClient implements AutoCloseable {
     try(WeatherSatelliteClient geo=new WeatherSatelliteClient(context)){
      Bitmap image=RadarMapRender.render(geo,scope,b::sample);
      try{Canvas c=new Canvas(image);WeatherBroadcastCartography.states(context,c,scope);drawTrack(c,scope,t);
+      StormLocation location=StormLocation.near(context,state,t);
+      if(location!=null)location.draw(c,geo,scope);
       if(closed||!t.fresh(System.currentTimeMillis())){image.recycle();return new Scan(pair.key(),"Observação vencida",null);}
-      return new Scan(pair.key(),"Núcleo intenso observado · "+state.uf,WeatherSatelliteClient.Frame.storm(image,t,scope,pair.owner,pair.radar,state.name));
+      return new Scan(pair.key(),"Núcleo intenso observado · "+state.uf,WeatherSatelliteClient.Frame.storm(image,t,scope,pair.owner,pair.radar,StormLocation.label(location,state)));
      }catch(Exception|OutOfMemoryError e){image.recycle();throw e;}
     }
    }

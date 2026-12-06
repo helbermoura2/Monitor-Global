@@ -1,6 +1,7 @@
 import io
 import runpy
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from shapely.geometry import box
@@ -52,8 +53,32 @@ class DefesaCivilCapitalTest(unittest.TestCase):
         self.assertEqual([a["id"] for a in local], ["sp-severe"])
         self.assertEqual({a["id"]: a["severity"] for a in national},
                          {"sp-severe": "Severe", "other-region": "Extreme"})
-        self.assertTrue(all(a["area"] == "SÃO PAULO/SP" for a in national))
+        self.assertEqual({a["id"]: a["area"] for a in national},
+                         {"sp-severe": "SÃO PAULO/SP",
+                          "other-region": "Sedes na área CAP: Vargem Grande Paulista/SP"})
         self.assertEqual(updated, EPOCH("2026-11-22T21:58:00Z"))
+
+    def test_state_area_identifies_seats_inside_official_polygon(self):
+        polygon = "<polygon>-24.99,-53.48 -24.99,-53.42 -24.93,-53.42 -24.93,-53.48 -24.99,-53.48</polygon>"
+        header = '<feed xmlns="http://www.w3.org/2005/Atom"><updated>2026-11-22T21:58:00Z</updated>'
+        xml = header + entry("state", area=polygon, area_desc="PARANÁ/PR") \
+            + entry("explicit", area=polygon, area_desc="Cascavel/PR") \
+            + entry("no-location", area="", area_desc="PARANÁ/PR") + "</feed>"
+        _, _, national = MODULE["parse"](io.BytesIO(xml.encode()), CITY, NOW, include_national=True)
+        areas = {notice["id"]: notice["area"] for notice in national}
+        self.assertEqual(areas, {"state": "Sedes na área CAP: Cascavel/PR",
+                                 "explicit": "Cascavel/PR", "no-location": "PARANÁ/PR"})
+
+    def test_state_wide_catalogue_supports_cap_circles_in_all_ufs(self):
+        ufs = set("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split())
+        _, seats = MODULE["area_catalogue"]()
+        self.assertEqual(set(seats), ufs)
+        for uf in sorted(ufs):
+            name, lon, lat = seats[uf][0]
+            with self.subTest(uf=uf):
+                area = ET.fromstring(f'<area xmlns="urn:oasis:names:tc:emergency:cap:1.2">'
+                                     f'<circle>{lat},{lon} 0.01</circle></area>')
+                self.assertEqual(MODULE["national_area"](area, uf), f"Sedes na área CAP: {name}/{uf}")
 
     def test_national_cancellation_removes_expired_referenced_notice(self):
         xml = '<feed xmlns="http://www.w3.org/2005/Atom"><updated>2026-11-22T21:58:00Z</updated>' \

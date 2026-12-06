@@ -614,6 +614,7 @@ public final class MonitorService extends Service {
  private WeatherSatelliteClient.Frame civilRadar(DefesaCivilSp.Notice notice){
   if(!Prefs.get(this).getBoolean("weatherSatellite",true))return null;
   InfraredPlan.Scope scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
+  if(scope==null)scope=StormLocation.civilScope(this,notice.area);
   if(scope==null)return null;
   try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this);RainViewerTvRadar radar=new RainViewerTvRadar(this)){
    return radar.regional(geography,scope,8000);

@@ -1,18 +1,21 @@
 """Publish official Severe/Extreme CAP records locally and for a national information catalogue."""
 import gzip
 import json
+import math
 import sys
 import tempfile
 import time
+import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
+from functools import lru_cache
 
 from shapely import make_valid
 from shapely.geometry import Point, Polygon, shape
 from shapely.errors import GEOSException
-from pyproj import Transformer
+from pyproj import Geod, Transformer
 from pyproj.exceptions import ProjError
 from shapely.ops import transform
 
@@ -23,6 +26,7 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 BOUNDARIES = ROOT / "android-mobile/app/src/main/assets/data/br-municipalities-sp.geojson"
 OUTPUT = ROOT / "data/defesa-civil-sp.json"
 NATIONAL_OUTPUT = ROOT / "data/defesa-civil-br.json"
+WGS84 = Geod(ellps="WGS84")
 
 
 def epoch(value):
@@ -58,6 +62,62 @@ def applies(area, city):
         except (AttributeError, ValueError, GEOSException, ProjError):
             continue
     return False
+
+
+def normalized(text):
+    return "".join(c for c in unicodedata.normalize("NFD", text.casefold())
+                   if not unicodedata.combining(c))
+
+
+@lru_cache(maxsize=1)
+def area_catalogue():
+    states = json.loads((ROOT / "assets/geography/br-states.json").read_text())
+    labels = {}
+    for feature in states["features"]:
+        uf, name = (feature["properties"][key] for key in ("uf", "name"))
+        labels.update((normalized(label), uf) for label in (uf, name, f"{name}/{uf}"))
+    seats = {}
+    for _, name, uf, lon, lat in json.loads((ROOT / "assets/weather/br-municipalities.json").read_text()):
+        seats.setdefault(uf, []).append((name, lon, lat))
+    return labels, seats
+
+
+def national_area(area, description):
+    labels, seats = area_catalogue()
+    uf = labels.get(normalized(description))
+    if not uf:
+        return description
+    matches = set()
+    for item in area.findall(CAP + "polygon"):
+        try:
+            points = [tuple(map(float, pair.split(","))) for pair in (item.text or "").split()]
+            if len(points) < 3 or any(not (-90 <= lat <= 90 and -180 <= lon <= 180) for lat, lon in points):
+                continue
+            polygon = make_valid(Polygon([(lon, lat) for lat, lon in points]))
+            if polygon.area <= 0:
+                continue
+            west, south, east, north = polygon.bounds
+            matches.update(name for name, lon, lat in seats.get(uf, ())
+                           if west <= lon <= east and south <= lat <= north and polygon.covers(Point(lon, lat)))
+        except (ValueError, GEOSException):
+            continue
+    for item in area.findall(CAP + "circle"):
+        try:
+            center, radius = (item.text or "").split()
+            lat, lon = map(float, center.split(","))
+            radius_km = float(radius)
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180
+                    and math.isfinite(radius_km) and radius_km >= 0):
+                continue
+            matches.update(name for name, x, y in seats.get(uf, ())
+                           if WGS84.inv(lon, lat, x, y)[2] <= radius_km * 1000)
+        except ValueError:
+            continue
+    if not matches:
+        return description
+    names = ", ".join(f"{name}/{uf}" for name in sorted(matches)[:4])
+    extra = f" +{len(matches)-4}" if len(matches) > 4 else ""
+    return f"Sedes na área CAP: {names}{extra}"
 
 
 def parse(stream, city, now, include_national=False):
@@ -101,8 +161,8 @@ def parse(stream, city, now, include_national=False):
                         if not issuer or not message or len(message) > 500:
                             continue
                         areas = info.findall(CAP + "area")
-                        descriptions = [a.findtext(CAP + "areaDesc", "").strip()[:180]
-                                        for a in areas if a.findtext(CAP + "areaDesc", "").strip()]
+                        descriptions = [national_area(a, desc) for a in areas
+                                        if include_national and (desc := a.findtext(CAP + "areaDesc", "").strip()[:180])]
                         # CAP notices need an explicit named area for national display.
                         if include_national and descriptions:
                             national[(read("sender"), identifier)] = dict(
