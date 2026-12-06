@@ -63,8 +63,15 @@ final class Banner {
  boolean showSatellite(WeatherSatelliteClient.Frame frame,String status,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
  }
- boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.weatherObservation(context,point,scope,radar),duration,0,finished);
+ boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
+  TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,frame,"");
+  view.showPotential(potential);
+  return showView(view,duration,0,finished);
+ }
+ boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished){
+  TvBroadcastInfoView view=TvBroadcastInfoView.weatherObservation(context,point,scope,radar);
+  view.showPotential(potential);
+  return showView(view,duration,0,finished);
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){return showView(TvEffectsDemo.create(context,category),TvEffectsDemo.duration(category),category==TvEffectsController.EffectsCategory.SUMMARY?2:0,null);}
  boolean applyCinemaMode(){stopCivilScreen();if(current==null||cinemaAllowed)return false;hide();return true;}

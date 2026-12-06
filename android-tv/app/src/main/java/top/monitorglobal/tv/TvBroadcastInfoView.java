@@ -133,6 +133,12 @@ final class TvBroadcastInfoView extends View {
  private android.text.StaticLayout dailyWeatherText;
  private InfraredPlan.Scope forecastScope;
  private boolean satelliteLightning;
+ private String severePotential="";
+ void showPotential(NationalStormClient.Potential potential){
+  if(potential==null)return;
+  severePotential=potential.label();
+  setContentDescription(getContentDescription()+" · "+severePotential);
+ }
  private Path forecastStateLines;
  static TvBroadcastInfoView dailyWeather(Context c,String title,String detail){
   return weatherText(voiceStatus(c,title,detail),title,detail);
@@ -337,6 +343,7 @@ final class TvBroadcastInfoView extends View {
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
   String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?"NÚCLEO INTENSO OBSERVADO":frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
   if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
+  if(!severePotential.isEmpty())visibleTicker=severePotential+" · "+visibleTicker;
   if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
   String display=tickerDisplay;
   Typeface tickerFace=OledNewsChrome.tickerFont();
@@ -490,6 +497,7 @@ final class TvBroadcastInfoView extends View {
   if(dailyWeatherText!=null){
    label(c,voiceTitle,170,52,23,foreground,brand,650);
    c.save();c.translate(170,56);dailyWeatherText.draw(c);c.restore();
+   if(!severePotential.isEmpty())label(c,severePotential,170,95,12,0xffffd778,data,650);
    return;
   }
   primary(c,voiceTitle,170,27,voiceChanged?effects.valueInk(foreground,0xff92e4ff,elapsed):foreground,680);
@@ -530,8 +538,10 @@ final class TvBroadcastInfoView extends View {
     170f,52f,24f,18f,foreground,brand,650f);
    String evidence="Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.storm.movement();
    if(frame.storm.hailPossible())evidence+=" · Granizo possível";
+   if(!severePotential.isEmpty())evidence+=" · "+BrDates.time(frame.at);
    label(c,evidence,170,74,15,0xffb8d2df,data,650);
-   label(c,"Radar INPE · "+BrDates.dateTime(frame.at),170,91,13,0xffb8d2df,data,650);
+   if(severePotential.isEmpty())label(c,"Radar INPE · "+BrDates.dateTime(frame.at),170,91,13,0xffb8d2df,data,650);
+   else label(c,severePotential,170,91,13,0xffffd778,data,650);
    return;
   }
   if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());primary(c,"RADAR OBSERVADO · "+frame.scope.name,142,28,foreground,705);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}

@@ -168,9 +168,45 @@ final class NationalStormClient implements AutoCloseable {
   }
   return icon&&gfs?"ICON + GFS":icon?"ICON":gfs?"GFS":"Open-Meteo";
  }
+ static final class Potential {
+  final double lat,lon;
+  final long at;
+  final String models;
+  Potential(double lat,double lon,long at,String models){this.lat=lat;this.lon=lon;this.at=at;this.models=models;}
+  String label(){return "POTENCIAL SEVERO · MODELO "+models+" · "+BrDates.time(at);}
+ }
+ private static void addPotential(List<Potential> out,JSONArray periods,double lat,double lon,long now){
+  for(int i=0;periods!=null&&i<Math.min(6,periods.length());i++){
+   JSONObject period=periods.optJSONObject(i);if(period==null)continue;
+   long at=period.optLong("at",0);
+   if(at<=now-3600000L||at>now+6*3600000L)continue;
+   JSONArray profiles=period.optJSONArray("profiles"),models=new JSONArray();
+   for(int j=0;profiles!=null&&j<Math.min(2,profiles.length());j++){
+    JSONObject profile=profiles.optJSONObject(j);if(profile==null)continue;
+    String model=profile.optString("model");
+    if(!"icon_seamless".equals(model)&&!"ncep_gfs_seamless".equals(model))continue;
+    double cape=profile.optDouble("cape"),shear=profile.optDouble("shear850500");
+    if(Double.isFinite(cape)&&cape>=1000&&Double.isFinite(shear)&&shear>=15)models.put(model);
+   }
+   if(models.length()>0)out.add(new Potential(lat,lon,at,modelNames(models)));
+  }
+ }
  static final class Forecast {
-  final List<Risk> risks;final int valid,total;final long at;
-  Forecast(List<Risk> risks,int valid,int total,long at){this.risks=risks;this.valid=valid;this.total=total;this.at=at;}
+  final List<Risk> risks;final List<Potential> potential;final int valid,total;final long at;
+  Forecast(List<Risk> risks,List<Potential> potential,int valid,int total,long at){
+   this.risks=risks;this.potential=potential;this.valid=valid;this.total=total;this.at=at;
+  }
+  Potential nearbyPotential(double lat,double lon,long now){
+   Potential best=null;
+   double nearest=75;
+   for(Potential candidate:potential){
+    if(candidate.at<=now-3600000L||candidate.at>now+2*3600000L)continue;
+    double distance=StormTrack.distance(lat,lon,candidate.lat,candidate.lon);
+    if(distance>nearest||distance==nearest&&best!=null&&candidate.at>=best.at)continue;
+    best=candidate;nearest=distance;
+   }
+   return best;
+  }
   String coverage(){
    if(valid<=0)return "previsão indisponível";
    int hail=0;for(Risk risk:risks)if(risk.hail)hail++;
@@ -179,15 +215,17 @@ final class NationalStormClient implements AutoCloseable {
   }
  }
  static Forecast forecast(JSONObject root,long now){
-  List<Risk> risks=new ArrayList<>();JSONObject f=root.optJSONObject("forecast");
-  if(f==null||"unavailable".equals(f.optString("status")))return new Forecast(risks,0,0,0);
+  List<Risk> risks=new ArrayList<>();List<Potential> potential=new ArrayList<>();JSONObject f=root.optJSONObject("forecast");
+  if(f==null||"unavailable".equals(f.optString("status")))return new Forecast(risks,potential,0,0,0);
   long at=f.optLong("at",0);JSONArray samples=f.optJSONArray("samples");
-  if(at<=0||at>now+60000L||now-at>4*3600000L||samples==null||samples.length()>200)return new Forecast(risks,0,0,0);
+  if(at<=0||at>now+60000L||now-at>4*3600000L||samples==null||samples.length()>200)return new Forecast(risks,potential,0,0,0);
   int valid=0,total=Math.max(samples.length(),Math.min(200,f.optInt("total",samples.length())));
   for(int i=0;i<samples.length();i++){
    JSONObject p=samples.optJSONObject(i);if(p==null)continue;
    double lat=p.optDouble("lat",Double.NaN),lon=p.optDouble("lon",Double.NaN);
-   if(!Double.isFinite(lat)||!Double.isFinite(lon)||lat< -35||lat>6||lon< -75||lon> -28||p.optInt("validHours",0)<=0)continue;
+   if(!Double.isFinite(lat)||!Double.isFinite(lon)||lat< -35||lat>6||lon< -75||lon> -28)continue;
+   addPotential(potential,p.optJSONArray("potential"),lat,lon,now);
+   if(p.optInt("validHours",0)<=0)continue;
    valid++;JSONArray signals=p.optJSONArray("signals");if(signals==null||signals.length()>12)continue;
    Risk best=null;
    for(int j=0;j<signals.length();j++){JSONObject s=signals.optJSONObject(j);if(s==null)continue;
@@ -200,7 +238,7 @@ final class NationalStormClient implements AutoCloseable {
    }
    if(best!=null)risks.add(best);
   }
-  return new Forecast(risks,valid,total,at);
+  return new Forecast(risks,potential,valid,total,at);
  }
  static boolean stronger(Risk a,Risk b){
   if(a.hail!=b.hail)return a.hail;

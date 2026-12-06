@@ -50,6 +50,21 @@ public class NationalStormPriorityTest {
  private JSONObject root(long at,JSONArray samples)throws Exception{
   return new JSONObject().put("forecast",new JSONObject().put("at",at).put("status","partial").put("total",70).put("samples",samples));
  }
+ @Test public void modeledPotentialRequiresARecentNearbyPoint()throws Exception{
+  JSONObject profile=new JSONObject().put("model","icon_seamless").put("cape",1400).put("shear850500",19);
+  JSONObject hour=new JSONObject().put("at",NOW+3600000).put("profiles",new JSONArray().put(profile));
+  JSONObject point=sample(-25.5,-49.2,95,NOW+3600000,"single").put("potential",new JSONArray().put(hour));
+  NationalStormClient.Forecast forecast=NationalStormClient.forecast(root(NOW-1000,new JSONArray().put(point)),NOW);
+  NationalStormClient.Potential close=forecast.nearbyPotential(-25.4,-49.1,NOW);
+  assertNotNull(close);
+  assertEquals("ICON",close.models);
+  assertTrue(close.label().contains("POTENCIAL SEVERO · MODELO ICON"));
+  assertNull(forecast.nearbyPotential(-23.5,-46.6,NOW));
+  assertNull(forecast.nearbyPotential(-25.4,-49.1,NOW+2*3600000L));
+  profile.put("shear850500",14);
+  NationalStormClient.Forecast weak=NationalStormClient.forecast(root(NOW-1000,new JSONArray().put(point)),NOW);
+  assertNull(weak.nearbyPotential(-25.4,-49.1,NOW));
+ }
  @Test public void forecastScoresOnlyFreshGeographicSignals()throws Exception{
   JSONArray samples=new JSONArray().put(sample(-22,-48,96,NOW+3600000,"both"))
     .put(sample(-22,-55,95,NOW+3600000,"single")).put(sample(-22,-65,99,NOW+8*3600000L,"both"));
