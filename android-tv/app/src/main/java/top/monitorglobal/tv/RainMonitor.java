@@ -77,8 +77,10 @@ final class RainMonitor {
  boolean presentationActive(){return storm!=null&&storm.showing()||overlay.showing()||satellite.pending()||manualWeather||manualRainBusy||SystemClock.elapsedRealtime()<demoUntil;}
  void tick(){
   // A voice-requested rain query takes precedence over routine hourly/rain cards.
-  if(closed||CinemaMode.enabled(context)||manualRainBusy)return;if(storm!=null)storm.tick();int selected=mode();boolean enabled=hourly();if(selected!=lastMode||enabled!=lastHourly||satelliteEnabled()!=lastSatellite){hide();lastMode=selected;lastHourly=enabled;lastSatellite=satelliteEnabled();}
-  if(!screen()){hide();return;}if(SystemClock.elapsedRealtime()<demoUntil||storm!=null&&storm.showing())return;
+  if(closed||CinemaMode.enabled(context)||manualRainBusy)return;int selected=mode();boolean enabled=hourly();if(selected!=lastMode||enabled!=lastHourly||satelliteEnabled()!=lastSatellite){hide();lastMode=selected;lastHourly=enabled;lastSatellite=satelliteEnabled();}
+  if(!screen()){hide();return;}
+  if(storm!=null)storm.tick();
+  if(SystemClock.elapsedRealtime()<demoUntil||storm!=null&&storm.showing())return;
   if(selected==0&&!enabled&&!manualPending()){hideWeather();return;}
   long now=System.currentTimeMillis();RainForecast.Summary rain=null;WeatherForecast.Summary weather=null;
   try{if(data!=null)rain=RainForecast.summarize(data,now);}catch(JSONException ignored){}

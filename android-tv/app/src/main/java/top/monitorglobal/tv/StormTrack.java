@@ -15,7 +15,7 @@ final class StormTrack {
  }
  boolean hailPossible(){return peak>=60&&previousPeak>=60;}
  String direction(){return Double.isFinite(bearing)?new String[]{"N","NE","L","SE","S","SO","O","NO"}[(int)Math.round(bearing/45)%8]:"indefinida";}
- String movement(){return String.format(Locale.ROOT,"%.0f km/h · %s",speed,direction());}
+ String movement(){return Double.isFinite(bearing)?String.format(Locale.ROOT,"%.0f km/h · %s",speed,direction()):"Movimento não resolvido";}
  boolean fresh(long now){return at<=now&&now-at<=MAX_AGE&&previousAt>0&&at-previousAt>=MIN_INTERVAL&&at-previousAt<=MAX_INTERVAL;}
  static boolean usable(float v){return Float.isFinite(v)&&v>=-30&&v<=100;}
  static double distance(double a,double b,double c,double d){
@@ -42,12 +42,15 @@ final class StormTrack {
  }
  private static boolean regular(double[] a){if(a.length<2)return false;double step=(a[a.length-1]-a[0])/(a.length-1);if(!Double.isFinite(step)||Math.abs(step)<1e-6||Math.abs(step)>.1)return false;for(int i=1;i<a.length;i++)if(Math.abs(a[i]-a[i-1]-step)>Math.abs(step)*.02)return false;return true;}
  static List<StormTrack> match(RadarCappi old,RadarCappi next,long a,long b,long now){
+  return match(old,next,a,b,now,NOTICE_PEAK);
+ }
+ static List<StormTrack> match(RadarCappi old,RadarCappi next,long a,long b,long now,double minPeak){
   if(old==null||next==null||a<=0||b>now||now-b>MAX_AGE||b-a<MIN_INTERVAL||b-a>MAX_INTERVAL||!Arrays.equals(old.lat,next.lat)||!Arrays.equals(old.lon,next.lon)||!regular(old.lat)||!regular(old.lon))return Collections.emptyList();
   List<Cell> left=cells(old),right=cells(next);if(left==null||right==null)return Collections.emptyList();double max=MAX_SPEED*(b-a)/3600000d;
   int[] forward=new int[left.size()],reverse=new int[right.size()],target=new int[left.size()];
   for(int i=0;i<left.size();i++)for(int j=0;j<right.size();j++){Cell x=left.get(i),y=right.get(j);if(distance(x.lat,x.lon,y.lat,y.lon)<=max+x.radius+y.radius){forward[i]++;reverse[j]++;target[i]=j;}}
   List<StormTrack> result=new ArrayList<>();
-  for(int i=0;i<left.size();i++){if(forward[i]!=1)continue;int j=target[i];Cell x=left.get(i),y=right.get(j);if(reverse[j]!=1||x.edge||y.edge||y.area/x.area<.5||y.area/x.area>2||y.peak<NOTICE_PEAK||distance(x.lat,x.lon,y.lat,y.lon)>max)continue;StormTrack t=new StormTrack(x,y,a,b);if(t.fresh(now))result.add(t);}
+  for(int i=0;i<left.size();i++){if(forward[i]!=1)continue;int j=target[i];Cell x=left.get(i),y=right.get(j);if(reverse[j]!=1||x.edge||y.edge||y.area/x.area<.5||y.area/x.area>2||y.peak<minPeak||distance(x.lat,x.lon,y.lat,y.lon)>max)continue;StormTrack t=new StormTrack(x,y,a,b);if(t.fresh(now))result.add(t);}
   result.sort((x,y)->Double.compare(y.peak,x.peak));return result;
  }
 }

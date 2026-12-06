@@ -53,7 +53,7 @@ final class RainViewerStormTrack {
   BrazilGeoStates states=BrazilGeoStates.load(context);
   if(states==null)return new Result(start,0,"",null);
   int cursor=Math.floorMod(start,COUNT),compared=0;
-  for(int i=0;i<5&&SystemClock.elapsedRealtime()<deadline;i++){
+  for(int i=0;i<COUNT&&SystemClock.elapsedRealtime()<deadline;i++){
    int tile=cursor;cursor=(cursor+1)%COUNT;
    int x=FIRST_X+tile/ROWS,y=FIRST_Y+tile%ROWS;
    String key="RainViewer/"+x+"/"+y;
@@ -65,9 +65,9 @@ final class RainViewerStormTrack {
     RadarCappi a=grid(readTile(radar,RainViewerTvRadar.trackingTile(old,x,y),deadline),mask,x,y);
     RadarCappi b=grid(readTile(radar,RainViewerTvRadar.trackingTile(latest,x,y),deadline),mask,x,y);
     compared++;
-    for(StormTrack track:StormTrack.match(a,b,old.at,latest.at,System.currentTimeMillis())){
+    for(StormTrack track:StormTrack.match(a,b,old.at,latest.at,System.currentTimeMillis(),45)){
      BrazilGeoStates.State state=states.fromCoordinates(track.lon,track.lat);
-     if(state==null||!Double.isFinite(track.bearing))continue;
+     if(state==null)continue;
      InfraredPlan.Scope scope=new InfraredPlan.Scope(state.uf,track.lon-1.15,track.lat-1,track.lon+1.15,track.lat+1);
      try(WeatherSatelliteClient geography=new WeatherSatelliteClient(context)){
       Bitmap image=RadarMapRender.render(geography,scope,b::sample);

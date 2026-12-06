@@ -89,7 +89,9 @@ function create({map,host=document.body,onPlace=null,shouldOpen=()=>true,present
    return uf||null;
   }catch{return null;}
  }
- async function fetchStates(){
+ let stateRequest=null;
+ function fetchStates(){return stateRequest??=(loadStates().finally(()=>{stateRequest=null;}));}
+ async function loadStates(){
   if(stateData)return;
   try{
    const data=await fetchLimited(STATES,240000,undefined);
@@ -151,18 +153,37 @@ function create({map,host=document.body,onPlace=null,shouldOpen=()=>true,present
  function featuresAt(point,id){
   try{return map.getLayer(id)?map.queryRenderedFeatures(point,{layers:[id]}):[];}catch{return [];}
  }
+ function stateAt(lng,lat){return stateData?.features.find(f=>containsPoint(f.geometry,lng,lat))??null;}
+ async function municipalityMesh(uf,signal){
+  if(ufLoaded===uf&&cachedMunicipal)return cachedMunicipal;
+  if(tapCache?.uf===uf)return tapCache.data;
+  const url=uf==='SP'?'data/br-municipalities-sp.geojson':
+   'https://cdn.jsdelivr.net/gh/henriquemalvar/br-geojson@'+PINNED+'/dist/municipios/'+uf+'.geojson';
+  const data=await fetchLimited(url,900000,signal);
+  if(!isGeojson(data,900)||!data.features.length||data.features.some(f=>f.properties.uf!==uf))throw Error('Malha inválida');
+  tapCache={uf,data};
+  return data;
+ }
+ async function locatePoint(lng,lat,signal){
+  if(!stateData)await fetchStates();
+  const state=stateAt(lng,lat),uf=state?.properties.sigla;
+  if(!UFS.has(uf))return null;
+  const place={uf,state:state.properties.nome||uf,city:''};
+  try{
+   const mesh=await municipalityMesh(uf,signal);
+   place.city=mesh.features.find(f=>containsPoint(f.geometry,lng,lat))?.properties.nome||'';
+  }catch{}
+  return place;
+ }
  async function resolveTap(ev){
   const ticket=++tapSeq;tapRequest?.abort();tapRequest=new AbortController();
   const {lng,lat}=ev.lngLat;
-  const state=stateData?.features.find(f=>containsPoint(f.geometry,lng,lat));
+  const state=stateAt(lng,lat);
   const uf=state?.properties?.sigla;
   if(!UFS.has(uf)){warn('Município não identificado neste ponto');return;}
   try{
-   const data=ufLoaded===uf&&cachedMunicipal?cachedMunicipal:tapCache?.uf===uf?tapCache.data:
-    await fetchLimited(uf==='SP'?'data/br-municipalities-sp.geojson':'https://cdn.jsdelivr.net/gh/henriquemalvar/br-geojson@'+PINNED+'/dist/municipios/'+uf+'.geojson',900000,tapRequest.signal);
+   const data=await municipalityMesh(uf,tapRequest.signal);
    if(!alive||!active||ticket!==tapSeq)return;
-   if(!isGeojson(data,900)||!data.features.length||data.features.some(f=>f.properties.uf!==uf))throw Error('Malha inválida');
-   tapCache={uf,data};
    const city=data.features.find(f=>containsPoint(f.geometry,lng,lat));
    if(!city){warn('Município não identificado na malha simplificada');return;}
    selectedGeometry={type:'FeatureCollection',features:[city]};
@@ -218,7 +239,7 @@ function create({map,host=document.body,onPlace=null,shouldOpen=()=>true,present
  map.on('zoomend',move);map.on('moveend',move);map.on('click',handleClick);map.on('style.load',style);map.on('styledata',overlayMoved);
  if(map.isStyleLoaded())install();
  fetchStates();
- return Object.freeze({selectPoint(lng,lat){if(selectAnywhere&&alive&&active&&Number.isFinite(lng)&&Number.isFinite(lat))void resolveTap({lngLat:{lng,lat}});},setMode,get mode(){return current;},setActive(value){active=!!value;if(!active){tapSeq++;tapRequest?.abort();seq++;request?.abort();if(!cachedMunicipal)ufLoaded='';}else update();},destroy(){
+ return Object.freeze({locatePoint,selectPoint(lng,lat){if(selectAnywhere&&alive&&active&&Number.isFinite(lng)&&Number.isFinite(lat))void resolveTap({lngLat:{lng,lat}});},setMode,get mode(){return current;},setActive(value){active=!!value;if(!active){tapSeq++;tapRequest?.abort();seq++;request?.abort();if(!cachedMunicipal)ufLoaded='';}else update();},destroy(){
   alive=false;tapSeq++;tapRequest?.abort();tapMarker?.remove();seq++;request?.abort();mousePopup?.remove();
   for(const id of [selectionId+'-line',selectionId+'-fill'])if(map.getLayer(id))map.removeLayer(id);
   if(map.getSource(selectionId))map.removeSource(selectionId);

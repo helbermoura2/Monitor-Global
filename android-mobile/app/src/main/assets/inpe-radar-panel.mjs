@@ -105,7 +105,7 @@ async function showRainViewer(point=null){
   if(ticket!==serial||panel.hidden||c.signal.aborted)return;
   const label='Storm Tracker · RainViewer · '+clock(data.previous)+' → '+clock(data.current)+' · '+
    movementCount(data.count)+' · '+data.checked+'/'+data.total+' áreas comparadas';
-  if(!window.MonitorMap?.showInpe?.(data.url,data.coordinates,label,data.motion,'RainViewer',!point,trackerHeading('RainViewer',data.count)))throw Error('Mapa indisponível');
+  if(!window.MonitorMap?.showInpe?.(data.url,data.coordinates,label,data.motion,'RainViewer',!point,trackerHeading('RainViewer',data.count),data.tileTemplate))throw Error('Mapa indisponível');
   status.textContent=label+(data.count?'':' · sem deslocamentos confiáveis nos quadros analisados');
   expiry=setTimeout(()=>{removeLayer();status.textContent='Observações expiradas. Consulte novamente.';},
    Math.max(0,data.previous+MAX_AGE-Date.now()));

@@ -15,7 +15,8 @@ final class StormMonitor implements AutoCloseable {
  boolean showing(){return banner.activeView()!=null;}
  void tick(){
   if(closed)return;started=true;main.removeCallbacks(pulse);main.postDelayed(pulse,60000);
-  if(!enabled()){hide();return;}if(busy||showing()||!allowed.getAsBoolean())return;
+  if(!enabled()){hide();return;}
+  if(busy||showing()||!allowed.getAsBoolean())return;
   long now=System.currentTimeMillis(),last=Prefs.get(c).getLong("stormScanAt",0);
   if(last<=now&&now-last<INTERVAL)return;
   Prefs.get(c).edit().putLong("stormScanAt",now).apply();
@@ -41,7 +42,8 @@ final class StormMonitor implements AutoCloseable {
    if(secondary!=null){
     String prior=result==null?"Catálogo INPE indisponível":result.status;
     result=new NationalStormClient.Scan(result==null?cursor:result.cursor,
-     prior+" · RainViewer · "+secondary.compared+" áreas comparadas",
+     prior+" · RainViewer · "+secondary.compared+" áreas comparadas"+
+      (secondary.frame==null?" · sem núcleo rastreável nesta rodada":" · núcleo observado"),
      secondary.frame,secondary.key,result==null?null:result.forecast);
    }
    NationalStormClient.Scan ready=result;

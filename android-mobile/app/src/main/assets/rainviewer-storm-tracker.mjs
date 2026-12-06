@@ -93,6 +93,6 @@ export async function scanRainViewer(point,signal,now=Date.now()){
  const points=features.filter(f=>f.geometry.type==='Point').sort((a,b)=>b.properties.peakDbz-a.properties.peakDbz).slice(0,60);
  const locations=new Set(points.map(p=>p.geometry.coordinates.join(',')));
  const lines=features.filter(f=>f.geometry.type==='LineString'&&locations.has(f.geometry.coordinates.at(-1).join(',')));
- return {url:canvas.toDataURL('image/png'),coordinates,checked,total:tiles.length,count:points.length,
+ return {url:canvas.toDataURL('image/png'),tileTemplate:radar.tileUrl(pair[1]),coordinates,checked,total:tiles.length,count:points.length,
   previous:pair[0].time*1000,current:pair[1].time*1000,motion:{type:'FeatureCollection',features:[...lines,...points]}};
 }

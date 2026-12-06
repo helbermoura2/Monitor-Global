@@ -98,7 +98,7 @@ final class TvBroadcastInfoView extends View {
       (dollar!=null?" · "+(dollar.percent==null?"Variação indisponível":(dollar.percent>=0?"+":"")+amount(dollar.percent)+"%")+" · ref. "+BrentQuote.clock(dollar.at):"")+
       "     •     Variação sobre o fechamento anterior · Fonte: Yahoo Finance · dados podem sofrer atraso";
    }else{
-    ticker=(satellite!=null?(satellite.isStorm()?"NÚCLEO INTENSO OBSERVADO · "+satellite.stormPlace+" · "+satellite.storm.movement()+" · ":satellite.isRadar()?"RADAR OBSERVADO · ":"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
+    ticker=(satellite!=null?(satellite.isStorm()?stormHeadline(satellite)+" · "+satellite.stormPlace+" · "+satellite.storm.movement()+" · ":satellite.isRadar()?"RADAR OBSERVADO · ":"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
       (satellite.isRadar()?" · "+satellite.radarUnits():" · Infravermelho não mede intensidade da chuva"):"MAPA METEOROLÓGICO · "+this.satelliteStatus);
    }
   }
@@ -364,7 +364,7 @@ final class TvBroadcastInfoView extends View {
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
-  String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?"NÚCLEO INTENSO OBSERVADO":frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
+  String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?stormHeadline(frame):frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
   if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
   if(!severePotential.isEmpty())visibleTicker=severePotential+" · "+visibleTicker;
   if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
@@ -554,6 +554,9 @@ final class TvBroadcastInfoView extends View {
   return reference+BrentQuote.reference(at)+" · "+source;
  }
  private boolean mapLoading(){return weatherMapLoading.getAsBoolean()||kind==SATELLITE&&satelliteStatus.startsWith("Consultando");}
+ private static String stormHeadline(WeatherSatelliteClient.Frame frame){
+  return frame.storm.peak>=StormTrack.NOTICE_PEAK?"NÚCLEO INTENSO OBSERVADO":"NÚCLEO DE CHUVA OBSERVADO";
+ }
  static String stormTime(WeatherSatelliteClient.Frame frame){
   java.time.format.DateTimeFormatter time=java.time.format.DateTimeFormatter.ofPattern("HH:mm")
    .withZone(java.time.ZoneId.of("America/Sao_Paulo"));
@@ -563,7 +566,7 @@ final class TvBroadcastInfoView extends View {
  private void drawSatelliteNews(Canvas c,WeatherSatelliteClient.Frame frame){
   if(frame!=null&&frame.isStorm()){
    eventCategory(c,"OBSERVADO",frame.radarSource());
-   fitted(c,"NÚCLEO INTENSO OBSERVADO · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),
+   fitted(c,stormHeadline(frame)+" · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),
     170f,52f,24f,18f,foreground,brand,650f);
    String evidence="Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.storm.movement();
    if(frame.hasHailSignal())evidence+=" · Granizo possível";
