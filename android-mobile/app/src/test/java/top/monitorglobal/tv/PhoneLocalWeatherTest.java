@@ -29,8 +29,9 @@ public class PhoneLocalWeatherTest {
    .put("hourly",hours);
   var forecast=PhoneLocalWeather.parseForecast(payload,curitiba,start*1000+1);
   assertEquals(2,forecast.hours.size());
-  assertTrue(Double.isNaN(forecast.hours.get(0).temperature));
-  assertEquals(60,forecast.hours.get(0).probability,0);
-  assertTrue(Double.isNaN(forecast.hours.get(1).probability));
+  assertEquals((start+3600)*1000,forecast.hours.get(0).at);
+  assertTrue(Double.isNaN(forecast.hours.get(0).probability));
+  assertEquals(50,forecast.hours.get(1).probability,0);
+  assertTrue(forecast.fresh((start+3600)*1000));
  }
 }

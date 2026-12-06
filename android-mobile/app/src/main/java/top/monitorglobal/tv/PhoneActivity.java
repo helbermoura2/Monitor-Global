@@ -127,7 +127,7 @@ public class PhoneActivity extends Activity {
   if(tab.equals("weather"))requestDetails(false);
   if(tab.equals("history")&&dailyExpanded)requestDetails(true);
   refreshSections(LiveData.SNAPSHOT);
-  if(homeCity.id.equals(PhoneLocalWeather.DEFAULT.id))refreshSections(LiveData.LOCAL);
+  if(localForecast==null||homeCity.id.equals(PhoneLocalWeather.DEFAULT.id))refreshSections(LiveData.LOCAL);
   refreshSections(LiveData.BRIEFING);
  }
  private void rememberScroll(){if(visibleScroll==null||displayedRoute.isEmpty())return;scrollPositions.put(displayedRoute,visibleScroll.getScrollY());while(scrollPositions.size()>64)scrollPositions.remove(scrollPositions.keySet().iterator().next());}
@@ -201,7 +201,10 @@ public class PhoneActivity extends Activity {
   refreshCivilAlerts(false);
   liveSection(page,LiveData.CIVIL,this::localCivilStatus);
   liveSection(page,LiveData.LOCAL,this::localForecastCard);
-  if(homeCity.id.equals(PhoneLocalWeather.DEFAULT.id)){refreshDailyRain();liveSection(page,LiveData.DAILY_RAIN,this::homeRainStatus);}
+  if(homeCity.id.equals(PhoneLocalWeather.DEFAULT.id)){
+   liveSection(page,LiveData.SNAPSHOT,this::liberdadeNowCard);
+   refreshDailyRain();liveSection(page,LiveData.DAILY_RAIN,this::homeRainStatus);
+  }
   heading(page,"Sismos recentes");liveSection(page,LiveData.SNAPSHOT,part->eventList(part,1));
   LinearLayout actions=metricRow(page);
   Button list=button("Ver sismos",()->go("sismos"));actions.addView(list,new LinearLayout.LayoutParams(0,-2,1));
@@ -281,27 +284,44 @@ public class PhoneActivity extends Activity {
  private LinearLayout localForecastCard(LinearLayout page){
   refreshLocalForecast(false);
   LinearLayout panel=card(page,"PRÓXIMAS HORAS · "+homeCity.title()),body=section(panel);
+  panel.setTag("municipal-hourly-forecast");
   long now=System.currentTimeMillis();
   if(localForecast==null||!localForecast.fresh(now)){
    copy(body,localForecastLoading||snapshot==null||snapshot.weatherStatus.startsWith("Aguardando")
     ?"Consultando previsão horária…":"Previsão do município indisponível.");
   }else{
    for(PhoneLocalWeather.Hour hour:localForecast.hours){
-    if(hour.at+WeatherForecast.HOUR<=now)continue;
+    if(hour.at<=now)continue;
     String temperature=Double.isFinite(hour.temperature)?Math.round(hour.temperature)+" °C":"Temperatura indisponível";
     String rain=Double.isFinite(hour.probability)?Math.round(hour.probability)+"% de chance de chuva":"Chance de chuva indisponível";
-    space(body,text(WeatherForecast.time(hour.at)+" · "+temperature+" · "+rain,15,TEXT,4),5);
+    String start=WeatherForecast.time(hour.at-WeatherForecast.HOUR).replace(" BRT","");
+    String end=WeatherForecast.time(hour.at);
+    space(body,text(start+"–"+end+" · "+rain+" · "+temperature,15,TEXT,4),5);
    }
    footer(panel,"Previsão Open-Meteo · consultada às "+WeatherForecast.time(localForecast.checkedAt));
   }
-  if(tab.equals("home")&&homeCity.id.equals(PhoneLocalWeather.DEFAULT.id)&&snapshot!=null){
-   WeatherForecast.Summary weather=snapshot.weather;RainForecast.Summary rain=snapshot.rain;
-   if(weather!=null&&weather.expiresAt>now)
-    space(body,text("Liberdade · "+PhoneWeatherReading.skyLabel(weather,now)+" · "+weather.temperatureValue+" · "+weather.humidity,14,MUTED,4),8);
-   if(rain!=null&&rain.expiresAt>now)space(body,text(rain.title,14,MUTED,4),5);
-  }
   if(tab.equals("home"))space(body,button("Ver previsão e mapas",()->go("weather")),8);
   return panel;
+ }
+ private void liberdadeNowCard(LinearLayout page){
+  if(snapshot==null)return;
+  long now=System.currentTimeMillis();
+  WeatherForecast.Summary weather=snapshot.weather;
+  RainForecast.Summary rain=snapshot.rain;
+  boolean hasWeather=weather!=null&&weather.expiresAt>now,hasRain=rain!=null&&rain.expiresAt>now;
+  if(!hasWeather&&!hasRain)return;
+  LinearLayout panel=card(page,"TEMPO AGORA · LIBERDADE, SP"),body=section(panel);
+  panel.setTag("liberdade-now");
+  if(hasWeather)copy(body,PhoneWeatherReading.skyLabel(weather,now)+" · "+weather.temperatureValue+" · "+weather.humidity);
+  if(!hasRain)return;
+  if(rain.state.equals("evidence")){
+   space(body,text(rain.title,16,TEXT,3),hasWeather?8:0);
+   footer(panel,rain.stopText+" · "+WeatherForecast.time(rain.at));
+   return;
+  }
+  space(body,text("Próximos 60 min · estimativa por minuto",13,MUTED,3),hasWeather?8:0);
+  space(body,text(rain.state.equals("dry")?"Sem chuva estimada neste ponto":rain.title,16,TEXT,4),4);
+  footer(panel,"Rainbow Weather · consultado às "+WeatherForecast.time(rain.at));
  }
  private boolean nationalCapCurrent(long now){return nationalCapAlerts!=null&&nationalCapAlerts.fresh(now);}
  private List<DefesaCivilBr.Notice> localCapNotices(long now){

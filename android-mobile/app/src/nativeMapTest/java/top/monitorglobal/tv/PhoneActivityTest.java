@@ -297,6 +297,11 @@ public class PhoneActivityTest {
   PhoneRepository.Snapshot base=data();
   activity.applySnapshot(new PhoneRepository.Snapshot(base.events,cloudy,dry,now,"Eventos atualizados","Modelo horário","Chuva por minuto",false,true,true));
   layout();String home=texts(root());assertTrue(home.contains("Nublado"));assertTrue(home.contains("Sem chuva estimada"));
+  View municipal=root().findViewWithTag("municipal-hourly-forecast");
+  View neighborhood=root().findViewWithTag("liberdade-now");
+  assertFalse(texts(municipal).contains("Sem chuva estimada"));
+  assertTrue(texts(neighborhood).contains("Próximos 60 min"));
+  assertTrue(texts(neighborhood).contains("Rainbow Weather"));
   root().findViewWithTag("tab-weather").performClick();layout();String weather=texts(root());assertTrue(weather.contains("Nublado"));assertTrue(weather.contains("Sem chuva estimada"));
  }
  @Test public void weatherUsesOneMinuteRainReadingAndDoesNotCallMissingHoursDry()throws Exception{

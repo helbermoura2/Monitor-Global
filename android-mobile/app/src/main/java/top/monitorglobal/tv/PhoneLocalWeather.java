@@ -82,7 +82,7 @@ final class PhoneLocalWeather {
   final long checkedAt;
   final List<Hour> hours;
   Forecast(long checkedAt,List<Hour> hours){this.checkedAt=checkedAt;this.hours=hours;}
-  boolean fresh(long now){return now>=checkedAt&&now-checkedAt<=FRESH_MS&&hours.get(hours.size()-1).at+WeatherForecast.HOUR>now;}
+  boolean fresh(long now){return now>=checkedAt&&now-checkedAt<=FRESH_MS&&hours.get(hours.size()-1).at>now;}
  }
  static Forecast forecast(City city)throws Exception{
   String url="https://api.open-meteo.com/v1/forecast?latitude="+city.lat+"&longitude="+city.lon+
@@ -105,9 +105,10 @@ final class PhoneLocalWeather {
   JSONArray times=data.getJSONArray("time"),temps=data.getJSONArray("temperature_2m"),probabilities=data.getJSONArray("precipitation_probability");
   if(times.length()>12||temps.length()!=times.length()||probabilities.length()!=times.length())throw new JSONException("Série horária inválida");
   List<Hour> hours=new ArrayList<>();
-  long first=now-Math.floorMod(now,WeatherForecast.HOUR);
+  // Open-Meteo precipitation_probability refers to the preceding hour.
+  long last=now-Math.floorMod(now,WeatherForecast.HOUR)+4*WeatherForecast.HOUR;
   for(int i=0;i<times.length();i++){
-   long seconds=times.getLong(i);if(seconds<first/1000||seconds>=(first+4*WeatherForecast.HOUR)/1000||seconds%3600!=0)continue;
+   long seconds=times.getLong(i);if(seconds<=now/1000||seconds>last/1000||seconds%3600!=0)continue;
    double t=bounded(temps.optDouble(i,Double.NaN),-90,65),p=bounded(probabilities.optDouble(i,Double.NaN),0,100);
    if(Double.isFinite(t)||Double.isFinite(p))hours.add(new Hour(seconds*1000,t,p));
   }
