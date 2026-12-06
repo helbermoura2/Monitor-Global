@@ -1,12 +1,48 @@
 // TV uses the same Brazilian parsers, boundary and solution selection as Telegram.
-// Shared snapshots + a bounded watch list; KV changes only when that list changes.
-// No Telegram delivery or new Durable Object calls.
+// Live collection and durable checkpoints run independently of KV write quota.
 import {fetchTelegramBrazilRecent} from './telegram-seismic-data.mjs';
 import {telegramSolutionMayReplace,telegramSolutionPriority} from './seismic-solution-policy.mjs';
 import {fetchGlobalSupplements,chooseGlobalSolution} from './global-seismic-data.mjs';
 import {telegramIsBrazil} from './brazil-boundary.mjs';
 const WATCH_KEY='tv-seismic-watch-v1';
 const HOURS72=72*3600000,KEY='https://black-sky-9ba0.terrestre.workers.dev/__tv-seismic-watch-v2';
+const CHECKPOINT_PATH='/__tv-seismic-checkpoint';
+const CHECKPOINT_INTERVAL=60000;
+const MAX_CHECKPOINT_BYTES=240000;
+
+function checkpoint(env){
+ const binding=env?.EARTHQUAKE_ALERTS;
+ if(!binding)return null;
+ const object=binding.get(binding.idFromName('tv-seismic-checkpoint-v1'));
+ return options=>object.fetch(new Request('https://internal'+CHECKPOINT_PATH,options));
+}
+
+// The existing Durable Object serializes requests through its queue.
+export async function handleTvSeismicCheckpoint(request,storage,env,now=Date.now()){
+ const key='watch-list';
+ const previous=await storage.get(key);
+ if(request.method==='GET'){
+  if(previous)return new Response(previous.body);
+  if(!env.TTS_USAGE)return new Response(null,{status:503});
+  const legacy=await env.TTS_USAGE.get(WATCH_KEY);
+  const body=typeof legacy==='string'&&new TextEncoder().encode(legacy).length<=MAX_CHECKPOINT_BYTES?legacy:'[]';
+  await storage.put(key,{body,observedAt:0,savedAt:0});
+  return new Response(body);
+ }
+ if(request.method!=='PUT')return new Response(null,{status:405});
+ const observedAt=Number(request.headers.get('X-Observed-At'));
+ if(!Number.isSafeInteger(observedAt)||observedAt<=0||observedAt>now||now-observedAt>300000)
+  return new Response(null,{status:400});
+ if(previous&&(observedAt<=previous.observedAt||now-previous.savedAt<CHECKPOINT_INTERVAL))
+  return new Response(null,{status:409});
+ const body=await request.text();
+ if(new TextEncoder().encode(body).length>MAX_CHECKPOINT_BYTES)return new Response(null,{status:413});
+ try{if(!Array.isArray(JSON.parse(body)))return new Response(null,{status:400});}
+ catch{return new Response(null,{status:400});}
+ if(body!==previous?.body)await storage.put(key,{body,observedAt,savedAt:now});
+ return new Response(null,{status:204});
+}
+
 const event=f=>({id:f.id,provider:f.provider||'USGS',source:f.properties?.net||f.provider||'USGS',reviewed:f.properties?.status==='reviewed',providerEventId:f.providerEventId,globalMultiSource:f.globalMultiSource,sourceUpdatedAt:f.sourceUpdatedAt||f.observedRevisionAt||f.properties?.updated,mag:f.properties?.mag,lat:f.geometry?.coordinates?.[1],lon:f.geometry?.coordinates?.[0],timeIso:new Date(f.properties.time).toISOString()});
 const distance=(a,b)=>{const r=Math.PI/180,x=Math.sin((a.lat-b.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((a.lon-b.lon)*r/2)**2;return 12742*Math.asin(Math.sqrt(Math.min(1,x)));};
 const valid=(f,now)=>f?.id&&Number.isFinite(f.properties?.mag)&&f.properties.mag<=10&&Number.isFinite(f.properties?.time)&&f.properties.time<=now+300000&&now-f.properties.time<=HOURS72&&Array.isArray(f.geometry?.coordinates)&&Number.isFinite(f.geometry.coordinates[0])&&Math.abs(f.geometry.coordinates[0])<=180&&Number.isFinite(f.geometry.coordinates[1])&&Math.abs(f.geometry.coordinates[1])<=90&&(!f.properties.type||f.properties.type==='earthquake');
@@ -36,14 +72,16 @@ export function createTvCatalog({fetcher=fetch,brazil=fetchTelegramBrazilRecent,
  async function brazilRead(now){if(brazilResult&&now-brazilAt<120000)return brazilResult;if(!brazilJob)brazilJob=brazil(null,{start:new Date(now-HOURS72).toISOString(),end:new Date(now+300000).toISOString(),summary:true}).then(value=>{brazilResult=value;brazilAt=now;return value;}).finally(()=>brazilJob=null);return brazilJob;}
  async function run(env){
   const now=clock();
+  const persist=checkpoint(env);
   if(!loaded){
    loaded=true;
    try{
     const hit=await cache()?.match(new Request(KEY));
     if(hit){const data=await hit.json();if(Array.isArray(data))records=data.filter(r=>Array.isArray(r.aliases)&&Array.isArray(r.providers)&&valid(r.feature,now)).slice(0,120);}
    }catch{}
-   if(env?.TTS_USAGE)try{
-    const raw=await env.TTS_USAGE.get(WATCH_KEY);
+   if(persist)try{
+    const response=await persist();
+    const raw=response.ok?await response.text():null;
     if(raw&&raw.length<=240000){
      const data=JSON.parse(raw);
      if(Array.isArray(data)){
@@ -62,7 +100,13 @@ export function createTvCatalog({fetcher=fetch,brazil=fetchTelegramBrazilRecent,
   await Promise.all(missing.map(async r=>{const id=r.aliases.find(id=>id.startsWith('USGS:')).slice(5);try{const d=await json('https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&eventid='+encodeURIComponent(id),8000);if(valid(d,now))incoming.push(d);}catch{}}));
   records=mergeTvCatalog(records,incoming,now).map(r=>({...r,tracked:r.tracked||r.feature.properties.mag>=6||r.feature.brazil}));
   const serialized=JSON.stringify(records);
-  if(serialized!==persisted&&serialized.length<=240000&&env?.TTS_USAGE&&now-lastWrite>=60000)try{await env.TTS_USAGE.put(WATCH_KEY,serialized,{expirationTtl:259200});persisted=serialized;lastWrite=now;}catch{}
+  if(persist&&serialized!==persisted&&serialized.length<=MAX_CHECKPOINT_BYTES&&now-lastWrite>=CHECKPOINT_INTERVAL){
+   lastWrite=now;
+   try{
+    const result=await persist({method:'PUT',headers:{'X-Observed-At':String(now)},body:serialized});
+    if(result.ok)persisted=serialized;
+   }catch{}
+  }
   try{await cache()?.put(new Request(KEY),new Response(serialized,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=259200'}}));}catch{}
   const observed=new Set(incoming.map(f=>(f.provider||'USGS')+':'+f.id));
   const features=records.filter(r=>r.aliases.some(id=>observed.has(id))).map(r=>({...r.feature,tvId:r.id,aliases:r.aliases,tracked:r.tracked}));

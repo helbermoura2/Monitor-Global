@@ -8,6 +8,7 @@ import {handleRainOutlook,handleSeismicInsight,handleSeismicInsightInObject} fro
 import {handleTvBrent} from "./worker/tv-brent.mjs";
 import {handleTvWeather,TV_WEATHER_POLICY} from "./worker/tv-weather.mjs";
 import {handleTvRain,TV_RAIN_POLICY} from "./worker/tv-rain.mjs";
+import {handleTvSeismicCheckpoint} from "./worker/tv-seismic-catalog.mjs";
 import {handleTvAlerts} from "./worker/tv-alerts.mjs";
 import {handleAlexaRelay} from "./worker/alexa-voice-bridge.mjs";
 import {handleCivilPhoneRelay} from "./worker/civil-phone-relay.mjs";
@@ -1208,6 +1209,9 @@ export class EarthquakeAlertDelivery {
     }
     fetch(request) {
         const operation = this.queue.then(async () => {
+            if(new URL(request.url).pathname==='/__tv-seismic-checkpoint'){
+                return withKvUsage(this.env,env=>handleTvSeismicCheckpoint(request,this.state.storage,env),this.state);
+            }
             if(new URL(request.url).pathname.startsWith('/__kv-usage/'))return handleKvUsageObject(request,this.state.storage);
             if(new URL(request.url).pathname==='/__telegram-admin-smoke'){
                 if(request.method!=='POST')return Response.json({error:'Método não permitido'},{status:405});
@@ -2131,6 +2135,7 @@ async function handleWorkerRequest(request,env,ctx){
                 telegramM6ImageStyle: TUAL_CARD_VERSION,
                 telegramTsunamiCard: 'tsunami-coastal-v1',
                 tvAlerts: 'tv-alerts-v1',
+                tvSeismicCheckpoint: 'durable-watch-v1',
                 sharedSources: {version:'shared-sources-v1',enabled:Boolean(env.EARTHQUAKE_ALERTS)},
                 kvUsageMetrics: Boolean(env.KV_METRICS_READ_TOKEN),
                 durableRequestBudget: "durable-request-budget-v1",

@@ -3,6 +3,7 @@ const measured=new WeakSet(),ops={get:'read',getWithMetadata:'read',put:'write',
 const activities=new Set(['populationRequests','populationCacheHits','populationPendingPolls','populationStateWrites','voiceRequests','voiceCacheHits','voiceSyntheses','voiceQuotaDenied','sourceRequests','sourceCacheHits','sourceFetches','sourceFailures','sourceRetained','sourceStateWrites','sourceBodyWrites']);
 export function kvFamily(key){
  key=String(key||'');
+ if(key==='tv-seismic-watch-v1')return 'tvSeismicCatalog';
  if(key.startsWith('exposure-'))return 'population';
  if(/^usage-\d{4}-\d{2}$/.test(key))return 'voice';
  if(key.startsWith('pt-translation'))return 'translation';
@@ -57,7 +58,7 @@ export async function handleKvUsageObject(request,storage){
   const text=await request.text();if(text.length>16000)return Response.json({error:'size'},{status:400});
   let p;try{p=JSON.parse(text);}catch{return Response.json({error:'json'},{status:400});}
   if(!p||typeof p!=='object'||Array.isArray(p)||!/^[a-f0-9-]{36}$/.test(p.id||'')||p.day!==new Date(now).toISOString().slice(0,10))return Response.json({error:'record'},{status:400});
-  const counts=p.counts||{},observations=p.activity||{},families=new Set(['population','voice','translation','telegramSummaryPreview','telegramAlertHistory','telegramSummaryDelivery','telegramDeduplication','retiredPolls','other','namespaceList']);
+  const counts=p.counts||{},observations=p.activity||{},families=new Set(['tvSeismicCatalog','population','voice','translation','telegramSummaryPreview','telegramAlertHistory','telegramSummaryDelivery','telegramDeduplication','retiredPolls','other','namespaceList']);
   if(Object.keys(counts).some(k=>{const[f,o,s]=k.split('.');return k.split('.').length!==3||!families.has(f)||!['read','write','delete','list'].includes(o)||!['attempted','succeeded','failed'].includes(s)||!Number.isSafeInteger(counts[k])||counts[k]<0||counts[k]>10000;})||Object.keys(observations).some(k=>!activities.has(k)||!Number.isSafeInteger(observations[k])||observations[k]<0||observations[k]>10000))return Response.json({error:'counts'},{status:400});
   let coverage=await storage.get('kv-coverage-start');if(!coverage){coverage=now;await storage.put('kv-coverage-start',coverage);}
   const state=kvUsageState(storage);

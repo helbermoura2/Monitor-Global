@@ -17,8 +17,15 @@ def budget(rows,day):
     result={}
     for op,count in counts.items():
         percent=100*count/LIMITS[op]
-        result[op]={'operations':count,'freeDailyLimit':LIMITS[op],'percent':round(percent,3),'level':'exceeded' if percent>=100 else 'critical' if percent>=95 else 'high' if percent>=85 else 'watch' if percent>=70 else 'normal'}
+        result[op]={'operations':count,'freeDailyLimit':LIMITS[op],'percent':round(percent,3),'level':'exceeded' if percent>=100 else 'critical' if percent>=95 else 'high' if percent>=85 else 'watch' if percent>=50 else 'normal'}
     return result
+
+def write_breakdown(usage):
+    counts = usage.get('counts', {}) if usage.get('available') else {}
+    suffix = '.write.succeeded'
+    return dict(sorted(((key[:-len(suffix)], count) for key, count in counts.items()
+                        if key.endswith(suffix)), key=lambda item: (-item[1], item[0])))
+
 
 def coverage(data,day,now):
     start=dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc)
@@ -33,7 +40,7 @@ def main():
     analytics=m.analytics(client,now);secret=m.metrics_token(token,account)
     for date in [now.date()-dt.timedelta(days=1),now.date()]:
         day=str(date);usage=m.read_usage(secret,day)
-        result['days'].append({'day':day,'kv':budget(analytics['rows'],day),'application':usage,'coverage':coverage(usage,day,now)})
+        result['days'].append({'day':day,'kv':budget(analytics['rows'],day),'application':usage,'observedWritesByFamily':write_breakdown(usage),'coverage':coverage(usage,day,now)})
     output=Path('audit-results');output.mkdir(exist_ok=True)
     text=json.dumps(result,ensure_ascii=False,indent=2)
     (output/'kv-daily-report.json').write_text(text)
@@ -43,7 +50,12 @@ def main():
         lines=['## Monitor Global — saúde do KV','','Reinício: 21h São Paulo. Dados podem ter atraso. Métricas por função são observadas pela aplicação.','','| Dia UTC | Leituras | Gravações | Nível das gravações | Janela completa por função |','| --- | ---: | ---: | --- | --- |']
         for d in result['days']:
             v=d['kv'];lines.append(f"| {d['day']} | {v['read']['operations']} | {v['write']['operations']} / 1000 ({v['write']['percent']}%) | {v['write']['level']} | {d['coverage']['observationWindowComplete']} |")
-        lines+=['','Limiares: atenção 70%, alto 85%, crítico 95%, esgotado 100%. Não envia mensagens nem muda o serviço.','','```json',text,'```','']
+        for d in result['days']:
+            if d['kv']['write']['percent'] >= 50:
+                breakdown = ', '.join(f'{family} {count}' for family, count in d['observedWritesByFamily'].items())
+                print(f"::warning title=Cota diária de gravações KV::{d['day']} chegou a {d['kv']['write']['percent']}%. Gravações observadas por função: {breakdown or 'dados indisponíveis'}.")
+                lines.append(f"- {d['day']} — gravações observadas por função: {breakdown or 'dados indisponíveis'}.")
+        lines+=['','Limiares: atenção 50%, alto 85%, crítico 95%, esgotado 100%. Não envia mensagens nem muda o serviço.','','```json',text,'```','']
         with open(summary,'a') as f:f.write('\n'.join(lines))
 if __name__=='__main__':
     try:main()
