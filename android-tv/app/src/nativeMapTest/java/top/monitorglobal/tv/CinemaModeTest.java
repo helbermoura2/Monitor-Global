@@ -16,7 +16,7 @@ public class CinemaModeTest {
   a.magnitude=magnitude;
   return a;
  }
- @Test public void onlyLiveM6PlusAndCivilKeepTheirOverlays(){
+ @Test public void onlyLiveM6PlusAndRelayedCellBroadcastKeepTheirOverlays(){
   Context c=RuntimeEnvironment.getApplication();
   ShadowSettings.setCanDrawOverlays(true);
   Prefs.get(c).edit().clear().commit();
@@ -34,8 +34,15 @@ public class CinemaModeTest {
    assertTrue(banner.show(alert("earthquake",6.0),false,false));
    assertFalse(banner.applyCinemaMode());
    DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("cap","São Paulo","Alerta de teste do cenário","Severe",1,2);
-   assertTrue(banner.showCivilAlert(notice,15000,null));
+   assertFalse(banner.showCivilAlert(notice,15000,null));
+   assertFalse(banner.showCivilPhone(notice,15000,null,true));
+   assertTrue(banner.showCivilPhone(notice,15000,null,false));
    assertFalse(banner.applyCinemaMode());
+   Prefs.get(c).edit().putBoolean(CinemaMode.PREF,false).commit();
+   assertTrue(banner.showCivilAlert(notice,15000,null));
+   Prefs.get(c).edit().putBoolean(CinemaMode.PREF,true).commit();
+   assertTrue(banner.applyCinemaMode());
+   assertNull(banner.activeView());
    Prefs.get(c).edit().putBoolean(CinemaMode.PREF,false).commit();
    assertTrue(banner.showVoiceStatus("BOLETIM","Detalhes",15000,null));
   }finally{banner.hide();Prefs.get(c).edit().clear().commit();}

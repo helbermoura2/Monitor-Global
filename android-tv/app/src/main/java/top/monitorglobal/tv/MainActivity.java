@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
   section("INÍCIO RÁPIDO");
   button("Autorizar sobreposição / ajuda para Fire Stick",v->OverlayPermissionHelp.show(this));
   start=button("Ativar monitoramento",v->{if(Prefs.get(this).getBoolean("enabled",false)){stopService(new Intent(this,MonitorService.class));Prefs.get(this).edit().putBoolean("enabled",false).apply();update();return;}if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);}Prefs.get(this).edit().putBoolean("enabled",true).apply();launch(MonitorService.START);update();});
-  cinemaToggle=new Switch(this);Switch cinema=cinemaToggle;cinema.setText("Modo Cinema · sismos M6+ e Defesa Civil");
+  cinemaToggle=new Switch(this);Switch cinema=cinemaToggle;cinema.setText("Modo Cinema · sismos M6+ e Cell Broadcast");
   cinema.setTextColor(Color.WHITE);cinema.setTextSize(17);cinema.setPadding(12,10,12,10);
   cinema.setChecked(CinemaMode.enabled(this));
   cinemaPopup=new CinemaStatusPopup(this);

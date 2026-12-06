@@ -625,7 +625,7 @@ public final class MonitorService extends Service {
  }
  private void showCivilAlert(List<DefesaCivilSp.Notice> notices){
   long now=System.currentTimeMillis();
-  if(destroyed||!screenReady())return;
+  if(destroyed||CinemaMode.enabled(this)||!screenReady())return;
   android.content.SharedPreferences prefs=Prefs.get(this);
   if(!prefs.getBoolean("enabled",false))return;
   Set<String> seen=new HashSet<>(prefs.getStringSet("civilSpShown",Collections.emptySet()));

@@ -46,7 +46,7 @@ final class Banner {
   return showCivilAlert(notice,duration,finished,false);
  }
  boolean showCivilAlert(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean demo){
-  return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished,!demo),TvNarration.civil(notice,demo,false));
+  return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished),TvNarration.civil(notice,demo,false));
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated,String sender){
   return narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished,!simulated),TvNarration.civil(notice,simulated,false));
