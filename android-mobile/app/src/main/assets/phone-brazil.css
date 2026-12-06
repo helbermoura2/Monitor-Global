@@ -514,3 +514,10 @@ body:is(.map-expanded,.map-comparing,.meteo-menu-open,.regional-rain-mode) .map-
 #storm-tracker-details summary{cursor:pointer;color:#e4c993;font-size:13px}
 #storm-tracker-details p{margin:5px 0}
 .inpe-readout-actions{display:flex;flex-wrap:wrap;gap:6px}
+.inpe-motion-marker{white-space:nowrap}
+button.inpe-motion-marker{display:flex;align-items:flex-start;justify-content:center;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;color:#fff;cursor:pointer}
+.inpe-motion-marker>span{display:block;font-size:11px;font-weight:700;color:#fff;background:#000e;border:1px solid #ff9b32;border-radius:5px;padding:3px 5px}
+.inpe-motion-marker:focus-visible>span{outline:2px solid #fff;outline-offset:2px}
+.weather-selection-data[data-storm-track] dl{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;margin:0 0 8px;font-size:13px}
+.weather-selection-data[data-storm-track] dt{color:#bfc5c5}
+.weather-selection-data[data-storm-track] dd{margin:0;overflow-wrap:anywhere}

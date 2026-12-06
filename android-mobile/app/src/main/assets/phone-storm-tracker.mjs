@@ -102,7 +102,7 @@ export function observedFeatures(result){
   if(!valid(t.previous)||!valid(t.current)||!finite(t.speedKmh)||t.speedKmh<0||t.speedKmh>MAX_SPEED||!finite(t.peakDbz)||t.peakDbz<THRESHOLD||!finite(t.observedAt))continue;
   const heading=finite(t.bearingDeg)&&t.bearingDeg>=0&&t.bearingDeg<360?t.bearingDeg:null;
   const direction=heading===null?'Indefinida':['N','NE','L','SE','S','SO','O','NO'][Math.round(heading/45)%8];
-  const properties={speed:Math.round(t.speedKmh),direction,peakDbz:Math.round(t.peakDbz),label:Math.round(t.speedKmh)+' km/h · '+direction,observedAt:t.observedAt};
+  const properties={speed:Math.round(t.speedKmh),direction,peakDbz:Math.round(t.peakDbz),label:Math.round(t.speedKmh)+' km/h · '+direction,observedAt:t.observedAt,intervalMinutes:t.intervalMinutes,lon:t.current[0],lat:t.current[1]};
   if(heading!==null)features.push({type:'Feature',geometry:{type:'LineString',coordinates:[t.previous,t.current]},properties});
   features.push({type:'Feature',geometry:{type:'Point',coordinates:t.current},properties});
  }

@@ -413,6 +413,19 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.equal(await page.locator('#inpe-map-readout').isVisible(),false);
  await page.locator('#map-city-close').click();
  assert.equal(await page.locator('#inpe-map-readout').isVisible(),true);
+ const trackerMarker=page.getByRole('button',{name:/Detalhes do deslocamento/}).first();
+ await trackerMarker.click();
+ await expect(page.locator('#map-selection-title')).toHaveText('Deslocamento observado');
+ await expect(page.locator('#map-selection-content')).toContainText('Quadros comparados');
+ await expect(page.locator('#map-selection-content')).toContainText('km/h');
+ await expect(page.locator('#map-selection-content')).toContainText('RainViewer');
+ assert.equal(await page.locator('#map-city-card').isVisible(),false);
+ await page.locator('#map-selection-close').click();
+ await expect(trackerMarker).toBeFocused();
+ const markerBox=await trackerMarker.boundingBox();
+ await page.mouse.click(markerBox.x+markerBox.width/2,markerBox.y-7);
+ await expect(page.locator('#map-selection-title')).toHaveText('Deslocamento observado');
+ await page.locator('#map-selection-close').click();
  await page.locator('#inpe-map-brazil').click();
  await expect.poll(()=>page.evaluate(()=>window.__map.getZoom())).toBeLessThanOrEqual(4);
 

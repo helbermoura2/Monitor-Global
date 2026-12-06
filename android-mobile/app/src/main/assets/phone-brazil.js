@@ -330,6 +330,10 @@ function initMap(){
    if(regional.opened)regional.position();
    if(forecast)note('');
   });
+  map.on('click',event=>{
+   const feature=stormFeatureAt(event.point);
+   if(feature)openStormDetails(feature,stormProvider);
+  });
   map.on('contextmenu',event=>{
    const root=document.createElement('section');root.className='weather-selection-data';
    const title=document.createElement('strong');title.textContent='Coordenadas do ponto';
@@ -438,12 +442,16 @@ function closeSelection(){
  $('map-selection').hidden=true;
  expandSelection(false);
  $('map-selection-content').replaceChildren();
+ $('map-selection-title').textContent=defaultSelectionTitle;
+ stormDetailTrigger=null;
  syncTrackerPanel();
 }
-function showSelection(content){
+const defaultSelectionTitle=$('map-selection-title').textContent;
+function showSelection(content,title=defaultSelectionTitle){
  const panel=$('map-selection');closeCityCard();setLayerMenu(false);
  // A single destination for both map click handlers.
  content.className='weather-selection-data';
+ $('map-selection-title').textContent=title;
  $('map-selection-content').replaceChildren(content);
  panel.hidden=false;panel.scrollTop=0;expandSelection(false);syncTrackerPanel();
  $('map-selection-title').focus({preventScroll:true});
@@ -452,7 +460,9 @@ $('map-selection-expand').addEventListener('click',()=>expandSelection($('map-se
 for(const [sheet,close] of [['map-selection','map-selection-close'],['map-city-card','map-city-close']])
  $(sheet).addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();$(close).click();}});
 $('map-selection-close').addEventListener('click',()=>{
- closeSelection();document.querySelector('.brazil-main').scrollTop=0;$('map-expand').focus({preventScroll:true});
+ const trigger=stormDetailTrigger;
+ closeSelection();document.querySelector('.brazil-main').scrollTop=0;
+ (trigger?.isConnected?trigger:$('map-expand')).focus({preventScroll:true});
 });
 $('map-expand').addEventListener('click',()=>{
  const expanded=!document.body.classList.contains('map-expanded');
@@ -601,9 +611,40 @@ function clearNationalImage(){
 function syncTrackerPanel(){
  if(stormTrackerOn)$('inpe-map-readout').hidden=!$('map-city-card').hidden||!$('map-selection').hidden;
 }
-function stormMarkerAt(point){
- return stormTrackerOn&&!!map.getLayer('br-inpe-motion-point')&&
-  map.queryRenderedFeatures([[point.x-14,point.y-14],[point.x+14,point.y+14]],{layers:['br-inpe-motion-point']}).length>0;
+let stormProvider='',stormDetailTrigger=null;
+function stormFeatureAt(point){
+ if(!stormTrackerOn||!map?.getLayer('br-inpe-motion-point'))return null;
+ const select=(radius,layer)=>map.queryRenderedFeatures(
+  [[point.x-radius,point.y-radius],[point.x+radius,point.y+radius]],{layers:[layer]})[0];
+ return select(16,'br-inpe-motion-point')||select(8,'br-inpe-motion-line')||null;
+}
+function stormMarkerAt(point){return !!stormFeatureAt(point);}
+function openStormDetails(feature,provider,trigger=null){
+ if(!stormTrackerOn)return;
+ const data=feature.properties||{},when=Number(data.observedAt),interval=Number(data.intervalMinutes);
+ const [lon,lat]=feature.geometry.type==='Point'?feature.geometry.coordinates:[Number(data.lon),Number(data.lat)];
+ const content=document.createElement('section');
+ content.dataset.stormTrack='true';
+ const facts=document.createElement('dl');
+ const localHour=at=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(at);
+ function fact(label,value){
+  const key=document.createElement('dt'),text=document.createElement('dd');
+  key.textContent=label;text.textContent=value;facts.append(key,text);
+ }
+ fact('Fonte',provider);
+ if(Number.isFinite(Number(data.speed)))fact('Velocidade estimada',data.speed+' km/h');
+ if(data.direction)fact('Direção estimada',data.direction);
+ if(Number.isFinite(when)&&when>0){
+  if(Number.isFinite(interval)&&interval>0)fact('Quadros comparados',localHour(when-interval*60000)+' → '+localHour(when)+' BRT');
+  else fact('Quadro mais recente',localHour(when)+' BRT');
+ }
+ if(Number.isFinite(Number(data.peakDbz)))fact('Pico de refletividade',data.peakDbz+' dBZ');
+ if(Number.isFinite(lat)&&Number.isFinite(lon))fact('Centro observado',lat.toFixed(3)+'°, '+lon.toFixed(3)+'°');
+ const note=document.createElement('small');
+ note.textContent='Deslocamento estimado entre as imagens do radar. A seta liga as posições observadas.';
+ content.append(facts,note);
+ showSelection(content,'Deslocamento observado');
+ stormDetailTrigger=trigger;
 }
 function trackerControls(enabled){
  stormTrackerOn=enabled;
@@ -617,6 +658,8 @@ function trackerControls(enabled){
 }
 $('inpe-map-brazil').addEventListener('click',inpeNationalView);
 function clearInpe(){
+ if($('map-selection-content').querySelector('[data-storm-track]'))closeSelection();
+ stormProvider='';
  clearNationalImage();
  for(const marker of inpeMotionMarkers.splice(0))marker.remove();
  for(const id of ['br-inpe-motion-label','br-inpe-motion-point','br-inpe-motion-line'])if(map?.getLayer(id))map.removeLayer(id);
@@ -642,13 +685,18 @@ function showInpe(url,coordinates,label,motion=null,provider="INPE",fitArea=fals
    // Local DOM text avoids unavailable vector glyph endpoints and works offline.
    for(const feature of motion.features){
     if(feature.geometry.type!=='Point')continue;
-    const el=document.createElement('span');el.className='inpe-motion-marker';el.textContent=feature.properties.label;
-    Object.assign(el.style,{fontSize:'11px',fontWeight:'700',color:'#fff',background:'rgba(0,0,0,.88)',border:'1px solid #ff9b32',borderRadius:'5px',padding:'3px 5px',whiteSpace:'nowrap',pointerEvents:'none'});
-    inpeMotionMarkers.push(new maplibregl.Marker({element:el,anchor:'top',offset:[0,9]}).setLngLat(feature.geometry.coordinates).addTo(map));
+    const el=document.createElement(trackerSummary?'button':'span');el.className='inpe-motion-marker';
+    const label=document.createElement('span');label.textContent=feature.properties.label;el.append(label);
+    if(trackerSummary){
+     el.type='button';
+     el.setAttribute('aria-label','Detalhes do deslocamento · '+label.textContent);
+     el.addEventListener('click',event=>{event.stopPropagation();openStormDetails(feature,provider,el);});
+    }
+    inpeMotionMarkers.push(new maplibregl.Marker({element:el,anchor:'top',offset:[0,7]}).setLngLat(feature.geometry.coordinates).addTo(map));
    }
   }
   $('inpe-map-legend').hidden=provider==='RainViewer';
-  trackerControls(!!trackerSummary);
+  stormProvider=provider;trackerControls(!!trackerSummary);
   if(trackerSummary)$('storm-tracker-source').textContent=label;
   inpeOn=true;$('inpe-map-label').textContent=trackerSummary||label;$('inpe-map-readout').hidden=false;
   if(document.body.classList.contains('map-expanded'))setExpanded(false);
