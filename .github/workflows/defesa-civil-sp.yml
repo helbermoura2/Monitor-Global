@@ -1,8 +1,6 @@
 name: Refresh official CAP Severe / Extreme alerts for Brazil and São Paulo
 run-name: Civil Defense CAP · ${{ inputs.scheduler_tick || github.event_name }}
 on:
-  schedule:
-    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
   workflow_dispatch:
     inputs:
       scheduler_tick:
