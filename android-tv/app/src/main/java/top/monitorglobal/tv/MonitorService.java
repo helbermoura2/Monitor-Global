@@ -598,18 +598,23 @@ public final class MonitorService extends Service {
   try{national=DefesaCivilBr.read();}catch(java.io.IOException|org.json.JSONException unavailable){}
   long now=System.currentTimeMillis();
   Map<String,DefesaCivilSp.Notice> notices=new LinkedHashMap<>();
+  Set<String> nationalKeys=new HashSet<>();
   if(local!=null&&local.fresh(now))for(DefesaCivilSp.Notice n:local.notices)notices.put(civilKey(n),n);
   if(national!=null&&national.fresh(now))for(DefesaCivilBr.Notice n:national.alerts){
    DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice(n.id,n.issuer,n.message,n.severity,n.sent,n.expires,n.area);
-   notices.put(civilKey(notice),notice);
+   String key=civilKey(notice);
+   notices.put(key,notice);
+   nationalKeys.add(key);
   }
   Set<String> seen=Prefs.get(this).getStringSet("civilSpShown",Collections.emptySet());
-  DefesaCivilSp.Notice selected=notices.values().stream().filter(n->eligibleCivil(n,now,seen))
+  DefesaCivilSp.Notice selected=notices.values().stream()
+   .filter(n->eligibleCivil(n,now,seen,nationalKeys.contains(civilKey(n))))
    .min(Comparator.<DefesaCivilSp.Notice>comparingInt(n->"Extreme".equals(n.severity)?0:1)
     .thenComparing(Comparator.comparingLong((DefesaCivilSp.Notice n)->n.sent).reversed())).orElse(null);
   if(selected==null||destroyed||CinemaMode.enabled(this))return;
   WeatherSatelliteClient.Frame radar=civilRadar(selected);
-  main.post(()->showCivilAlert(selected,radar));
+  boolean fromNational=nationalKeys.contains(civilKey(selected));
+  main.post(()->showCivilAlert(selected,radar,fromNational));
  }
  private WeatherSatelliteClient.Frame civilRadar(DefesaCivilSp.Notice notice){
   if(!Prefs.get(this).getBoolean("weatherSatellite",true))return null;
@@ -639,18 +644,19 @@ public final class MonitorService extends Service {
   return saoPaulo?notice.id+"@"+notice.sent:
    notice.issuer+"|"+notice.id+"|"+notice.sent+"@"+notice.expires;
  }
- static boolean eligibleCivil(DefesaCivilSp.Notice notice,long now,Set<String> seen){
-  return notice.sent>0&&notice.sent<=now&&notice.expires-now>=5000&&notice.expires-notice.sent<=60*60_000L&&
+ static boolean eligibleCivil(DefesaCivilSp.Notice notice,long now,Set<String> seen,boolean fromNational){
+  long maxValidity=(fromNational?6:1)*60*60_000L;
+  return notice.sent>0&&notice.sent<=now&&notice.expires-now>=5000&&notice.expires-notice.sent<=maxValidity&&
    (!notice.area.isEmpty()||now-notice.sent<=30*60_000L)&&!seen.contains(civilKey(notice));
  }
- private void showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar){
+ private void showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,boolean fromNational){
   try{
    long now=System.currentTimeMillis();
    if(destroyed||CinemaMode.enabled(this)||!screenReady())return;
    android.content.SharedPreferences prefs=Prefs.get(this);
    if(!prefs.getBoolean("enabled",false))return;
    Set<String> seen=new HashSet<>(prefs.getStringSet("civilSpShown",Collections.emptySet()));
-   if(!eligibleCivil(notice,now,seen))return;
+   if(!eligibleCivil(notice,now,seen,fromNational))return;
    if(civilReplayPending||civilReplayActive)cancelDemos();
    if(!localBusy()&&banner.mapOnly())banner.clearMapOnly();
    if(localBusy()||banner.activeView()!=null||daily.displaying())return;
