@@ -7,8 +7,9 @@ public class PhoneCivilRelayPolicyTest {
  private static final String REAL="Alerta extremo da Defesa Civil. Mensagem pública de risco elevado.";
  @Test public void realSevereAndExtremeAreReadOnlyFromTrustedAndroidOrigins(){
   assertTrue(PhoneCivilRelayPolicy.isLiveCapture("NOTIFICACAO","com.samsung.android.cellbroadcastreceiver",REAL));
-  assertTrue(PhoneCivilRelayPolicy.isLiveCapture("ACESSIBILIDADE","com.google.android.cellbroadcastreceiver.module",
+  assertTrue(PhoneCivilRelayPolicy.isLiveCapture("ACESSIBILIDADE","com.android.cellbroadcastreceiver.module",
    "Alerta severo da Defesa Civil. Mensagem pública de risco elevado."));
+  assertTrue(PhoneCivilRelayPolicy.isLiveCapture("NOTIFICACAO","com.google.android.cellbroadcastreceiver",REAL));
   assertEquals("Extreme",PhoneCivilRelayPolicy.severity(REAL));
   assertFalse(PhoneCivilRelayPolicy.isLiveCapture("NOTIFICACAO","com.android.cellbroadcastreceiverfake",REAL));
  }
