@@ -85,7 +85,7 @@ final class TvNarration {
  private static final class Session {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;final String voice;
   final long expires=SystemClock.uptimeMillis()+13000;
-  MediaPlayer player;AudioFocusRequest focus;
+  MediaPlayer player;
   boolean initialized,closed,spoken;
   final Runnable trySpeak=this::speak,timeout=()->{status("Prazo de reprodução excedido.");close();};
   Session(Context c,Object owner,String text,boolean preview){this.c=c;this.owner=owner;this.text=text;this.preview=preview;voice=TvNarration.voice(c);audio=c.getSystemService(AudioManager.class);}
@@ -110,10 +110,9 @@ final class TvNarration {
    if(!usable()||!initialized||spoken||SystemClock.uptimeMillis()>expires-1200){status("Narração cancelada: áudio indisponível ou prazo excedido.");close();return;}
    if(TvSounds.playing()){MAIN.postDelayed(trySpeak,150);return;}
    try{
-    focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-     .setOnAudioFocusChangeListener(change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)close();},MAIN).build();
-    if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status("A TV não liberou o áudio de mídia.");close();return;}
+    // No audio-focus request: AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK told the
+    // TV to lower whatever the user is watching while the voice plays.
+    // The clip is short; it mixes over the stream at its own level instead.
     float level=TvNarration.volume(c,voice)/100f;player.setVolume(level,level);
     try{player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speedPercent(c,voice)/100f).setPitch(1f));}catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
     spoken=true;player.start();status("Reproduzindo voz integrada.");
@@ -122,7 +121,6 @@ final class TvNarration {
   void close(){
    if(closed)return;closed=true;MAIN.removeCallbacks(trySpeak);MAIN.removeCallbacks(timeout);
    if(player!=null){try{player.release();}catch(RuntimeException ignored){}player=null;}
-   if(focus!=null){try{audio.abandonAudioFocusRequest(focus);}catch(RuntimeException ignored){}focus=null;}
    if(active==this)active=null;
   }
  }

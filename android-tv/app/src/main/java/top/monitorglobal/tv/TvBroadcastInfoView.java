@@ -508,9 +508,10 @@ final class TvBroadcastInfoView extends View {
   String level=civilNotice.level().toUpperCase(java.util.Locale.ROOT);
   fitted(c,national?"ALERTA OFICIAL "+("Extreme".equals(civilNotice.severity)?"EXTREMO":"SEVERO"):level,
     190f,52f,25f,19f,0xffffb49c,brand,622f);
-  if(national)fitted(c,civilNotice.area+" · Até "+BrDates.dateTime(civilNotice.expires),
-    190f,70f,15f,12f,0xffdae2e8,data,622f);
-  c.save();c.translate(190f,national?74f:56f);civilMessage.draw(c);c.restore();
+  // Area and expiry stay in the scrolling ticker and in the accessibility
+  // description. A second row here pushed the two-line message below the
+  // footer clip (FOOTER_TOP=94), so only its first line was visible.
+  c.save();c.translate(190f,56f);civilMessage.draw(c);c.restore();
   // The logo boundary is also shared with every other event.
   civilEdgeSweep(c,elapsed);
  }

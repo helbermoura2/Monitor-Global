@@ -27,7 +27,6 @@ final class TvSounds {
  private final AudioManager manager;
  private AudioTrack track;
  private ToneGenerator fallbackTone;
- private AudioFocusRequest focus;
  private TvSoundPattern active;
  private volatile int generation;
  private boolean preview;
@@ -106,22 +105,9 @@ final class TvSounds {
   final AudioAttributes attributes=new AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_MEDIA)
     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
-  try{
-   focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-     .setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{
-      if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){
-       if(generation==token)clear();
-      }
-     },MAIN).build();
-   if(manager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
-    status("Som: o sistema não liberou o áudio neste momento.");
-    clear();return;
-   }
-  }catch(RuntimeException error){
-   Log.w(TAG,"Audio focus unavailable",error);
-   status("Som: o áudio está temporariamente ocupado ou indisponível.");
-   clear();return;
-  }
+  // No audio-focus request: AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK told the TV
+  // to lower whatever the user is watching while the cue plays. The cue is
+  // short; it mixes over the stream at its own level instead.
   status("Som: preparando saída de áudio compatível com a TV…");
   final int level=volume(context);
   PCM.execute(()->{
@@ -195,10 +181,6 @@ final class TvSounds {
    try{fallbackTone.stopTone();}catch(RuntimeException ignored){}
    try{fallbackTone.release();}catch(RuntimeException ignored){}
    fallbackTone=null;
-  }
-  if(focus!=null){
-   if(manager!=null)try{manager.abandonAudioFocusRequest(focus);}catch(RuntimeException ignored){}
-   focus=null;
   }
   active=null;preview=false;
  }
