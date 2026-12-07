@@ -2,7 +2,7 @@ import '../js/tsunami-link.js';
 import '../js/tsunami-regional-model.js';
 import '../js/tsunami-map-model.js';
 const T=globalThis.TsunamiLink,R=globalThis.TsunamiRegional,M=globalThis.TsunamiMapModel;
-export const TSUNAMI_CARD_VERSION='tsunami-coastal-v1';
+export const TSUNAMI_CARD_VERSION='tsunami-imperial-v2';
 export function related(a,b){if(a.officialEventId&&b.officialEventId&&a.officialEventId!==b.officialEventId&&(a.officialEventId.split(':')[0]===b.officialEventId.split(':')[0]||a.source===b.source))return false;return T.sameEvent(a,b)||T.origin(a)&&T.origin(b)&&Number.isFinite(a.originTime)&&Number.isFinite(b.originTime)&&Math.abs(a.originTime-b.originTime)<=120000&&T.distance(a.coords,b.coords)<=100;}
 export function compactBulletin(a){const out={};for(const k of ['id','source','feedKey','time','coords','coordinateRole','originTime','originMag','originDepth','officialEventId','hazardNature','warningLevel','cancelled','official','expiresAt','bulletinNr'])if(a[k]!==undefined)out[k]=a[k];for(const k of ['place','detail','description','link','bulletinUrl'])if(a[k])out[k]=String(a[k]).slice(0,k==='detail'||k==='description'?2400:700);for(const k of ['affectedAreas','coverageAreas'])if(Array.isArray(a[k]))out[k]=a[k].slice(0,80).map(x=>typeof x==='string'?{name:x.slice(0,120)}:Object.fromEntries(Object.entries(x).filter(([key])=>['name','category','radiusKm','scopeNote'].includes(key)).map(([key,value])=>[key,typeof value==='string'?value.slice(0,key==='scopeNote'?240:160):value])));if(a.warningGeometry&&JSON.stringify(a.warningGeometry).length<60000)out.warningGeometry=a.warningGeometry;out.type='tsunami';return out;}
 export function reconcile(previous,feed,now=Date.now()){

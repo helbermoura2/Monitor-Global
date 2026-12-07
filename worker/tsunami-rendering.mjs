@@ -8,40 +8,38 @@ export async function renderTsunamiImage(model,{regions}={}){
  const fit=(s,z,max,bold=false)=>{s=String(s||'');while(p.measure(s,z,bold)>max&&s.length>3)s=s.slice(0,-4)+'...';return s;};
  const text=(s,x,y,z=14,c=white,b=false,max=724)=>p.text(fit(s,z,max,b),x,y,z,c,b);
  const lines=(s,x,y,z,max,count=2,c=white)=>{let current='',out=[];for(const word of String(s).split(/\s+/)){if(p.measure((current+' '+word).trim(),z)>max&&current){out.push(current);current=word;}else current=(current+' '+word).trim();}if(current)out.push(current);out.slice(0,count).forEach((s,i)=>text(i===count-1&&out.length>count?out.slice(i).join(' '):s,x,y+i*(z+4),z,c,false,max));};
- globalThis.QuakeCardLayout.drawBrand(p,'BOLETIM REGIONAL');
- text('TSUNAMI',28,66,34,white,true);text(model.label,28,110,22,white,true);
- const color=model.state==='unknown'?'#94a3b8':model.primary?.color||'#94a3b8';box(24,148,752,38);p.rect(24,148,4,38,color);text(model.title,38,158,17,color,true);
- const map=coastalMap(model,regions||await coastalReferences()),rect={x:24,y:198,width:752,height:412};let available=false;
+ const bronze='#d4af37',silver='#edf6fa',center=(v,y,z,c=white,b=true,brand=false)=>{while(p.measure(v,z,b,brand)>728&&z>12)z--;p.text(v,(800-p.measure(v,z,b,brand))/2,y,z,c,b,brand);};
+ const levels={warning:['ALERTA VERMELHO','#c90020'],advisory:['ALERTA LARANJA','#ea580c'],watch:['ALERTA AMARELO','#facc15'],information:['INFORMATIVO','#2563eb'],noThreat:['SEM AMEAÇA','#15803d'],ended:['AVISO ENCERRADO','#6b7280'],unknown:['NÃO CONFIRMADO','#64748b']};
+ const [level,color]=levels[model.state]||levels.unknown;
+ p.gradient(0,0,800,1440,'#03080d','#05263f');
+ for(const [inset,c] of [[12,'#77542b'],[16,bronze],[20,'#72502b']]){p.rect(inset,inset,800-2*inset,2,c);p.rect(inset,1440-inset,800-2*inset,2,c);p.rect(inset,inset,2,1440-2*inset,c);p.rect(800-inset,inset,2,1440-2*inset,c);}
+ p.officialLogo(340,30,120,84);
+ center('ARGOS ORBIS',120,40,bronze,true,true);
+ center('MONITORAMENTO GLOBAL',174,18,silver);
+ p.rect(100,210,600,1,bronze);
+ center('BOLETIM REGIONAL · '+date(model.primary?.issuedAt),222,17,silver);
+ center('TSUNAMI',258,70,silver);
+ p.gradient(48,350,704,66,color,'#301b24');
+ p.rect(48,350,704,2,color);center(level,360,37,model.state==='watch'?'#111111':white);
+ center(model.title,430,19,silver,false);
+ const map=coastalMap(model,regions||await coastalReferences()),rect={x:30,y:480,width:740,height:700};let available=false;
+ if(map.frame){const f=map.frame,mid=(f.minLat+f.maxLat)/2,lon=(f.minLon+f.maxLon)/2,half=Math.max((f.maxLon-f.minLon)/2,(f.maxLat-f.minLat)/2*rect.width/rect.height);map.frame={...f,minLon:lon-half,maxLon:lon+half,minLat:mid-half*rect.height/rect.width,maxLat:mid+half*rect.height/rect.width};}
  const stroke=(a,b,c,r=1.5)=>{ // Liang–Barsky clip prevents long/offscreen strokes or painting outside the map.
   let [x,y]=a,[dx,dy]=[b[0]-x,b[1]-y],lo=0,hi=1;const q=[x-rect.x,rect.x+rect.width-x,y-rect.y,rect.y+rect.height-y],d=[-dx,dx,-dy,dy];for(let i=0;i<4;i++){if(!d[i]){if(q[i]<0)return;}else{const t=q[i]/d[i];if(d[i]<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return;}}
   const length=Math.hypot(dx,dy)*(hi-lo),steps=Math.ceil(length);for(let i=0;i<=steps;i++){const t=lo+(hi-lo)*i/Math.max(1,steps);p.dot(x+dx*t,y+dy*t,r,c);}
  };
  if(map.frame){available=await surface.map(map.frame,rect,{labels:true});const f=map.frame,project=([lon,lat])=>{lon+=360*Math.round(((f.minLon+f.maxLon)/2-lon)/360);return [rect.x+(lon-f.minLon)/(f.maxLon-f.minLon)*rect.width,rect.y+(f.maxLat-lat)/(f.maxLat-f.minLat)*rect.height];};
-  for(const l of map.lines)for(let i=1;i<l.points.length;i++)stroke(project(l.points[i-1]),project(l.points[i]),l.color,1.8);
-  if(map.origin){const [x,y]=project(map.origin);p.dot(x,y,6,white);p.dot(x,y,4,'#e79788');box(Math.min(610,Math.max(32,x-74)),Math.min(575,Math.max(222,y+12)),156,25);text('Origem do sismo',Math.min(610,Math.max(32,x-74))+8,Math.min(575,Math.max(222,y+12))+6,12);}
-  const mid=(f.minLat+f.maxLat)/2,kmSpan=(f.maxLon-f.minLon)*111.32*Math.max(.05,Math.cos(mid*Math.PI/180)),target=kmSpan*.17,unit=10**Math.floor(Math.log10(target)),km=[1,2,5,10].map(n=>n*unit).filter(n=>n<=target).at(-1)||unit,w=km/kmSpan*rect.width;
-  box(550,560,208,39);p.rect(562,587,w,2,white);text('0',562,567,12);text(km+' km',562+w-30,567,12);
-  if(map.origin){const lon=map.origin[0],lat=Math.max(-65,Math.min(65,map.origin[1])),span=22.5,frame={minLon:lon-span,maxLon:lon+span,minLat:lat-span*116/174,maxLat:lat+span*116/174,zoom:3};box(34,451,188,148);text('CONTEXTO REGIONAL',42,460,11);if(await surface.map(frame,{x:40,y:482,width:176,height:110})){p.dot(128,537,5,white);p.dot(128,537,3,'#e79788');}}
+  for(const l of map.lines)for(let i=1;i<l.points.length;i++)stroke(project(l.points[i-1]),project(l.points[i]),l.color,2.2);
+  if(map.origin){const [x,y]=project(map.origin);if(x>rect.x+40&&x<rect.x+rect.width-40&&y>rect.y+40&&y<rect.y+rect.height-40){for(const radius of [12,24,36])p.arc(x,y,radius,1,0,360,'#c90020');p.dot(x,y,5,white);const mag=Number.isFinite(model.host?.originMag)?'M '+model.host.originMag.toFixed(1).replace('.',','):'Epicentro';text(mag,Math.min(650,x+15),Math.min(1140,y+18),20,white,true,110);}}
+
  }
- if(!available)text('Base cartográfica indisponível',38,211,14,muted);
- if(!map.lines.length)lines('Sem trechos costeiros identificáveis neste boletim. Consulte a fonte oficial.',38,292,19,700,2,muted);
- text('Referências das costas citadas; não representam inundação ou alcance em terra.',28,622,12,muted);
- text(map.unmapped.length?'Parte das regiões não possui referência cartográfica: consulte o boletim.':'Situação na emissão de cada boletim; outras costas podem ter situação diferente.',28,643,11,muted);
- text('SITUAÇÃO POR REGIÃO',28,675,19,white,true);
- for(const [i,g]of model.groups.slice(0,3).entries()){const y=707+i*78;box(24,y,752,71);p.dot(40,y+13,4,g.stale?'#94a3b8':g.color);text(g.label+(g.stale?' · última informação':''),53,y+4,15,g.stale?muted:g.color,true,704);text(g.regions.join(' · '),38,y+25,14,white,false,724);text(g.source+' · '+date(g.issuedAt)+(g.stale?' · atualização indisponível':''),38,y+47,12,muted,false,380);
-  const heights=g.rows.map(r=>r.category).filter(v=>/\d.*(?:meters|metres|metros)/i.test(v));if(heights.length)text('Previsão: '+[...new Set(heights)].join(' · ').replace(/LESS THAN/gi,'menor que').replace(/GREATER THAN|MORE THAN/gi,'maior que').replace(/TO/gi,'a').replace(/METERS|METRES/gi,'m').replace(/(\d)\.(\d)/g,'$1,$2'),432,y+47,11,muted,false,328);
- }
- const scopeY=707+Math.min(3,model.groups.length)*78+6,timelineY=scopeY+31;
- text(model.groups.length>3?'Outras regiões e detalhes: consulte o boletim oficial.':'Cada situação vale apenas para as costas citadas.',28,scopeY,12,muted);
- text('ÚLTIMAS ATUALIZAÇÕES',28,timelineY,18,white,true);
- if(!model.history.length)text('Histórico ainda não disponível.',38,timelineY+33,14,muted);
- for(const [i,h]of model.history.slice(-2).entries()){const y=timelineY+31+i*57;p.dot(41,y+8,4,'#b4c9ce');if(!i&&model.history.length>1)p.rect(40,y+17,2,36,'#304950');text(date(h.time)+' · '+h.source,56,y,13,muted);text(h.label+': '+h.regions.join(' · '),56,y+20,14,white,false,710);}
- const depth=Number.isFinite(model.host?.originDepth)?' · '+model.host.originDepth.toLocaleString('pt-BR')+' km':'';
- const cols=[['ALTURA PREVISTA',model.primary?.rows.some(r=>/\d.*(?:meters|metres|metros)/i.test(r.category))?'Por região no boletim':'Não informada'],['CHEGADA PREVISTA','Não informada'],['SISMO ASSOCIADO',Number.isFinite(model.host?.originMag)?'M'+model.host.originMag.toFixed(1).replace('.',',')+depth:'Não informado']];
- cols.forEach(([label,value],i)=>{const x=24+i*254;box(x,1140,244,86);text(label,x+10,1153,11,muted,false,224);text(value,x+10,1180,16,white,true,224);});
- text('A magnitude do sismo, sozinha, não define a ameaça de tsunami.',28,1240,13,muted);
- box(24,1270,752,76);p.rect(24,1270,4,76,color);lines(model.state==='ended'?'Aviso encerrado apenas para as regiões indicadas. Siga as orientações finais da autoridade.':'Nas áreas sob aviso, siga as orientações das autoridades locais.',38,1285,18,716,2,white);
- text('Consulte a fonte oficial para regiões, horários e recomendações completas.',28,1370,12,muted);
- globalThis.QuakeCardLayout.drawFooter(p);
+ if(!available)center('Base cartográfica indisponível',780,20,muted);
+ if(!map.lines.length)center('Costas não delimitadas no boletim',820,19,muted);
+ p.rect(48,1192,704,1,bronze);
+ center(fit(model.label,24,700,true),1205,24,silver);
+ center('Costas citadas · não representa inundação',1250,15,muted,false);
+ center('Fonte: '+(model.primary?.source||'Não informada'),1280,17,bronze);
+ p.rect(48,1330,704,1,bronze);
+ center('argosorbis.com.br     |     t.me/argosorbis',1350,20,silver);
  return surface.png();
 }
