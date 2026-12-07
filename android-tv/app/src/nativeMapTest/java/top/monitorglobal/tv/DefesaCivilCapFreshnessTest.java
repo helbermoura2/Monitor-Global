@@ -12,19 +12,35 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class DefesaCivilCapFreshnessTest {
- @Test public void tvOnlyShowsOfficialNoticesIssuedForAtMostOneHour(){
+ @Test public void localTvNoticesKeepTheirOneHourLimit(){
   long now=1800000000000L,sent=now-600000L;
   DefesaCivilSp.Notice shortNotice=new DefesaCivilSp.Notice("1","Defesa Civil","Aviso","Severe",sent,sent+3600000,"PARANÁ/PR");
   DefesaCivilSp.Notice longNotice=new DefesaCivilSp.Notice("2","Defesa Civil","Aviso","Extreme",sent,sent+3600001,"PARANÁ/PR");
-  assertTrue(MonitorService.eligibleCivil(shortNotice,now,java.util.Collections.emptySet()));
-  assertFalse(MonitorService.eligibleCivil(longNotice,now,java.util.Collections.emptySet()));
-  assertFalse(MonitorService.eligibleCivil(shortNotice,sent+3600000,java.util.Collections.emptySet()));
+  assertTrue(MonitorService.eligibleCivil(shortNotice,now,java.util.Collections.emptySet(),false));
+  assertFalse(MonitorService.eligibleCivil(longNotice,now,java.util.Collections.emptySet(),false));
+  assertFalse(MonitorService.eligibleCivil(shortNotice,sent+3600000,java.util.Collections.emptySet(),false));
   BrazilGeoStates states=BrazilGeoStates.load(org.robolectric.RuntimeEnvironment.getApplication());
   assertNotNull(states);
   assertEquals("PR",MonitorService.civilRadarScope(states,"PARANÁ/PR").name);
   assertNull(MonitorService.civilRadarScope(states,"PARANÁ/PR; SANTA CATARINA/SC"));
  }
 
+ @Test public void nationalTvNoticesHonorSixHourLimitAndOfficialExpiry(){
+  long issued=1800000000000L,hour=3600000L,now=issued+hour;
+  java.util.Set<String> unseen=java.util.Collections.emptySet();
+  DefesaCivilSp.Notice manaus=new DefesaCivilSp.Notice("202427/2026","Defesa Civil Nacional",
+   "Alagamento","Severe",issued,issued+4*hour+30*60000L,"Manaus/AM");
+  DefesaCivilSp.Notice exact=new DefesaCivilSp.Notice("six-hours","Defesa Civil Estadual de Minas Gerais",
+   "Aviso extremo","Extreme",issued,issued+6*hour,"Campos Altos/MG");
+  DefesaCivilSp.Notice tooLong=new DefesaCivilSp.Notice("over-six","Defesa Civil Nacional",
+   "Aviso oficial","Extreme",issued,issued+6*hour+1,"Manaus/AM");
+  assertTrue(MonitorService.eligibleCivil(manaus,now,unseen,true));
+  assertTrue(MonitorService.eligibleCivil(exact,now,unseen,true));
+  assertFalse(MonitorService.eligibleCivil(tooLong,now,unseen,true));
+  assertFalse(MonitorService.eligibleCivil(exact,exact.expires,unseen,true));
+  assertFalse(MonitorService.eligibleCivil(exact,now,java.util.Collections.singleton(
+   exact.issuer+"|"+exact.id+"|"+exact.sent+"@"+exact.expires),true));
+ }
  @Test public void officialSevereAndExtremeRemainValidWhenFeedDidNotChangeRecently()throws Exception {
   long now=System.currentTimeMillis();
   JSONArray alerts=new JSONArray()
