@@ -47,7 +47,12 @@ with zipfile.ZipFile(apk) as packaged:
         fqcn = "top.monitorglobal.tv." + component
         assert fqcn.encode("utf-16le") in manifest or fqcn.encode() in manifest, fqcn
         assert ("L" + fqcn.replace(".", "/") + ";").encode() in dex, fqcn
-    assert b"Ltop/monitorglobal/tv/PhoneCivilRelay;" not in dex, "Local capture must not bundle TV forwarding"
+    assert b"Ltop/monitorglobal/tv/PhoneCivilRelay;" in dex, "Opt-in TV relay must be packaged"
+    assert b"Ltop/monitorglobal/tv/PhoneCivilRelayPolicy;" in dex
+    assert b"forwardingStableV2" in dex and b"MANUAL_TEST" in dex, "Separate opt-in and manual test must be packaged"
+    assert "top.monitorglobal.tv.PhoneCivilRelay".encode("utf-16le") not in manifest and b"top.monitorglobal.tv.PhoneCivilRelay" not in manifest, "Relay is not an Android component"
+for forbidden in ("READ_SMS", "RECEIVE_SMS", "READ_CELL_BROADCASTS", "RECEIVE_EMERGENCY_BROADCAST"):
+    assert "android.permission." + forbidden not in permissions, forbidden
 
 with tempfile.TemporaryDirectory(prefix="monitor-phone-assets-") as temporary:
     assets = pathlib.Path(temporary)
