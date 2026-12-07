@@ -54,6 +54,9 @@ public final class AlertProbeDiagnostics extends Activity {
   return (n.contains("alerta severo")||n.contains("alerta extremo"))&&n.contains("defesa civil");
  }
  static void found(Context c,String source,String pkg,String value){
+  found(c,source,pkg,value,System.currentTimeMillis());
+ }
+ private static void found(Context c,String source,String pkg,String value,long observedAt){
   SharedPreferences p=pref(c);
   if(!p.getBoolean("armed",false)||!sourceAllowed(pkg,c.getPackageName())||!hasOfficialWords(value))return;
   boolean simulation=pkg.equals(c.getPackageName());
@@ -69,7 +72,7 @@ public final class AlertProbeDiagnostics extends Activity {
    .putString("type",kind).putString("text",safe).putInt("count",p.getInt("count",0)+1);
   if(simulation)e.putLong("simulationUntil",0);
   e.apply();
-
+  if("SISTEMA".equals(kind))PhoneCivilRelay.forward(c,safe,source,pkg,observedAt);
  }
  public static final class WindowCapture extends AccessibilityService {
   @Override public void onAccessibilityEvent(AccessibilityEvent event){
@@ -109,7 +112,7 @@ public final class AlertProbeDiagnostics extends Activity {
    String s=String.valueOf(x.getCharSequence(Notification.EXTRA_TITLE,""))+" "+
      String.valueOf(x.getCharSequence(Notification.EXTRA_TEXT,""))+" "+
      String.valueOf(x.getCharSequence(Notification.EXTRA_BIG_TEXT,""));
-   found(this,"NOTIFICACAO",sbn.getPackageName(),s);
+   found(this,"NOTIFICACAO",sbn.getPackageName(),s,sbn.getPostTime());
   }
  }
  @Override public void onCreate(Bundle b){super.onCreate(b);draw();}
@@ -136,12 +139,52 @@ public final class AlertProbeDiagnostics extends Activity {
   return nm!=null&&nm.isNotificationListenerAccessGranted(
    new ComponentName(this,NoticeCapture.class));
  }
+ private void drawTvRelay(){
+  if(!PhoneCivilRelayPolicy.isSupportedPackage(getPackageName()))return;
+  root.addView(text("ENVIAR PARA A TV",19,ACCENT));
+  boolean linked=PhoneCivilRelay.paired(this);
+  boolean forwarding=PhoneCivilRelay.forwarding(this);
+  line("Vínculo salvo neste celular: "+(linked?"SIM":"NÃO"));
+  line("Envio automático: "+(forwarding?"ATIVADO":"DESATIVADO"));
+  line("Última tentativa: "+PhoneCivilRelay.prefs(this).getString("status","Nenhum teste ou envio."));
+  button(linked?"Vincular novamente com código da TV":"Vincular à TV (código de 8 dígitos)",()->{
+   android.widget.EditText input=new android.widget.EditText(this);
+   input.setSingleLine(true);
+   input.setHint("Código de 8 dígitos");
+   input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+   input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
+   new AlertDialog.Builder(this).setTitle("Vincular este celular à TV")
+    .setMessage("Na TV, abra Defesa Civil → Vincular celulares e gere um código. Não apague o receptor da TV.")
+    .setView(input).setNegativeButton("Cancelar",null)
+    .setPositiveButton("Vincular",(d,w)->PhoneCivilRelay.pair(this,input.getText().toString().trim(),this::relayResult)).show();
+  });
+  button("Enviar TESTE para a TV",()->PhoneCivilRelay.test(this,this::relayResult));
+  line("O teste remoto é identificado como SIMULAÇÃO. Ele não ativa o envio automático nem testa a captura do Android.");
+  if(linked){
+   button(forwarding?"Desativar envio automático":"Ativar envio automático",()->{
+    if(forwarding){PhoneCivilRelay.setForwarding(this,false);draw();return;}
+    new AlertDialog.Builder(this).setTitle("Enviar alertas detectados à sua TV?")
+     .setMessage("Com a captura local armada, o Argos Orbis só encaminha alertas severos ou extremos que o Android exibir, pelo serviço Cloudflare, para a TV vinculada. O histórico e a simulação local não são enviados.")
+     .setNegativeButton("Cancelar",null)
+     .setPositiveButton("Ativar",(d,w)->{PhoneCivilRelay.setForwarding(this,true);draw();}).show();
+   });
+   button("Remover vínculo deste celular",()->new AlertDialog.Builder(this)
+    .setMessage("Só o vínculo salvo neste celular será removido. O receptor da TV não muda.")
+    .setNegativeButton("Cancelar",null)
+    .setPositiveButton("Remover",(d,w)->{PhoneCivilRelay.forget(this);draw();}).show());
+  }
+ }
+ private void relayResult(String message){
+  if(isFinishing()||isDestroyed())return;
+  new AlertDialog.Builder(this).setTitle("Defesa Civil · TV").setMessage(message)
+   .setPositiveButton("OK",(d,w)->draw()).show();
+ }
  private void draw(){
   if(isFinishing())return;
   ScrollView screen=new ScrollView(this);screen.setFillViewport(true);screen.setBackgroundColor(DARK);
   root=new LinearLayout(this);root.setPadding(22,22,22,40);root.setOrientation(LinearLayout.VERTICAL);screen.addView(root);
   root.addView(text("CAPTURA LOCAL · DEFESA CIVIL",21,ACCENT));
-  line("Captura experimental de alertas severos e extremos da Defesa Civil que o Android disponibiliza. O último resultado fica salvo apenas neste aparelho.");
+  line("Captura experimental de alertas severos e extremos da Defesa Civil que o Android disponibiliza. A detecção fica neste aparelho; o envio à TV só ocorre se você o ativar.");
   SharedPreferences p=prefs();
   boolean enabled=p.getBoolean("armed",false);
   root.addView(text("Monitoramento: "+(enabled?"ATIVADO":"DESATIVADO"),18,enabled?ACCENT:MUTED));
@@ -157,6 +200,7 @@ public final class AlertProbeDiagnostics extends Activity {
     .setMessage("Defesa Civil: TESTE SIMULADO de chuva nas zonas Oeste e Norte. Não é um aviso real. Não requer nenhuma ação.")
     .setPositiveButton("OK",(a,b)->draw()).show();
   });
+  drawTvRelay();
   root.addView(text("ÚLTIMA DETECÇÃO",19,ACCENT));
   long last=p.getLong("last",0);
   if(last==0)line("Nenhuma janela ou notificação compatível foi detectada.");
