@@ -1,0 +1,145 @@
+package top.monitorglobal.tv;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+
+/** Private opt-in diagnostic relay. No SMS permissions, no static credentials in the APK.
+ * The detected message is PHONE-OBSERVED, never independently verified by CAP.
+ */
+final class PhoneCivilRelay {
+ private static final String BASE="https://black-sky-9ba0.terrestre.workers.dev/civil-relay/v1/";
+ private static final String PREF="argos-civil-tv-relay";
+ private static final String FORWARDING="forwardingStableV2";
+ private static final ExecutorService IO=Executors.newSingleThreadExecutor();
+ private static final Handler MAIN=new Handler(Looper.getMainLooper());
+ static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
+ static boolean paired(Context c){return PhoneCivilRelayPolicy.isSupportedPackage(c.getPackageName())&&token(c).matches("[0-9a-f]{64}");}
+ static boolean forwarding(Context c){return paired(c)&&prefs(c).getBoolean(FORWARDING,false);}
+ static void setForwarding(Context c,boolean enabled){if(paired(c))prefs(c).edit().putBoolean(FORWARDING,enabled).apply();}
+ static void forget(Context c){prefs(c).edit().remove("phoneToken").remove(FORWARDING)
+   .remove("forwarding").putString("status","Vínculo removido deste celular.").apply();}
+ // Voluntary display label only: no IMEI, serial, phone number or location.
+ static String deviceLabel(Context c){
+  String chosen=prefs(c).getString("deviceLabel","");
+  if("Galaxy S25 Ultra".equals(chosen)||"Nothing Phone 1".equals(chosen))return chosen;
+  String model=android.os.Build.MODEL==null?"":android.os.Build.MODEL.trim();
+  String maker=android.os.Build.MANUFACTURER==null?"":android.os.Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT);
+  if("SM-S938B".equalsIgnoreCase(model)||("samsung".equals(maker)&&model.toUpperCase(java.util.Locale.ROOT).startsWith("SM-S938")))return "Galaxy S25 Ultra";
+  if("A063".equalsIgnoreCase(model)||("nothing".equals(maker)&&model.toLowerCase(java.util.Locale.ROOT).contains("phone (1)")))return "Nothing Phone 1";
+  return "Celular Android";
+ }
+ static void setDeviceLabel(Context c,String label){
+  if(!label.isEmpty()&&!"Galaxy S25 Ultra".equals(label)&&!"Nothing Phone 1".equals(label))
+   throw new IllegalArgumentException("Identificação inválida");
+  prefs(c).edit().putString("deviceLabel",label).apply();
+ }
+ private static String token(Context c){return prefs(c).getString("phoneToken","");}
+ private static JSONObject request(String path,String authorization,JSONObject payload) throws Exception {
+  HttpURLConnection connection=(HttpURLConnection)new URL(BASE+path).openConnection();
+  connection.setRequestMethod("POST");connection.setConnectTimeout(4500);connection.setReadTimeout(6500);
+  connection.setInstanceFollowRedirects(false);
+  connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
+  connection.setRequestProperty("Cache-Control","no-store");
+  if(!authorization.isEmpty())connection.setRequestProperty("Authorization","Bearer "+authorization);
+  byte[] data=payload.toString().getBytes(StandardCharsets.UTF_8);
+  if(data.length>1800)throw new IOException("Mensagem muito longa");
+  connection.setDoOutput(true);connection.setFixedLengthStreamingMode(data.length);
+  try{
+   try(OutputStream output=connection.getOutputStream()){output.write(data);}
+   int status=connection.getResponseCode();
+   if(status!=200)throw new IOException("Worker HTTP "+status);
+   ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+   try(InputStream in=connection.getInputStream()){byte[] buf=new byte[1024];int count;
+    while((count=in.read(buf))!=-1){if(bytes.size()+count>2048)throw new IOException("Resposta excedeu limite");bytes.write(buf,0,count);}
+   }
+   return new JSONObject(new String(bytes.toByteArray(),StandardCharsets.UTF_8));
+  }finally{connection.disconnect();}
+ }
+ static void pair(Activity activity,String code,Consumer<String> done){
+  if(!PhoneCivilRelayPolicy.isSupportedPackage(activity.getPackageName())){done.accept("Vínculo indisponível nesta variante.");return;}
+  if(!PhoneCivilRelayPolicy.validCode(code)){done.accept("O código deve conter 8 dígitos.");return;}
+  IO.execute(()->{
+   String result;
+   try{
+    JSONObject response=request("phone/pair","",new JSONObject().put("code",code));
+    String phoneToken=response.getString("phoneToken");
+    if(!phoneToken.matches("[0-9a-f]{64}"))throw new IOException("Vínculo inválido");
+    prefs(activity).edit().putString("phoneToken",phoneToken).putBoolean(FORWARDING,false).remove("forwarding")
+     .putString("status","Vinculado à TV. Ative o envio quando desejar.").apply();
+    result="Celular vinculado. Você já pode enviar um teste. O encaminhamento automático continua desativado.";
+   }catch(Exception e){result=pairFailure(e);}
+   final String text=result;MAIN.post(()->{if(!activity.isDestroyed())done.accept(text);});
+  });
+ }
+ private static String pairFailure(Exception error){
+  String message=error.getMessage();
+  if("Worker HTTP 404".equals(message))return "Código inválido ou vencido. Gere outro na TV, sem apagar o vínculo dela.";
+  if("Worker HTTP 429".equals(message))return "Muitas tentativas. Aguarde antes de tentar novamente.";
+  return "Não foi possível falar com a ponte da TV. Confira a conexão e tente novamente.";
+ }
+ static void test(Activity activity,Consumer<String> done){
+  send(activity,PhoneCivilRelayPolicy.TEST_TEXT,true,"MANUAL_TEST",activity.getPackageName(),System.currentTimeMillis(),message->{
+   if(!activity.isDestroyed()&&!activity.isFinishing())done.accept(message);
+  });
+ }
+ static void forward(Context context,String text,String source,String packageName,long observedAt){
+  if(PhoneCivilRelayPolicy.freshObservation(observedAt,System.currentTimeMillis())
+    &&PhoneCivilRelayPolicy.isLiveCapture(source,packageName,text))
+   send(context,text,false,source,packageName,observedAt,null);
+ }
+ private static void send(Context context,String raw,boolean test,String source,String packageName,long observedAt,Consumer<String> done){
+  Context app=context.getApplicationContext();
+  String credential=token(app);
+  if(!allowed(app,test,credential)){
+   if(done!=null)done.accept("Vincule este celular à TV antes de enviar o teste.");
+   return;
+  }
+  IO.execute(()->{
+   String result="Envio cancelado ou aviso vencido antes do envio.";
+   int[] pauses=test?new int[]{0}:new int[]{0,4000,12000};
+   for(int wait:pauses){
+    if(wait>0)try{Thread.sleep(wait);}catch(InterruptedException e){Thread.currentThread().interrupt();break;}
+    if(!allowed(app,test,credential)||!PhoneCivilRelayPolicy.freshObservation(observedAt,System.currentTimeMillis())
+        ||(!test&&!AlertProbeDiagnostics.pref(app).getBoolean("armed",false)))break;
+    try{
+     JSONObject payload=new JSONObject()
+      .put("text",PhoneCivilRelayPolicy.clean(raw)).put("test",test)
+      .put("severity",test?"Severe":PhoneCivilRelayPolicy.severity(raw))
+      .put("source",source).put("packageName",packageName)
+      .put("observedAt",observedAt).put("deviceLabel",deviceLabel(app));
+     JSONObject answer=request("phone/send",credential,payload);
+     if(!answer.optBoolean("accepted",false)){result="A ponte não confirmou o envio.";break;}
+     result=answer.optBoolean("duplicate",false)?"Já recebido pela ponte; duplicata evitada."
+        :"Aceito pela ponte. A exibição ainda precisa ser confirmada na TV.";
+     break;
+    }catch(Exception e){
+     String message=e.getMessage();
+     if("Worker HTTP 401".equals(message)){result="Vínculo expirado ou inválido. Gere um novo código na TV e vincule este celular de novo.";break;}
+     if("Worker HTTP 400".equals(message)){result="A ponte recusou a mensagem. Nenhum alerta foi confirmado na TV.";break;}
+     if("Worker HTTP 429".equals(message)){result="Limite da ponte atingido. Aguarde antes de tentar novamente.";break;}
+     result="Falha de conexão com a ponte. Não confirmado na TV.";
+    }
+   }
+   if(credential.equals(token(app)))prefs(app).edit().putString("status",result)
+     .putLong("lastSendAttempt",System.currentTimeMillis()).apply();
+   if(done!=null){String message=result;MAIN.post(()->done.accept(message));}
+  });
+ }
+ private static boolean allowed(Context c,boolean test,String credential){
+  return paired(c)&&credential.equals(token(c))&&(test||forwarding(c));
+ }
+}
