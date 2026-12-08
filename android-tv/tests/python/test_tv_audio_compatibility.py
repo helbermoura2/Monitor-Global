@@ -31,7 +31,19 @@ class AudioCompatTest(unittest.TestCase):
         self.assertIn("if(owner.generation!=token)return null;", src)
         self.assertIn("while(cursor<prepared.data.length&&generation==token)", src)
         self.assertIn("if(generation!=token||!enabled(context,cue))", src)
-        self.assertIn("manager.abandonAudioFocusRequest(focus)", src)
+        # No audio focus is requested or abandoned anymore: requesting
+        # AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK told the TV to lower the live
+        # stream while a cue or the narration played. Cues and narration now
+        # mix over the stream at their own level instead.
+        self.assertNotIn("abandonAudioFocusRequest", src)
+        self.assertNotIn("requestAudioFocus", src)
+        self.assertNotIn("AudioFocusRequest", src)
+        self.assertIn("No audio-focus request", src)
+        narration = self.read("TvNarration.java")
+        self.assertNotIn("abandonAudioFocusRequest", narration)
+        self.assertNotIn("requestAudioFocus", narration)
+        self.assertNotIn("AudioFocusRequest", narration)
+        self.assertIn("No audio-focus request", narration)
         self.assertIn("AudioManager.STREAM_MUSIC", src)
         self.assertIn("PowerManager power", src)
         self.assertIn("TvSoundPattern.canReplace", src)
