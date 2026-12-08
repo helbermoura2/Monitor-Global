@@ -61,7 +61,7 @@ class RainAndReplayTest(unittest.TestCase):
   self.assertIn("void rainNow()",rain)
   self.assertIn('summary.state.equals("now")',rain)
   self.assertIn('summary.state.equals("soon")',rain)
-  self.assertIn("if(closed||manualRainBusy)return",rain)
+  self.assertIn("if(closed||CinemaMode.enabled(context)||manualRainBusy)return",rain)
   self.assertNotIn("rain.demo()",service.split('if(VOICE_RAIN.equals(action))')[1].split('if(WEATHER_NOW.equals(action))')[0])
   self.assertIn("'regional','rain'",relay)
  def test_automatic_priority_remains_independent(self):
