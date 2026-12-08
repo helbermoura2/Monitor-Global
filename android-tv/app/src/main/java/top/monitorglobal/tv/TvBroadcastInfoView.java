@@ -26,6 +26,12 @@ final class TvBroadcastInfoView extends View {
  private DefesaCivilSp.Notice civilNotice;
  private boolean civilReplay,civilFromPhone;
  private android.text.StaticLayout civilMessage;
+ private boolean civilMessageScrolls;
+ // Edge fade for the scrolling civil message, same DST_IN technique as the footer ticker.
+ private final Paint civilFadePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+ private final PorterDuffXfermode civilFadeMask=new PorterDuffXfermode(PorterDuff.Mode.DST_IN);
+ private final LinearGradient civilFadeLeading=new LinearGradient(190f,0f,209f,0f,new int[]{0x00ffffff,0xffffffff},null,Shader.TileMode.CLAMP);
+ private final LinearGradient civilFadeTrailing=new LinearGradient(793f,0f,812f,0f,new int[]{0xffffffff,0x00ffffff},null,Shader.TileMode.CLAMP);
  private boolean marketPending;private String voiceTitle="",voiceDetail="";
  private final WeatherSatelliteClient.Frame satellite;
  private java.util.function.Supplier<WeatherSatelliteClient.Frame> weatherSatellite;
@@ -217,6 +223,10 @@ final class TvBroadcastInfoView extends View {
   paint.setColor(v.foreground);paint.setTypeface(v.data);paint.setTextSize(15);
   v.civilMessage=android.text.StaticLayout.Builder.obtain(notice.message,0,notice.message.length(),paint,622)
    .setIncludePad(false).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+  // A message that needs a third line would lose its tail to the ellipsis —
+  // often the emergency phone number — so it scrolls instead (see drawCivilAlert).
+  v.civilMessageScrolls=android.text.StaticLayout.Builder.obtain(notice.message,0,notice.message.length(),paint,622)
+   .setIncludePad(false).build().getLineCount()>2;
   v.ticker=CivilSourceContext.describe(notice,System.currentTimeMillis(),false,replay,demo)+" · "+(notice.area.isEmpty()?"São Paulo, capital":notice.area)+" · "+notice.message;
   v.setContentDescription(notice.level()+" · "+v.ticker);
   return v;
@@ -511,9 +521,30 @@ final class TvBroadcastInfoView extends View {
   // Area and expiry stay in the scrolling ticker and in the accessibility
   // description. A second row here pushed the two-line message below the
   // footer clip (FOOTER_TOP=94), so only its first line was visible.
-  c.save();c.translate(190f,56f);civilMessage.draw(c);c.restore();
+  if(civilMessageScrolls&&motionEnabled())drawCivilMessageScroll(c,elapsed);
+  else{c.save();c.translate(190f,56f);civilMessage.draw(c);c.restore();}
   // The logo boundary is also shared with every other event.
   civilEdgeSweep(c,elapsed);
+ }
+ // One clean scrolling line for messages that do not fit in two lines.
+ // Same speed and start delay as the footer ticker; without motion the
+ // two-line static text above stays, exactly as before.
+ private void drawCivilMessageScroll(Canvas c,long elapsed){
+  String message=civilNotice.message;
+  p.setTypeface(data);p.setTextScaleX(1f);p.setTextSize(15);
+  float length=p.measureText(message)+104;
+  float offset=BroadcastVisuals.tickerOffset(Math.max(0L,elapsed-3500L),length,motionEnabled(),BroadcastVisuals.TICKER_PX_PER_SECOND);
+  c.save();c.clipRect(190f,56f,812f,94f);
+  int layer=c.saveLayer(190f,56f,812f,94f,null);
+  // Single line centered in the 56..94 message band (15px line height 18, baseline 80).
+  label(c,message,190f-offset,80f,15,foreground,data,Float.MAX_VALUE);
+  label(c,message,190f-offset+length,80f,15,foreground,data,Float.MAX_VALUE);
+  // Fade the edges so the line never hard-cuts a glyph, like the footer ticker.
+  civilFadePaint.setStyle(Paint.Style.FILL);civilFadePaint.setXfermode(civilFadeMask);
+  civilFadePaint.setShader(civilFadeLeading);c.drawRect(190f,56f,209f,94f,civilFadePaint);
+  civilFadePaint.setShader(civilFadeTrailing);c.drawRect(793f,56f,812f,94f,civilFadePaint);
+  civilFadePaint.setShader(null);civilFadePaint.setXfermode(null);
+  c.restoreToCount(layer);c.restore();
  }
  private void drawVoiceStatus(Canvas c,long elapsed){
   if(kind==WEATHER_OBSERVATION)eventCategory(c,"OBSERVADO",satelliteLightning?"GOES-19":"METAR");
