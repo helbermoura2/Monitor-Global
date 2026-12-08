@@ -23,7 +23,8 @@ permissions:
   contents: write
 jobs:
   public-feed-warning:
-    if: inputs.scheduler_tick != '' && inputs.public_health != 'fresh'
+    needs: [refresh, verify-public-feed]
+    if: ${{ always() && inputs.scheduler_tick != '' && inputs.public_health != 'fresh' && (needs.refresh.result != 'success' || needs.verify-public-feed.result != 'success') }}
     permissions: {}
     runs-on: ubuntu-latest
     steps:
