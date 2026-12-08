@@ -55,11 +55,15 @@ jobs:
       - run: python -m unittest discover -s tests/unit -p test_cap_publication.py
       - name: Collect CAP data, retrying transient failures
         run: |
-          if ! timeout 75s python tools/update-defesa-civil-sp.py; then
-            echo "::warning::First CAP collection failed; retrying once"
+          # One shared budget; retry only if the first failure leaves useful time.
+          timeout --kill-after=5s 170s bash -c '
+            started=$SECONDS
+            if python -u tools/update-defesa-civil-sp.py; then exit 0; fi
+            if (( SECONDS - started > 110 )); then exit 1; fi
+            echo "::warning::First CAP collection failed; retrying within remaining budget"
             sleep 5
-            timeout 75s python tools/update-defesa-civil-sp.py
-          fi
+            python -u tools/update-defesa-civil-sp.py
+          '
       - name: Publish official CAP snapshot
         id: publish
         run: |
