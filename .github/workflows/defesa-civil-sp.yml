@@ -112,7 +112,7 @@ jobs:
           CAP_EXPECTED: ${{ needs.refresh.outputs.expected }}
           CAP_PUBLIC_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/data/defesa-civil-br.json
         run: |
-          python - <<'PY'
+          python -u - <<'PY'
           import json
           import os
           import time
@@ -120,10 +120,10 @@ jobs:
 
           expected = int(os.environ["CAP_EXPECTED"])
           for attempt in range(24):
-              minute = int(time.time() // 60)
-              url = f"{os.environ['CAP_PUBLIC_URL']}?minute={minute}"
+              url = f"{os.environ['CAP_PUBLIC_URL']}?verify={expected}-{time.time_ns()}"
               try:
-                  with urllib.request.urlopen(url, timeout=5) as response:
+                  request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'Pragma': 'no-cache'})
+                  with urllib.request.urlopen(request, timeout=5) as response:
                       snapshot = json.load(response)
                   now = int(time.time() * 1000)
                   checked = snapshot["checkedAt"]
@@ -135,7 +135,7 @@ jobs:
                           and 0 < updated <= checked + 60_000):
                       print(f"Public CAP snapshot verified (age {(now - checked) // 1000}s)")
                       break
-                  print("Public CAP snapshot has not caught up or failed validation")
+                  print(f"Public CAP validation failed: expected={expected}, checked={checked}, updated={updated}, age_ms={now-checked}, version={snapshot.get('version')}, scope={snapshot.get('scope')}")
               except (OSError, ValueError, KeyError, TypeError) as error:
                   print(f"Public CAP check failed: {error}")
               if attempt < 23:
