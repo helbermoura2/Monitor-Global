@@ -61,10 +61,16 @@ jobs:
           # One shared budget; retry only if the first failure leaves useful time.
           timeout --kill-after=5s 170s bash -c '
             started=$SECONDS
-            if python -u tools/update-defesa-civil-sp.py; then exit 0; fi
-            if (( SECONDS - started > 110 )); then exit 1; fi
-            echo "::warning::First CAP collection failed; retrying within remaining budget"
-            sleep 5
+            for delay in 5 10; do
+              if python -u tools/update-defesa-civil-sp.py; then exit 0; fi
+              elapsed=$((SECONDS - started))
+              if (( elapsed + delay > 95 )); then
+                echo "::error::CAP collection failed; insufficient budget for another attempt"
+                exit 1
+              fi
+              echo "::warning::CAP collection failed after ${elapsed}s; retrying in ${delay}s"
+              sleep "$delay"
+            done
             python -u tools/update-defesa-civil-sp.py
           '
       - name: Publish official CAP snapshot
