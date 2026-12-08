@@ -201,6 +201,10 @@ def main():
         with urllib.request.urlopen(request, timeout=25) as response, tempfile.TemporaryFile() as stream:
             if response.geturl() != SOURCE:
                 raise ValueError("Unexpected IDAP redirect")
+            # Observe cache capabilities without changing freshness or alert semantics.
+            for header in ("ETag", "Last-Modified", "Cache-Control", "Content-Encoding", "Content-Length"):
+                value = response.headers.get(header)
+                print(f"IDAP HTTP {header}: {value!r}", flush=True)
             body = gzip.GzipFile(fileobj=response) if response.headers.get("Content-Encoding") == "gzip" else response
             while chunk := body.read(65536):
                 stream.write(chunk)
