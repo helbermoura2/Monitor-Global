@@ -191,22 +191,26 @@ def main():
     features = json.loads(BOUNDARIES.read_text())["features"]
     city = make_valid(shape(next(f["geometry"] for f in features if f["properties"]["cd_geocmu"] == "3550308")))
     now = int(time.time() * 1000)
+    started = time.monotonic()
     if len(sys.argv) == 2:
         with open(sys.argv[1], "rb") as stream:
             updated, alerts, nationwide = parse(stream, city, now, include_national=True)
     else:
         request = urllib.request.Request(SOURCE, headers={"User-Agent": "ArgosOrbis/1.0 (+https://argosorbis.com.br)", "Accept-Encoding": "gzip"})
+        print('IDAP: starting official feed download', flush=True)
         with urllib.request.urlopen(request, timeout=25) as response, tempfile.TemporaryFile() as stream:
             if response.geturl() != SOURCE:
                 raise ValueError("Unexpected IDAP redirect")
             body = gzip.GzipFile(fileobj=response) if response.headers.get("Content-Encoding") == "gzip" else response
             while chunk := body.read(65536):
                 stream.write(chunk)
-                if stream.tell() > 85_000_000 or time.time() * 1000 - now > 175_000:
+                if stream.tell() > 85_000_000 or time.monotonic() - started > 145:
                     raise ValueError("IDAP response exceeds budget")
+            print(f'IDAP: downloaded {stream.tell()} bytes in {time.monotonic() - started:.1f}s; parsing', flush=True)
             stream.seek(0)
             now = int(time.time() * 1000)
             updated, alerts, nationwide = parse(stream, city, now, include_national=True)
+    print(f'IDAP: collection and parsing completed in {time.monotonic() - started:.1f}s', flush=True)
     payload = dict(version=1, checkedAt=now, updatedAt=updated, source=SOURCE, municipality="3550308", alerts=alerts)
     # Keep a finite transport size. Report total and truncation rather than claiming completeness.
     limit = 1500
