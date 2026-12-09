@@ -418,6 +418,7 @@ public class PhoneActivity extends Activity {
    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMarginEnd(dp(6));
    tabs.addView(tab,lp);
   }
+  if(climateTab>0)scroller.post(()->scroller.scrollTo(dp(climateTab*92),0));
   int count=climateForecast.hours.size();
   long[] times=new long[count];double[] values=new double[count];
   double min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;
@@ -451,13 +452,13 @@ public class PhoneActivity extends Activity {
    row.setPadding(0,dp(7),0,dp(7));
    String date=format.format(java.time.Instant.ofEpochMilli(day.at).atZone(WeatherForecast.ZONE));
    if(i==0)date="Hoje "+date.substring(date.indexOf(' ')+1);
-   row.addView(text(date,14,TEXT,1),new LinearLayout.LayoutParams(dp(82),-2));
+   row.addView(text(date,14,TEXT,1),new LinearLayout.LayoutParams(dp(78),-2));
    row.addView(new PhoneIcons(this,PhoneClimateForecast.icon(day.code,day.at+12*3_600_000L),
     day.code>=51?CYAN:AMBER),new LinearLayout.LayoutParams(dp(26),dp(26)));
    LinearLayout rainWind=new LinearLayout(this);rainWind.setOrientation(LinearLayout.VERTICAL);
    rainWind.addView(text(PhoneClimateForecast.rounded(day.rainChance)+"%",13,CYAN,1));
    rainWind.addView(text(PhoneClimateForecast.rounded(day.windMax)+" km/h",11,MUTED,1));
-   LinearLayout.LayoutParams rainParams=new LinearLayout.LayoutParams(dp(58),-2);rainParams.setMarginStart(dp(6));
+   LinearLayout.LayoutParams rainParams=new LinearLayout.LayoutParams(dp(54),-2);rainParams.setMarginStart(dp(6));
    row.addView(rainWind,rainParams);
    row.addView(text(PhoneClimateForecast.rounded(day.min)+"°",15,MUTED,1),new LinearLayout.LayoutParams(dp(34),-2));
    PhoneTempRangeBar bar=new PhoneTempRangeBar(this,overallMin,overallMax,day.min,day.max);
