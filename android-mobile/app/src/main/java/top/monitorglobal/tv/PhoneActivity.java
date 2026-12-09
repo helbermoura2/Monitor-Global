@@ -33,7 +33,7 @@ public class PhoneActivity extends Activity {
  private long localForecastNextCheck;
  private int localForecastRequest;
  private boolean localForecastLoading;
- private PhoneClimateForecast.Forecast climateForecast;
+ private PhoneClimateForecast.Forecast climateForecast;private PhoneLocalWeather.City climatePlace;
  private long climateNextCheck;
  private int climateRequest,climateTab;
  private boolean climateLoading;
@@ -82,17 +82,17 @@ public class PhoneActivity extends Activity {
  }
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);readPush(intent);render();}
  private String weatherBriefDate="",weatherBriefMessage="";
- private void readPush(Intent intent){String route=intent.getStringExtra(PhonePush.ROUTE);intent.removeExtra(PhonePush.ROUTE);if(PhoneWeatherBriefJob.CATEGORY.equals(route)){
+ private void readPush(Intent intent){String widgetTab=intent.getStringExtra(PhoneWidgetProvider.EXTRA_TAB);intent.removeExtra(PhoneWidgetProvider.EXTRA_TAB);if("weather".equals(widgetTab)||"sismos".equals(widgetTab)){selected=null;tab=widgetTab;returnTab=tab;}String route=intent.getStringExtra(PhonePush.ROUTE);intent.removeExtra(PhonePush.ROUTE);if(PhoneWeatherBriefJob.CATEGORY.equals(route)){
   String date=intent.getStringExtra(PhoneWeatherBriefJob.DATE),message=intent.getStringExtra(PhoneWeatherBriefJob.MESSAGE);
   if(date!=null&&date.matches("\\d{4}-\\d{2}-\\d{2}")&&message!=null&&message.length()<=240){
    weatherBriefDate=date;weatherBriefMessage=message;tab="weather";selected=null;returnTab=tab;
   }
  }if("rain".equals(route)||"weather".equals(route)||"daily".equals(route)){selected=null;tab=route.equals("daily")?"history":"weather";returnTab=tab;dailyExpanded=route.equals("daily");}String raw=intent.getStringExtra(PhonePush.EXTRA);intent.removeExtra(PhonePush.EXTRA);if(raw==null||raw.length()>3000)return;try{selected=AlertCodec.read(new org.json.JSONObject(raw));tab="notices";returnTab="notices";}catch(org.json.JSONException ignored){}}
  private void activatePush(){if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},77);return;}PhonePush.enable(this,()->{if(!destroyed)render();});}
- @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==77){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)PhonePush.enable(this,()->{if(!destroyed)render();});else{PhonePush.disable(this);render();}}}
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==77){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)PhonePush.enable(this,()->{if(!destroyed)render();});else{PhonePush.disable(this);render();}}if(request==7315){boolean granted=false;for(int r:results)if(r==android.content.pm.PackageManager.PERMISSION_GRANTED)granted=true;if(granted){PhoneGpsLocation.setEnabled(this,true);android.location.Location fix=PhoneGpsLocation.lastKnown(this);if(fix!=null)PhoneGpsLocation.remember(this,fix);climateForecast=null;climateNextCheck=0;++climateRequest;cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();PhoneWidgetProvider.refreshAll(this);refreshClimateForecast(true);}else PhoneGpsLocation.setEnabled(this,false);render();}}
  private Typeface loadBrand(){try{return Typeface.createFromAsset(getAssets(),"fonts/Rajdhani-Bold.ttf");}catch(RuntimeException ignored){return Typeface.DEFAULT_BOLD;}}
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();}
- @Override protected void onStart(){super.onStart();PhonePlaceAlerts.sync(this);PhoneWeatherBriefJob.sync(this);active=true;generation++;if(map!=null&&selected==null&&tab.equals("map"))map.resume();if(rainMap!=null&&selected==null&&tab.equals("rain"))rainMap.resume();if(brazilMap!=null&&selected==null&&tab.equals("brazil"))brazilMap.resume();if(automaticRefresh())main.post(pulse);}
+ @Override protected void onStart(){super.onStart();PhonePlaceAlerts.sync(this);PhoneWeatherBriefJob.sync(this);active=true;generation++;if(map!=null&&selected==null&&tab.equals("map"))map.resume();if(rainMap!=null&&selected==null&&tab.equals("rain"))rainMap.resume();if(brazilMap!=null&&selected==null&&tab.equals("brazil"))brazilMap.resume();PhoneWidgetProvider.refreshAll(this);if(automaticRefresh())main.post(pulse);}
  @Override protected void onStop(){if(quakeVolumeDialog!=null)quakeVolumeDialog.dismiss();rememberScroll();if(siteImage!=null){siteImage.cancel();siteImage=null;}active=false;generation++;refreshing=false;detailLoading=false;nextDetailAttempt=nextDailyAttempt=0;main.removeCallbacks(pulse);if(repository!=null)repository.cancel();if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();if(briefing!=null)briefing.pause();super.onStop();}
  @Override protected void onDestroy(){destroyed=true;active=false;if(cinemaControl!=null)cinemaControl.close();if(updater!=null)updater.close();if(briefing!=null)briefing.close();generation++;main.removeCallbacksAndMessages(null);if(repository!=null)repository.close();if(worker!=null)worker.shutdownNow();if(localityWorker!=null)localityWorker.shutdownNow();if(map!=null){map.close();map=null;}if(rainMap!=null){rainMap.close();rainMap=null;}if(brazilMap!=null){brazilMap.close();brazilMap=null;}clearFlags();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle out){rememberScroll();out.putString("weatherBriefDate",weatherBriefDate);out.putString("weatherBriefMessage",weatherBriefMessage);out.putBoolean("hourlyRainExpanded",hourlyRainExpanded);out.putString("tab",tab);out.putString("returnTab",returnTab);out.putString("mapFilter",mapFilter);out.putString("quakeRegion",quakeRegion);out.putString("mapReturnTab",mapReturnTab);out.putString("settingsReturnTab",settingsReturnTab);out.putString("advancedReturnTab",advancedReturnTab);if(mappedEvent!=null)try{out.putString("mappedEvent",AlertCodec.write(mappedEvent).toString());}catch(org.json.JSONException ignored){}out.putStringArrayList("scrollKeys",new ArrayList<>(scrollPositions.keySet()));out.putIntegerArrayList("scrollPositions",new ArrayList<>(scrollPositions.values()));if(selected!=null)try{out.putString("selected",AlertCodec.write(selected).toString());}catch(org.json.JSONException ignored){}super.onSaveInstanceState(out);}
@@ -217,8 +217,35 @@ public class PhoneActivity extends Activity {
   liveSection(page,LiveData.SNAPSHOT,this::alertStatus);
  }
  private void cityPickerButton(LinearLayout page){
-  Button city=button(homeCity.title()+" · Trocar cidade",this::chooseHomeCity);
+  boolean gps=PhoneGpsLocation.enabled(this)&&PhoneGpsLocation.permitted(this);
+  Button city=button((gps&&climatePlace!=null?climatePlace.title()+" · GPS":homeCity.title())+" · Trocar cidade",this::chooseHomeCity);
   city.setTag("choose-home-city");space(page,city,0);
+  Button gpsButton=button(gps?"GPS do clima ativo · Desativar":"Usar GPS no clima (opcional)",this::toggleGpsWeather);
+  gpsButton.setTag("gps-weather-toggle");space(page,gpsButton,6);
+ }
+ private void toggleGpsWeather(){
+  if(PhoneGpsLocation.enabled(this)&&PhoneGpsLocation.permitted(this)){
+   PhoneGpsLocation.setEnabled(this,false);climatePlace=null;climateForecast=null;climateNextCheck=0;++climateRequest;
+   cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();
+   PhoneWidgetProvider.refreshAll(this);render();return;
+  }
+  LinearLayout body=dialogBody();
+  copy(body,"Com o GPS ativo, a página de clima e o widget usam sua localização atual para mostrar o clima do lugar onde você está.");
+  copy(body,"A consulta é pontual, ao abrir ou atualizar. Não há rastreamento em segundo plano nem localização contínua. Sem permissão, sem sinal ou com o GPS desligado, o app volta para o município escolhido manualmente. Escolher um município manualmente desativa o GPS.");
+  android.app.AlertDialog dialog=panelDialog(body);
+  space(body,primaryButton("Ativar GPS do clima",()->{
+   dialog.dismiss();
+   if(PhoneGpsLocation.permitted(this)){
+    PhoneGpsLocation.setEnabled(this,true);
+    android.location.Location fix=PhoneGpsLocation.lastKnown(this);
+    if(fix!=null)PhoneGpsLocation.remember(this,fix);
+    climateForecast=null;climateNextCheck=0;++climateRequest;
+    cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();
+    PhoneWidgetProvider.refreshAll(this);refreshClimateForecast(true);render();
+   }else requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},7315);
+  }),8);
+  space(body,button("Agora não",dialog::dismiss),4);
+  showPanel(dialog);
  }
  private void chooseHomeCity(){
   LinearLayout body=dialogBody();
@@ -237,7 +264,7 @@ public class PhoneActivity extends Activity {
    for(PhoneLocalWeather.City city:matches)space(results,button(city.title(),()->{
     dialog.dismiss();
     if(!homeCity.id.equals(city.id)){
-     homeCity=city;cache.edit().putString("homeCity",city.encode().toString()).apply();
+     homeCity=city;climatePlace=null;PhoneGpsLocation.setEnabled(this,false);cache.edit().putString("homeCity",city.encode().toString()).apply();PhoneWidgetProvider.refreshAll(this);
      localForecast=null;localForecastNextCheck=0;localForecastLoading=false;++localForecastRequest;climateForecast=null;climateNextCheck=0;climateLoading=false;++climateRequest;cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();
      if(brazilMap!=null)brazilMap.setWeatherCity(city.id);
     }
@@ -309,7 +336,7 @@ public class PhoneActivity extends Activity {
  }
  private void loadClimateCache(){
   try{
-   if(cache==null||!homeCity.id.equals(cache.getString("climateCityId","")))return;
+   if(cache==null||PhoneGpsLocation.enabled(this)||!climateKey(homeCity).equals(cache.getString("climateCityId","")))return;
    long checked=cache.getLong("climateCheckedAt",0);
    String raw=cache.getString("climatePayload","");
    if(raw.isEmpty()||checked<=0)return;
@@ -325,18 +352,19 @@ public class PhoneActivity extends Activity {
  private void refreshClimateForecast(boolean force){
   long now=System.currentTimeMillis();
   if(!automaticRefresh()||!active||destroyed||climateLoading||!force&&now<climateNextCheck)return;
-  PhoneLocalWeather.City target=homeCity;int ticket=++climateRequest;
+  int ticket=++climateRequest;
   climateLoading=true;climateNextCheck=now+5*60_000L;
   localityWorker().execute(()->{
+   PhoneLocalWeather.City target=PhoneGpsLocation.effectiveCity(getApplicationContext(),homeCity);
    PhoneClimateForecast.Forecast result;
    try{result=PhoneClimateForecast.fetch(target);}catch(Exception unavailable){result=null;}
    PhoneClimateForecast.Forecast forecast=result;
    main.post(()->{
     if(destroyed||ticket!=climateRequest)return;
-    climateLoading=false;
-    if(forecast!=null&&target.id.equals(homeCity.id)){
+    climateLoading=false;climatePlace=target;
+    if(forecast!=null){
      climateForecast=forecast;climateNextCheck=forecast.checkedAt+15*60_000L;
-     cache.edit().putString("climateCityId",target.id)
+     cache.edit().putString("climateCityId",climateKey(target))
       .putLong("climateCheckedAt",forecast.checkedAt)
       .putString("climatePayload",forecast.raw).apply();
     }
@@ -344,13 +372,14 @@ public class PhoneActivity extends Activity {
    });
   });
  }
+ private static String climateKey(PhoneLocalWeather.City city){return city.id+"@"+Math.round(city.lat*100)+","+Math.round(city.lon*100);}
  private void climateHeaderCard(LinearLayout page){
-  LinearLayout panel=card(page,"CLIMA · "+homeCity.title().toUpperCase(Locale.ROOT)),body=section(panel);
+  PhoneLocalWeather.City place=climatePlace!=null?climatePlace:homeCity;LinearLayout panel=card(page,"CLIMA · "+place.title().toUpperCase(Locale.ROOT)+(PhoneGpsLocation.isGps(place,homeCity)?" · GPS":"")),body=section(panel);
   panel.setTag("climate-header");
   long now=System.currentTimeMillis();
   if(climateForecast==null){
    body.addView(text(climateLoading?"Consultando o clima do município…":"Clima do município indisponível",22,TEXT,4));
-   space(body,text("Estimativa de modelo para "+homeCity.title()+". Isso não significa ausência de chuva ou de risco.",14,MUTED,5),8);
+   space(body,text("Estimativa de modelo para "+place.title()+". Isso não significa ausência de chuva ou de risco.",14,MUTED,5),8);
    Button retry=button("Tentar novamente",()->{refreshClimateForecast(true);refreshSections(LiveData.CLIMATE);});
    retry.setTag("climate-retry");space(body,retry,10);
    footer(panel,"Open-Meteo · estimativa pontual do município");
