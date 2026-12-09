@@ -66,7 +66,7 @@ final class PhoneClimateForecast {
    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m"+
    "&hourly=temperature_2m,apparent_temperature,precipitation_probability,relative_humidity_2m,wind_speed_10m,uv_index"+
    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max"+
-   "&timezone=auto&timeformat=unixtime&forecast_days=15";
+   "&timezone=auto&timeformat=unixtime&forecast_days=16";
   HttpURLConnection connection=(HttpURLConnection)new URL(url).openConnection();
   connection.setConnectTimeout(5000);connection.setReadTimeout(9000);connection.setInstanceFollowRedirects(false);
   try{
@@ -135,14 +135,16 @@ final class PhoneClimateForecast {
   if(dayLength<15||dayLength>16||codes.length()!=dayLength||max.length()!=dayLength||min.length()!=dayLength||
     dayRain.length()!=dayLength||dayWind.length()!=dayLength)throw new JSONException("Série diária inválida");
   List<Day> days=new ArrayList<>(15);
-  for(int i=0;i<15;i++){
+  for(int i=0;i<dayLength&&days.size()<15;i++){
    long at=dayTimes.getLong(i)*1000L;
-   if(i==0&&(at>now||at<now-36*HOUR))throw new JSONException("Primeiro dia inesperado");
-   if(i>0&&at-days.get(i-1).at!=24*HOUR)throw new JSONException("Série diária descontínua");
+   if(at+24*HOUR<=now)continue;
+   if(days.isEmpty()&&at>now)throw new JSONException("Primeiro dia inesperado");
+   if(!days.isEmpty()&&at-days.get(days.size()-1).at!=24*HOUR)throw new JSONException("Série diária descontínua");
    days.add(new Day(at,codes.optInt(i,-1),
     bounded(max.optDouble(i,Double.NaN),-90,65),bounded(min.optDouble(i,Double.NaN),-90,65),
     bounded(dayRain.optDouble(i,Double.NaN),0,100),bounded(dayWind.optDouble(i,Double.NaN),0,300)));
   }
+  if(days.size()!=15)throw new JSONException("Sem os próximos 15 dias");
   return new Forecast(city.id,checkedAt,current,List.copyOf(hours),List.copyOf(days),raw);
  }
 
