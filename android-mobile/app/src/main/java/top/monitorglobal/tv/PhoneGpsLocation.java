@@ -40,7 +40,9 @@ final class PhoneGpsLocation {
 
  /** Last known fix only; never requests continuous updates. */
  static Location lastKnown(Context context){
-  if(!permitted(context))return null;
+  // Direct permission check so lint recognizes the guard for getLastKnownLocation.
+  if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&
+   context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return null;
   try{
    LocationManager manager=(LocationManager)context.getSystemService(Context.LOCATION_SERVICE);
    if(manager==null)return null;
@@ -49,10 +51,10 @@ final class PhoneGpsLocation {
     try{
      Location fix=manager.getLastKnownLocation(provider);
      if(fix!=null&&(best==null||fix.getTime()>best.getTime()))best=fix;
-    }catch(RuntimeException ignored){}
+    }catch(SecurityException ignored){}catch(RuntimeException ignored){}
    }
    return best;
-  }catch(RuntimeException ignored){return null;}
+  }catch(SecurityException ignored){return null;}catch(RuntimeException ignored){return null;}
  }
 
  /**
