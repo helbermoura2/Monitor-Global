@@ -79,6 +79,45 @@
             android:textColor="#A8BAC8"
             android:textSize="12sp" />
     </LinearLayout>
+    <LinearLayout
+        android:id="@+id/widget_rain_block"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:background="#33465A" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="CHUVA NAS PRÓXIMAS HORAS"
+            android:textColor="#8ADBE7"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/widget_rain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Chuva…"
+            android:textColor="#BFE3F2"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/widget_rain_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Chance de chuva por hora"
+            android:textColor="#A8BAC8"
+            android:textSize="12sp" />
+    </LinearLayout>
     <TextView
         android:id="@+id/widget_stale"
         android:layout_width="match_parent"
