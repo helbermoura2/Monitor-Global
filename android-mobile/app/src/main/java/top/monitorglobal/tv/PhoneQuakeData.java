@@ -92,16 +92,48 @@ final class PhoneQuakeData {
     double lat=Double.parseDouble(c[2].trim()),lon=Double.parseDouble(c[3].trim());
     double depth=Double.parseDouble(c[4].trim()),mag=Double.parseDouble(c[10].trim());
     if(time<=0||!MapFrame.located(lon,lat)||!Double.isFinite(mag)||mag<-3||mag>10)continue;
-    String place=c[12].trim().isEmpty()?"Brasil":c[12].trim();
+    String place=c[12].trim().isEmpty()?"Local do catálogo USP/RSBR":c[12].trim();
     Alert event=new Alert("USP-"+id,"earthquake",Long.toString(time),
      String.format(Locale.forLanguageTag("pt-BR"),"M%.1f · %s",mag,place),"","earthquake",time,time,false);
     event.source="USP/RSBR";event.provider="USP";event.catalog="RSBR";event.officialEventId=id;
-    event.aliases.add("USP:"+id);event.countryCode="BR";event.originTime=time;
+    event.aliases.add("USP:"+id);event.countryCode=countryCode(lat,lon,place);event.originTime=time;
     event.originLongitude=lon;event.originLatitude=lat;event.depth=depth;event.magnitude=mag;
     events.add(event);
    }catch(RuntimeException ignored){/* linha inválida não derruba o catálogo */}
   }
   return events;
+ }
+
+ // Simplified IBGE national outline (same source as worker/brazil-boundary.mjs).
+ // The USP/RSBR query box covers South America, so source alone never means Brazil.
+ private static final double[] BRAZIL_OUTLINE={-62.42,-13.12,-60.47,-13.79,-60.24,-15.10,-60.58,-15.10,-60.17,-16.27,-58.32,-16.27,-58.40,-17.18,-57.45,-18.23,-58.13,-19.76,-57.86,-19.97,-58.17,-20.17,-57.83,-20.94,-58.00,-22.09,-55.84,-22.29,-55.40,-23.97,-54.29,-24.07,-54.59,-25.59,-53.85,-25.69,-53.67,-26.94,-55.77,-28.24,-57.59,-30.18,-56.85,-30.09,-56.01,-31.08,-55.58,-30.83,-53.18,-32.66,-52.62,-32.15,-52.72,-32.83,-53.47,-33.26,-53.37,-33.74,-52.62,-33.10,-51.92,-31.31,-51.44,-31.09,-51.30,-30.05,-50.58,-30.49,-52.08,-32.14,-50.77,-31.11,-49.71,-29.33,-48.75,-28.51,-48.37,-27.45,-48.60,-25.98,-47.73,-24.88,-44.58,-23.36,-44.67,-23.05,-43.29,-23.02,-43.04,-22.69,-43.01,-22.98,-42.04,-22.93,-41.00,-22.02,-41.07,-21.50,-39.81,-19.65,-39.64,-18.23,-39.14,-17.68,-38.92,-13.21,-38.30,-12.91,-35.15,-8.91,-34.83,-7.96,-34.97,-6.49,-35.49,-5.16,-37.14,-4.95,-39.94,-2.87,-41.44,-2.91,-43.70,-2.51,-43.59,-2.28,-44.15,-2.77,-44.03,-2.41,-44.30,-2.49,-44.59,-3.04,-44.36,-2.34,-44.68,-2.28,-44.48,-1.99,-44.86,-1.41,-45.32,-1.60,-45.85,-1.05,-47.39,-0.60,-48.47,-0.87,-48.43,-0.23,-49.38,-0.19,-49.57,0.42,-50.17,0.34,-49.92,1.69,-50.68,2.14,-51.08,3.88,-51.64,4.51,-52.90,2.19,-55.93,2.53,-56.00,1.83,-57.30,2.00,-58.83,1.17,-59.75,1.85,-59.98,2.93,-59.53,3.92,-60.16,4.52,-60.14,5.25,-60.70,5.23,-61.00,4.52,-62.74,4.04,-62.99,3.61,-64.78,4.29,-64.20,3.58,-64.06,2.50,-63.37,2.21,-65.44,0.69,-65.59,1.01,-66.32,0.74,-67.09,1.17,-67.39,2.24,-68.16,1.73,-69.85,1.71,-69.85,1.08,-69.25,1.05,-69.12,0.64,-70.05,0.56,-70.06,-0.19,-69.40,-1.14,-69.95,-4.27,-70.76,-4.16,-72.89,-5.16,-73.11,-6.41,-73.98,-7.57,-72.99,-8.92,-73.21,-9.41,-72.34,-9.51,-72.18,-10.00,-71.21,-9.97,-70.51,-9.42,-70.62,-11.00,-68.54,-11.11,-66.63,-9.90,-65.44,-9.67,-65.03,-12.00,-62.42,-13.12};
+ static boolean inBrazil(double lat,double lon){
+  if(!MapFrame.located(lon,lat))return false;
+  boolean inside=false;
+  for(int i=0,j=BRAZIL_OUTLINE.length-2;i<BRAZIL_OUTLINE.length;j=i,i+=2){
+   double xi=BRAZIL_OUTLINE[i],yi=BRAZIL_OUTLINE[i+1],xj=BRAZIL_OUTLINE[j],yj=BRAZIL_OUTLINE[j+1];
+   if((yi>lat)!=(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)inside=!inside;
+  }
+  return inside;
+ }
+ static boolean brazilianPlace(String place){
+  String p=place==null?"":place;
+  return p.matches("(?is).*\\b(Brasil|Brazil)\\b.*")
+   ||p.matches("(?is).*[-/]\\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\\b.*");
+ }
+ static boolean inBrazil(Alert a){
+  return inBrazil(a.originLatitude,a.originLongitude)||brazilianPlace(a.title);
+ }
+ /** Country from the event location/name, never from the catalog source. */
+ static String countryCode(double lat,double lon,String place){
+  if(inBrazil(lat,lon)||brazilianPlace(place))return "BR";
+  String p=(place==null?"":place).toLowerCase(Locale.ROOT);
+  String[][] names={{"peru","PE"},{"chile","CL"},{"bolivia","BO"},{"argentina","AR"},
+   {"paraguay","PY"},{"paraguai","PY"},{"uruguay","UY"},{"uruguai","UY"},
+   {"colombia","CO"},{"venezuela","VE"},{"ecuador","EC"},{"equador","EC"},
+   {"guyana","GY"},{"guiana francesa","GF"},{"french guiana","GF"},{"suriname","SR"}};
+  for(String[] n:names)if(p.contains(n[0]))return n[1];
+  return "";
  }
  static long parseUspTime(String value){
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.(\\d+))?").matcher(value==null?"":value);
@@ -124,7 +156,7 @@ final class PhoneQuakeData {
   for(String id:a.aliases)if(!id.isEmpty()&&b.aliases.contains(id))return true;
   if(!MapFrame.located(a.originLongitude,a.originLatitude)||!MapFrame.located(b.originLongitude,b.originLatitude)||!Double.isFinite(a.magnitude)||!Double.isFinite(b.magnitude))return false;
   if(!a.provider.isEmpty()&&a.provider.equalsIgnoreCase(b.provider))return false;
-  return Math.abs(a.eventTime-b.eventTime)<=10000L&&Math.abs(a.magnitude-b.magnitude)<=.3&&distance(a.originLatitude,a.originLongitude,b.originLatitude,b.originLongitude)<=8;
+  return Math.abs(a.eventTime-b.eventTime)<=30000L&&Math.abs(a.magnitude-b.magnitude)<=.6&&distance(a.originLatitude,a.originLongitude,b.originLatitude,b.originLongitude)<=50;
  }
  // ShakeMap rupture files encode depth in kilometres, positive down.
  static List<List<double[]>> rupture(Alert origin,List<Alert> matches)throws IOException,JSONException{

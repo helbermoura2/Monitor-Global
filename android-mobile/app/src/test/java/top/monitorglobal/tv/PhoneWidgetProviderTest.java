@@ -12,29 +12,33 @@ public class PhoneWidgetProviderTest {
   a.magnitude=magnitude;a.originLatitude=0;a.originLongitude=0;
   return a;
  }
- @Test public void strongestTodayWinsOverMostRecent(){
+ @Test public void mostRecentWinsRegardlessOfCountryOrMagnitude(){
   long now=1_800_000_000_000L;
   Alert recent=quake("aaa111",5.1,now-3_600_000L);
   Alert strong=quake("bbb222",6.8,now-5*3_600_000L);
-  Alert old=quake("ccc333",7.5,now-3*86_400_000L);
-  assertSame(strong,PhoneWidgetProvider.relevant(List.of(recent,strong,old),now));
+  assertSame(recent,PhoneWidgetProvider.relevant(List.of(recent,strong),now));
+  Alert brazil=quake("usp1",1.8,now-5*3_600_000L);brazil.countryCode="BR";brazil.provider="USP";brazil.source="USP/RSBR";brazil.originLatitude=-23.5;brazil.originLongitude=-46.6;
+  Alert foreign=quake("ccc333",5.0,now-3_600_000L);foreign.countryCode="BO";foreign.provider="USP";foreign.originLatitude=-18;foreign.originLongitude=-65;
+  // Foreign most recent beats older Brazilian: no Brazil priority in the widget.
+  assertSame(foreign,PhoneWidgetProvider.relevant(List.of(brazil,foreign),now));
+  Alert brazilRecent=quake("usp2",0.4,now-1_800_000L);brazilRecent.countryCode="BR";brazilRecent.provider="USP";brazilRecent.originLatitude=-23.5;brazilRecent.originLongitude=-46.6;
+  assertSame(brazilRecent,PhoneWidgetProvider.relevant(List.of(foreign,brazilRecent),now));
  }
- @Test public void fallsBackToMostRecentOfWeekAndIgnoresBelowM5(){
+ @Test public void ignoresBelowFloorOutsideBrazilAndOldBrazil(){
   long now=1_800_000_000_000L;
-  Alert small=quake("aaa111",4.9,now-3_600_000L);
+  Alert smallForeign=quake("aaa111",4.6,now-3_600_000L);smallForeign.countryCode="BO";smallForeign.provider="USP";smallForeign.originLatitude=-18;smallForeign.originLongitude=-65;
   Alert week=quake("bbb222",5.4,now-3*86_400_000L);
-  assertSame(week,PhoneWidgetProvider.relevant(List.of(small,week),now));
-  assertNull(PhoneWidgetProvider.relevant(List.of(small),now));
+  assertSame(week,PhoneWidgetProvider.relevant(List.of(smallForeign,week),now));
+  assertNull(PhoneWidgetProvider.relevant(List.of(smallForeign),now));
+  Alert oldBrazil=quake("usp2",2.4,now-4*86_400_000L);oldBrazil.countryCode="BR";oldBrazil.originLatitude=-23.5;oldBrazil.originLongitude=-46.6;
+  assertSame(week,PhoneWidgetProvider.relevant(List.of(week,oldBrazil),now));
  }
- @Test public void brazilianRecordWithoutFloorWinsOverWorldM5(){
+ @Test public void duplicateAcrossCatalogsCollapsesToOne(){
   long now=1_800_000_000_000L;
-  Alert brazil=quake("usp1",1.8,now-5*3_600_000L);brazil.countryCode="BR";brazil.provider="USP";brazil.source="USP/RSBR";
-  Alert world=quake("aaa111",5.9,now-3_600_000L);
-  assertSame(brazil,PhoneWidgetProvider.relevant(List.of(world,brazil),now));
-  Alert big=quake("bbb222",6.8,now-2*3_600_000L);
-  assertSame(big,PhoneWidgetProvider.relevant(List.of(world,brazil,big),now));
-  Alert oldBrazil=quake("usp2",2.4,now-4*86_400_000L);oldBrazil.countryCode="BR";
-  assertSame(world,PhoneWidgetProvider.relevant(List.of(world,oldBrazil),now));
+  Alert usp=quake("usp9",5.0,now-3_600_000L);usp.provider="USP";usp.countryCode="CL";usp.originLatitude=-27.0;usp.originLongitude=-70.0;
+  Alert usgs=quake("us7000abcd",5.0,now-3_600_000L-4000);usgs.provider="USGS";usgs.originLatitude=-27.1;usgs.originLongitude=-70.1;
+  assertTrue(PhoneQuakeData.sameEvent(usp,usgs));
+  assertSame(usgs,PhoneWidgetProvider.relevant(List.of(usp,usgs),now));
  }
  @Test public void ageLabels(){
   long now=1_800_000_000_000L;

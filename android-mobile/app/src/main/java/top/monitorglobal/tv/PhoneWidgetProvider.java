@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -19,9 +20,9 @@ import top.monitorglobal.mobile.R;
 
 /**
  * Home-screen widget: municipal weather (Open-Meteo, same model as the
- * climate page) plus the most relevant recent earthquake: Brazilian
- * USP/RSBR records with no magnitude floor (72 h) take priority, world
- * events keep the USGS M5+ criterion. When the widget is tall enough a
+ * climate page) plus the most recent earthquake the app shows:
+ * Brazil with no magnitude floor (72 h) and world USGS M5+, whichever
+ * happened last, regardless of country. When the widget is tall enough a
  * rain section is added below the quake, reusing the hourly rain chance from
  * the same Open-Meteo forecast already fetched for the weather line (no
  * extra source and no Rainbow quota spent by the widget). Refresh is
@@ -168,29 +169,23 @@ public final class PhoneWidgetProvider extends AppWidgetProvider {
   return new String[]{phrase,detail.toString()};
  }
 
- static boolean isBrazil(Alert a){return "BR".equalsIgnoreCase(a.countryCode)||"USP".equalsIgnoreCase(a.provider);}
+ static boolean isBrazil(Alert a){return "BR".equalsIgnoreCase(a.countryCode)&&PhoneQuakeData.inBrazil(a);}
  /**
-  * Brazilian record first (no magnitude floor, last 72 h, most recent),
-  * unless a world M6.5+ happened in the last 24 h. Without Brazil:
-  * strongest M5+ in 24 h, otherwise most recent M5+ of the week.
+  * Most recent event the app shows (Brazil with no floor + world M5+),
+  * regardless of country. Duplicates across catalogs collapse to one.
   */
  static Alert relevant(List<Alert> catalog,long now){
-  Alert recent=null,strongestToday=null,brazil=null,bigWorld=null;
+  List<Alert> valid=new ArrayList<>();
   for(Alert a:catalog){
-   if(isBrazil(a)&&PhoneRepository.brazilValid(a,now)){
-    if(brazil==null||a.eventTime>brazil.eventTime)brazil=a;
-    continue;
-   }
-   if(!PhoneRepository.globalValid(a,now))continue;
-   if(recent==null||a.eventTime>recent.eventTime)recent=a;
-   if(now-a.eventTime<=24*3_600_000L){
-    if(strongestToday==null||a.magnitude>strongestToday.magnitude)strongestToday=a;
-    if(a.magnitude>=6.5&&(bigWorld==null||a.magnitude>bigWorld.magnitude))bigWorld=a;
-   }
+   if(!PhoneRepository.brazilValid(a,now)&&!PhoneRepository.globalValid(a,now))continue;
+   int duplicate=-1;
+   for(int i=0;i<valid.size();i++)if(PhoneQuakeData.sameEvent(a,valid.get(i))){duplicate=i;break;}
+   if(duplicate<0)valid.add(a);
+   else if("USP".equalsIgnoreCase(valid.get(duplicate).provider)&&!"USP".equalsIgnoreCase(a.provider))valid.set(duplicate,a);
   }
-  if(bigWorld!=null)return bigWorld;
-  if(brazil!=null)return brazil;
-  return strongestToday!=null?strongestToday:recent;
+  Alert recent=null;
+  for(Alert a:valid)if(recent==null||a.eventTime>recent.eventTime)recent=a;
+  return recent;
  }
  private static String place(Alert quake){
   String title=quake.title==null?"":quake.title;

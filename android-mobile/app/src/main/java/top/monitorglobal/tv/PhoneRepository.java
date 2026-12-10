@@ -72,8 +72,8 @@ final class PhoneRepository implements AutoCloseable {
   }catch(Exception e){synchronized(this){if(active(ticket))globalStatus=globalAt>0?"USGS M5+ salvo · sem nova consulta":"USGS M5+ indisponível";}}
  }
  static boolean globalValid(Alert a,long now){return "earthquake".equals(a.kind)&&a.magnitude>=5&&a.magnitude<=10&&a.eventTime>0&&a.eventTime<=now+60000&&now-a.eventTime<=GLOBAL_WINDOW;}
- /** Brasil sem piso de magnitude: qualquer registro USP/RSBR das últimas 72 h. */
- static boolean brazilValid(Alert a,long now){return "earthquake".equals(a.kind)&&"BR".equalsIgnoreCase(a.countryCode)&&Double.isFinite(a.magnitude)&&a.magnitude<=10&&a.eventTime>0&&a.eventTime<=now+60000&&now-a.eventTime<=BRAZIL_WINDOW;}
+ /** Brasil sem piso: só evento dentro do Brasil (coordenadas/nome), últimas 72 h. Fonte USP não basta. */
+ static boolean brazilValid(Alert a,long now){return "earthquake".equals(a.kind)&&"BR".equalsIgnoreCase(a.countryCode)&&PhoneQuakeData.inBrazil(a)&&Double.isFinite(a.magnitude)&&a.magnitude<=10&&a.eventTime>0&&a.eventTime<=now+60000&&now-a.eventTime<=BRAZIL_WINDOW;}
  private void refreshBrazil(long now,long ticket){
   synchronized(this){if(now<nextBrazil)return;nextBrazil=now+BRAZIL_INTERVAL;}
   try{
