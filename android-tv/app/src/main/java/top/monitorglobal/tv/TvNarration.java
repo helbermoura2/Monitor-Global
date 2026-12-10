@@ -112,12 +112,13 @@ final class TvNarration {
   if(summary==null||summary.isEmpty())return "";
   StringBuilder out=new StringBuilder();String previous="";
   for(String fragment:summary){
-   String words=FRAGMENT_TEXT.get(fragment);
+   String words=fragment.startsWith("place:")?placeText(fragment):FRAGMENT_TEXT.get(fragment);
    if(words==null||words.isEmpty())return "";
    if(out.length()>0){
-    boolean comma=fragment.startsWith("frag_uf_")||fragment.startsWith("frag_pais_")
+    boolean comma=fragment.startsWith("place:")&&!placeText(fragment).startsWith("de ")
+     ||fragment.startsWith("frag_uf_")||fragment.startsWith("frag_pais_")
      ||fragment.startsWith("frag_civil_")||fragment.startsWith("frag_orient_")
-     ||previous.startsWith("frag_uf_")||previous.startsWith("frag_pais_")
+     ||previous.startsWith("place:")||previous.startsWith("frag_uf_")||previous.startsWith("frag_pais_")
      ||fragment.equals("frag_valido_ate")||fragment.equals("frag_profundidade")
      ||fragment.equals("frag_sensacao")||fragment.equals("frag_umidade")
      ||fragment.equals("frag_vento")||fragment.equals("frag_duracao_estimada")
@@ -135,6 +136,39 @@ final class TvNarration {
   text=Character.toUpperCase(text.charAt(0))+text.substring(1);
   if(!text.endsWith("."))text+=".";
   return text;
+ }
+ /**
+  * Place entry carrying the municipality for the neural voice and the
+  * state fragment as the honest offline (Dora) reserve:
+  * "place:perto de Pedreira|frag_uf_sp". Dora has no fragment for every
+  * city, so offline she speaks the state instead of inventing a name;
+  * an empty reserve means Dora simply skips the place.
+  */
+ static String placeFragment(String text,String doraFallback){
+  if(text==null||text.trim().isEmpty())return doraFallback==null?"":doraFallback;
+  return "place:"+text.trim().replace('|',' ')+"|"+(doraFallback==null?"":doraFallback);
+ }
+ static String placeText(String fragment){
+  int bar=fragment.indexOf('|');
+  return fragment.substring(6,bar<0?fragment.length():bar);
+ }
+ /** Asset fragment the offline voice plays for a summary entry. */
+ static String doraFragment(String fragment){
+  if(fragment==null||!fragment.startsWith("place:"))return fragment;
+  int bar=fragment.indexOf('|');
+  return bar<0?"":fragment.substring(bar+1);
+ }
+ private static String nearestCity(Context c,BrazilGeoStates.State state,double lat,double lon){
+  if(c==null||state==null||!Double.isFinite(lat)||!Double.isFinite(lon))return null;
+  try{return StormLocation.nearestName(c,state,lat,lon);}catch(RuntimeException ignored){return null;}
+ }
+ private static String stateFragment(BrazilGeoStates.State state){
+  return state==null||state.uf==null?"":"frag_uf_"+state.uf.toLowerCase(java.util.Locale.ROOT);
+ }
+ /** "perto de Pedreira" for Camila, state fragment for Dora. */
+ private static String nearPlace(Context c,BrazilGeoStates.State state,double lat,double lon){
+  String city=nearestCity(c,state,lat,lon);
+  return placeFragment(city==null?null:"perto de "+city,stateFragment(state));
  }
  private static final java.util.Set<String> SUMMARY_COUNTRIES=new java.util.HashSet<>(java.util.Arrays.asList("CL","PE","AR","BO","CO","EC","VE","MX","US","CA","JP","ID","PH","TR","GR","IT","ES","PT","NZ","PG","SB","VU","FJ","TO","IN","NP","PK","AF","IR","IQ","RU","CN","TW","MM","TH","GT","CR","PA","DO","PR","HT","IS","AL","HR","RO","UA"));
  /**
@@ -154,11 +188,11 @@ final class TvNarration {
   out.add("frag_mag_n"+whole);out.add("frag_virgula_n"+tenth);
   String place=null;
   if("BR".equalsIgnoreCase(a.countryCode)||"USGS_BR".equalsIgnoreCase(a.catalog)||"USP".equalsIgnoreCase(a.catalog)){
-   try{BrazilGeoStates geo=BrazilGeoStates.load(c);BrazilGeoStates.State s=geo==null?null:geo.fromCoordinates(a.originLongitude,a.originLatitude);if(s!=null)place="frag_uf_"+s.uf.toLowerCase(java.util.Locale.ROOT);}catch(RuntimeException ignored){}
+   try{BrazilGeoStates geo=BrazilGeoStates.load(c);BrazilGeoStates.State s=geo==null?null:geo.fromCoordinates(a.originLongitude,a.originLatitude);if(s!=null)place=nearPlace(c,s,a.originLatitude,a.originLongitude);}catch(RuntimeException ignored){}
   }else if(a.countryCode!=null&&SUMMARY_COUNTRIES.contains(a.countryCode.toUpperCase(java.util.Locale.ROOT))){
    place="frag_pais_"+a.countryCode.toLowerCase(java.util.Locale.ROOT);
   }
-  if(place!=null)out.add(place);
+  if(place!=null&&!place.isEmpty())out.add(place);
   // Depth is on the banner; speak it when the catalog reported it.
   if(Double.isFinite(a.depth)&&a.depth>=0&&a.depth<=700){
    out.add("frag_profundidade");numberFragments(out,(int)Math.round(a.depth));out.add("frag_quilometros");
@@ -256,13 +290,32 @@ final class TvNarration {
    if(spoken>0&&spoken==Math.min(found.size(),4)-1)out.add("frag_e");
    out.add(phenomena.get(hit[1]));spoken++;
   }
-  String placeText=normalize((notice.area==null?"":notice.area)+" "+(notice.issuer==null?"":notice.issuer));
+  String areaText=notice.area==null?"":notice.area;
+  String placeText=normalize(areaText+" "+(notice.issuer==null?"":notice.issuer));
+  String stateFragment=null;
   for(String[] state:CIVIL_STATES){
    // Word-boundary-ish match so "para" does not fire inside other words.
    if(placeText.matches("(?s).*\\b"+java.util.regex.Pattern.quote(state[0])+"\\b.*")){
-    out.add("frag_uf_"+state[1]);break;
+    stateFragment="frag_uf_"+state[1];break;
    }
   }
+  // The CAP area lists the municipalities ("Sedes na área CAP: X/UF, Y/UF"):
+  // speak the city (first one + "e região" when several), state offline.
+  java.util.List<String> cities=new java.util.ArrayList<>();
+  for(String part:areaText.replace("Sedes na área CAP: ","").split("[,;]")){
+   String name=part.trim();
+   int slash=name.lastIndexOf('/');
+   if(slash>0&&name.substring(slash+1).trim().matches("[A-Za-z]{2}"))name=name.substring(0,slash).trim();
+   else continue;
+   if(!name.isEmpty()&&name.length()<=60&&!cities.contains(name))cities.add(name);
+  }
+  if(!cities.isEmpty()){
+   if(stateFragment==null){
+    String uf=areaText.substring(areaText.lastIndexOf('/')+1).trim();
+    if(uf.matches("[A-Za-z]{2}"))stateFragment="frag_uf_"+uf.toLowerCase(java.util.Locale.ROOT);
+   }
+   out.add(placeFragment(cities.get(0)+(cities.size()>1?" e região":""),stateFragment));
+  }else if(stateFragment!=null)out.add(stateFragment);
   // Validity: only a plausible expiry window is spoken, in Brasilia time.
   if(notice.expires>946684800000L&&notice.expires>notice.sent&&notice.expires-notice.sent<=48L*3600000L){
    java.time.ZonedDateTime until=java.time.Instant.ofEpochMilli(notice.expires)
@@ -309,14 +362,21 @@ final class TvNarration {
  private static java.util.List<String> base(String phrase,boolean demo){
   return phrase==null||phrase.isEmpty()||demo?null:new java.util.ArrayList<>();
  }
- /** Storm/hail/potential: phenomenon + state. */
+ /** Storm/hail/potential: phenomenon + place (city when known). */
  static java.util.List<String> stormSummary(String phenomenon,BrazilGeoStates.State state,String phrase){
+  return stormSummary(phenomenon,stateFragment(state),phrase);
+ }
+ static java.util.List<String> stormSummary(String phenomenon,String place,String phrase){
   java.util.List<String> out=base(phrase,false);if(out==null)return new java.util.ArrayList<>();
   if(phenomenon!=null)out.add(phenomenon);
-  if(state!=null&&state.uf!=null)out.add("frag_uf_"+state.uf.toLowerCase(java.util.Locale.ROOT));
+  if(place!=null&&!place.isEmpty())out.add(place);
   return out;
  }
- static java.util.List<String> observationSummary(NationalStormClient.Observation point,String phrase){
+ /** Hail/potential point: nearest municipality, state as offline reserve. */
+ static java.util.List<String> stormPointSummary(Context c,String phenomenon,BrazilGeoStates.State state,double lat,double lon,String phrase){
+  return stormSummary(phenomenon,nearPlace(c,state,lat,lon),phrase);
+ }
+ static java.util.List<String> observationSummary(Context c,NationalStormClient.Observation point,String phrase){
   if(point==null)return new java.util.ArrayList<>();
   String phenomenon;
   switch(point.kind){
@@ -325,13 +385,13 @@ final class TvNarration {
    case VICINITY_THUNDER:phenomenon="frag_trovoada_proximidades";break;
    default:phenomenon="frag_raios_detectados";
   }
-  return stormSummary(phenomenon,point.state,phrase);
+  return stormSummary(phenomenon,nearPlace(c,point.state,point.lat,point.lon),phrase);
  }
  /** Radar nucleus: state from the tracked cell coordinates. */
  static java.util.List<String> stormTrackSummary(Context c,double lat,double lon,String phrase){
   BrazilGeoStates.State state=null;
   try{BrazilGeoStates geo=BrazilGeoStates.load(c);if(geo!=null)state=geo.fromCoordinates(lon,lat);}catch(RuntimeException ignored){}
-  return stormSummary("frag_nucleo_tempestade",state,phrase);
+  return stormSummary("frag_nucleo_tempestade",nearPlace(c,state,lat,lon),phrase);
  }
  /**
   * Tracked storm cell: phenomenon + state, then heading, speed, trend and
@@ -344,7 +404,7 @@ final class TvNarration {
   if(track==null)return stormSummary("frag_nucleo_tempestade",null,phrase);
   BrazilGeoStates.State state=null;
   try{BrazilGeoStates geo=BrazilGeoStates.load(c);if(geo!=null)state=geo.fromCoordinates(track.lon,track.lat);}catch(RuntimeException ignored){}
-  java.util.List<String> out=stormSummary("frag_nucleo_tempestade",state,phrase);
+  java.util.List<String> out=stormSummary("frag_nucleo_tempestade",nearPlace(c,state,track.lat,track.lon),phrase);
   StormProjection projection=track.projection;
   if(out.isEmpty()||projection==null||!projection.confident)return out;
   String[] headings={"frag_rumo_norte","frag_rumo_nordeste","frag_rumo_leste","frag_rumo_sudeste",
@@ -358,8 +418,9 @@ final class TvNarration {
    out.add("frag_aproximacao_estimada");
    numberFragments(out,projection.etaMinutes);
    out.add("frag_minutos");
-   if(projection.cityUf!=null&&(state==null||!projection.cityUf.equalsIgnoreCase(state.uf)))
-    out.add("frag_uf_"+projection.cityUf.toLowerCase(java.util.Locale.ROOT));
+   String reserve=projection.cityUf!=null&&(state==null||!projection.cityUf.equalsIgnoreCase(state.uf))
+    ?"frag_uf_"+projection.cityUf.toLowerCase(java.util.Locale.ROOT):"";
+   out.add(placeFragment("de "+projection.cityName,reserve));
   }
   return out;
  }
@@ -369,7 +430,7 @@ final class TvNarration {
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("(-?\\d+)").matcher(weather.temperatureValue==null?"":weather.temperatureValue);
   if(!m.find())return new java.util.ArrayList<>();
   int temp=Integer.parseInt(m.group(1));if(temp<-30||temp>60)return new java.util.ArrayList<>();
-  out.add("frag_uf_sp");
+  out.add(placeFragment("Liberdade, em São Paulo","frag_uf_sp"));
   if(temp<0)out.add("frag_menos");
   numberFragments(out,Math.abs(temp));out.add("frag_graus");
   String condition=weather.conditionKey==null?"":weather.conditionKey;
@@ -409,17 +470,17 @@ final class TvNarration {
    else if(level.equals("forte"))out.add("frag_chuva_forte_agora");
    else if(level.equals("muito forte"))out.add("frag_chuva_muito_forte");
    else out.add("frag_chuva_agora");
-   addRainDuration(out,rain);out.add("frag_uf_sp");return out;
+   addRainDuration(out,rain);out.add(placeFragment("na Liberdade, em São Paulo","frag_uf_sp"));return out;
   }
   if("soon".equals(rain.state)){
    out.add("frag_chuva_prevista");
    if(rain.arrivalMinutes>0&&rain.arrivalMinutes<=60){out.add("frag_em");numberFragments(out,rain.arrivalMinutes);out.add("frag_minutos");}
-   addRainDuration(out,rain);out.add("frag_uf_sp");return out;
+   addRainDuration(out,rain);out.add(placeFragment("na Liberdade, em São Paulo","frag_uf_sp"));return out;
   }
-  if("dry".equals(rain.state)){out.add("frag_sem_chuva");out.add("frag_uf_sp");return out;}
+  if("dry".equals(rain.state)){out.add("frag_sem_chuva");out.add(placeFragment("Liberdade, em São Paulo","frag_uf_sp"));return out;}
   if("evidence".equals(rain.state)){
    out.add("gauge".equals(rain.level)?"frag_chuva_medida":"frag_chuva_modelos");
-   out.add("frag_uf_sp");return out;
+   out.add(placeFragment("Liberdade, em São Paulo","frag_uf_sp"));return out;
   }
   return new java.util.ArrayList<>();
  }
@@ -437,7 +498,7 @@ final class TvNarration {
   if(min<-30||max>60||min>max)return new java.util.ArrayList<>();
   if(title!=null&&title.startsWith("Amanhã"))out.add("frag_amanha");
   else if(title!=null&&title.startsWith("Hoje"))out.add("frag_hoje");
-  out.add("frag_uf_sp");out.add("frag_minima");
+  out.add(placeFragment("Liberdade, em São Paulo","frag_uf_sp"));out.add("frag_minima");
   if(min<0)out.add("frag_menos");numberFragments(out,Math.abs(min));
   out.add("frag_maxima");
   if(max<0)out.add("frag_menos");numberFragments(out,Math.abs(max));
@@ -451,21 +512,17 @@ final class TvNarration {
   if(chance.find()){int pct=Integer.parseInt(chance.group(1));if(pct>=10&&pct<=100){out.add("frag_chance_chuva");numberFragments(out,pct);out.add("frag_por_cento");}}
   return out;
  }
- /** Market: Brent and dollar, in banner order, each value + variation. */
+ /** Market: Brent and dollar, in banner order, values only (no percent). */
  static java.util.List<String> marketSummary(BrentQuote brent,DollarQuote dollar,boolean demo,String phrase){
   java.util.List<String> out=base(phrase,demo);if(out==null)return new java.util.ArrayList<>();
   // The banner shows both columns; the summary must interpret both, not
   // only the dollar. A missing quote is skipped, never invented.
-  if(brent!=null&&Double.isFinite(brent.price))quoteFragments(out,"frag_brent",brent.price,brent.percent);
-  if(dollar!=null&&Double.isFinite(dollar.price))quoteFragments(out,"frag_dolar",dollar.price,dollar.percent);
+  if(brent!=null&&Double.isFinite(brent.price))quoteFragments(out,"frag_brent",brent.price);
+  if(dollar!=null&&Double.isFinite(dollar.price))quoteFragments(out,"frag_dolar",dollar.price);
   return out;
  }
- private static void quoteFragments(java.util.List<String> out,String name,double price,Double percent){
+ private static void quoteFragments(java.util.List<String> out,String name,double price){
   out.add(name);decimalFragments(out,price);
-  if(percent==null||!Double.isFinite(percent)){out.add("frag_variacao_indisponivel");return;}
-  if(Math.abs(percent)<0.01){out.add("frag_sem_variacao");return;}
-  if(Math.abs(percent)>50)return;
-  out.add(percent>0?"frag_alta":"frag_baixa");decimalFragments(out,Math.abs(percent));out.add("frag_por_cento");
  }
  /** Daily seismic summary: full-day total (and M6+ count) or listed events. */
  static java.util.List<String> dailySummary(java.util.List<Alert> alerts,DailySeismicTotals totals,String phrase){
@@ -593,7 +650,8 @@ final class TvNarration {
   void prepareNext(){
    if(closed||nextPlayer!=null||index>=summary.size())return;
    String fragment=summary.get(index);
-   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/dora/"+fragment+".mp3")){
+   if(doraFragment(fragment).isEmpty()){index++;prepareNext();return;}
+   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/dora/"+doraFragment(fragment)+".mp3")){
     MediaPlayer upcoming=new MediaPlayer();
     upcoming.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
     upcoming.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
@@ -618,7 +676,7 @@ final class TvNarration {
     if(initialized)MAIN.postDelayed(trySpeak,15);
     return;
    }
-   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+fragment+".mp3",15);}
+   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+doraFragment(fragment)+".mp3",15);}
    else{status("Áudio integrado reproduzido.");close();}
   }
   // ---- Neural server voice (Camila) ------------------------------------
@@ -702,7 +760,8 @@ final class TvNarration {
     java.util.List<short[]> parts=new java.util.ArrayList<>();
     for(String fragment:summary){
      if(closed)return;
-     try{short[] pcm=decodeFragment(fragment);if(pcm.length>0)parts.add(pcm);}
+     if(doraFragment(fragment).isEmpty())continue;
+     try{short[] pcm=decodeFragment(doraFragment(fragment));if(pcm.length>0)parts.add(pcm);}
      catch(Exception missing){/* skip a missing fragment, keep the rest */}
     }
     if(closed)return;
@@ -712,7 +771,7 @@ final class TvNarration {
   }
   short[] decodeFragment(String fragment)throws Exception{
    MediaExtractor extractor=new MediaExtractor();MediaCodec codec=null;
-   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/dora/"+fragment+".mp3")){
+   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/dora/"+doraFragment(fragment)+".mp3")){
     extractor.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
     int track=-1;MediaFormat format=null;
     for(int i=0;i<extractor.getTrackCount();i++){
