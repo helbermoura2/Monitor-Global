@@ -145,6 +145,16 @@ final class TvNarrationSettings {
   focusable(a,summary,chain,track,true);
   LinearLayout.LayoutParams summaryLp=new LinearLayout.LayoutParams(-1,-2);
   summaryLp.setMargins(0,dp(a,3),0,dp(a,7));content.addView(summary,summaryLp);
+  LinearLayout summaryAdjust=panel(a,content);
+  TextView summarySpeedValue=new TextView(a);
+  summaryAdjust.addView(valueRow(a,"Velocidade da Dora",summarySpeedValue));
+  SeekBar summarySpeed=slider(a,8,1);focusable(a,summarySpeed,chain,track,true);
+  summaryAdjust.addView(summarySpeed);
+  TextView summaryHint=new TextView(a);
+  summaryHint.setText("← → ajustam a fala do resumo (0,70x a 1,10x). Padrão 0,90x, mais calmo que 1,00x.");
+  summaryHint.setTextColor(MUTED);summaryHint.setTextSize(14);
+  summaryHint.setPadding(dp(a,2),dp(a,6),dp(a,2),dp(a,2));
+  summaryAdjust.addView(summaryHint);
 
   content.addView(header(a,"TESTAR UMA DAS 22 FRASES"));
   LinearLayout test=panel(a,content);
@@ -194,6 +204,9 @@ final class TvNarrationSettings {
    syncing[0]=true;String v=TvNarration.voice(a);
    int s=TvNarration.speedPercent(a,v),level=TvNarration.volume(a,v);
    speed.setProgress((s-70)/5);volume.setProgress(level);
+   int summaryS=TvNarration.summarySpeedPercent(a);
+   summarySpeed.setProgress((summaryS-70)/5);
+   summarySpeedValue.setText(String.format(Locale.ROOT,"%.2fx",summaryS/100f));
    speedValue.setText(String.format(Locale.ROOT,"%.2fx",s/100f));
    volumeValue.setText(level+"%");
    for(RadioButton r:radios)styleRadio(a,r,r.hasFocus());
@@ -220,6 +233,16 @@ final class TvNarrationSettings {
     if(syncing[0])return;
     Prefs.get(a).edit().putInt("narrationVolume_"+TvNarration.voice(a),n).apply();
     volumeValue.setText(n+"%");TvNarration.refreshControls(a);
+   }
+   public void onStartTrackingTouch(SeekBar b){}
+   public void onStopTrackingTouch(SeekBar b){}
+  });
+  summarySpeed.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar bar,int n,boolean user){
+    if(syncing[0])return;int value=70+5*n;
+    Prefs.get(a).edit().putInt(TvNarration.SUMMARY_SPEED_PREF,value).apply();
+    summarySpeedValue.setText(String.format(Locale.ROOT,"%.2fx",value/100f));
+    TvNarration.refreshControls(a);
    }
    public void onStartTrackingTouch(SeekBar b){}
    public void onStopTrackingTouch(SeekBar b){}

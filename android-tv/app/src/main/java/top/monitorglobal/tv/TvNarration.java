@@ -11,7 +11,7 @@ final class TvNarration {
  static final String PREF="newsNarration";
  private static final Handler MAIN=new Handler(Looper.getMainLooper());
  private static Session active;
- static final String REPLAY_PREF="newsNarrationReplay",VOICE_PREF="newsNarrationVoice",SUMMARY_PREF="newsNarrationSummary";
+ static final String REPLAY_PREF="newsNarrationReplay",VOICE_PREF="newsNarrationVoice",SUMMARY_PREF="newsNarrationSummary",SUMMARY_SPEED_PREF="narrationSummarySpeed";
  private static final java.util.Map<String,Long> LAST_SPOKEN=new java.util.HashMap<>();
  private static final long REPEAT_WINDOW_MS=90000;
  /** Alert priority: tsunami/extreme civil defense > seismic/civil severe > storm > routine. */
@@ -379,6 +379,9 @@ final class TvNarration {
  }
  static String voice(Context c){String name=Prefs.get(c).getString(VOICE_PREF,"thiago");for(String v:VOICES)if(v.equals(name))return v;return "thiago";}
  static int speedPercent(Context c,String v){return Math.max(70,Math.min(130,Prefs.get(c).getInt("narrationSpeed_"+v,90)));}
+ // Dora (dynamic summary) has her own speed, independent of the announcer:
+ // 0.70x-1.10x, default 0.90x, which reads less rushed than 1.0x.
+ static int summarySpeedPercent(Context c){return Math.max(70,Math.min(110,Prefs.get(c).getInt(SUMMARY_SPEED_PREF,90)));}
  static int volume(Context c,String v){return Math.max(0,Math.min(100,Prefs.get(c).getInt("narrationVolume_"+v,85)));}
  static boolean enabled(Context c){return Prefs.get(c).getBoolean(PREF,false);}
  static boolean allowed(Context c,String text,boolean preview){return (preview|| (text.startsWith("replay:")?Prefs.get(c).getBoolean(REPLAY_PREF,enabled(c)):enabled(c)))&&volume(c,voice(c))>0;}
@@ -431,7 +434,7 @@ final class TvNarration {
    default:return "";
   }
  }
- static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken||s.player==null||!s.voice.equals(voice(c)))return;try{float level=volume(c,s.voice)/100f;s.player.setVolume(level,level);float speed=s.summaryClip?1f:speedPercent(c,s.voice)/100f;s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
+ static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken||s.player==null||(!s.summaryClip&&!s.voice.equals(voice(c))))return;try{float level=volume(c,s.voice)/100f;s.player.setVolume(level,level);float speed=s.summaryClip?summarySpeedPercent(c)/100f:speedPercent(c,s.voice)/100f;s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
  static void interruptPlaying(){if(active!=null&&active.spoken)active.close();}
  private static final class Session {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;final String voice;
@@ -468,7 +471,7 @@ final class TvNarration {
   }
   void next(){
    if(closed)return;
-   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+fragment+".mp3",30);}
+   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+fragment+".mp3",50);}
    else{status("Áudio integrado reproduzido.");close();}
   }
   void speak(){
@@ -479,9 +482,9 @@ final class TvNarration {
     // TV to lower whatever the user is watching while the voice plays.
     // The clip is short; it mixes over the stream at its own level instead.
     float level=TvNarration.volume(c,voice)/100f;player.setVolume(level,level);
-    // Summary fragments play at natural 1.0x; the announcer speed setting
-    // (default 0.90x) stretched them into robotic word-by-word speech.
-    float speed=summaryClip?1f:speedPercent(c,voice)/100f;
+    // Summary fragments use Dora's own speed setting (default 0.90x,
+    // pitch preserved); the announcer speed only drives the fixed phrase.
+    float speed=summaryClip?summarySpeedPercent(c)/100f:speedPercent(c,voice)/100f;
     try{player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
     spoken=true;player.start();status("Reproduzindo voz integrada.");
    }catch(RuntimeException error){status("Falha ao iniciar a reprodução de mídia.");close();}
