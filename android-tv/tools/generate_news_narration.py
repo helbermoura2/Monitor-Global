@@ -212,7 +212,23 @@ def generate(out):
                 path = out / key / (name + ".mp3")
                 with wave.open(str(source), "wb") as wav:
                     voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=1.0))
-                subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(source), "-af", "loudnorm=I=-18:TP=-2:LRA=7", "-ar", "48000", "-ac", "1", "-c:a", "libmp3lame", "-b:a", "48k" if name.startswith("frag_") else "64k", str(path)], check=True, timeout=30)
+                # Fragments: trim edge silences (Piper pads ~0.25s at the start
+                # and ~0.18s at the end of every clip; with 168 fragments that
+                # alone was ~42% of the audio) and encode at 32 kbps mono.
+                # Measured with the Faber fallback voice: 1,115,472 bytes at
+                # 48 kbps untrimmed (over the 1 MiB cap) -> 498,240 bytes
+                # trimmed at 32 kbps, keeping the full speech span.
+                if name.startswith("frag_"):
+                    audio_filter = ("loudnorm=I=-18:TP=-2:LRA=7,"
+                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03,"
+                        "areverse,"
+                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03,"
+                        "areverse")
+                    bitrate = "32k"
+                else:
+                    audio_filter = "loudnorm=I=-18:TP=-2:LRA=7"
+                    bitrate = "64k"
+                subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(source), "-af", audio_filter, "-ar", "48000", "-ac", "1", "-c:a", "libmp3lame", "-b:a", bitrate, str(path)], check=True, timeout=30)
                 if not 1000 <= path.stat().st_size <= 180000:
                     raise RuntimeError("Invalid clip: " + key + "/" + name)
             del voice
