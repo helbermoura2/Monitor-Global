@@ -97,7 +97,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.evaluate(()=>{MonitorMap.pause();MonitorMap.resume();});
   assert.equal(await page.locator('.brazil-satellite-control').count(),1,'retomar não duplica os controles');
   await page.locator('.brazil-satellite-control summary').click();
-  await page.evaluate(()=>{window.__mapSelected=null;window.__mapInjected=false;window.MonitorMapBridge={selectEvent(id){window.__mapSelected=id;}};window.MonitorMap.setEvents([{id:'map-test',kind:'earthquake',title:'M6,0 · Exemplo <img src=x onerror="window.__mapInjected=true">',longitude:85,latitude:27,magnitude:6}]);});
+  await page.evaluate(()=>{window.__mapSelected=null;window.__mapInjected=false;window.MonitorMapBridge={selectEvent(id){window.__mapSelected=id;}};window.MonitorMap.setEvents([{id:'map-test',kind:'earthquake',title:'M6,0 · Exemplo <img src=x onerror="window.__mapInjected=true">',longitude:85,latitude:27,magnitude:6}]);window.MonitorMap.focus({longitude:85,latitude:27});});
   await clickRendered('M6,0');
   assert.equal(await page.locator('#event-sheet-title').evaluate(el=>el===document.activeElement),true);
   await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
