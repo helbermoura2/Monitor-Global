@@ -75,6 +75,7 @@ final class RainViewerStormTrack {
       try{
        Canvas canvas=new Canvas(image);
        WeatherBroadcastCartography.states(context,canvas,scope);
+       track.projection=StormLocation.project(context,track);
        NationalStormClient.drawTrack(canvas,scope,track);
        StormLocation location=StormLocation.near(context,state,track);
        if(location!=null)location.draw(canvas,geography,scope);

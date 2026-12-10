@@ -25,7 +25,7 @@ final class TvNarration {
  static boolean summaryEnabled(Context c){return Prefs.get(c).getBoolean(SUMMARY_PREF,true);}
  private static final java.util.Set<String> SUMMARY_COUNTRIES=new java.util.HashSet<>(java.util.Arrays.asList("CL","PE","AR","BO","CO","EC","VE","MX","US","CA","JP","ID","PH","TR","GR","IT","ES","PT","NZ","PG","SB","VU","FJ","TO","IN","NP","PK","AF","IR","IQ","RU","CN","TW","MM","TH","GT","CR","PA","DO","PR","HT","IS","AL","HR","RO","UA"));
  /**
-  * Dynamic spoken summary fragments (Razo voice, generated at build time),
+  * Dynamic spoken summary fragments (Miro voice, generated at build time),
   * played after the fixed category phrase: magnitude and place when a
   * fragment exists for it. Empty when there is no fixed phrase to follow.
   */
@@ -185,6 +185,36 @@ final class TvNarration {
   BrazilGeoStates.State state=null;
   try{BrazilGeoStates geo=BrazilGeoStates.load(c);if(geo!=null)state=geo.fromCoordinates(lon,lat);}catch(RuntimeException ignored){}
   return stormSummary("frag_nucleo_tempestade",state,phrase);
+ }
+ /**
+  * Tracked storm cell: phenomenon + state, then heading, speed, trend and
+  * the estimated arrival when the projection is confident. Municipality
+  * names have no fragment, so only the destination state is spoken when it
+  * differs from the current one. Low-confidence motion keeps the plain
+  * occurrence summary.
+  */
+ static java.util.List<String> stormTrackSummary(Context c,StormTrack track,String phrase){
+  if(track==null)return stormSummary("frag_nucleo_tempestade",null,phrase);
+  BrazilGeoStates.State state=null;
+  try{BrazilGeoStates geo=BrazilGeoStates.load(c);if(geo!=null)state=geo.fromCoordinates(track.lon,track.lat);}catch(RuntimeException ignored){}
+  java.util.List<String> out=stormSummary("frag_nucleo_tempestade",state,phrase);
+  StormProjection projection=track.projection;
+  if(out.isEmpty()||projection==null||!projection.confident)return out;
+  String[] headings={"frag_rumo_norte","frag_rumo_nordeste","frag_rumo_leste","frag_rumo_sudeste",
+   "frag_rumo_sul","frag_rumo_sudoeste","frag_rumo_oeste","frag_rumo_noroeste"};
+  out.add(headings[projection.cardinal]);
+  numberFragments(out,(int)Math.round(projection.speedKmh));
+  out.add("frag_km_hora");
+  if(projection.trend>0)out.add("frag_intensificando");
+  else if(projection.trend<0)out.add("frag_enfraquecendo");
+  if(projection.hasCity()){
+   out.add("frag_aproximacao_estimada");
+   numberFragments(out,projection.etaMinutes);
+   out.add("frag_minutos");
+   if(projection.cityUf!=null&&(state==null||!projection.cityUf.equalsIgnoreCase(state.uf)))
+    out.add("frag_uf_"+projection.cityUf.toLowerCase(java.util.Locale.ROOT));
+  }
+  return out;
  }
  /** Temperature banner is Liberdade, São Paulo: place + value + condition. */
  static java.util.List<String> weatherSummary(WeatherForecast.Summary weather,boolean demo,String phrase){
@@ -378,7 +408,7 @@ final class TvNarration {
   }
   void next(){
    if(closed)return;
-   if(index<summary.size()){String fragment=summary.get(index++);prepareAsset("narration/razo/"+fragment+".mp3",120);}
+   if(index<summary.size()){String fragment=summary.get(index++);prepareAsset("narration/miro/"+fragment+".mp3",120);}
    else{status("Áudio integrado reproduzido.");close();}
   }
   void speak(){

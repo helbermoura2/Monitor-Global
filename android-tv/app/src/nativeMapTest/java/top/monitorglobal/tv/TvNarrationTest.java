@@ -110,4 +110,47 @@ public class TvNarrationTest {
   assertEquals(java.util.Arrays.asList("frag_raios_detectados","frag_uf_sp"),
    TvNarration.observationSummary(obs,"Storm Tracker."));
  }
+
+ @Test public void stormProjectionHeadingSpeedEtaAndTrend(){
+  StormTrack.Cell a=new StormTrack.Cell();a.lat=-23.0;a.lon=-47.0;a.peak=52;a.area=100;
+  StormTrack.Cell b=new StormTrack.Cell();b.lat=-22.955;b.lon=-46.952;b.peak=58;b.area=110;
+  long now=System.currentTimeMillis();
+  StormTrack track=new StormTrack(a,b,now-10*60000L,now);
+  assertEquals(42,track.speed,1.0);
+  assertEquals("NE",track.direction());
+  java.util.List<StormProjection.City> cities=java.util.Arrays.asList(
+   new StormProjection.City("Campinas","SP",-46.787,-22.80),
+   new StormProjection.City("Atrás","SP",-47.20,-23.20),
+   new StormProjection.City("Fora do corredor","SP",-46.20,-22.955));
+  StormProjection projection=StormProjection.of(track,cities);
+  assertTrue(projection.confident);
+  assertEquals("nordeste",projection.cardinalPt());
+  assertEquals(1,projection.trend);
+  assertTrue(projection.hasCity());
+  assertEquals("Campinas",projection.cityName);
+  assertEquals(35,projection.etaMinutes);
+  assertTrue(projection.bannerText().contains("rumo nordeste a 42 km/h"));
+  assertTrue(projection.bannerText().contains("aproximação de Campinas em ~35 min"));
+  // Narration fragments follow the same projection.
+  track.projection=projection;
+  java.util.List<String> summary=TvNarration.stormTrackSummary(
+   org.robolectric.RuntimeEnvironment.getApplication(),track,"Storm Tracker.");
+  assertTrue(summary.contains("frag_rumo_nordeste"));
+  assertTrue(summary.contains("frag_km_hora"));
+  assertTrue(summary.contains("frag_intensificando"));
+  assertTrue(summary.contains("frag_aproximacao_estimada"));
+  assertTrue(summary.contains("frag_n30"));
+  // Nearly stationary cell: no projection, occurrence summary only.
+  StormTrack.Cell c=new StormTrack.Cell();c.lat=-23.0;c.lon=-47.0;c.peak=55;c.area=100;
+  StormTrack.Cell d=new StormTrack.Cell();d.lat=-22.999;d.lon=-46.999;d.peak=55;d.area=100;
+  StormTrack still=new StormTrack(c,d,now-10*60000L,now);
+  StormProjection none=StormProjection.of(still,cities);
+  assertFalse(none.confident);
+  assertFalse(none.hasCity());
+  assertEquals("quase estacionário",none.bannerText());
+  // Weakening trend.
+  StormTrack.Cell e=new StormTrack.Cell();e.lat=-23.0;e.lon=-47.0;e.peak=60;e.area=200;
+  StormTrack.Cell f=new StormTrack.Cell();f.lat=-22.955;f.lon=-46.952;f.peak=52;f.area=110;
+  assertEquals(-1,StormProjection.of(new StormTrack(e,f,now-10*60000L,now),null).trend);
+ }
 }

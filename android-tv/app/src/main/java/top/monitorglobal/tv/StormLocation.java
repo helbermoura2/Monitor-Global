@@ -35,6 +35,21 @@ final class StormLocation {
   return municipalities;
  }
 
+ /** Straight-line projection ahead of the tracked cell, using the full
+  * municipality catalogue (the corridor may cross a state border). */
+ static StormProjection project(Context context,StormTrack track){
+  try{
+   JSONArray catalogue=catalogue(context);
+   java.util.List<StormProjection.City> cities=new java.util.ArrayList<>(catalogue.length());
+   for(int i=0;i<catalogue.length();i++){
+    JSONArray city=catalogue.optJSONArray(i);
+    if(city==null)continue;
+    cities.add(new StormProjection.City(city.optString(1),city.optString(2),city.optDouble(3),city.optDouble(4)));
+   }
+   return StormProjection.of(track,cities);
+  }catch(IOException|JSONException unavailable){return StormProjection.of(track,null);}
+ }
+
  static StormLocation near(Context context,BrazilGeoStates.State state,StormTrack track){
   try{return nearest(catalogue(context),state.uf,track.lat,track.lon);}
   catch(IOException|JSONException unavailable){return null;}

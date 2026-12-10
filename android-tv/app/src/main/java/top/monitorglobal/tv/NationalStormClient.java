@@ -317,6 +317,7 @@ final class NationalStormClient implements AutoCloseable {
     InfraredPlan.Scope scope=new InfraredPlan.Scope(state.uf,t.lon-half,t.lat-half*1.1,t.lon+half,t.lat+half*1.1);
     try(WeatherSatelliteClient geo=new WeatherSatelliteClient(context)){
      Bitmap image=RadarMapRender.render(geo,scope,b::sample);
+     t.projection=StormLocation.project(context,t);
      try{Canvas c=new Canvas(image);WeatherBroadcastCartography.states(context,c,scope);drawTrack(c,scope,t);
       StormLocation location=StormLocation.near(context,state,t);
       if(location!=null)location.draw(c,geo,scope);
@@ -331,6 +332,15 @@ final class NationalStormClient implements AutoCloseable {
  static void drawTrack(Canvas c,InfraredPlan.Scope scope,StormTrack t){
   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float x=scope.x(t.lon),y=scope.y(t.lat),a=scope.x(t.previousLon),b=scope.y(t.previousLat);p.setColor(0xffffd778);p.setStrokeWidth(8);p.setStyle(Paint.Style.STROKE);c.drawCircle(x,y,20,p);
   if(Double.isFinite(t.bearing)){c.drawLine(a,b,x,y,p);double angle=Math.atan2(y-b,x-a);Path arrow=new Path();arrow.moveTo(x,y);arrow.lineTo(x-30*(float)Math.cos(angle-.5),y-30*(float)Math.sin(angle-.5));arrow.moveTo(x,y);arrow.lineTo(x-30*(float)Math.cos(angle+.5),y-30*(float)Math.sin(angle+.5));c.drawPath(arrow,p);}
+  if(t.projection!=null&&t.projection.confident){
+   // Projected straight-line path for the next hour (estimate, capped by the scope).
+   double hours=t.projection.hasCity()?t.projection.etaMinutes/60.0:1.0;
+   double dist=t.speed*hours,heading=Math.toRadians(t.bearing);
+   double destLat=t.lat+dist*Math.cos(heading)/111.32;
+   double destLon=t.lon+dist*Math.sin(heading)/(111.32*Math.cos(Math.toRadians(t.lat)));
+   float dx=scope.x(destLon),dy=scope.y(destLat);
+   p.setStrokeWidth(5);c.drawLine(x,y,dx,dy,p);c.drawCircle(dx,dy,12,p);
+  }
   p.setStyle(Paint.Style.FILL);p.setTextSize(36);p.setTypeface(Typeface.DEFAULT_BOLD);p.setShadowLayer(4,0,0,Color.BLACK);String text=t.movement();c.drawText(text,Math.max(8,Math.min(x+26,InfraredPlan.WIDTH-p.measureText(text)-8)),Math.max(40,y-28),p);
  }
  public void close(){closed=true;reader.close();}
