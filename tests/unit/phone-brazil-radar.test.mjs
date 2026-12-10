@@ -19,3 +19,31 @@ test('stale, future and absent frames cannot be called a dry forecast',()=>{cons
 
 test('nowcast frames join the timeline as forecast, never as observed',()=>{const h=harness(),d=h.metadata();d.radar.nowcast=[{time:Math.floor(h.now()/1000)+600,path:'/v2/radar/nowcast1'},{time:Math.floor(h.now()/1000)+1200,path:'/v2/radar/nowcast2'},{time:Math.floor(h.now()/1000)+7200,path:'/v2/radar/toofar'}];const frames=h.parse(d,h.now());assert.equal(frames.length,4);assert.equal(frames.at(-1).kind,'nowcast');assert.equal(frames[1].kind,'observed');});
 test('invalid nowcast entries are dropped without losing observed frames',()=>{const h=harness(),d=h.metadata();d.radar.nowcast=[{time:Math.floor(h.now()/1000)+600,path:'https://evil.example/x'}];assert.equal(h.parse(d,h.now()).length,2);});
+
+function blob(w,h,cx,cy,r){const g=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(Math.hypot(x-cx,y-cy)<=r)g[y*w+x]=1;return g;}
+test('motion estimate recovers eastward cell movement and cardinal',()=>{const h=harness();const api=h.parse;const rootApi=api; // parseMetadata exposed; motion via create harness root below
+ const a=blob(96,96,40,48,6),b=blob(96,96,44,46,6);
+ // access pure helpers through a fresh load
+ const src=fs.readFileSync(new URL('../../android-mobile/app/src/main/assets/phone-brazil-radar.js',import.meta.url),'utf8');const root={};vm.runInNewContext(src,{window:root});
+ const m=root.PhoneBrazilRadar.estimateMotion(a,b,96,96,5,30);
+ assert.ok(m);assert.ok(m.vx>30&&m.vx<50);assert.ok(m.vy>10&&m.vy<30);
+ assert.equal(root.PhoneBrazilRadar.cardinalName(m.vx,m.vy),'nordeste');
+ assert.equal(root.PhoneBrazilRadar.estimateMotion(new Uint8Array(96*96),b,96,96,5,30),null);
+});
+test('arrival estimate finds rain heading to centre and honest no-arrival',()=>{
+ const src=fs.readFileSync(new URL('../../android-mobile/app/src/main/assets/phone-brazil-radar.js',import.meta.url),'utf8');const root={};vm.runInNewContext(src,{window:root});
+ const west=blob(96,96,38,48,4); // ~50 km west of centre at 5 km/cell
+ const hit=root.PhoneBrazilRadar.arrivalEstimate(west,96,96,5,40,0);
+ assert.equal(hit.rainNow,false);assert.ok(hit.etaHours>0.5&&hit.etaHours<1.0);
+ const away=root.PhoneBrazilRadar.arrivalEstimate(west,96,96,5,-40,0);
+ assert.equal(away.etaHours,null);
+ const here=root.PhoneBrazilRadar.arrivalEstimate(blob(96,96,48,48,3),96,96,5,40,0);
+ assert.equal(here.rainNow,true);
+});
+test('projected frames step 15 min and stop at two hours ahead',()=>{
+ const src=fs.readFileSync(new URL('../../android-mobile/app/src/main/assets/phone-brazil-radar.js',import.meta.url),'utf8');const root={};vm.runInNewContext(src,{window:root});
+ const now=1796884200000,base=Math.floor(now/1000);
+ const times=root.PhoneBrazilRadar.projectedFrameTimes(base,now);
+ assert.equal(times.length,8);assert.equal(times.at(-1),base+7200);
+ assert.equal(root.PhoneBrazilRadar.projectedFrameTimes(base+3600,now).length,4);
+});
