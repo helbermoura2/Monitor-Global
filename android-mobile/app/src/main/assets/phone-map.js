@@ -174,18 +174,21 @@ function showEvents(){
   else map.jumpTo({center:[-20,18],zoom:1.15});
  }
  const nextMarkers=new Map();
- // Cluster in projected screen space, without a glyph server or per-frame workload.
- const cells=new Map(),zoom=map.getZoom(),center=map.getCenter().lng;
+ // Group only events at (nearly) the same coordinates, anchored on the
+ // strongest event's epicenter. Screen-space clustering made labels drift
+ // across the map on pan/zoom as groups and centroids changed.
+ const cells=new Map(),center=map.getCenter().lng;
  for(const event of list){
   const longitude=nearestLongitude(event.longitude,center);
-  const pt=map.project([longitude,event.latitude]),key=event.kind==='tsunami'?'tsunami:'+event.id:zoom<9?Math.floor(pt.x/51)+':'+Math.floor(pt.y/51):longitude+':'+event.latitude;
+  const key=event.kind==='tsunami'?'tsunami:'+event.id:Math.round(longitude*20)+':'+Math.round(event.latitude*20);
   if(!cells.has(key))cells.set(key,[]);
   cells.get(key).push({event,longitude});
  }
  for(const group of cells.values()){
-  const {event:item,longitude:anchor}=group[0],many=group.length>1;
-  const lon=group.reduce((sum,{longitude})=>sum+nearestLongitude(longitude,anchor),0)/group.length;
-  const lat=group.reduce((sum,{event})=>sum+event.latitude,0)/group.length;
+  const items=group.map(({event})=>event).sort((a,b)=>(b.magnitude||-99)-(a.magnitude||-99));
+  const item=items[0],many=group.length>1;
+  const anchor=group.find(({event})=>event===item);
+  const lon=anchor.longitude,lat=item.latitude;
   const key=JSON.stringify(group.map(({event})=>event.id).sort());
   let entry=markers.get(key);
   if(entry&&Math.abs(lon-entry.longitude)>180){entry.marker.remove();entry=null;}
@@ -197,8 +200,7 @@ function showEvents(){
   }else entry.marker.setLngLat([lon,lat]);
   entry.longitude=lon;
   const {el}=entry;
-  const items=group.map(({event})=>event).sort((a,b)=>(b.magnitude||-99)-(a.magnitude||-99));
-  const top=items[0];
+  const top=item;
   el.className='marker'+(many?' cluster':item.kind==='tsunami'?' tsunami':'');
   el.dataset.tsunamiState=!many&&item.kind==='tsunami'?item.state||'':'';
   el.dataset.level=Number.isFinite(top.magnitude)?top.magnitude>=6?'high':top.magnitude>=5?'medium':'low':'';

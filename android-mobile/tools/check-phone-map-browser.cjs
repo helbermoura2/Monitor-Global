@@ -190,6 +190,18 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.locator('#event-sheet-title').press('Escape');
   assert.equal(await page.locator('#event-sheet').isVisible(),false);
   await page.setViewportSize({width:412,height:740});
+  // Markers stay fixed to their epicenter: panning must not regroup/drift them.
+  await page.evaluate(()=>{
+   MonitorMap.setEvents([
+    {id:'pan-a',kind:'earthquake',title:'Sismo A',longitude:-46.6,latitude:-23.5,magnitude:5.1,countryCode:'BR'},
+    {id:'pan-b',kind:'earthquake',title:'Sismo B',longitude:-46.1,latitude:-23.5,magnitude:5.2,countryCode:'BR'}
+   ]);
+  });
+  assert.equal(await page.locator('.marker').count(),2);
+  await page.mouse.move(206,370);await page.mouse.down();await page.mouse.move(120,370,{steps:8});await page.mouse.up();
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator('.marker').count(),2,'pan não reagrupa marcadores');
+  assert.equal(await page.locator('.marker.cluster').count(),0,'sem cluster por célula de tela');
   await page.locator('.argos-map-filters summary').click();
   assert.equal(await page.locator('#map-plates').isChecked(),false,'placas desligadas por padrão');
   await page.locator('#map-plates').check();

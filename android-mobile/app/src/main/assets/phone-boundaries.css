@@ -125,3 +125,5 @@ html[data-satellite-auto=off] body > .brazil-satellite-control details[open] ~ a
 .marker[data-level=high]{background:#e5484d;color:#fff}
 .marker.cluster{width:30px;min-width:30px;min-height:30px;height:30px;border-radius:50%;background:#123f59;color:#e6feff;font-size:13px;padding:0}
 .marker.tsunami{width:22px;min-width:22px;min-height:22px;height:22px;background:#38bdf8}
+
+.maplibregl-marker{transition:none!important;animation:none!important}
