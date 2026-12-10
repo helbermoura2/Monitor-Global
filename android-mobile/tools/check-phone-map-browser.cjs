@@ -245,14 +245,20 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   assert.equal(await page.locator('.marker').count(),0,'sem marcadores DOM');
   const panBefore=await rendered('M5,1');
   assertEpicenter(panBefore,-46.6,-23.5);
-  await page.mouse.move(206,370);await page.mouse.down();await page.mouse.move(120,370,{steps:8});await page.mouse.up();
+  // Pan right, not left: the zoom-in below doubles the feature's offset
+  // from the screen center, so panning left first (x ~75) pushed M5,1
+  // off-screen after zoom (x ~-56) and waitRendered timed out waiting
+  // for a feature that could never be in the viewport (run #612).
+  // Panning right keeps it on screen through the zoom (x ~161 -> ~247
+  // -> ~288), so the anchoring assertions below stay meaningful.
+  await page.mouse.move(120,370);await page.mouse.down();await page.mouse.move(206,370,{steps:8});await page.mouse.up();
   await page.waitForFunction(initialX=>{
    const feature=MonitorMap.inspect()?.features.find(f=>f.label==='M5,1'&&f.layer==='argos-events-circle');
-   return feature&&feature.x<initialX-50;
+   return feature&&feature.x>initialX+50;
   },panBefore.x,{timeout:RENDER_TIMEOUT});
   const panAfter=await rendered('M5,1');
   assertEpicenter(panAfter,-46.6,-23.5,'geometria continua no epicentro após pan');
-  assert.ok(panAfter.x<panBefore.x-50,'ponto projetado acompanha a geografia no pan');
+  assert.ok(panAfter.x>panBefore.x+50,'ponto projetado acompanha a geografia no pan');
   await page.mouse.click(panAfter.x,panAfter.y);
   await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:RENDER_TIMEOUT});
   await page.locator('#event-sheet-close').click();
