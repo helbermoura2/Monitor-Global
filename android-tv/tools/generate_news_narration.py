@@ -274,11 +274,17 @@ def resample_filter(encoder, sample_rate):
 
 def encode(encoder, source, path, fragment):
     if fragment:
-        audio_filter = ("loudnorm=I=-18:TP=-2:LRA=7,"
-            "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,"
+        # Trim BEFORE loudnorm: normalizing first raised the fragment
+        # tails (Kokoro decay/murmur, heard by the owner as little "ne"
+        # sounds in the pauses) above the old -50dB threshold, so almost
+        # nothing was cut and joins carried 0.3-0.9s of dead air. The
+        # sample-domain trim in generate_dora does the precise cut; this
+        # tighter -42dB pass is the safety net.
+        audio_filter = ("silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.01,"
             "areverse,"
-            "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,"
+            "silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.01,"
             "areverse,"
+            "loudnorm=I=-18:TP=-2:LRA=7,"
             + resample_filter(encoder, FRAGMENT_SAMPLE_RATE))
         bitrate = FRAGMENT_BITRATE
         sample_rate = FRAGMENT_SAMPLE_RATE
@@ -297,6 +303,39 @@ def write_wav(path, samples, sample_rate):
         wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(sample_rate)
         wav.writeframes(frames)
 
+def trim_fragment(samples, sample_rate):
+    """Cut Kokoro edge silence and the audible tail murmur.
+
+    Measured on all 271 fragments: median leading silence 40ms and
+    trailing decay 99ms below -40dBFS, with the last 250ms still at
+    -23..-35dB (final-syllable decay the owner hears as "ne" in the
+    pauses). Keep only 10ms before and 25ms after the -42dBFS speech
+    span, then fade the last 40ms out so the decay cannot murmur into
+    the join. The -42dB span keeps final consonants (tres/seis/raios
+    sibilance sits well above it); the pads keep the attack intact.
+    """
+    import math
+    frame = max(1, int(sample_rate * 0.005))
+    count = len(samples) // frame
+    if count < 4:
+        return samples
+    levels = []
+    for i in range(count):
+        chunk = samples[i * frame:(i + 1) * frame]
+        rms = math.sqrt(sum(float(x) * float(x) for x in chunk) / frame)
+        levels.append(20 * math.log10(rms + 1e-9))
+    speech = [i for i, level in enumerate(levels) if level > -42]
+    if not speech:
+        return samples
+    start = max(0, speech[0] * frame - int(sample_rate * 0.010))
+    end = min(len(samples), (speech[-1] + 1) * frame + int(sample_rate * 0.025))
+    trimmed = list(samples[start:end])
+    fade = min(len(trimmed), int(sample_rate * 0.040))
+    for i in range(fade):
+        gain = 0.5 * (1 + math.cos(math.pi * i / fade))
+        trimmed[len(trimmed) - fade + i] *= gain
+    return trimmed
+
 def generate_dora(out, root, encoder):
     """Summary fragments in Dora's voice; raises on any failure so the
     build fails instead of publishing a substitute voice."""
@@ -308,7 +347,7 @@ def generate_dora(out, root, encoder):
     for name, phrase in FRAGMENTS.items():
         samples, sample_rate = kokoro.create(phrase, voice="pf_dora", speed=1.0, lang="pt-br")
         source = root / "source.wav"
-        write_wav(source, samples, sample_rate)
+        write_wav(source, trim_fragment(samples, sample_rate), sample_rate)
         encode(encoder, source, out / "dora" / (name + ".mp3"), True)
     print("Summary fragments: Dora (Kokoro pf_dora)", flush=True)
 

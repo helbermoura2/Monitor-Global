@@ -440,8 +440,8 @@ final class TvNarration {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;final String voice;
   final int priority;final java.util.List<String> summary;int index;
   final long expires;
-  MediaPlayer player;
-  boolean initialized,closed,spoken,summaryClip;
+  MediaPlayer player,nextPlayer;
+  boolean initialized,closed,spoken,summaryClip,nextPrepared;
   final Runnable trySpeak=this::speak,timeout=()->{status("Prazo de reprodução excedido.");close();};
   Session(Context c,Object owner,String text,boolean preview,int priority,java.util.List<String> summary){this.c=c;this.owner=owner;this.text=text;this.preview=preview;this.priority=priority;this.summary=summary;voice=TvNarration.voice(c);audio=c.getSystemService(AudioManager.class);expires=SystemClock.uptimeMillis()+(summary.isEmpty()?13000:40000);}
   void status(String message){Prefs.get(c).edit().putString("narrationStatus",message).apply();}
@@ -469,9 +469,37 @@ final class TvNarration {
     if(index<summary.size())next();else{status("Não foi possível abrir o áudio integrado.");close();}
    }
   }
+  // Pre-prepare the next summary fragment while the current clip plays:
+  // resetting + prepareAsync per fragment left 0.3-0.9s of dead air
+  // between fragments on the TV, however tight the audio edges were.
+  void prepareNext(){
+   if(closed||nextPlayer!=null||index>=summary.size())return;
+   String fragment=summary.get(index);
+   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/dora/"+fragment+".mp3")){
+    MediaPlayer upcoming=new MediaPlayer();
+    upcoming.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+    upcoming.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
+    nextPrepared=false;
+    upcoming.setOnPreparedListener(mp->{if(closed)return;if(mp==nextPlayer)nextPrepared=true;else if(mp==player){initialized=true;MAIN.postDelayed(trySpeak,15);}});
+    upcoming.setOnCompletionListener(mp->{if(closed||mp!=player)return;next();});
+    upcoming.setOnErrorListener((mp,what,extra)->{if(mp==nextPlayer){try{mp.release();}catch(RuntimeException ignored){}nextPlayer=null;nextPrepared=false;}else if(!closed){status("Falha na reprodução de mídia: "+what+"/"+extra);close();}return true;});
+    nextPlayer=upcoming;
+    upcoming.prepareAsync();
+   }catch(Exception unavailable){
+    // Skip a missing fragment without silencing the rest of the summary.
+    index++;prepareNext();
+   }
+  }
   void next(){
    if(closed)return;
-   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+fragment+".mp3",50);}
+   if(nextPlayer!=null){
+    if(player!=null){try{player.release();}catch(RuntimeException ignored){}}
+    player=nextPlayer;nextPlayer=null;index++;summaryClip=true;spoken=false;
+    initialized=nextPrepared;nextPrepared=false;
+    if(initialized)MAIN.postDelayed(trySpeak,15);
+    return;
+   }
+   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+fragment+".mp3",15);}
    else{status("Áudio integrado reproduzido.");close();}
   }
   void speak(){
@@ -486,12 +514,13 @@ final class TvNarration {
     // pitch preserved); the announcer speed only drives the fixed phrase.
     float speed=summaryClip?summarySpeedPercent(c)/100f:speedPercent(c,voice)/100f;
     try{player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
-    spoken=true;player.start();status("Reproduzindo voz integrada.");
+    spoken=true;player.start();status("Reproduzindo voz integrada.");prepareNext();
    }catch(RuntimeException error){status("Falha ao iniciar a reprodução de mídia.");close();}
   }
   void close(){
    if(closed)return;closed=true;MAIN.removeCallbacks(trySpeak);MAIN.removeCallbacks(timeout);
    if(player!=null){try{player.release();}catch(RuntimeException ignored){}player=null;}
+   if(nextPlayer!=null){try{nextPlayer.release();}catch(RuntimeException ignored){}nextPlayer=null;}
    if(active==this)active=null;
   }
  }
