@@ -25,11 +25,13 @@ PHRASES = {
     "market": "Cotações.",
     "summary": "Resumo diário."
 }
-# Dynamic summary fragments, Miro voice only (CC BY-NC-ND, non-commercial;
-# owner chose Miro for the summary): magnitude + place spoken
-# after the fixed category phrase. Ids must match TvNarration.seismicSummary.
+# Dynamic summary fragments, Dora voice only (Kokoro-82M pf_dora, Apache
+# 2.0; owner chose a female Brazilian voice for the summary): the full
+# banner data spoken after the fixed category phrase. Ids must match
+# TvNarration. If the Kokoro download/synthesis fails in CI, the fragments
+# fall back to the Piper Miro/Faber chain so publication never breaks; the
+# build log says which voice was actually generated.
 FRAGMENTS = {
-    "frag_magnitude": "Magnitude",
     "frag_virgula": "vírgula",
     # Civil-defense dynamic summary phenomena (ids match TvNarration.civilSummary).
     "frag_civil_chuva_intensa": "Chuva intensa",
@@ -84,6 +86,24 @@ FRAGMENTS = {
     "frag_cond_nevoeiro": "nevoeiro", "frag_cond_garoa": "garoa",
     "frag_cond_chuva": "chuva", "frag_cond_chuva_forte": "chuva forte",
     "frag_cond_trovoadas": "trovoadas",
+    # Complete summary: depth, civil validity/guidance, weather details,
+    # rain duration, market variation state and daily breakdown.
+    "frag_profundidade": "profundidade de",
+    "frag_quilometros": "quilômetros",
+    "frag_valido_ate": "válido até",
+    "frag_hora": "hora", "frag_horas": "horas",
+    "frag_orient_abrigo": "Abrigue-se em local seguro",
+    "frag_orient_alagamento": "Evite áreas alagadas",
+    "frag_orient_arvores": "Evite árvores e postes",
+    "frag_orient_calor": "Hidrate-se e evite o sol",
+    "frag_sensacao": "sensação de",
+    "frag_umidade": "umidade de",
+    "frag_vento": "vento de",
+    "frag_duracao_estimada": "duração estimada de",
+    "frag_sem_variacao": "sem variação",
+    "frag_variacao_indisponivel": "variação indisponível",
+    "frag_magnitude_cinco": "de magnitude cinco",
+    "frag_magnitude_quatro": "de magnitude quatro",
     **{f"frag_n{i}": word for i, word in [
         (11, "onze"), (12, "doze"), (13, "treze"), (14, "quatorze"),
         (15, "quinze"), (16, "dezesseis"), (17, "dezessete"),
@@ -121,6 +141,19 @@ FRAGMENTS = {
         "pr": "Porto Rico", "ht": "Haiti", "is": "Islândia", "al": "Albânia",
         "hr": "Croácia", "ro": "Romênia", "ua": "Ucrânia"}.items()},
 }
+# Composite fragments: frequent joins synthesized as one natural phrase
+# instead of word-by-word splices (owner: summary sounded robotic, e.g.
+# "tres"/"oito" as isolated utterances). Magnitude whole part, decimal
+# tenth and compound numbers 21-79 (temperature, ETA, speed, percent,
+# cents) each become a single clip; rarer joins keep the base fragments.
+_WORDS = {0: "zero", 1: "um", 2: "dois", 3: "três", 4: "quatro", 5: "cinco",
+          6: "seis", 7: "sete", 8: "oito", 9: "nove", 10: "dez",
+          20: "vinte", 30: "trinta", 40: "quarenta", 50: "cinquenta",
+          60: "sessenta", 70: "setenta", 80: "oitenta", 90: "noventa"}
+FRAGMENTS.update({f"frag_mag_n{i}": f"magnitude {_WORDS[i]}" for i in range(11)})
+FRAGMENTS.update({f"frag_virgula_n{i}": f"vírgula {_WORDS[i]}" for i in range(10)})
+FRAGMENTS.update({f"frag_num_{n}": f"{_WORDS[n // 10 * 10]} e {_WORDS[n % 10]}"
+                  for n in range(21, 80) if n % 10})
 # Each voice lists candidate sources in preference order. The Razo upstream
 # repo (Lucasllfs/Razo-piper-voice) was disabled on Hugging Face (downloads
 # return HTTP 401 even though the repo is public and not gated), so the
@@ -139,6 +172,13 @@ MODELS = {
         ("https://huggingface.co/rhasspy/piper-voices/resolve/3aa81dc90fa03bbac332095ba85e1f705d495d13/pt/pt_BR/faber/medium/", "pt_BR-faber-medium.onnx", "pt_BR-faber-medium.onnx.json"),
     ],
 }
+# Dora (Kokoro-82M, pf_dora, Apache 2.0): model + voices downloaded at
+# build time only; nothing of the model is packaged in the APK.
+KOKORO_BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+KOKORO_MODEL = ("kokoro-v1.0.int8.onnx", 120 * 1024 * 1024)
+KOKORO_VOICES = ("voices-v1.0.bin", 40 * 1024 * 1024)
+FRAGMENT_BITRATE = "24k"  # Dora speaks longer clips; 271 fragments at 32k would pass 1 MiB
+
 PACK = pathlib.Path(__file__).resolve().parents[1] / "voices" / "argos-thiago-21-frases.zip"
 
 PATCH = PACK.with_name("argos-thiago-tsunami-7.zip")
@@ -203,13 +243,52 @@ def fetch_model(key, candidates, root):
             print(f"Voice {key}: source failed, trying next: {error}", flush=True)
     raise RuntimeError(f"All sources failed for voice {key}: " + " | ".join(errors))
 
+def encode(encoder, source, path, fragment):
+    if fragment:
+        audio_filter = ("loudnorm=I=-18:TP=-2:LRA=7,"
+            "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,"
+            "areverse,"
+            "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,"
+            "areverse")
+        bitrate = FRAGMENT_BITRATE
+        sample_rate = "24000"
+    else:
+        audio_filter = "loudnorm=I=-18:TP=-2:LRA=7"
+        bitrate = "64k"
+        sample_rate = "48000"
+    subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(source), "-af", audio_filter, "-ar", sample_rate, "-ac", "1", "-c:a", "libmp3lame", "-b:a", bitrate, str(path)], check=True, timeout=30)
+    if not 1000 <= path.stat().st_size <= 180000:
+        raise RuntimeError("Invalid clip: " + str(path))
+
+def write_wav(path, samples, sample_rate):
+    import struct
+    frames = b"".join(struct.pack("<h", max(-32768, min(32767, int(x * 32767)))) for x in samples)
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(sample_rate)
+        wav.writeframes(frames)
+
+def generate_dora(out, root, encoder):
+    """Summary fragments in Dora's voice; raises on any failure so the
+    caller can fall back to Piper instead of breaking the publication."""
+    from kokoro_onnx import Kokoro
+    model = root / KOKORO_MODEL[0]; voices = root / KOKORO_VOICES[0]
+    fetch(KOKORO_BASE + KOKORO_MODEL[0], model, KOKORO_MODEL[1])
+    fetch(KOKORO_BASE + KOKORO_VOICES[0], voices, KOKORO_VOICES[1])
+    kokoro = Kokoro(str(model), str(voices))
+    for name, phrase in FRAGMENTS.items():
+        samples, sample_rate = kokoro.create(phrase, voice="pf_dora", speed=1.0, lang="pt-br")
+        source = root / "source.wav"
+        write_wav(source, samples, sample_rate)
+        encode(encoder, source, out / "dora" / (name + ".mp3"), True)
+    print("Summary fragments: Dora (Kokoro pf_dora)", flush=True)
+
 def generate(out):
     from piper import PiperVoice, SynthesisConfig
     import imageio_ffmpeg
     encoder = imageio_ffmpeg.get_ffmpeg_exe()
     if out.exists():
         shutil.rmtree(out)
-    for key in ("thiago", *MODELS):
+    for key in ("thiago", *MODELS, "dora"):
         (out / key).mkdir(parents=True, exist_ok=True)
     import_thiago(out)
     with tempfile.TemporaryDirectory(prefix="argos-voice-") as tmp:
@@ -218,37 +297,33 @@ def generate(out):
             model, config = fetch_model(key, candidates, root)
             voice = PiperVoice.load(str(model), config_path=str(config))
             clips = dict(PHRASES)
-            if key == "miro":
-                clips.update(FRAGMENTS)
             for name, phrase in clips.items():
                 source = root / "source.wav"
                 path = out / key / (name + ".mp3")
                 with wave.open(str(source), "wb") as wav:
                     voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=1.0))
-                # Fragments: trim edge silences (Piper pads ~0.25s at the start
-                # and ~0.18s at the end of every clip; with 168 fragments that
-                # alone was ~42% of the audio) and encode at 32 kbps mono.
-                # Measured with the Faber voice: 1,115,472 bytes at
-                # 48 kbps untrimmed (over the 1 MiB cap) -> 498,240 bytes
-                # trimmed at 32 kbps, keeping the full speech span.
-                if name.startswith("frag_"):
-                    audio_filter = ("loudnorm=I=-18:TP=-2:LRA=7,"
-                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03,"
-                        "areverse,"
-                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03,"
-                        "areverse")
-                    bitrate = "32k"
-                else:
-                    audio_filter = "loudnorm=I=-18:TP=-2:LRA=7"
-                    bitrate = "64k"
-                subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(source), "-af", audio_filter, "-ar", "48000", "-ac", "1", "-c:a", "libmp3lame", "-b:a", bitrate, str(path)], check=True, timeout=30)
-                if not 1000 <= path.stat().st_size <= 180000:
-                    raise RuntimeError("Invalid clip: " + key + "/" + name)
+                encode(encoder, source, path, False)
             del voice
+        # Summary fragments: Dora (Kokoro) preferred; Piper fallback keeps
+        # the publication alive if the Kokoro download/synthesis fails.
+        try:
+            generate_dora(out, root, encoder)
+        except Exception as error:
+            print(f"Dora/Kokoro failed, falling back to Piper summary voice: {error}", flush=True)
+            from piper import PiperVoice, SynthesisConfig
+            model, config = fetch_model("miro", MODELS["miro"], root)
+            voice = PiperVoice.load(str(model), config_path=str(config))
+            for name, phrase in FRAGMENTS.items():
+                source = root / "source.wav"
+                with wave.open(str(source), "wb") as wav:
+                    voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=0.88))
+                encode(encoder, source, out / "dora" / (name + ".mp3"), True)
+            del voice
+            print("Summary fragments: Piper fallback (not Dora)", flush=True)
     for path in sorted(out.glob("*/*.mp3")):
         print(path.relative_to(out), path.stat().st_size, flush=True)
     fixed = sum(p.stat().st_size for p in out.glob("*/*.mp3") if not p.name.startswith("frag_"))
-    fragments = sum(p.stat().st_size for p in out.glob("miro/frag_*.mp3"))
+    fragments = sum(p.stat().st_size for p in out.glob("dora/frag_*.mp3"))
     if fixed > 3 * 1024 * 1024:
         raise RuntimeError("Fixed narration package above 3 MiB")
     if fragments > 1024 * 1024:
@@ -264,5 +339,5 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory(prefix="argos-piper-env-") as tmp:
             subprocess.run([sys.executable, "-m", "venv", tmp], check=True, timeout=120)
             python = pathlib.Path(tmp) / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-            subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "piper-tts==1.3.0", "imageio-ffmpeg==0.6.0"], check=True, timeout=240)
-            subprocess.run([str(python), __file__, str(out), "--generate"], check=True, timeout=900)
+            subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "piper-tts==1.3.0", "imageio-ffmpeg==0.6.0", "kokoro-onnx==0.6.1"], check=True, timeout=240)
+            subprocess.run([str(python), __file__, str(out), "--generate"], check=True, timeout=1800)

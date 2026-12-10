@@ -25,7 +25,7 @@ final class TvNarration {
  static boolean summaryEnabled(Context c){return Prefs.get(c).getBoolean(SUMMARY_PREF,true);}
  private static final java.util.Set<String> SUMMARY_COUNTRIES=new java.util.HashSet<>(java.util.Arrays.asList("CL","PE","AR","BO","CO","EC","VE","MX","US","CA","JP","ID","PH","TR","GR","IT","ES","PT","NZ","PG","SB","VU","FJ","TO","IN","NP","PK","AF","IR","IQ","RU","CN","TW","MM","TH","GT","CR","PA","DO","PR","HT","IS","AL","HR","RO","UA"));
  /**
-  * Dynamic spoken summary fragments (Miro voice, generated at build time),
+  * Dynamic spoken summary fragments (Dora voice, Kokoro pf_dora, generated at build time),
   * played after the fixed category phrase: magnitude and place when a
   * fragment exists for it. Empty when there is no fixed phrase to follow.
   */
@@ -38,7 +38,7 @@ final class TvNarration {
   if(!Double.isFinite(a.magnitude)||a.magnitude<0||a.magnitude>=11)return out;
   int whole=(int)Math.floor(a.magnitude),tenth=(int)Math.round((a.magnitude-whole)*10);
   if(tenth==10){whole++;tenth=0;}
-  out.add("frag_magnitude");out.add("frag_n"+whole);out.add("frag_virgula");out.add("frag_n"+tenth);
+  out.add("frag_mag_n"+whole);out.add("frag_virgula_n"+tenth);
   String place=null;
   if("BR".equalsIgnoreCase(a.countryCode)||"USGS_BR".equalsIgnoreCase(a.catalog)||"USP".equalsIgnoreCase(a.catalog)){
    try{BrazilGeoStates geo=BrazilGeoStates.load(c);BrazilGeoStates.State s=geo==null?null:geo.fromCoordinates(a.originLongitude,a.originLatitude);if(s!=null)place="frag_uf_"+s.uf.toLowerCase(java.util.Locale.ROOT);}catch(RuntimeException ignored){}
@@ -46,6 +46,10 @@ final class TvNarration {
    place="frag_pais_"+a.countryCode.toLowerCase(java.util.Locale.ROOT);
   }
   if(place!=null)out.add(place);
+  // Depth is on the banner; speak it when the catalog reported it.
+  if(Double.isFinite(a.depth)&&a.depth>=0&&a.depth<=700){
+   out.add("frag_profundidade");numberFragments(out,(int)Math.round(a.depth));out.add("frag_quilometros");
+  }
   return out;
  }
  static final String[] VOICES={"thiago","miro","razo"};
@@ -118,14 +122,27 @@ final class TvNarration {
   if(notice==null||demo||phrase==null||phrase.isEmpty())return out;
   if(!"Severe".equalsIgnoreCase(notice.severity)&&!"Extreme".equalsIgnoreCase(notice.severity))return out;
   String message=normalize(notice.message);
-  String phenomenon=null;int best=Integer.MAX_VALUE;
+  // Interpret everything the notice says: every phenomenon mentioned, in
+  // the order it appears (not only the first), then place, validity and
+  // the main guidance when the text carries it. Nothing is invented: a
+  // datum that did not come in the notice is simply not spoken.
+  java.util.List<int[]> found=new java.util.ArrayList<>();
+  java.util.List<String> phenomena=new java.util.ArrayList<>();
   for(String[] entry:CIVIL_PHENOMENA){
+   int best=Integer.MAX_VALUE;
    for(int i=0;i<entry.length-1;i++){
     int at=message.indexOf(entry[i]);
-    if(at>=0&&at<best){best=at;phenomenon=entry[entry.length-1];}
+    if(at>=0&&at<best)best=at;
    }
+   if(best!=Integer.MAX_VALUE){found.add(new int[]{best,phenomena.size()});phenomena.add(entry[entry.length-1]);}
   }
-  if(phenomenon!=null)out.add(phenomenon);
+  found.sort(java.util.Comparator.comparingInt(a->a[0]));
+  int spoken=0;
+  for(int[] hit:found){
+   if(spoken>=4)break;
+   if(spoken>0&&spoken==Math.min(found.size(),4)-1)out.add("frag_e");
+   out.add(phenomena.get(hit[1]));spoken++;
+  }
   String placeText=normalize((notice.area==null?"":notice.area)+" "+(notice.issuer==null?"":notice.issuer));
   for(String[] state:CIVIL_STATES){
    // Word-boundary-ish match so "para" does not fire inside other words.
@@ -133,6 +150,20 @@ final class TvNarration {
     out.add("frag_uf_"+state[1]);break;
    }
   }
+  // Validity: only a plausible expiry window is spoken, in Brasilia time.
+  if(notice.expires>946684800000L&&notice.expires>notice.sent&&notice.expires-notice.sent<=48L*3600000L){
+   java.time.ZonedDateTime until=java.time.Instant.ofEpochMilli(notice.expires)
+    .atZone(java.time.ZoneId.of("America/Sao_Paulo"));
+   out.add("frag_valido_ate");numberFragments(out,until.getHour());
+   out.add(until.getHour()==1?"frag_hora":"frag_horas");
+   if(until.getMinute()>0){out.add("frag_e");numberFragments(out,until.getMinute());out.add("frag_minutos");}
+  }
+  // Main guidance, only when the notice itself says it (max two).
+  int guidance=0;
+  if(message.contains("abrigue")||message.contains("local seguro")){out.add("frag_orient_abrigo");guidance++;}
+  if(guidance<2&&(message.contains("evite areas alagadas")||message.contains("nao atravesse")||message.contains("enxurrada"))){out.add("frag_orient_alagamento");guidance++;}
+  if(guidance<2&&(message.contains("arvores")||message.contains("postes"))&&(message.contains("evite")||message.contains("afaste"))){out.add("frag_orient_arvores");guidance++;}
+  if(guidance<2&&(message.contains("hidrate")||message.contains("beba agua")||message.contains("evite o sol")))out.add("frag_orient_calor");
   return out;
  }
 
@@ -147,6 +178,9 @@ final class TvNarration {
    return;
   }
   if(n<20){out.add("frag_n"+n);return;}
+  // Compound numbers 21-79 are single composite clips ("quarenta e dois"
+  // spoken as one phrase), not three spliced words.
+  if(n<80&&n%10>0){out.add("frag_num_"+n);return;}
   out.add("frag_n"+(n/10*10));
   if(n%10>0){out.add("frag_e");out.add("frag_n"+(n%10));}
  }
@@ -236,7 +270,21 @@ final class TvNarration {
    case "Thunderstorms":case "StrongStorms":case "ScatteredThunderstorms":case "IsolatedThunderstorms":out.add("frag_cond_trovoadas");break;
    default:break;
   }
+  // The banner also shows feels-like, humidity and wind: speak them too.
+  Integer feels=intValue(weather.feelsValue,-30,60);
+  if(feels!=null){out.add("frag_sensacao");if(feels<0)out.add("frag_menos");numberFragments(out,Math.abs(feels));out.add("frag_graus");}
+  Integer humidity=intValue(weather.humidityValue,0,100);
+  if(humidity!=null){out.add("frag_umidade");numberFragments(out,humidity);out.add("frag_por_cento");}
+  Integer wind=intValue(weather.windValue,0,200);
+  if(wind!=null){out.add("frag_vento");numberFragments(out,wind);out.add("frag_km_hora");}
   return out;
+ }
+ private static Integer intValue(String value,int min,int max){
+  if(value==null)return null;
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("(-?\\d+)").matcher(value);
+  if(!m.find())return null;
+  int n=Integer.parseInt(m.group(1));
+  return n>=min&&n<=max?n:null;
  }
  /** Minute-rain banner (Liberdade): state/intensity or arrival estimate. */
  static java.util.List<String> rainSummary(RainForecast.Summary rain,boolean demo,String phrase){
@@ -248,12 +296,12 @@ final class TvNarration {
    else if(level.equals("forte"))out.add("frag_chuva_forte_agora");
    else if(level.equals("muito forte"))out.add("frag_chuva_muito_forte");
    else out.add("frag_chuva_agora");
-   out.add("frag_uf_sp");return out;
+   addRainDuration(out,rain);out.add("frag_uf_sp");return out;
   }
   if("soon".equals(rain.state)){
    out.add("frag_chuva_prevista");
    if(rain.arrivalMinutes>0&&rain.arrivalMinutes<=60){out.add("frag_em");numberFragments(out,rain.arrivalMinutes);out.add("frag_minutos");}
-   out.add("frag_uf_sp");return out;
+   addRainDuration(out,rain);out.add("frag_uf_sp");return out;
   }
   if("dry".equals(rain.state)){out.add("frag_sem_chuva");out.add("frag_uf_sp");return out;}
   if("evidence".equals(rain.state)){
@@ -261,6 +309,11 @@ final class TvNarration {
    out.add("frag_uf_sp");return out;
   }
   return new java.util.ArrayList<>();
+ }
+ private static void addRainDuration(java.util.List<String> out,RainForecast.Summary rain){
+  if(rain.durationMinutes>0&&rain.durationMinutes<=180){
+   out.add("frag_duracao_estimada");numberFragments(out,rain.durationMinutes);out.add("frag_minutos");
+  }
  }
  /** Daily forecast brief: min/max parsed from the exact banner text. */
  static java.util.List<String> forecastSummary(String title,String detail,String phrase){
@@ -278,23 +331,28 @@ final class TvNarration {
   out.add("frag_graus");
   String text=normalize(detail);
   if(text.contains("tempestade"))out.add("frag_civil_tempestade");
-  else{
-   java.util.regex.Matcher chance=java.util.regex.Pattern.compile("(\\d{1,3})%").matcher(detail);
-   if(chance.find()){int pct=Integer.parseInt(chance.group(1));if(pct>=30&&pct<=100){out.add("frag_chance_chuva");numberFragments(out,pct);out.add("frag_por_cento");}}
-  }
+  else if(text.contains("chuva"))out.add("frag_cond_chuva");
+  else if(text.contains("nublado"))out.add("frag_cond_nublado");
+  else if(text.contains("ensolarado")||text.contains("ceu limpo"))out.add("frag_cond_ceu_limpo");
+  java.util.regex.Matcher chance=java.util.regex.Pattern.compile("(\\d{1,3})%").matcher(detail);
+  if(chance.find()){int pct=Integer.parseInt(chance.group(1));if(pct>=10&&pct<=100){out.add("frag_chance_chuva");numberFragments(out,pct);out.add("frag_por_cento");}}
   return out;
  }
- /** Market: dollar first (else Brent), value + variation when known. */
+ /** Market: Brent and dollar, in banner order, each value + variation. */
  static java.util.List<String> marketSummary(BrentQuote brent,DollarQuote dollar,boolean demo,String phrase){
   java.util.List<String> out=base(phrase,demo);if(out==null)return new java.util.ArrayList<>();
-  Double percent=null;
-  if(dollar!=null&&Double.isFinite(dollar.price)){out.add("frag_dolar");decimalFragments(out,dollar.price);percent=dollar.percent;}
-  else if(brent!=null&&Double.isFinite(brent.price)){out.add("frag_brent");decimalFragments(out,brent.price);percent=brent.percent;}
-  else return new java.util.ArrayList<>();
-  if(percent!=null&&Double.isFinite(percent)&&Math.abs(percent)>=0.01&&Math.abs(percent)<=50){
-   out.add(percent>0?"frag_alta":"frag_baixa");decimalFragments(out,Math.abs(percent));out.add("frag_por_cento");
-  }
+  // The banner shows both columns; the summary must interpret both, not
+  // only the dollar. A missing quote is skipped, never invented.
+  if(brent!=null&&Double.isFinite(brent.price))quoteFragments(out,"frag_brent",brent.price,brent.percent);
+  if(dollar!=null&&Double.isFinite(dollar.price))quoteFragments(out,"frag_dolar",dollar.price,dollar.percent);
   return out;
+ }
+ private static void quoteFragments(java.util.List<String> out,String name,double price,Double percent){
+  out.add(name);decimalFragments(out,price);
+  if(percent==null||!Double.isFinite(percent)){out.add("frag_variacao_indisponivel");return;}
+  if(Math.abs(percent)<0.01){out.add("frag_sem_variacao");return;}
+  if(Math.abs(percent)>50)return;
+  out.add(percent>0?"frag_alta":"frag_baixa");decimalFragments(out,Math.abs(percent));out.add("frag_por_cento");
  }
  /** Daily seismic summary: full-day total (and M6+ count) or listed events. */
  static java.util.List<String> dailySummary(java.util.List<Alert> alerts,DailySeismicTotals totals,String phrase){
@@ -304,6 +362,8 @@ final class TvNarration {
    else numberFragments(out,totals.total);
    out.add("frag_sismos_dia");
    if(totals.m6>0){numberFragments(out,Math.min(totals.m6,999));out.add("frag_magnitude_seis_mais");}
+   if(totals.m5>0){numberFragments(out,Math.min(totals.m5,999));out.add("frag_magnitude_cinco");}
+   if(totals.m4>0){numberFragments(out,Math.min(totals.m4,999));out.add("frag_magnitude_quatro");}
    return out;
   }
   if(alerts==null||alerts.isEmpty())return new java.util.ArrayList<>();
@@ -313,7 +373,7 @@ final class TvNarration {
   if(Double.isFinite(best)&&best>=0&&best<11){
    int whole=(int)Math.floor(best),tenth=(int)Math.round((best-whole)*10);
    if(tenth==10){whole++;tenth=0;}
-   out.add("frag_maior_magnitude");out.add("frag_n"+whole);out.add("frag_virgula");out.add("frag_n"+tenth);
+   out.add("frag_maior_magnitude");out.add("frag_n"+whole);out.add("frag_virgula_n"+tenth);
   }
   return out;
  }
@@ -371,14 +431,14 @@ final class TvNarration {
    default:return "";
   }
  }
- static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken||s.player==null||!s.voice.equals(voice(c)))return;try{float level=volume(c,s.voice)/100f;s.player.setVolume(level,level);s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speedPercent(c,s.voice)/100f).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
+ static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken||s.player==null||!s.voice.equals(voice(c)))return;try{float level=volume(c,s.voice)/100f;s.player.setVolume(level,level);float speed=s.summaryClip?1f:speedPercent(c,s.voice)/100f;s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
  static void interruptPlaying(){if(active!=null&&active.spoken)active.close();}
  private static final class Session {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;final String voice;
   final int priority;final java.util.List<String> summary;int index;
   final long expires;
   MediaPlayer player;
-  boolean initialized,closed,spoken;
+  boolean initialized,closed,spoken,summaryClip;
   final Runnable trySpeak=this::speak,timeout=()->{status("Prazo de reprodução excedido.");close();};
   Session(Context c,Object owner,String text,boolean preview,int priority,java.util.List<String> summary){this.c=c;this.owner=owner;this.text=text;this.preview=preview;this.priority=priority;this.summary=summary;voice=TvNarration.voice(c);audio=c.getSystemService(AudioManager.class);expires=SystemClock.uptimeMillis()+(summary.isEmpty()?13000:40000);}
   void status(String message){Prefs.get(c).edit().putString("narrationStatus",message).apply();}
@@ -408,7 +468,7 @@ final class TvNarration {
   }
   void next(){
    if(closed)return;
-   if(index<summary.size()){String fragment=summary.get(index++);prepareAsset("narration/miro/"+fragment+".mp3",120);}
+   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+fragment+".mp3",30);}
    else{status("Áudio integrado reproduzido.");close();}
   }
   void speak(){
@@ -419,7 +479,10 @@ final class TvNarration {
     // TV to lower whatever the user is watching while the voice plays.
     // The clip is short; it mixes over the stream at its own level instead.
     float level=TvNarration.volume(c,voice)/100f;player.setVolume(level,level);
-    try{player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speedPercent(c,voice)/100f).setPitch(1f));}catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
+    // Summary fragments play at natural 1.0x; the announcer speed setting
+    // (default 0.90x) stretched them into robotic word-by-word speech.
+    float speed=summaryClip?1f:speedPercent(c,voice)/100f;
+    try{player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
     spoken=true;player.start();status("Reproduzindo voz integrada.");
    }catch(RuntimeException error){status("Falha ao iniciar a reprodução de mídia.");close();}
   }
