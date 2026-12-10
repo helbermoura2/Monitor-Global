@@ -68,14 +68,19 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   assert.ok(state.canvasWidth>0&&state.canvasHeight>0);assert.ok(state.webgl2,'canvas possui contexto WebGL2 real');assert.ok(state.controls>0);assert.ok(tiles>0,'raster solicita e decodifica os tiles locais');assert.match(state.attribution,/Esri/);
   // Native event layers: assert on rendered features (geometry + projected
   // point + magnitude label), never on DOM marker positions.
+  // CI renders WebGL in software (SwiftShader): a frame can take far
+  // longer than on a phone, so every render-dependent wait gets the
+  // same generous budget and waits on the condition itself, never on
+  // a fixed sleep. Assertions are unchanged.
+  const RENDER_TIMEOUT=15000;
   const inspect=()=>page.evaluate(()=>MonitorMap.inspect());
   async function waitRendered(label,layer='argos-events-label'){
-   await page.waitForFunction(({label,layer})=>MonitorMap.inspect()?.features.some(f=>f.label===label&&f.layer===layer),{label,layer},{timeout:5000});
+   await page.waitForFunction(({label,layer})=>MonitorMap.inspect()?.features.some(f=>f.label===label&&f.layer===layer&&f.x>=-40&&f.x<=452&&f.y>=-40&&f.y<=780),{label,layer},{timeout:RENDER_TIMEOUT});
   }
   async function rendered(label,layer='argos-events-circle'){
    await waitRendered(label,layer);
    const data=await inspect();
-   return data.features.find(f=>f.label===label&&f.layer===layer&&f.x>=-40&&f.x<=452);
+   return data.features.find(f=>f.label===label&&f.layer===layer&&f.x>=-40&&f.x<=452&&f.y>=-40&&f.y<=780);
   }
   async function clickRendered(label){
    const feature=await rendered(label);
@@ -101,7 +106,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.locator('.brazil-satellite-control input[type=checkbox]').check();
   await page.waitForFunction(()=>document.querySelector('.brazil-satellite-control')?.dataset.ready==='true',null,{timeout:15000});
   await page.screenshot({path:path.join(output,'map-empty.png')});
-  await page.locator('.brazil-satellite-control summary').click({timeout:5000});
+  await page.locator('.brazil-satellite-control summary').click({timeout:RENDER_TIMEOUT});
   assert.equal(await page.locator('.brazil-satellite-control details').getAttribute('open'),'');
   await page.locator('.brazil-satellite-control').getByRole('button',{name:'Brasil',exact:true}).click();
   await page.evaluate(()=>{MonitorMap.pause();MonitorMap.resume();});
@@ -111,7 +116,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await clickRendered('M6,0');
   assert.equal(await page.locator('#event-sheet-title').evaluate(el=>el===document.activeElement),true);
   await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
-  await page.waitForFunction(()=>window.__mapSelected==='map-test',null,{timeout:5000});assert.equal(await page.locator('#event-sheet img').count(),0);assert.equal(await page.evaluate(()=>window.__mapInjected),false);
+  await page.waitForFunction(()=>window.__mapSelected==='map-test',null,{timeout:RENDER_TIMEOUT});assert.equal(await page.locator('#event-sheet img').count(),0);assert.equal(await page.evaluate(()=>window.__mapInjected),false);
   await page.screenshot({path:path.join(output,'map-ready.png')});
   await page.locator('#event-sheet-close').click();
   await page.getByRole('button',{name:'Só mapa',exact:true}).click();
@@ -132,7 +137,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   assert.equal(await page.locator('.admin-boundary-controls:not([open])').count(),1,'limites iniciam recolhidos');
   assert.equal(await page.locator('.argos-map-filters:not([open])').count(),1,'filtros iniciam recolhidos');
   await page.evaluate(()=>MonitorMap.setEvents([{id:'quiet',kind:'tsunami',state:'noThreat',title:'Sem ameaça',longitude:-47,latitude:-15,eventTime:Date.now(),source:'PTWC'}]));
-  await page.waitForFunction(()=>MonitorMap.inspect()?.features.length===0,null,{timeout:5000});assert.equal((await renderedCircles()).length,0,'boletim sem ameaça não recebe marcador');
+  await page.waitForFunction(()=>MonitorMap.inspect()?.features.length===0,null,{timeout:RENDER_TIMEOUT});assert.equal((await renderedCircles()).length,0,'boletim sem ameaça não recebe marcador');
   assert.match(await page.locator('#empty').textContent(),/Nenhum aviso ativo de tsunami/);
   await page.evaluate(()=>{
    MonitorMap.setEvents([
@@ -150,7 +155,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     const features=MonitorMap.inspect()?.features.filter(f=>f.layer==='argos-events-circle'&&f.x>=0&&f.x<=innerWidth)||[];
     const labels=new Set(features.map(f=>f.label));
     return labels.has('M5,5')&&labels.has('M5,6');
-   },null,{timeout:5000});
+   },null,{timeout:RENDER_TIMEOUT});
   }
   await useMapFilterAction('Enquadrar eventos');
   await dateLineMarkersVisible();
@@ -164,13 +169,13 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.waitForFunction(initialX=>{
    const feature=MonitorMap.inspect()?.features.find(f=>f.label==='M5,6'&&f.layer==='argos-events-circle'&&f.x>=0&&f.x<initialX-50);
    return Boolean(feature);
-  },before.x,{timeout:5000});
+  },before.x,{timeout:RENDER_TIMEOUT});
   await useMapFilterAction('Visão mundial');
   await page.waitForFunction(()=>{
    const features=MonitorMap.inspect()?.features.filter(f=>f.layer==='argos-events-circle'&&f.x>=0&&f.x<=innerWidth)||[];
    const west=features.find(f=>f.label==='M5,5'),east=features.find(f=>f.label==='M5,6');
    return west&&east&&Math.abs(west.x-east.x)>innerWidth*.8;
-  },null,{timeout:5000});
+  },null,{timeout:RENDER_TIMEOUT});
   await dateLineMarkersVisible();
   await page.evaluate(()=>{
    // Piso 0 só no Brasil: sem countryCode 'BR' estes M2,1/M2,8 caem na
@@ -241,21 +246,27 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   const panBefore=await rendered('M5,1');
   assertEpicenter(panBefore,-46.6,-23.5);
   await page.mouse.move(206,370);await page.mouse.down();await page.mouse.move(120,370,{steps:8});await page.mouse.up();
-  await page.waitForTimeout(700);
+  await page.waitForFunction(initialX=>{
+   const feature=MonitorMap.inspect()?.features.find(f=>f.label==='M5,1'&&f.layer==='argos-events-circle');
+   return feature&&feature.x<initialX-50;
+  },panBefore.x,{timeout:RENDER_TIMEOUT});
   const panAfter=await rendered('M5,1');
   assertEpicenter(panAfter,-46.6,-23.5,'geometria continua no epicentro após pan');
   assert.ok(panAfter.x<panBefore.x-50,'ponto projetado acompanha a geografia no pan');
   await page.mouse.click(panAfter.x,panAfter.y);
-  await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:5000});
+  await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:RENDER_TIMEOUT});
   await page.locator('#event-sheet-close').click();
   const zoomBefore=await inspect();
-  await page.mouse.move(panAfter.x,panAfter.y);await page.mouse.wheel(0,-700);
-  await page.waitForFunction(z=>MonitorMap.inspect()?.zoom>z+.5,zoomBefore.zoom,{timeout:5000});
-  await page.waitForTimeout(400);
+  // Zoom through the real navigation control: a synthetic wheel event
+  // over the canvas never moved the camera in CI (run #609 timed out
+  // here), while the button is the same path a user taps. Wait for
+  // almost the full +1 step so the click point below is settled.
+  await page.locator('.maplibregl-ctrl-zoom-in').click();
+  await page.waitForFunction(z=>MonitorMap.inspect()?.zoom>z+.9,zoomBefore.zoom,{timeout:RENDER_TIMEOUT});
   const zoomAfter=await rendered('M5,1');
   assertEpicenter(zoomAfter,-46.6,-23.5,'geometria continua no epicentro após zoom');
   await page.mouse.click(zoomAfter.x,zoomAfter.y);
-  await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:5000});
+  await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:RENDER_TIMEOUT});
   await page.locator('#event-sheet-close').click();
   // Collision at world zoom: the larger magnitude label wins the space.
   await page.evaluate(()=>{
@@ -265,15 +276,17 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    ]);
   });
   await useMapFilterAction('Visão mundial');
-  await page.waitForTimeout(700);
-  await waitRendered('M6,5');
+  await page.waitForFunction(()=>{
+   const labels=(MonitorMap.inspect()?.features||[]).filter(f=>f.layer==='argos-events-label').map(f=>f.label);
+   return labels.includes('M6,5')&&!labels.includes('M5,0');
+  },null,{timeout:RENDER_TIMEOUT});
   const worldLabels=(await inspect()).features.filter(f=>f.layer==='argos-events-label').map(f=>f.label);
   assert.ok(worldLabels.includes('M6,5'),'maior magnitude visível em zoom afastado');
   assert.ok(!worldLabels.includes('M5,0'),'colisão esconde a menor em zoom afastado');
   await page.locator('.argos-map-filters summary').click();
   assert.equal(await page.locator('#map-plates').isChecked(),false,'placas desligadas por padrão');
   await page.locator('#map-plates').check();
-  for(let i=0;i<50&&plates===0;i++)await page.waitForTimeout(100);
+  for(let i=0;i<150&&plates===0;i++)await page.waitForTimeout(100);
   assert.ok(plates>0,'camada de placas solicitada ao ligar e servida pela fixture local');assert.deepEqual(unexpected,[],'nenhuma rede fora dos recursos controlados');assert.deepEqual(errors,[],'sem erros JavaScript, CSP ou worker');
   // A missing optional module must leave explicit feedback, rather than silently show only the basemap.
   await page.addInitScript(()=>Object.defineProperty(window,'BrazilSatellite',{get:()=>undefined,set:()=>{},configurable:true}));
