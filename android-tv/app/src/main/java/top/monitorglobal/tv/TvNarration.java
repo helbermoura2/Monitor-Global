@@ -363,9 +363,6 @@ final class TvNarration {
   return phrase==null||phrase.isEmpty()||demo?null:new java.util.ArrayList<>();
  }
  /** Storm/hail/potential: phenomenon + place (city when known). */
- static java.util.List<String> stormSummary(String phenomenon,BrazilGeoStates.State state,String phrase){
-  return stormSummary(phenomenon,stateFragment(state),phrase);
- }
  static java.util.List<String> stormSummary(String phenomenon,String place,String phrase){
   java.util.List<String> out=base(phrase,false);if(out==null)return new java.util.ArrayList<>();
   if(phenomenon!=null)out.add(phenomenon);
