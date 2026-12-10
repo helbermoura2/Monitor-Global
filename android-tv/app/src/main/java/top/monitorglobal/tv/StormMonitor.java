@@ -78,20 +78,30 @@ final class StormMonitor implements AutoCloseable {
   NationalStormClient.Observation selected=null;
   long oldest=Long.MAX_VALUE;
   for(NationalStormClient.Observation point:detections){
-   if(point.kind!=NationalStormClient.Phenomenon.HAIL)continue;
+   // Every observed phenomenon may banner (hail, thunder, lightning).
+   // Previously only METAR hail was selected, so lightning/thunder
+   // observations were fetched and silently discarded.
    long previous=prefs.getLong("stormObservationAt:"+point.state.uf,0);
    if(!point.fresh(now+DURATION)||
     point.end<=prefs.getLong("stormObservationAtSource:"+point.state.uf,0)||!canNotify(now,last,previous))continue;
-   if(selected==null||previous<oldest||previous==oldest&&point.end>selected.end){selected=point;oldest=previous;}
+   int rank=observationRank(point),bestRank=selected==null?-1:observationRank(selected);
+   if(selected==null||rank>bestRank||rank==bestRank&&(previous<oldest||previous==oldest&&point.end>selected.end)){selected=point;oldest=previous;}
   }
   if(selected==null){
-   if(!showHailForecast(forecast,prefs,now))showPotential(forecast,prefs,now);
+   if(!showHailForecast(forecast,prefs,now)&&!showPotential(forecast,prefs,now)){
+    String base=prefs.getString("stormStatus","");
+    prefs.edit().putString("stormStatus",base+" · observações frescas: "+detections.size()+
+     " · sem banner nesta rodada (cooldown, frescor ou sem fenômeno)").apply();
+   }
    return;
   }
   InfraredPlan.Scope scope=localScope(selected.state.uf,selected.lon,selected.lat);
   NationalStormClient.Potential potential=forecast==null?null:
    forecast.nearbyPotential(selected.lat,selected.lon,now);
   loadObservationMap(selected,scope,potential);
+ }
+ private static int observationRank(NationalStormClient.Observation point){
+  switch(point.kind){case HAIL:return 3;case THUNDER:return 2;case VICINITY_THUNDER:return 1;default:return 0;}
  }
  private boolean showHailForecast(NationalStormClient.Forecast forecast,android.content.SharedPreferences prefs,long now){
   if(forecast==null)return false;

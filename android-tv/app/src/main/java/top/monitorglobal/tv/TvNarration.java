@@ -31,7 +31,10 @@ final class TvNarration {
   */
  static java.util.List<String> seismicSummary(Context c,Alert a,boolean demo,String phrase){
   java.util.List<String> out=new java.util.ArrayList<>();
-  if(a==null||demo||phrase==null||phrase.isEmpty()||!"earthquake".equals(a.kind))return out;
+  if(a==null||demo||phrase==null||phrase.isEmpty())return out;
+  // Tsunami bulletins summarize the associated quake (magnitude + place).
+  if("tsunami".equals(a.kind)&&a.companion!=null&&"earthquake".equals(a.companion.kind))a=a.companion;
+  if(!"earthquake".equals(a.kind)&&!"tsunami".equals(a.kind))return out;
   if(!Double.isFinite(a.magnitude)||a.magnitude<0||a.magnitude>=11)return out;
   int whole=(int)Math.floor(a.magnitude),tenth=(int)Math.round((a.magnitude-whole)*10);
   if(tenth==10){whole++;tenth=0;}
@@ -129,6 +132,158 @@ final class TvNarration {
    if(placeText.matches("(?s).*\\b"+java.util.regex.Pattern.quote(state[0])+"\\b.*")){
     out.add("frag_uf_"+state[1]);break;
    }
+  }
+  return out;
+ }
+
+ // ---- Dynamic summary for every banner point (fixed phrase + fragments) ----
+ /** Portuguese number 0..999 as fragments: vinte e um, cento e cinco... */
+ static void numberFragments(java.util.List<String> out,int n){
+  if(n<0||n>999)return;
+  if(n>=100){
+   int h=n/100,rest=n%100;
+   out.add(n==100?"frag_cem":"frag_n"+(h*100));
+   if(rest>0){out.add("frag_e");numberFragments(out,rest);}
+   return;
+  }
+  if(n<20){out.add("frag_n"+n);return;}
+  out.add("frag_n"+(n/10*10));
+  if(n%10>0){out.add("frag_e");out.add("frag_n"+(n%10));}
+ }
+ /** Decimal with two places: cinco vírgula quarenta e dois / zero cinco. */
+ static void decimalFragments(java.util.List<String> out,double value){
+  if(!Double.isFinite(value)||value<0||value>999.995)return;
+  long cents=Math.round(value*100);
+  numberFragments(out,(int)(cents/100));out.add("frag_virgula");
+  int frac=(int)(cents%100);
+  if(frac<10){out.add("frag_n0");out.add("frag_n"+frac);}
+  else numberFragments(out,frac);
+ }
+ private static java.util.List<String> base(String phrase,boolean demo){
+  return phrase==null||phrase.isEmpty()||demo?null:new java.util.ArrayList<>();
+ }
+ /** Storm/hail/potential: phenomenon + state. */
+ static java.util.List<String> stormSummary(String phenomenon,BrazilGeoStates.State state,String phrase){
+  java.util.List<String> out=base(phrase,false);if(out==null)return new java.util.ArrayList<>();
+  if(phenomenon!=null)out.add(phenomenon);
+  if(state!=null&&state.uf!=null)out.add("frag_uf_"+state.uf.toLowerCase(java.util.Locale.ROOT));
+  return out;
+ }
+ static java.util.List<String> observationSummary(NationalStormClient.Observation point,String phrase){
+  if(point==null)return new java.util.ArrayList<>();
+  String phenomenon;
+  switch(point.kind){
+   case HAIL:phenomenon="frag_civil_granizo";break;
+   case THUNDER:phenomenon="frag_trovoada";break;
+   case VICINITY_THUNDER:phenomenon="frag_trovoada_proximidades";break;
+   default:phenomenon="frag_raios_detectados";
+  }
+  return stormSummary(phenomenon,point.state,phrase);
+ }
+ /** Radar nucleus: state from the tracked cell coordinates. */
+ static java.util.List<String> stormTrackSummary(Context c,double lat,double lon,String phrase){
+  BrazilGeoStates.State state=null;
+  try{BrazilGeoStates geo=BrazilGeoStates.load(c);if(geo!=null)state=geo.fromCoordinates(lon,lat);}catch(RuntimeException ignored){}
+  return stormSummary("frag_nucleo_tempestade",state,phrase);
+ }
+ /** Temperature banner is Liberdade, São Paulo: place + value + condition. */
+ static java.util.List<String> weatherSummary(WeatherForecast.Summary weather,boolean demo,String phrase){
+  java.util.List<String> out=base(phrase,demo);if(out==null||weather==null)return new java.util.ArrayList<>();
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("(-?\\d+)").matcher(weather.temperatureValue==null?"":weather.temperatureValue);
+  if(!m.find())return new java.util.ArrayList<>();
+  int temp=Integer.parseInt(m.group(1));if(temp<-30||temp>60)return new java.util.ArrayList<>();
+  out.add("frag_uf_sp");
+  if(temp<0)out.add("frag_menos");
+  numberFragments(out,Math.abs(temp));out.add("frag_graus");
+  String condition=weather.conditionKey==null?"":weather.conditionKey;
+  switch(condition){
+   case "Clear":case "MostlyClear":out.add("frag_cond_ceu_limpo");break;
+   case "PartlyCloudy":case "MostlyCloudy":case "Cloudy":out.add("frag_cond_nublado");break;
+   case "Foggy":case "Haze":out.add("frag_cond_nevoeiro");break;
+   case "Drizzle":out.add("frag_cond_garoa");break;
+   case "Rain":out.add("frag_cond_chuva");break;
+   case "HeavyRain":out.add("frag_cond_chuva_forte");break;
+   case "Thunderstorms":case "StrongStorms":case "ScatteredThunderstorms":case "IsolatedThunderstorms":out.add("frag_cond_trovoadas");break;
+   default:break;
+  }
+  return out;
+ }
+ /** Minute-rain banner (Liberdade): state/intensity or arrival estimate. */
+ static java.util.List<String> rainSummary(RainForecast.Summary rain,boolean demo,String phrase){
+  java.util.List<String> out=base(phrase,demo);if(out==null||rain==null)return new java.util.ArrayList<>();
+  if("now".equals(rain.state)){
+   String level=rain.level==null?"":rain.level;
+   if(level.equals("fraca"))out.add("frag_chuva_fraca");
+   else if(level.equals("moderada"))out.add("frag_chuva_moderada");
+   else if(level.equals("forte"))out.add("frag_chuva_forte_agora");
+   else if(level.equals("muito forte"))out.add("frag_chuva_muito_forte");
+   else out.add("frag_chuva_agora");
+   out.add("frag_uf_sp");return out;
+  }
+  if("soon".equals(rain.state)){
+   out.add("frag_chuva_prevista");
+   if(rain.arrivalMinutes>0&&rain.arrivalMinutes<=60){out.add("frag_em");numberFragments(out,rain.arrivalMinutes);out.add("frag_minutos");}
+   out.add("frag_uf_sp");return out;
+  }
+  if("dry".equals(rain.state)){out.add("frag_sem_chuva");out.add("frag_uf_sp");return out;}
+  if("evidence".equals(rain.state)){
+   out.add("gauge".equals(rain.level)?"frag_chuva_medida":"frag_chuva_modelos");
+   out.add("frag_uf_sp");return out;
+  }
+  return new java.util.ArrayList<>();
+ }
+ /** Daily forecast brief: min/max parsed from the exact banner text. */
+ static java.util.List<String> forecastSummary(String title,String detail,String phrase){
+  java.util.List<String> out=base(phrase,false);if(out==null||detail==null)return new java.util.ArrayList<>();
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("Mín\\.\\s*(-?\\d+).*?máx\\.\\s*(-?\\d+)").matcher(detail);
+  if(!m.find())return new java.util.ArrayList<>();
+  int min=Integer.parseInt(m.group(1)),max=Integer.parseInt(m.group(2));
+  if(min<-30||max>60||min>max)return new java.util.ArrayList<>();
+  if(title!=null&&title.startsWith("Amanhã"))out.add("frag_amanha");
+  else if(title!=null&&title.startsWith("Hoje"))out.add("frag_hoje");
+  out.add("frag_uf_sp");out.add("frag_minima");
+  if(min<0)out.add("frag_menos");numberFragments(out,Math.abs(min));
+  out.add("frag_maxima");
+  if(max<0)out.add("frag_menos");numberFragments(out,Math.abs(max));
+  out.add("frag_graus");
+  String text=normalize(detail);
+  if(text.contains("tempestade"))out.add("frag_civil_tempestade");
+  else{
+   java.util.regex.Matcher chance=java.util.regex.Pattern.compile("(\\d{1,3})%").matcher(detail);
+   if(chance.find()){int pct=Integer.parseInt(chance.group(1));if(pct>=30&&pct<=100){out.add("frag_chance_chuva");numberFragments(out,pct);out.add("frag_por_cento");}}
+  }
+  return out;
+ }
+ /** Market: dollar first (else Brent), value + variation when known. */
+ static java.util.List<String> marketSummary(BrentQuote brent,DollarQuote dollar,boolean demo,String phrase){
+  java.util.List<String> out=base(phrase,demo);if(out==null)return new java.util.ArrayList<>();
+  Double percent=null;
+  if(dollar!=null&&Double.isFinite(dollar.price)){out.add("frag_dolar");decimalFragments(out,dollar.price);percent=dollar.percent;}
+  else if(brent!=null&&Double.isFinite(brent.price)){out.add("frag_brent");decimalFragments(out,brent.price);percent=brent.percent;}
+  else return new java.util.ArrayList<>();
+  if(percent!=null&&Double.isFinite(percent)&&Math.abs(percent)>=0.01&&Math.abs(percent)<=50){
+   out.add(percent>0?"frag_alta":"frag_baixa");decimalFragments(out,Math.abs(percent));out.add("frag_por_cento");
+  }
+  return out;
+ }
+ /** Daily seismic summary: full-day total (and M6+ count) or listed events. */
+ static java.util.List<String> dailySummary(java.util.List<Alert> alerts,DailySeismicTotals totals,String phrase){
+  java.util.List<String> out=base(phrase,false);if(out==null)return new java.util.ArrayList<>();
+  if(totals!=null){
+   if(totals.total>999){out.add("frag_mais_de");out.add("frag_mil");}
+   else numberFragments(out,totals.total);
+   out.add("frag_sismos_dia");
+   if(totals.m6>0){numberFragments(out,Math.min(totals.m6,999));out.add("frag_magnitude_seis_mais");}
+   return out;
+  }
+  if(alerts==null||alerts.isEmpty())return new java.util.ArrayList<>();
+  numberFragments(out,Math.min(alerts.size(),999));out.add("frag_sismos");
+  double best=Double.NaN;
+  for(Alert a:alerts)if(a!=null&&Double.isFinite(a.magnitude)&&(Double.isNaN(best)||a.magnitude>best))best=a.magnitude;
+  if(Double.isFinite(best)&&best>=0&&best<11){
+   int whole=(int)Math.floor(best),tenth=(int)Math.round((best-whole)*10);
+   if(tenth==10){whole++;tenth=0;}
+   out.add("frag_maior_magnitude");out.add("frag_n"+whole);out.add("frag_virgula");out.add("frag_n"+tenth);
   }
   return out;
  }

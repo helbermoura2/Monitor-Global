@@ -24,22 +24,22 @@ final class Banner {
  }
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete){return showSummary(alerts,day,replay,complete,null);}
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,Runnable finished){return showSummary(alerts,day,replay,complete,null,finished);}
- boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,DailySeismicTotals totals,Runnable finished){return narrated(showView(new NewsBannerView(context,alerts,day,replay,complete,totals),0,alerts.size(),finished),TvNarration.category("Resumo diário.",false,replay));}
+ boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,DailySeismicTotals totals,Runnable finished){String phrase=TvNarration.category("Resumo diário.",false,replay);return narrated(showView(new NewsBannerView(context,alerts,day,replay,complete,totals),0,alerts.size(),finished),phrase,TvNarration.dailySummary(alerts,totals,phrase));}
  boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo),duration,0,finished),TvNarration.category("Temperatura.",demo,false));
+  String phrase=TvNarration.category("Temperatura.",demo,false);return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo),duration,0,finished),phrase,TvNarration.weatherSummary(weather,demo,phrase));
  }
- boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){return narrated(showView(TvBroadcastInfoView.rain(context,rain,weather,demo),duration,0,finished),TvNarration.category("Chuva.",demo,false));}
+ boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){String phrase=TvNarration.category("Chuva.",demo,false);return narrated(showView(TvBroadcastInfoView.rain(context,rain,weather,demo),duration,0,finished),phrase,TvNarration.rainSummary(rain,demo,phrase));}
  boolean showBrent(BrentQuote quote,DollarQuote dollar,boolean demo,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,demo),duration,0,finished),TvNarration.category("Cotações.",demo,false));
+  String phrase=TvNarration.category("Cotações.",demo,false);return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,demo),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));
  }
- boolean showMarket(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo),duration,0,finished),quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"");}
+ boolean showMarket(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){String phrase=quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"";return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));}
  /** On-demand Alexa Brent opens the SAME hourly strip immediately, never a second corner window. */
  boolean showMarketPending(long duration,Runnable finished){
   return showView(TvBroadcastInfoView.marketPending(context),duration,0,finished);
  }
  /** Generic voice responses also use the broadcast lower-third instead of VoiceStatusOverlay. */
  boolean showDailyWeather(String title,String detail,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.dailyWeather(context,title,detail),duration,0,finished),"Previsão do tempo.");
+  return narrated(showView(TvBroadcastInfoView.dailyWeather(context,title,detail),duration,0,finished),"Previsão do tempo.",TvNarration.forecastSummary(title,detail,"Previsão do tempo."));
  }
  boolean showVoiceStatus(String title,String detail,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.voiceStatus(context,title,detail),duration,0,finished);
@@ -75,20 +75,20 @@ final class Banner {
   return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
  }
  boolean showHailForecast(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.hailForecast(context,risk,state,scope,radar),duration,0,finished),TvNarration.category("Possibilidade de granizo.",false,false));
+  String phrase=TvNarration.category("Possibilidade de granizo.",false,false);return narrated(showView(TvBroadcastInfoView.hailForecast(context,risk,state,scope,radar),duration,0,finished),phrase,TvNarration.stormSummary("frag_civil_granizo",state,phrase));
  }
  boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished),TvNarration.category("Storm Tracker.",false,false));
+  String phrase=TvNarration.category("Storm Tracker.",false,false);return narrated(showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished),phrase,TvNarration.stormSummary("frag_potencial_severo",state,phrase));
  }
  boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
   TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,frame,"");
   view.showPotential(potential);
-  return narrated(showView(view,duration,0,finished),TvNarration.category("Storm Tracker.",false,false));
+  String phrase=TvNarration.category("Storm Tracker.",false,false);return narrated(showView(view,duration,0,finished),phrase,frame!=null&&frame.storm!=null?TvNarration.stormTrackSummary(context,frame.storm.lat,frame.storm.lon,phrase):TvNarration.stormSummary("frag_nucleo_tempestade",null,phrase));
  }
  boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished){
   TvBroadcastInfoView view=TvBroadcastInfoView.weatherObservation(context,point,scope,radar);
   view.showPotential(potential);
-  return narrated(showView(view,duration,0,finished),TvNarration.category("Storm Tracker.",false,false));
+  String phrase=TvNarration.category("Storm Tracker.",false,false);return narrated(showView(view,duration,0,finished),phrase,TvNarration.observationSummary(point,phrase));
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){return showView(TvEffectsDemo.create(context,category),TvEffectsDemo.duration(category),category==TvEffectsController.EffectsCategory.SUMMARY?2:0,null);}
  boolean applyCinemaMode(){stopCivilScreen();if(current==null||cinemaAllowed)return false;hide();return true;}

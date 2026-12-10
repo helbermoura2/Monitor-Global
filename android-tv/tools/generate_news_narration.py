@@ -44,6 +44,46 @@ FRAGMENTS = {
     "frag_civil_incendio": "Incêndio",
     "frag_civil_seca": "Seca",
     "frag_civil_raios": "Raios",
+    # Dynamic summary for every banner point (ids match TvNarration).
+    "frag_e": "e", "frag_menos": "menos", "frag_graus": "graus",
+    "frag_hoje": "Hoje", "frag_amanha": "Amanhã",
+    "frag_minima": "mínima", "frag_maxima": "máxima",
+    "frag_chance_chuva": "chance de chuva", "frag_por_cento": "por cento",
+    "frag_dolar": "Dólar", "frag_brent": "Brent",
+    "frag_alta": "alta de", "frag_baixa": "baixa de",
+    "frag_sismos": "sismos", "frag_sismos_dia": "sismos no dia",
+    "frag_mais_de": "mais de", "frag_mil": "mil",
+    "frag_maior_magnitude": "maior magnitude",
+    "frag_magnitude_seis_mais": "de magnitude seis ou mais",
+    "frag_potencial_severo": "Potencial severo",
+    "frag_nucleo_tempestade": "Núcleo de tempestade",
+    "frag_trovoada": "Trovoada registrada",
+    "frag_trovoada_proximidades": "Trovoada nas proximidades",
+    "frag_raios_detectados": "Raios detectados",
+    "frag_chuva_agora": "Chuva agora",
+    "frag_chuva_fraca": "Chuva fraca agora",
+    "frag_chuva_moderada": "Chuva moderada agora",
+    "frag_chuva_forte_agora": "Chuva forte agora",
+    "frag_chuva_muito_forte": "Chuva muito forte agora",
+    "frag_chuva_prevista": "Chuva prevista",
+    "frag_em": "em", "frag_minutos": "minutos",
+    "frag_sem_chuva": "Sem chuva na próxima hora",
+    "frag_chuva_medida": "Chuva medida nas proximidades",
+    "frag_chuva_modelos": "Modelos indicam chuva",
+    "frag_cond_ceu_limpo": "céu limpo", "frag_cond_nublado": "nublado",
+    "frag_cond_nevoeiro": "nevoeiro", "frag_cond_garoa": "garoa",
+    "frag_cond_chuva": "chuva", "frag_cond_chuva_forte": "chuva forte",
+    "frag_cond_trovoadas": "trovoadas",
+    **{f"frag_n{i}": word for i, word in [
+        (11, "onze"), (12, "doze"), (13, "treze"), (14, "quatorze"),
+        (15, "quinze"), (16, "dezesseis"), (17, "dezessete"),
+        (18, "dezoito"), (19, "dezenove"), (20, "vinte"), (30, "trinta"),
+        (40, "quarenta"), (50, "cinquenta"), (60, "sessenta"),
+        (70, "setenta"), (80, "oitenta"), (90, "noventa"),
+        (100, "cento"), (200, "duzentos"), (300, "trezentos"),
+        (400, "quatrocentos"), (500, "quinhentos"), (600, "seiscentos"),
+        (700, "setecentos"), (800, "oitocentos"), (900, "novecentos")]},
+    "frag_cem": "cem",
     **{f"frag_n{i}": word for i, word in enumerate(
         ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"])},
     **{f"frag_uf_{uf}": name for uf, name in {
@@ -172,7 +212,7 @@ def generate(out):
                 path = out / key / (name + ".mp3")
                 with wave.open(str(source), "wb") as wav:
                     voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=1.0))
-                subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(source), "-af", "loudnorm=I=-18:TP=-2:LRA=7", "-ar", "48000", "-ac", "1", "-c:a", "libmp3lame", "-b:a", "64k", str(path)], check=True, timeout=30)
+                subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(source), "-af", "loudnorm=I=-18:TP=-2:LRA=7", "-ar", "48000", "-ac", "1", "-c:a", "libmp3lame", "-b:a", "48k" if name.startswith("frag_") else "64k", str(path)], check=True, timeout=30)
                 if not 1000 <= path.stat().st_size <= 180000:
                     raise RuntimeError("Invalid clip: " + key + "/" + name)
             del voice
