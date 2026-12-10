@@ -608,7 +608,7 @@ public class PhoneActivity extends Activity {
   LinearLayout tools=new LinearLayout(this);
   Button forecast=button("Previsão",()->{});
   forecast.setTag("climate-forecast");styleClimateButton(forecast,true);
-  Button radar=button("Radar",()->{radarRequested=true;openLayer("brazil");});
+  Button radar=button("Radar AI",()->{radarRequested=true;openLayer("brazil");});
   radar.setTag("climate-radar");styleClimateButton(radar,false);
   Button severe=button("Tempo severo",()->{severeRequested=true;openLayer("brazil");});
   severe.setTag("climate-severe");styleClimateButton(severe,false);
@@ -1413,7 +1413,7 @@ public class PhoneActivity extends Activity {
    box.addView(severeOfficialStatus,new LinearLayout.LayoutParams(-1,-2));
    refreshCivilAlerts(false);updateSevereOfficialStatus();
   }
-  if(brazilMap==null){brazilMap=new PhoneMapView(this,null,false,true);brazilMap.setWeeklyListener(this::showWeeklySelection);brazilMap.setWeatherCity(homeCity.id);}if(brazilMap.getParent()!=null)((ViewGroup)brazilMap.getParent()).removeView(brazilMap);box.addView(brazilMap,new LinearLayout.LayoutParams(-1,0,1));if(active)brazilMap.resume();else brazilMap.pause();if(centralRequested){centralRequested=false;forecastRequested=false;weeklyRequested=false;showWeeklySelection(false);brazilMap.showCentral();}else if(radarRequested){radarRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showRadar();}else if(severeRequested){severeRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showSevere();}else if(weeklyRequested){weeklyRequested=false;forecastRequested=false;brazilMap.showWeekly();}else if(forecastRequested){forecastRequested=false;brazilMap.showForecast();}
+  if(brazilMap==null){brazilMap=new PhoneMapView(this,null,false,true);brazilMap.setWeeklyListener(this::showWeeklySelection);brazilMap.setWeatherCity(climatePlace!=null?climatePlace.id:homeCity.id);}if(brazilMap.getParent()!=null)((ViewGroup)brazilMap.getParent()).removeView(brazilMap);box.addView(brazilMap,new LinearLayout.LayoutParams(-1,0,1));if(active)brazilMap.resume();else brazilMap.pause();if(centralRequested){centralRequested=false;forecastRequested=false;weeklyRequested=false;showWeeklySelection(false);brazilMap.showCentral();}else if(radarRequested){radarRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showRadar();}else if(severeRequested){severeRequested=false;forecastRequested=false;showWeeklySelection(false);brazilMap.showSevere();}else if(weeklyRequested){weeklyRequested=false;forecastRequested=false;brazilMap.showWeekly();}else if(forecastRequested){forecastRequested=false;brazilMap.showForecast();}
  }
  private void showMapEvent(Alert a){
   if(!tab.equals("map")){mappedEvent=a.copy();mapReturnTab=returnTab;}
