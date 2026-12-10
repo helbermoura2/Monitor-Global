@@ -130,7 +130,7 @@ final class TvNarrationSettings {
 
   content.addView(header(a,"RESUMO DINÂMICO"));
   Switch summary=new Switch(a);
-  summary.setText("Resumo dinâmico após a frase fixa (voz Dora)");
+  summary.setText("Resumo dinâmico após a frase fixa (voz neural Camila, Dora offline de reserva)");
   summary.setTextColor(Color.WHITE);summary.setTextSize(17);
   summary.setPadding(dp(a,18),dp(a,10),dp(a,18),dp(a,10));
   summary.setBackground(card(a));summary.setMinHeight(dp(a,64));
@@ -145,9 +145,25 @@ final class TvNarrationSettings {
   focusable(a,summary,chain,track,true);
   LinearLayout.LayoutParams summaryLp=new LinearLayout.LayoutParams(-1,-2);
   summaryLp.setMargins(0,dp(a,3),0,dp(a,7));content.addView(summary,summaryLp);
+  Switch summaryServer=new Switch(a);
+  summaryServer.setText("Voz neural do servidor (Camila); sem internet usa a Dora");
+  summaryServer.setTextColor(Color.WHITE);summaryServer.setTextSize(17);
+  summaryServer.setPadding(dp(a,18),dp(a,10),dp(a,18),dp(a,10));
+  summaryServer.setBackground(card(a));summaryServer.setMinHeight(dp(a,64));
+  summaryServer.setThumbTintList(ColorStateList.valueOf(GOLD));
+  summaryServer.setChecked(TvNarration.summaryServerEnabled(a));
+  summaryServer.setOnFocusChangeListener((v,focused)->{
+   GradientDrawable d=new GradientDrawable();
+   d.setColor(focused?0xff392e23:SURFACE);d.setCornerRadius(dp(a,12));
+   d.setStroke(dp(a,focused?2:1),focused?GOLD:EDGE);v.setBackground(d);
+  });
+  summaryServer.setOnCheckedChangeListener((b,on)->Prefs.get(a).edit().putBoolean(TvNarration.SUMMARY_SERVER_PREF,on).apply());
+  focusable(a,summaryServer,chain,track,true);
+  LinearLayout.LayoutParams summaryServerLp=new LinearLayout.LayoutParams(-1,-2);
+  summaryServerLp.setMargins(0,dp(a,3),0,dp(a,7));content.addView(summaryServer,summaryServerLp);
   LinearLayout summaryAdjust=panel(a,content);
   TextView summarySpeedValue=new TextView(a);
-  summaryAdjust.addView(valueRow(a,"Velocidade da Dora",summarySpeedValue));
+  summaryAdjust.addView(valueRow(a,"Velocidade do resumo",summarySpeedValue));
   SeekBar summarySpeed=slider(a,8,1);focusable(a,summarySpeed,chain,track,true);
   summaryAdjust.addView(summarySpeed);
   TextView summaryHint=new TextView(a);
@@ -195,7 +211,7 @@ final class TvNarrationSettings {
   play.setNextFocusRightId(stop.getId());stop.setNextFocusLeftId(play.getId());
 
   TextView credits=new TextView(a);
-  credits.setText("Thiago: áudio fornecido pelo titular da conta AWS. Resumo: Dora (Kokoro, Apache 2.0). Miro: TigreGotico Lda, CC BY-NC-ND 4.0. Razo: Lucasllfs, MIT. As vozes são reproduzidas offline.");
+  credits.setText("Thiago: áudio fornecido pelo titular da conta AWS. Resumo: Camila neural (Amazon Polly) via servidor do Argos; sem internet, Dora offline (Kokoro, Apache 2.0). Miro: TigreGotico Lda, CC BY-NC-ND 4.0. Razo: Lucasllfs, MIT.");
   credits.setTextColor(MUTED);credits.setTextSize(14);
   credits.setPadding(dp(a,2),dp(a,4),dp(a,2),dp(a,8));content.addView(credits);
 

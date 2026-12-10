@@ -11,7 +11,7 @@ final class TvNarration {
  static final String PREF="newsNarration";
  private static final Handler MAIN=new Handler(Looper.getMainLooper());
  private static Session active;
- static final String REPLAY_PREF="newsNarrationReplay",VOICE_PREF="newsNarrationVoice",SUMMARY_PREF="newsNarrationSummary",SUMMARY_SPEED_PREF="narrationSummarySpeed";
+ static final String REPLAY_PREF="newsNarrationReplay",VOICE_PREF="newsNarrationVoice",SUMMARY_PREF="newsNarrationSummary",SUMMARY_SPEED_PREF="narrationSummarySpeed",SUMMARY_SERVER_PREF="narrationSummaryServer";
  private static final java.util.Map<String,Long> LAST_SPOKEN=new java.util.HashMap<>();
  private static final long REPEAT_WINDOW_MS=90000;
  /** Alert priority: tsunami/extreme civil defense > seismic/civil severe > storm > routine. */
@@ -23,6 +23,119 @@ final class TvNarration {
   return 0;
  }
  static boolean summaryEnabled(Context c){return Prefs.get(c).getBoolean(SUMMARY_PREF,true);}
+ static boolean summaryServerEnabled(Context c){return Prefs.get(c).getBoolean(SUMMARY_SERVER_PREF,true);}
+ // Whole-sentence neural voice (Camila, Amazon Polly) via the Argos
+ // Worker /tts endpoint, which already serves the website with cache and
+ // a monthly character budget. The AWS key lives only as a Worker secret;
+ // nothing secret ships in the APK. Offline/timeout/error falls back to
+ // the bundled Dora fragments below.
+ static final String SUMMARY_TTS_URL="https://black-sky-9ba0.terrestre.workers.dev/tts";
+ // Fragment id -> spoken words, mirroring FRAGMENTS in
+ // android-tv/tools/generate_news_narration.py, so the TV can send the
+ // complete summary sentence to the server instead of splicing clips.
+ private static final java.util.Map<String,String> FRAGMENT_TEXT=new java.util.HashMap<>();
+ static{
+  String[] pairs={
+   "frag_alta","alta de","frag_amanha","Amanhã","frag_aproximacao_estimada","aproximação estimada em","frag_baixa","baixa de",
+   "frag_brent","Brent","frag_cem","cem","frag_chance_chuva","chance de chuva","frag_chuva_agora","Chuva agora",
+   "frag_chuva_forte_agora","Chuva forte agora","frag_chuva_fraca","Chuva fraca agora","frag_chuva_medida","Chuva medida nas proximidades","frag_chuva_modelos","Modelos indicam chuva",
+   "frag_chuva_moderada","Chuva moderada agora","frag_chuva_muito_forte","Chuva muito forte agora","frag_chuva_prevista","Chuva prevista","frag_civil_alagamento","Alagamento",
+   "frag_civil_baixa_umidade","Baixa umidade","frag_civil_chuva_intensa","Chuva intensa","frag_civil_deslizamento","Deslizamento","frag_civil_geada","Geada",
+   "frag_civil_granizo","Granizo","frag_civil_incendio","Incêndio","frag_civil_onda_de_calor","Onda de calor","frag_civil_onda_de_frio","Onda de frio",
+   "frag_civil_raios","Raios","frag_civil_seca","Seca","frag_civil_tempestade","Tempestade","frag_civil_vendaval","Vendaval",
+   "frag_cond_ceu_limpo","céu limpo","frag_cond_chuva","chuva","frag_cond_chuva_forte","chuva forte","frag_cond_garoa","garoa",
+   "frag_cond_nevoeiro","nevoeiro","frag_cond_nublado","nublado","frag_cond_trovoadas","trovoadas","frag_dolar","Dólar",
+   "frag_duracao_estimada","duração estimada de","frag_e","e","frag_em","em","frag_enfraquecendo","enfraquecendo",
+   "frag_graus","graus","frag_hoje","Hoje","frag_hora","hora","frag_horas","horas",
+   "frag_intensificando","intensificando","frag_km_hora","quilômetros por hora","frag_mag_n0","magnitude zero","frag_mag_n1","magnitude um",
+   "frag_mag_n10","magnitude dez","frag_mag_n2","magnitude dois","frag_mag_n3","magnitude três","frag_mag_n4","magnitude quatro",
+   "frag_mag_n5","magnitude cinco","frag_mag_n6","magnitude seis","frag_mag_n7","magnitude sete","frag_mag_n8","magnitude oito",
+   "frag_mag_n9","magnitude nove","frag_magnitude_cinco","de magnitude cinco","frag_magnitude_quatro","de magnitude quatro","frag_magnitude_seis_mais","de magnitude seis ou mais",
+   "frag_maior_magnitude","maior magnitude","frag_mais_de","mais de","frag_maxima","máxima","frag_menos","menos",
+   "frag_mil","mil","frag_minima","mínima","frag_minutos","minutos","frag_n0","zero",
+   "frag_n1","um","frag_n10","dez","frag_n100","cento","frag_n11","onze",
+   "frag_n12","doze","frag_n13","treze","frag_n14","quatorze","frag_n15","quinze",
+   "frag_n16","dezesseis","frag_n17","dezessete","frag_n18","dezoito","frag_n19","dezenove",
+   "frag_n2","dois","frag_n20","vinte","frag_n200","duzentos","frag_n3","três",
+   "frag_n30","trinta","frag_n300","trezentos","frag_n4","quatro","frag_n40","quarenta",
+   "frag_n400","quatrocentos","frag_n5","cinco","frag_n50","cinquenta","frag_n500","quinhentos",
+   "frag_n6","seis","frag_n60","sessenta","frag_n600","seiscentos","frag_n7","sete",
+   "frag_n70","setenta","frag_n700","setecentos","frag_n8","oito","frag_n80","oitenta",
+   "frag_n800","oitocentos","frag_n9","nove","frag_n90","noventa","frag_n900","novecentos",
+   "frag_nucleo_tempestade","Núcleo de tempestade","frag_num_21","vinte e um","frag_num_22","vinte e dois","frag_num_23","vinte e três",
+   "frag_num_24","vinte e quatro","frag_num_25","vinte e cinco","frag_num_26","vinte e seis","frag_num_27","vinte e sete",
+   "frag_num_28","vinte e oito","frag_num_29","vinte e nove","frag_num_31","trinta e um","frag_num_32","trinta e dois",
+   "frag_num_33","trinta e três","frag_num_34","trinta e quatro","frag_num_35","trinta e cinco","frag_num_36","trinta e seis",
+   "frag_num_37","trinta e sete","frag_num_38","trinta e oito","frag_num_39","trinta e nove","frag_num_41","quarenta e um",
+   "frag_num_42","quarenta e dois","frag_num_43","quarenta e três","frag_num_44","quarenta e quatro","frag_num_45","quarenta e cinco",
+   "frag_num_46","quarenta e seis","frag_num_47","quarenta e sete","frag_num_48","quarenta e oito","frag_num_49","quarenta e nove",
+   "frag_num_51","cinquenta e um","frag_num_52","cinquenta e dois","frag_num_53","cinquenta e três","frag_num_54","cinquenta e quatro",
+   "frag_num_55","cinquenta e cinco","frag_num_56","cinquenta e seis","frag_num_57","cinquenta e sete","frag_num_58","cinquenta e oito",
+   "frag_num_59","cinquenta e nove","frag_num_61","sessenta e um","frag_num_62","sessenta e dois","frag_num_63","sessenta e três",
+   "frag_num_64","sessenta e quatro","frag_num_65","sessenta e cinco","frag_num_66","sessenta e seis","frag_num_67","sessenta e sete",
+   "frag_num_68","sessenta e oito","frag_num_69","sessenta e nove","frag_num_71","setenta e um","frag_num_72","setenta e dois",
+   "frag_num_73","setenta e três","frag_num_74","setenta e quatro","frag_num_75","setenta e cinco","frag_num_76","setenta e seis",
+   "frag_num_77","setenta e sete","frag_num_78","setenta e oito","frag_num_79","setenta e nove","frag_orient_abrigo","Abrigue-se em local seguro",
+   "frag_orient_alagamento","Evite áreas alagadas","frag_orient_arvores","Evite árvores e postes","frag_orient_calor","Hidrate-se e evite o sol","frag_pais_af","Afeganistão",
+   "frag_pais_al","Albânia","frag_pais_ar","Argentina","frag_pais_bo","Bolívia","frag_pais_ca","Canadá",
+   "frag_pais_cl","Chile","frag_pais_cn","China","frag_pais_co","Colômbia","frag_pais_cr","Costa Rica",
+   "frag_pais_do","República Dominicana","frag_pais_ec","Equador","frag_pais_es","Espanha","frag_pais_fj","Fiji",
+   "frag_pais_gr","Grécia","frag_pais_gt","Guatemala","frag_pais_hr","Croácia","frag_pais_ht","Haiti",
+   "frag_pais_id","Indonésia","frag_pais_in","Índia","frag_pais_iq","Iraque","frag_pais_ir","Irã",
+   "frag_pais_is","Islândia","frag_pais_it","Itália","frag_pais_jp","Japão","frag_pais_mm","Mianmar",
+   "frag_pais_mx","México","frag_pais_np","Nepal","frag_pais_nz","Nova Zelândia","frag_pais_pa","Panamá",
+   "frag_pais_pe","Peru","frag_pais_pg","Papua-Nova Guiné","frag_pais_ph","Filipinas","frag_pais_pk","Paquistão",
+   "frag_pais_pr","Porto Rico","frag_pais_pt","Portugal","frag_pais_ro","Romênia","frag_pais_ru","Rússia",
+   "frag_pais_sb","Ilhas Salomão","frag_pais_th","Tailândia","frag_pais_to","Tonga","frag_pais_tr","Turquia",
+   "frag_pais_tw","Taiwan","frag_pais_ua","Ucrânia","frag_pais_us","Estados Unidos","frag_pais_ve","Venezuela",
+   "frag_pais_vu","Vanuatu","frag_por_cento","por cento","frag_potencial_severo","Potencial severo","frag_profundidade","profundidade de",
+   "frag_quilometros","quilômetros","frag_raios_detectados","Raios detectados","frag_rumo_leste","rumo leste","frag_rumo_nordeste","rumo nordeste",
+   "frag_rumo_noroeste","rumo noroeste","frag_rumo_norte","rumo norte","frag_rumo_oeste","rumo oeste","frag_rumo_sudeste","rumo sudeste",
+   "frag_rumo_sudoeste","rumo sudoeste","frag_rumo_sul","rumo sul","frag_sem_chuva","Sem chuva na próxima hora","frag_sem_variacao","sem variação",
+   "frag_sensacao","sensação de","frag_sismos","sismos","frag_sismos_dia","sismos no dia","frag_trovoada","Trovoada registrada",
+   "frag_trovoada_proximidades","Trovoada nas proximidades","frag_uf_ac","Acre","frag_uf_al","Alagoas","frag_uf_am","Amazonas",
+   "frag_uf_ap","Amapá","frag_uf_ba","Bahia","frag_uf_ce","Ceará","frag_uf_df","Distrito Federal",
+   "frag_uf_es","Espírito Santo","frag_uf_go","Goiás","frag_uf_ma","Maranhão","frag_uf_mg","Minas Gerais",
+   "frag_uf_ms","Mato Grosso do Sul","frag_uf_mt","Mato Grosso","frag_uf_pa","Pará","frag_uf_pb","Paraíba",
+   "frag_uf_pe","Pernambuco","frag_uf_pi","Piauí","frag_uf_pr","Paraná","frag_uf_rj","Rio de Janeiro",
+   "frag_uf_rn","Rio Grande do Norte","frag_uf_ro","Rondônia","frag_uf_rr","Roraima","frag_uf_rs","Rio Grande do Sul",
+   "frag_uf_sc","Santa Catarina","frag_uf_se","Sergipe","frag_uf_sp","São Paulo","frag_uf_to","Tocantins",
+   "frag_umidade","umidade de","frag_valido_ate","válido até","frag_variacao_indisponivel","variação indisponível","frag_vento","vento de",
+   "frag_virgula","vírgula","frag_virgula_n0","vírgula zero","frag_virgula_n1","vírgula um","frag_virgula_n2","vírgula dois",
+   "frag_virgula_n3","vírgula três","frag_virgula_n4","vírgula quatro","frag_virgula_n5","vírgula cinco","frag_virgula_n6","vírgula seis",
+   "frag_virgula_n7","vírgula sete","frag_virgula_n8","vírgula oito","frag_virgula_n9","vírgula nove"
+  };
+  for(int i=0;i+1<pairs.length;i+=2)FRAGMENT_TEXT.put(pairs[i],pairs[i+1]);
+ }
+ /** Complete summary sentence for the neural server voice. */
+ static String summaryText(java.util.List<String> summary){
+  if(summary==null||summary.isEmpty())return "";
+  StringBuilder out=new StringBuilder();String previous="";
+  for(String fragment:summary){
+   String words=FRAGMENT_TEXT.get(fragment);
+   if(words==null||words.isEmpty())return "";
+   if(out.length()>0){
+    boolean comma=fragment.startsWith("frag_uf_")||fragment.startsWith("frag_pais_")
+     ||fragment.startsWith("frag_civil_")||fragment.startsWith("frag_orient_")
+     ||previous.startsWith("frag_uf_")||previous.startsWith("frag_pais_")
+     ||fragment.equals("frag_valido_ate")||fragment.equals("frag_profundidade")
+     ||fragment.equals("frag_sensacao")||fragment.equals("frag_umidade")
+     ||fragment.equals("frag_vento")||fragment.equals("frag_duracao_estimada")
+     ||fragment.startsWith("frag_rumo_")||fragment.equals("frag_aproximacao_estimada")
+     ||fragment.equals("frag_intensificando")||fragment.equals("frag_enfraquecendo")
+     ||fragment.equals("frag_alta")||fragment.equals("frag_baixa")
+     ||fragment.equals("frag_sem_variacao")||fragment.equals("frag_variacao_indisponivel")
+     ||fragment.equals("frag_dolar");
+    out.append(comma?", ":" ");
+   }
+   out.append(words);previous=fragment;
+  }
+  String text=out.toString().trim();
+  if(text.isEmpty())return "";
+  text=Character.toUpperCase(text.charAt(0))+text.substring(1);
+  if(!text.endsWith("."))text+=".";
+  return text;
+ }
  private static final java.util.Set<String> SUMMARY_COUNTRIES=new java.util.HashSet<>(java.util.Arrays.asList("CL","PE","AR","BO","CO","EC","VE","MX","US","CA","JP","ID","PH","TR","GR","IT","ES","PT","NZ","PG","SB","VU","FJ","TO","IN","NP","PK","AF","IR","IQ","RU","CN","TW","MM","TH","GT","CR","PA","DO","PR","HT","IS","AL","HR","RO","UA"));
  /**
   * Dynamic spoken summary fragments (Dora voice, Kokoro pf_dora, generated at build time),
@@ -434,14 +547,18 @@ final class TvNarration {
    default:return "";
   }
  }
- static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken||s.player==null||(!s.summaryClip&&!s.voice.equals(voice(c))))return;try{float level=volume(c,s.voice)/100f;s.player.setVolume(level,level);float speed=s.summaryClip?summarySpeedPercent(c)/100f:speedPercent(c,s.voice)/100f;s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
+ static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken)return;try{float level=volume(c,s.voice)/100f;if(s.summaryTrack!=null){s.summaryTrack.setVolume(level);s.summaryTrack.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(summarySpeedPercent(c)/100f).setPitch(1f));return;}if(s.player==null||(!s.summaryClip&&!s.voice.equals(voice(c))))return;s.player.setVolume(level,level);float speed=s.summaryClip?summarySpeedPercent(c)/100f:speedPercent(c,s.voice)/100f;s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
  static void interruptPlaying(){if(active!=null&&active.spoken)active.close();}
  private static final class Session {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;final String voice;
   final int priority;final java.util.List<String> summary;int index;
   final long expires;
-  MediaPlayer player;
-  boolean initialized,closed,spoken,summaryClip;
+  MediaPlayer player,nextPlayer;
+  AudioTrack summaryTrack;
+  short[] summaryPcm;
+  boolean initialized,spoken,summaryClip,nextPrepared,summaryStarted,summaryStreamAbandoned;
+  volatile boolean closed,summaryReady,summaryFailed,serverReady,serverFailed;
+  String summarySentence;java.io.File serverFile;long serverWaitDeadline;
   final Runnable trySpeak=this::speak,timeout=()->{status("Prazo de reprodução excedido.");close();};
   Session(Context c,Object owner,String text,boolean preview,int priority,java.util.List<String> summary){this.c=c;this.owner=owner;this.text=text;this.preview=preview;this.priority=priority;this.summary=summary;voice=TvNarration.voice(c);audio=c.getSystemService(AudioManager.class);expires=SystemClock.uptimeMillis()+(summary.isEmpty()?13000:40000);}
   void status(String message){Prefs.get(c).edit().putString("narrationStatus",message).apply();}
@@ -451,6 +568,7 @@ final class TvNarration {
    String name=clip(text);
    if(name.isEmpty()){status("Categoria sem áudio gravado.");close();return;}
    status("Preparando narração integrada…");MAIN.postDelayed(timeout,summary.isEmpty()?13000:40000);
+   if(!summary.isEmpty()){summarySentence=summaryText(summary);if(summaryServerEnabled(c)&&summarySentence.length()>=1&&summarySentence.length()<=400)fetchSummary();decodeSummary();}
    prepareAsset("narration/"+voice+"/"+name+".mp3",preview?150:1600);
   }
   /** Fixed phrase first, then the dynamic summary fragments in sequence. */
@@ -469,10 +587,260 @@ final class TvNarration {
     if(index<summary.size())next();else{status("Não foi possível abrir o áudio integrado.");close();}
    }
   }
+  // Pre-prepare the next summary fragment while the current clip plays:
+  // resetting + prepareAsync per fragment left 0.3-0.9s of dead air
+  // between fragments on the TV, however tight the audio edges were.
+  void prepareNext(){
+   if(closed||nextPlayer!=null||index>=summary.size())return;
+   String fragment=summary.get(index);
+   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/dora/"+fragment+".mp3")){
+    MediaPlayer upcoming=new MediaPlayer();
+    upcoming.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+    upcoming.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
+    nextPrepared=false;
+    upcoming.setOnPreparedListener(mp->{if(closed)return;if(mp==nextPlayer)nextPrepared=true;else if(mp==player){initialized=true;MAIN.postDelayed(trySpeak,15);}});
+    upcoming.setOnCompletionListener(mp->{if(closed||mp!=player)return;next();});
+    upcoming.setOnErrorListener((mp,what,extra)->{if(mp==nextPlayer){try{mp.release();}catch(RuntimeException ignored){}nextPlayer=null;nextPrepared=false;}else if(!closed){status("Falha na reprodução de mídia: "+what+"/"+extra);close();}return true;});
+    nextPlayer=upcoming;
+    upcoming.prepareAsync();
+   }catch(Exception unavailable){
+    // Skip a missing fragment without silencing the rest of the summary.
+    index++;prepareNext();
+   }
+  }
   void next(){
    if(closed)return;
-   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+fragment+".mp3",50);}
+   if(!summaryStarted&&!summaryStreamAbandoned&&index==0&&!summary.isEmpty()){summaryStarted=true;summaryClip=true;spoken=false;if(summaryServerEnabled(c)&&summarySentence!=null&&!summarySentence.isEmpty()&&summarySentence.length()<=400){serverWaitDeadline=SystemClock.uptimeMillis()+4000;trySpeakServer();}else trySpeakSummary();return;}
+   if(nextPlayer!=null){
+    if(player!=null){try{player.release();}catch(RuntimeException ignored){}}
+    player=nextPlayer;nextPlayer=null;index++;summaryClip=true;spoken=false;
+    initialized=nextPrepared;nextPrepared=false;
+    if(initialized)MAIN.postDelayed(trySpeak,15);
+    return;
+   }
+   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/dora/"+fragment+".mp3",15);}
    else{status("Áudio integrado reproduzido.");close();}
+  }
+  // ---- Neural server voice (Camila) ------------------------------------
+  // Fetched in parallel with the fixed phrase; played as one whole
+  // sentence. Any failure or a wait over ~4s falls back to Dora below.
+  void fetchSummary(){
+   new Thread(()->{
+    try{
+     java.io.File dir=new java.io.File(c.getFilesDir(),"voice-cache");
+     if(!dir.exists()&&!dir.mkdirs())throw new java.io.IOException("cache dir");
+     String key=sha256Hex(summarySentence+"|Camila|neural|pt-BR");
+     java.io.File file=new java.io.File(dir,key+".mp3");
+     if(file.isFile()&&file.length()>1000){serverFile=file;serverReady=true;return;}
+     String url=SUMMARY_TTS_URL+"?client=tv&text="+java.net.URLEncoder.encode(summarySentence,"UTF-8");
+     java.net.HttpURLConnection connection=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();
+     connection.setConnectTimeout(3000);connection.setReadTimeout(7000);
+     connection.setRequestProperty("X-Argos-Client","tv");
+     connection.setRequestProperty("Accept","audio/mpeg");
+     try{
+      if(connection.getResponseCode()!=200)throw new java.io.IOException("tts "+connection.getResponseCode());
+      String type=connection.getContentType();
+      if(type!=null&&!type.startsWith("audio/"))throw new java.io.IOException("tts type");
+      java.io.File tmp=new java.io.File(dir,key+".tmp");
+      try(java.io.InputStream in=connection.getInputStream();java.io.FileOutputStream out=new java.io.FileOutputStream(tmp)){
+       byte[] buffer=new byte[16384];int read,total=0;
+       while((read=in.read(buffer))>=0){total+=read;if(total>2*1024*1024)throw new java.io.IOException("tts too large");out.write(buffer,0,read);}
+       if(total<=1000)throw new java.io.IOException("tts empty");
+      }
+      if(!tmp.renameTo(file)){tmp.delete();throw new java.io.IOException("cache rename");}
+      pruneVoiceCache(dir);
+      serverFile=file;serverReady=true;
+     }finally{connection.disconnect();}
+    }catch(Exception unavailable){serverFailed=true;}
+   },"argos-camila-fetch").start();
+  }
+  static String sha256Hex(String text)throws Exception{
+   byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes("UTF-8"));
+   StringBuilder out=new StringBuilder();
+   for(byte b:digest)out.append(String.format(java.util.Locale.ROOT,"%02x",b));
+   return out.toString();
+  }
+  static void pruneVoiceCache(java.io.File dir){
+   java.io.File[] files=dir.listFiles((d,name)->name.endsWith(".mp3"));
+   if(files==null||files.length<=64)return;
+   java.util.Arrays.sort(files,java.util.Comparator.comparingLong(java.io.File::lastModified));
+   for(int i=0;i<files.length-64;i++)files[i].delete();
+  }
+  void trySpeakServer(){
+   if(closed)return;
+   if(serverFailed||(!serverReady&&SystemClock.uptimeMillis()>serverWaitDeadline)){trySpeakSummary();return;}
+   if(!serverReady){MAIN.postDelayed(this::trySpeakServer,50);return;}
+   if(!usable()||SystemClock.uptimeMillis()>expires-1200){status("Narração cancelada: áudio indisponível ou prazo excedido.");close();return;}
+   if(TvSounds.playing()){MAIN.postDelayed(this::trySpeakServer,150);return;}
+   try{
+    if(player==null)player=new MediaPlayer();else player.reset();
+    player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+    player.setDataSource(serverFile.getAbsolutePath());
+    initialized=false;spoken=false;
+    player.setOnPreparedListener(p->{
+     if(closed||p!=player)return;initialized=true;
+     float level=TvNarration.volume(c,voice)/100f;p.setVolume(level,level);
+     try{p.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(summarySpeedPercent(c)/100f).setPitch(1f));}
+     catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
+     spoken=true;p.start();status("Reproduzindo voz integrada.");
+    });
+    player.setOnCompletionListener(p->{if(closed||p!=player)return;status("Áudio integrado reproduzido.");close();});
+    player.setOnErrorListener((p,what,extra)->{if(!closed){spoken=false;trySpeakSummary();}return true;});
+    player.prepareAsync();
+   }catch(Exception unavailable){trySpeakSummary();}
+  }
+  // ---- Single-stream summary -------------------------------------------
+  // Swapping MediaPlayers per fragment left an audible little pause at
+  // every join (respiro + player latency + MP3 encoder padding), however
+  // tight the fragment edges were. Instead the whole summary is decoded
+  // to PCM while the fixed phrase plays, edge-trimmed, joined with a
+  // 30ms crossfade and no artificial gap, and played as one AudioTrack
+  // clip. The sequential MediaPlayer path below stays as fallback only.
+  static final int SUMMARY_RATE=48000,SUMMARY_CROSSFADE_MS=30;
+  void decodeSummary(){
+   new Thread(()->{
+    java.util.List<short[]> parts=new java.util.ArrayList<>();
+    for(String fragment:summary){
+     if(closed)return;
+     try{short[] pcm=decodeFragment(fragment);if(pcm.length>0)parts.add(pcm);}
+     catch(Exception missing){/* skip a missing fragment, keep the rest */}
+    }
+    if(closed)return;
+    if(parts.isEmpty()){summaryFailed=true;return;}
+    summaryPcm=joinWithCrossfade(parts);summaryReady=true;
+   },"argos-dora-decode").start();
+  }
+  short[] decodeFragment(String fragment)throws Exception{
+   MediaExtractor extractor=new MediaExtractor();MediaCodec codec=null;
+   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/dora/"+fragment+".mp3")){
+    extractor.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
+    int track=-1;MediaFormat format=null;
+    for(int i=0;i<extractor.getTrackCount();i++){
+     MediaFormat candidate=extractor.getTrackFormat(i);
+     String mime=candidate.getString(MediaFormat.KEY_MIME);
+     if(mime!=null&&mime.startsWith("audio/")){track=i;format=candidate;break;}
+    }
+    if(track<0||format==null)throw new IllegalStateException("no audio track");
+    extractor.selectTrack(track);
+    int rate=format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+    int channels=format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?format.getInteger(MediaFormat.KEY_CHANNEL_COUNT):1;
+    codec=MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
+    codec.configure(format,null,null,0);codec.start();
+    java.io.ByteArrayOutputStream pcm=new java.io.ByteArrayOutputStream();
+    MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+    boolean inputDone=false,outputDone=false;
+    while(!outputDone&&!closed){
+     if(!inputDone){
+      int in=codec.dequeueInputBuffer(10000);
+      if(in>=0){
+       java.nio.ByteBuffer buffer=codec.getInputBuffer(in);
+       int size=buffer==null?-1:extractor.readSampleData(buffer,0);
+       if(size<0){codec.queueInputBuffer(in,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputDone=true;}
+       else{codec.queueInputBuffer(in,0,size,extractor.getSampleTime(),0);extractor.advance();}
+      }
+     }
+     int out=codec.dequeueOutputBuffer(info,10000);
+     if(out>=0){
+      if(info.size>0){
+       java.nio.ByteBuffer buffer=codec.getOutputBuffer(out);
+       if(buffer!=null){buffer.position(info.offset);buffer.limit(info.offset+info.size);byte[] chunk=new byte[info.size];buffer.get(chunk);pcm.write(chunk,0,chunk.length);}
+      }
+      codec.releaseOutputBuffer(out,false);
+      if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)outputDone=true;
+     }
+    }
+    byte[] bytes=pcm.toByteArray();
+    int frames=bytes.length/(2*Math.max(1,channels));
+    short[] mono=new short[frames];
+    java.nio.ByteBuffer ordered=java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.nativeOrder());
+    for(int i=0;i<frames;i++){
+     int sum=0;for(int ch=0;ch<channels;ch++)sum+=ordered.getShort((i*channels+ch)*2);
+     mono[i]=(short)(sum/Math.max(1,channels));
+    }
+    if(rate!=SUMMARY_RATE)mono=resample(mono,rate,SUMMARY_RATE);
+    return trimEdges(mono);
+   }finally{
+    if(codec!=null){try{codec.stop();}catch(RuntimeException ignored){}codec.release();}
+    extractor.release();
+   }
+  }
+  static short[] resample(short[] input,int from,int to){
+   if(input.length==0||from<=0)return input;
+   int length=(int)((long)input.length*to/from);short[] output=new short[length];
+   for(int i=0;i<length;i++){
+    double pos=(double)i*from/to;int base=(int)pos;double frac=pos-base;
+    int a=input[Math.min(base,input.length-1)],b=input[Math.min(base+1,input.length-1)];
+    output[i]=(short)Math.round(a+(b-a)*frac);
+   }
+   return output;
+  }
+  // MP3 decoding adds encoder-delay/padding silence at both edges; left
+  // in, it becomes a little pause at every join. Keep only 5ms of pad
+  // around the -45dBFS speech span (fragment onsets sit well above it).
+  static short[] trimEdges(short[] pcm){
+   int threshold=180,pad=SUMMARY_RATE*5/1000,first=-1,last=-1;
+   for(int i=0;i<pcm.length;i++)if(Math.abs(pcm[i])>threshold){first=i;break;}
+   if(first<0)return new short[0];
+   for(int i=pcm.length-1;i>=0;i--)if(Math.abs(pcm[i])>threshold){last=i;break;}
+   int start=Math.max(0,first-pad),end=Math.min(pcm.length,last+1+pad);
+   return java.util.Arrays.copyOfRange(pcm,start,end);
+  }
+  static short[] joinWithCrossfade(java.util.List<short[]> parts){
+   int overlap=SUMMARY_RATE*SUMMARY_CROSSFADE_MS/1000;
+   int total=0;for(short[] part:parts)total+=part.length;
+   short[] joined=new short[Math.max(0,total)];int end=0;
+   for(short[] part:parts){
+    if(end==0){System.arraycopy(part,0,joined,0,part.length);end=part.length;continue;}
+    int fade=Math.min(overlap,Math.min(end,part.length));
+    int start=end-fade;
+    for(int i=0;i<fade;i++){
+     double weight=0.5-0.5*Math.cos(Math.PI*(i+1)/(fade+1));
+     joined[start+i]=(short)Math.round(joined[start+i]*(1-weight)+part[i]*weight);
+    }
+    System.arraycopy(part,fade,joined,end,part.length-fade);
+    end+=part.length-fade;
+   }
+   return end==joined.length?joined:java.util.Arrays.copyOf(joined,end);
+  }
+  void trySpeakSummary(){
+   if(closed)return;
+   if(summaryFailed){index=0;summaryStreamAbandoned=true;next();return;}
+   if(!summaryReady){MAIN.postDelayed(this::trySpeakSummary,50);return;}
+   if(!usable()||SystemClock.uptimeMillis()>expires-1200){status("Narração cancelada: áudio indisponível ou prazo excedido.");close();return;}
+   if(TvSounds.playing()){MAIN.postDelayed(this::trySpeakSummary,150);return;}
+   try{
+    int minBuffer=AudioTrack.getMinBufferSize(SUMMARY_RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
+    AudioTrack track=new AudioTrack.Builder()
+     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+     .setAudioFormat(new AudioFormat.Builder().setSampleRate(SUMMARY_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+     .setBufferSizeInBytes(Math.max(minBuffer,SUMMARY_RATE*2))
+     .setTransferMode(AudioTrack.MODE_STREAM).build();
+    summaryTrack=track;
+    float level=TvNarration.volume(c,voice)/100f;track.setVolume(level);
+    try{track.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(summarySpeedPercent(c)/100f).setPitch(1f));}
+    catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
+    track.setNotificationMarkerPosition(summaryPcm.length);
+    track.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener(){
+     public void onMarkerReached(AudioTrack t){if(!closed&&t==summaryTrack){status("Áudio integrado reproduzido.");close();}}
+     public void onPeriodicNotification(AudioTrack t){}
+    },MAIN);
+    spoken=true;track.play();status("Reproduzindo voz integrada.");
+    new Thread(()->{
+     int offset=0;
+     while(!closed&&offset<summaryPcm.length){
+      int written=track.write(summaryPcm,offset,Math.min(8192,summaryPcm.length-offset),AudioTrack.WRITE_BLOCKING);
+      if(written<=0){
+       if(offset==0&&!closed)MAIN.post(()->{if(closed||summaryTrack!=track)return;try{track.release();}catch(RuntimeException ignored){}summaryTrack=null;index=0;summaryStreamAbandoned=true;next();});
+       break;
+      }
+      offset+=written;
+     }
+    },"argos-dora-play").start();
+   }catch(RuntimeException error){
+    // Single-stream playback unavailable: fall back to sequential clips.
+    if(summaryTrack!=null){try{summaryTrack.release();}catch(RuntimeException ignored){}summaryTrack=null;}
+    index=0;summaryStreamAbandoned=true;next();
+   }
   }
   void speak(){
    if(!usable()||!initialized||spoken||SystemClock.uptimeMillis()>expires-1200){status("Narração cancelada: áudio indisponível ou prazo excedido.");close();return;}
@@ -486,12 +854,14 @@ final class TvNarration {
     // pitch preserved); the announcer speed only drives the fixed phrase.
     float speed=summaryClip?summarySpeedPercent(c)/100f:speedPercent(c,voice)/100f;
     try{player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
-    spoken=true;player.start();status("Reproduzindo voz integrada.");
+    spoken=true;player.start();status("Reproduzindo voz integrada.");if(summaryStarted||summary.isEmpty())prepareNext();
    }catch(RuntimeException error){status("Falha ao iniciar a reprodução de mídia.");close();}
   }
   void close(){
    if(closed)return;closed=true;MAIN.removeCallbacks(trySpeak);MAIN.removeCallbacks(timeout);
    if(player!=null){try{player.release();}catch(RuntimeException ignored){}player=null;}
+   if(nextPlayer!=null){try{nextPlayer.release();}catch(RuntimeException ignored){}nextPlayer=null;}
+   if(summaryTrack!=null){try{summaryTrack.pause();summaryTrack.flush();summaryTrack.release();}catch(RuntimeException ignored){}summaryTrack=null;}
    if(active==this)active=null;
   }
  }
