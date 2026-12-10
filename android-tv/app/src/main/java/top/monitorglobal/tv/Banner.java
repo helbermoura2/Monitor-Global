@@ -3,7 +3,7 @@ import android.content.*;import android.graphics.PixelFormat;import android.os.*
 final class Banner {
  private static final int TRAVEL_DP=12;
  private static final long EXIT_MS=250;
- private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private View current;private CivilScreenEffect civilScreen;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss,clearCivilScreen=this::stopCivilScreen;
+ private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private View current;private CivilScreenEffect civilScreen;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private java.util.List<String> narrationSummary=java.util.Collections.emptyList();private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss,clearCivilScreen=this::stopCivilScreen;
  Banner(Context c){context=c;}
  static int insetDp(Context c){return MapInset.insetDp(c);}
  private int dp(int n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
@@ -13,12 +13,14 @@ final class Banner {
   // Paired tsunami reports retain the existing multi-page seismic bulletin.
   View row=BrazilNationalBannerView.isBrazilAlert(context,a)&&!AlertPairing.isPair(a,a.companion)
    ?new BrazilNationalBannerView(context,a,demo,replay):new NewsBannerView(context,a,demo,replay);
-  return narrated(showSeismic(row,a,duration,!demo&&!replay&&CinemaMode.allowsEarthquake(a)),TvNarration.seismic(a,demo,replay,false));
+  String phrase=TvNarration.seismic(a,demo,replay,false);
+  return narrated(showSeismic(row,a,duration,!demo&&!replay&&CinemaMode.allowsEarthquake(a)),phrase,TvNarration.seismicSummary(context,a,demo,phrase));
  }
  /** Regionally monitored M5.0–5.9 uses the genuine seismic bulletin and epicenter
   * map, preserving the original 15s regional slot and seismic 700ms wipe. */
  boolean showRegional(Alert alert,boolean demo,boolean replay){
-  return narrated(showSeismic(new NewsBannerView(context,alert,demo,replay,true),alert,CompactNotice.DURATION_MS,false),TvNarration.seismic(alert,demo,replay,true));
+  String phrase=TvNarration.seismic(alert,demo,replay,true);
+  return narrated(showSeismic(new NewsBannerView(context,alert,demo,replay,true),alert,CompactNotice.DURATION_MS,false),phrase,TvNarration.seismicSummary(context,alert,demo,phrase));
  }
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete){return showSummary(alerts,day,replay,complete,null);}
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,Runnable finished){return showSummary(alerts,day,replay,complete,null,finished);}
@@ -73,20 +75,20 @@ final class Banner {
   return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
  }
  boolean showHailForecast(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.hailForecast(context,risk,state,scope,radar),duration,0,finished);
+  return narrated(showView(TvBroadcastInfoView.hailForecast(context,risk,state,scope,radar),duration,0,finished),TvNarration.category("Possibilidade de granizo.",false,false));
  }
  boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished);
+  return narrated(showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished),TvNarration.category("Storm Tracker.",false,false));
  }
  boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
   TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,frame,"");
   view.showPotential(potential);
-  return showView(view,duration,0,finished);
+  return narrated(showView(view,duration,0,finished),TvNarration.category("Storm Tracker.",false,false));
  }
  boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished){
   TvBroadcastInfoView view=TvBroadcastInfoView.weatherObservation(context,point,scope,radar);
   view.showPotential(potential);
-  return showView(view,duration,0,finished);
+  return narrated(showView(view,duration,0,finished),TvNarration.category("Storm Tracker.",false,false));
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){return showView(TvEffectsDemo.create(context,category),TvEffectsDemo.duration(category),category==TvEffectsController.EffectsCategory.SUMMARY?2:0,null);}
  boolean applyCinemaMode(){stopCivilScreen();if(current==null||cinemaAllowed)return false;hide();return true;}
@@ -103,14 +105,15 @@ final class Banner {
   if(shown)seismicTail=tail;
   return shown;
  }
- private boolean narrated(boolean shown,String text){if(shown)narration=text;return shown;}
+ private boolean narrated(boolean shown,String text){return narrated(shown,text,null);}
+ private boolean narrated(boolean shown,String text,java.util.List<String> summary){if(shown){narration=text;narrationSummary=summary==null?java.util.Collections.emptyList():summary;}return shown;}
  private boolean showView(View row,long duration,int summaryCount,Runnable finished){
   return showView(row,duration,summaryCount,finished,false);
  }
  private boolean showView(View row,long duration,int summaryCount,Runnable finished,boolean allowedInCinema){
   if(CinemaMode.enabled(context)&&!allowedInCinema)return false;
   cinemaAllowed=allowedInCinema;
-  TvNarration.cancel(this);narration="";
+  narration="";narrationSummary=java.util.Collections.emptyList();
   stopCivilScreen();clearMapOnly();seismicTail=0;
   if(!Settings.canDrawOverlays(context))return false;main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;
   boolean animated=android.animation.ValueAnimator.areAnimatorsEnabled();
@@ -144,7 +147,7 @@ final class Banner {
     else if(row instanceof TvBroadcastInfoView)((TvBroadcastInfoView)row).startPresentation(presentationStart,animated);
     else if(row instanceof BrazilNationalBannerView)((BrazilNationalBannerView)row).startPresentation(presentationStart,animated);
     if(activeEffects.animated())animateWipe(host,0,1);
-    TvNarration.announce(context,Banner.this,narration,false);narration="";
+    TvNarration.announce(context,Banner.this,narration,false,narrationSummary);narration="";narrationSummary=java.util.Collections.emptyList();
     long delay=summaryCount>0?summaryLead+BannerTimeline.summaryContentDuration(summaryCount,animated)+(animated?BannerTimeline.WIPE_MS:0):seismicTail>0?duration:Math.max(0,duration-(animated?(activeEffects.animated()?EXIT_MS:BannerTimeline.WIPE_MS):0));
     main.postDelayed(dismiss,delay);return true;
    }};row.getViewTreeObserver().addOnPreDrawListener(starter);return true;
@@ -198,6 +201,6 @@ final class Banner {
   try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(effect);}
   catch(RuntimeException ignored){}
  }
- void hide(){TvNarration.cancel(this);narration="";mapOnly=false;seismicTail=0;stopCivilScreen();if(activeEffects!=null)activeEffects.stop();main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;if(current!=null){try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(current);}catch(RuntimeException ignored){}current=null;}releaseCivilRadar();}
+ void hide(){TvNarration.cancel(this);narration="";narrationSummary=java.util.Collections.emptyList();mapOnly=false;seismicTail=0;stopCivilScreen();if(activeEffects!=null)activeEffects.stop();main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;if(current!=null){try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(current);}catch(RuntimeException ignored){}current=null;}releaseCivilRadar();}
 }
 
