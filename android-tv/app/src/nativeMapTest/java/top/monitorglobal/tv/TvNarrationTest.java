@@ -78,4 +78,36 @@ public class TvNarrationTest {
   assertTrue(TvNarration.civilSummary(n,true,TvNarration.civil(n,false,false)).isEmpty());
   assertTrue(TvNarration.civilSummary(n,false,"").isEmpty());
  }
+
+ @Test public void dynamicSummaryEveryBannerPoint()throws Exception{
+  // Tsunami summarizes the associated quake.
+  Alert quake=event("earthquake","earthquake");quake.magnitude=7.1;quake.countryCode="CL";
+  Alert tsunami=event("tsunami","threat");tsunami.companion=quake;
+  assertEquals(java.util.Arrays.asList("frag_magnitude","frag_n7","frag_virgula","frag_n1","frag_pais_cl"),
+   TvNarration.seismicSummary(org.robolectric.RuntimeEnvironment.getApplication(),tsunami,false,"Atenção. Tsunami. Ameaça internacional."));
+  // Weather / rain / forecast.
+  WeatherForecast.Summary weather=new WeatherForecast.Summary("21°C","Chuva","Vento","Umidade","",Long.MAX_VALUE,false,"21°C","24°C","80%","10 km/h","20 km/h","Rain");
+  assertEquals(java.util.Arrays.asList("frag_uf_sp","frag_n20","frag_e","frag_n1","frag_graus","frag_cond_chuva"),
+   TvNarration.weatherSummary(weather,false,"Temperatura."));
+  assertTrue(TvNarration.weatherSummary(weather,true,"Temperatura.").isEmpty());
+  RainForecast.Summary rain=new RainForecast.Summary("soon","fraca","Chuva prevista em ~15 min",0,1,"",1,Long.MAX_VALUE,false,15,-1,-1,1.0,"Duração estimada: ~20 min");
+  assertEquals(java.util.Arrays.asList("frag_chuva_prevista","frag_em","frag_n15","frag_minutos","frag_uf_sp"),
+   TvNarration.rainSummary(rain,false,"Chuva."));
+  assertEquals(java.util.Arrays.asList("frag_amanha","frag_uf_sp","frag_minima","frag_n19","frag_maxima","frag_n30","frag_graus","frag_chance_chuva","frag_n80","frag_por_cento"),
+   TvNarration.forecastSummary("Amanhã · Liberdade · 11/12","Mín. 19 °C · máx. 30 °C. Maior chance de chuva às 15h (80%).","Previsão do tempo."));
+  // Market: dollar value + variation.
+  DollarQuote dollar=new DollarQuote(5.42,0.02,0.37,1,"Yahoo Finance");
+  assertEquals(java.util.Arrays.asList("frag_dolar","frag_n5","frag_virgula","frag_n40","frag_e","frag_n2","frag_alta","frag_n0","frag_virgula","frag_n30","frag_e","frag_n7","frag_por_cento"),
+   TvNarration.marketSummary(null,dollar,false,"Cotações."));
+  assertTrue(TvNarration.marketSummary(null,dollar,true,"Cotações.").isEmpty());
+  // Daily summary totals.
+  DailySeismicTotals totals=new DailySeismicTotals("2026-12-09",123,2,10,40,71,false);
+  assertEquals(java.util.Arrays.asList("frag_n100","frag_e","frag_n20","frag_e","frag_n3","frag_sismos_dia","frag_n2","frag_magnitude_seis_mais"),
+   TvNarration.dailySummary(java.util.Collections.emptyList(),totals,"Resumo diário."));
+  // Storm observation phenomenon + state.
+  BrazilGeoStates.State sp=new BrazilGeoStates.State("SP","São Paulo");
+  NationalStormClient.Observation obs=new NationalStormClient.Observation(-46.6,-23.5,1,2,10,sp,NationalStormClient.Phenomenon.LIGHTNING,"");
+  assertEquals(java.util.Arrays.asList("frag_raios_detectados","frag_uf_sp"),
+   TvNarration.observationSummary(obs,"Storm Tracker."));
+ }
 }
