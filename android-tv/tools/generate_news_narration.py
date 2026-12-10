@@ -30,6 +30,20 @@ PHRASES = {
 FRAGMENTS = {
     "frag_magnitude": "Magnitude",
     "frag_virgula": "vírgula",
+    # Civil-defense dynamic summary phenomena (ids match TvNarration.civilSummary).
+    "frag_civil_chuva_intensa": "Chuva intensa",
+    "frag_civil_tempestade": "Tempestade",
+    "frag_civil_vendaval": "Vendaval",
+    "frag_civil_granizo": "Granizo",
+    "frag_civil_alagamento": "Alagamento",
+    "frag_civil_onda_de_calor": "Onda de calor",
+    "frag_civil_baixa_umidade": "Baixa umidade",
+    "frag_civil_geada": "Geada",
+    "frag_civil_onda_de_frio": "Onda de frio",
+    "frag_civil_deslizamento": "Deslizamento",
+    "frag_civil_incendio": "Incêndio",
+    "frag_civil_seca": "Seca",
+    "frag_civil_raios": "Raios",
     **{f"frag_n{i}": word for i, word in enumerate(
         ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"])},
     **{f"frag_uf_{uf}": name for uf, name in {

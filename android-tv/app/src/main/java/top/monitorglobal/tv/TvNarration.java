@@ -70,6 +70,68 @@ final class TvNarration {
   if("Severe".equalsIgnoreCase(notice.severity))return category("Defesa Civil. Alerta severo.",false,replay);
   return "";
  }
+
+ private static String normalize(String s){
+  if(s==null)return "";
+  return java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD)
+   .replaceAll("\\p{M}","").toLowerCase(java.util.Locale.ROOT);
+ }
+ // Phenomenon keywords (normalized) -> fragment id. The earliest mention in
+ // the notice message wins, so "Chuva forte ... condicao para granizo"
+ // summarizes as chuva intensa, not granizo.
+ private static final String[][] CIVIL_PHENOMENA={
+  {"chuva intensa","chuva forte","chuva muito forte","temporal de chuva","frag_civil_chuva_intensa"},
+  {"tempestade","temporal","frag_civil_tempestade"},
+  {"vendaval","vento forte","ventos fortes","rajadas de vento","rajada de vento","frag_civil_vendaval"},
+  {"granizo","frag_civil_granizo"},
+  {"alagamento","enchente","inundacao","frag_civil_alagamento"},
+  {"onda de calor","calor intenso","calor extremo","frag_civil_onda_de_calor"},
+  {"baixa umidade","umidade baixa","umidade relativa baixa","frag_civil_baixa_umidade"},
+  {"geada","frag_civil_geada"},
+  {"onda de frio","frio intenso","frio extremo","frag_civil_onda_de_frio"},
+  {"deslizamento","frag_civil_deslizamento"},
+  {"incendio","frag_civil_incendio"},
+  {"estiagem","seca","frag_civil_seca"},
+  {"raios","descargas eletricas","frag_civil_raios"}
+ };
+ private static final String[][] CIVIL_STATES={
+  {"acre","ac"},{"alagoas","al"},{"amapa","ap"},{"amazonas","am"},{"bahia","ba"},
+  {"ceara","ce"},{"distrito federal","df"},{"espirito santo","es"},{"goias","go"},
+  {"maranhao","ma"},{"mato grosso do sul","ms"},{"mato grosso","mt"},
+  {"minas gerais","mg"},{"estado do para","pa"},{"paraiba","pb"},{"parana","pr"},
+  {"pernambuco","pe"},{"piaui","pi"},{"rio de janeiro","rj"},
+  {"rio grande do norte","rn"},{"rio grande do sul","rs"},{"rondonia","ro"},
+  {"roraima","rr"},{"santa catarina","sc"},{"sao paulo","sp"},
+  {"sergipe","se"},{"tocantins","to"}
+ };
+ /**
+  * Dynamic spoken summary for severe/extreme civil-defense notices, played
+  * after the fixed phrase: phenomenon (earliest keyword in the message) and
+  * state when a fragment exists for them. Empty when neither is known, for
+  * demos/simulations, or when there is no fixed phrase to follow.
+  */
+ static java.util.List<String> civilSummary(DefesaCivilSp.Notice notice,boolean demo,String phrase){
+  java.util.List<String> out=new java.util.ArrayList<>();
+  if(notice==null||demo||phrase==null||phrase.isEmpty())return out;
+  if(!"Severe".equalsIgnoreCase(notice.severity)&&!"Extreme".equalsIgnoreCase(notice.severity))return out;
+  String message=normalize(notice.message);
+  String phenomenon=null;int best=Integer.MAX_VALUE;
+  for(String[] entry:CIVIL_PHENOMENA){
+   for(int i=0;i<entry.length-1;i++){
+    int at=message.indexOf(entry[i]);
+    if(at>=0&&at<best){best=at;phenomenon=entry[entry.length-1];}
+   }
+  }
+  if(phenomenon!=null)out.add(phenomenon);
+  String placeText=normalize((notice.area==null?"":notice.area)+" "+(notice.issuer==null?"":notice.issuer));
+  for(String[] state:CIVIL_STATES){
+   // Word-boundary-ish match so "para" does not fire inside other words.
+   if(placeText.matches("(?s).*\\b"+java.util.regex.Pattern.quote(state[0])+"\\b.*")){
+    out.add("frag_uf_"+state[1]);break;
+   }
+  }
+  return out;
+ }
  static String voice(Context c){String name=Prefs.get(c).getString(VOICE_PREF,"thiago");for(String v:VOICES)if(v.equals(name))return v;return "thiago";}
  static int speedPercent(Context c,String v){return Math.max(70,Math.min(130,Prefs.get(c).getInt("narrationSpeed_"+v,90)));}
  static int volume(Context c,String v){return Math.max(0,Math.min(100,Prefs.get(c).getInt("narrationVolume_"+v,85)));}

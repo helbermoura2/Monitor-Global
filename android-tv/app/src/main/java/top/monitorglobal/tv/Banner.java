@@ -48,7 +48,7 @@ final class Banner {
  boolean showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
   boolean shown=showView(TvBroadcastInfoView.civilAlert(context,notice,false,false,radar),duration,0,finished);
   if(shown)ownedCivilRadar=radar;
-  return narrated(shown,TvNarration.civil(notice,false,false));
+  String phrase=TvNarration.civil(notice,false,false);return narrated(shown,phrase,TvNarration.civilSummary(notice,false,phrase));
  }
  private void releaseCivilRadar(){
   if(ownedCivilRadar!=null){ownedCivilRadar.close();ownedCivilRadar=null;}
@@ -57,19 +57,19 @@ final class Banner {
   return showCivilAlert(notice,duration,finished,false);
  }
  boolean showCivilAlert(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean demo){
-  return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished),TvNarration.civil(notice,demo,false));
+  String phrase=TvNarration.civil(notice,demo,false);return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished),phrase,TvNarration.civilSummary(notice,demo,phrase));
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated,String sender){
-  return narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished,!simulated),TvNarration.civil(notice,simulated,false));
+  String phrase=TvNarration.civil(notice,simulated,false);return narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished,!simulated),phrase,TvNarration.civilSummary(notice,simulated,phrase));
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated){
   return showCivilPhone(notice,duration,finished,simulated,"Celular sem identificação");
  }
  boolean showCivilReplay(DefesaCivilSp.Notice notice,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,false,true),duration,0,finished),TvNarration.civil(notice,false,true));
+  String phrase=TvNarration.civil(notice,false,true);return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,false,true),duration,0,finished),phrase,TvNarration.civilSummary(notice,false,phrase));
  }
  boolean showCivilPhoneReplay(DefesaCivilSp.Notice notice,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.civilPhoneReplay(context,notice),duration,0,finished),TvNarration.civil(notice,false,true));
+  String phrase=TvNarration.civil(notice,false,true);return narrated(showView(TvBroadcastInfoView.civilPhoneReplay(context,notice),duration,0,finished),phrase,TvNarration.civilSummary(notice,false,phrase));
  }
  boolean showSatellite(WeatherSatelliteClient.Frame frame,String status,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
