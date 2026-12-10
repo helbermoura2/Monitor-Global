@@ -275,6 +275,14 @@ function showEvents(){
  eventGroups=nextGroups;
  map.getSource(EVENT_SOURCE).setData({type:'FeatureCollection',features});raiseEventLayers();
 }
+// map.project() does not pick the world copy nearest the camera: across
+// the date line it projects an epicenter a whole world away from where
+// the native layers actually draw it. Shift the longitude by whole turns
+// toward the center first, so the projected point is the drawn copy.
+function projectNearest(longitude,latitude){
+ const center=map.getCenter().lng;
+ return map.project([longitude+360*Math.round((center-longitude)/360),latitude]);
+}
 function eventGroupAt(point){
  if(!map||!loaded||!map.getLayer(EVENT_CIRCLE))return null;
  const box=[[point.x-16,point.y-16],[point.x+16,point.y+28]];
@@ -283,7 +291,7 @@ function eventGroupAt(point){
  for(const feature of found){
   const group=eventGroups.get(feature.properties?.key);
   if(!group)continue;
-  const projected=map.project([group.longitude,group.latitude]);
+  const projected=projectNearest(group.longitude,group.latitude);
   const distance=Math.hypot(projected.x-point.x,projected.y-point.y);
   if(!best||distance<best.distance)best={group,distance};
  }
@@ -452,7 +460,7 @@ window.MonitorMap={
   for(const feature of map.queryRenderedFeatures({layers:[EVENT_CIRCLE,EVENT_LABEL]})){
    const id=feature.layer.id+':'+feature.properties.key+':'+feature.geometry.coordinates.join(',');
    if(seen.has(id))continue;seen.add(id);
-   const [longitude,latitude]=feature.geometry.coordinates,point=map.project([longitude,latitude]);
+   const [longitude,latitude]=feature.geometry.coordinates,point=projectNearest(longitude,latitude);
    features.push({layer:feature.layer.id,key:feature.properties.key,label:feature.properties.label,
     count:feature.properties.count,magnitude:feature.properties.magnitude,
     longitude,latitude,x:point.x,y:point.y});
