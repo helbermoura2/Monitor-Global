@@ -145,13 +145,18 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   },null,{timeout:5000});
   await dateLineMarkersVisible();
   await page.evaluate(()=>{
-   const base={kind:'earthquake',longitude:-46.635,latitude:-23.555};
+   // Piso 0 só no Brasil: sem countryCode 'BR' estes M2,1/M2,8 caem na
+   // regra mundial M5+ e somem do mapa. O estrangeiro M4,4 na mesma
+   // coordenada prova a regra inversa — não entra nem no cluster.
+   const base={kind:'earthquake',longitude:-46.635,latitude:-23.555,countryCode:'BR'};
    MonitorMap.setEvents([
     {...base,id:'sp-one',title:'Primeiro sismo em SP',magnitude:2.1},
-    {...base,id:'sp-two',title:'Segundo sismo em SP',magnitude:2.8}
+    {...base,id:'sp-two',title:'Segundo sismo em SP',magnitude:2.8},
+    {...base,id:'foreign-small',title:'Sismo estrangeiro pequeno',magnitude:4.4,countryCode:'PE'}
    ]);
    MonitorMap.focus(base);
   });
+  assert.match(await page.locator('#reference').textContent(),/^2 eventos exibidos · Brasil: todos \(USP\/RSBR, 72 h\) · Mundo: M5\+ \(USGS, 7 dias\)$/,'contagem coerente: Brasil piso 0 entra, estrangeiro abaixo de M5 fica fora');
   await page.getByRole('button',{name:'2 eventos agrupados · maior M2,8 · ver registros'}).click();
   await page.getByRole('button',{name:'Abrir registro · Segundo sismo em SP'}).click();
   await page.waitForFunction(()=>window.__mapSelected==='sp-two');
@@ -164,7 +169,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   const groupMarker=await page.locator('.marker.cluster').elementHandle();
   const previousPosition=await groupMarker.boundingBox();
   await page.evaluate(()=>{
-   const base={kind:'earthquake',longitude:-46.635,latitude:-23.555};
+   const base={kind:'earthquake',longitude:-46.635,latitude:-23.555,countryCode:'BR'};
    MonitorMap.setEvents([
     {...base,id:'sp-one',title:'Primeiro sismo em SP',magnitude:2.1},
     {...base,id:'sp-two',title:'Segundo sismo em SP',magnitude:2.8},
@@ -173,6 +178,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   });
   assert.equal(await groupMarker.evaluate(el=>el.isConnected),true);
   assert.deepEqual(await groupMarker.boundingBox(),previousPosition);
+  assert.equal(await page.locator('.marker').count(),2,'cluster de SP e novo sismo brasileiro, sem reagrupar');
+  assert.match(await page.locator('#reference').textContent(),/^3 eventos exibidos ·/,'contagem acompanha o desenhado');
   assert.equal(await page.locator('#event-sheet-expand').getAttribute('aria-expanded'),'true');
   await page.locator('#event-sheet-close').click();
   await page.setViewportSize({width:320,height:640});
