@@ -99,10 +99,10 @@ public class PhoneRepositoryTest {
   // USP source alone is not Brazil: foreign below M5 stays out, foreign M5 is not BR.
   assertFalse(snapshot.events.stream().anyMatch(a->a.id.equals("USP-ev3")));
   assertFalse(snapshot.events.stream().anyMatch(a->"BR".equals(a.countryCode)&&a.title.contains("Peru")));
-  java.util.List<Alert> usp=PhoneQuakeData.parseUsp(usp);
-  assertEquals("PE",usp.stream().filter(a->a.id.equals("USP-ev3")).findFirst().get().countryCode);
-  assertEquals("BO",usp.stream().filter(a->a.id.equals("USP-ev4")).findFirst().get().countryCode);
-  assertFalse(PhoneRepository.brazilValid(usp.stream().filter(a->a.id.equals("USP-ev3")).findFirst().get(),now));
+  java.util.List<Alert> uspAlerts=PhoneQuakeData.parseUsp(usp);
+  assertEquals("PE",uspAlerts.stream().filter(a->a.id.equals("USP-ev3")).findFirst().get().countryCode);
+  assertEquals("BO",uspAlerts.stream().filter(a->a.id.equals("USP-ev4")).findFirst().get().countryCode);
+  assertFalse(PhoneRepository.brazilValid(uspAlerts.stream().filter(a->a.id.equals("USP-ev3")).findFirst().get(),now));
   assertTrue(snapshot.feedStatus.contains("USP/RSBR atualizado"));
   PhoneRepository restored=new PhoneRepository(new Fake(),true);
   restored.importCache(repo.exportCache(),now+60000);
