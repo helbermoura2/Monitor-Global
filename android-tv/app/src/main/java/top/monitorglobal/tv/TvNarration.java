@@ -38,7 +38,7 @@ final class TvNarration {
   if(!Double.isFinite(a.magnitude)||a.magnitude<0||a.magnitude>=11)return out;
   int whole=(int)Math.floor(a.magnitude),tenth=(int)Math.round((a.magnitude-whole)*10);
   if(tenth==10){whole++;tenth=0;}
-  out.add("frag_magnitude");out.add("frag_n"+whole);out.add("frag_virgula");out.add("frag_n"+tenth);
+  out.add("frag_mag_n"+whole);out.add("frag_virgula_n"+tenth);
   String place=null;
   if("BR".equalsIgnoreCase(a.countryCode)||"USGS_BR".equalsIgnoreCase(a.catalog)||"USP".equalsIgnoreCase(a.catalog)){
    try{BrazilGeoStates geo=BrazilGeoStates.load(c);BrazilGeoStates.State s=geo==null?null:geo.fromCoordinates(a.originLongitude,a.originLatitude);if(s!=null)place="frag_uf_"+s.uf.toLowerCase(java.util.Locale.ROOT);}catch(RuntimeException ignored){}
@@ -147,6 +147,9 @@ final class TvNarration {
    return;
   }
   if(n<20){out.add("frag_n"+n);return;}
+  // Compound numbers 21-79 are single composite clips ("quarenta e dois"
+  // spoken as one phrase), not three spliced words.
+  if(n<80&&n%10>0){out.add("frag_num_"+n);return;}
   out.add("frag_n"+(n/10*10));
   if(n%10>0){out.add("frag_e");out.add("frag_n"+(n%10));}
  }
@@ -313,7 +316,7 @@ final class TvNarration {
   if(Double.isFinite(best)&&best>=0&&best<11){
    int whole=(int)Math.floor(best),tenth=(int)Math.round((best-whole)*10);
    if(tenth==10){whole++;tenth=0;}
-   out.add("frag_maior_magnitude");out.add("frag_n"+whole);out.add("frag_virgula");out.add("frag_n"+tenth);
+   out.add("frag_maior_magnitude");out.add("frag_n"+whole);out.add("frag_virgula_n"+tenth);
   }
   return out;
  }
@@ -371,14 +374,14 @@ final class TvNarration {
    default:return "";
   }
  }
- static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken||s.player==null||!s.voice.equals(voice(c)))return;try{float level=volume(c,s.voice)/100f;s.player.setVolume(level,level);s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speedPercent(c,s.voice)/100f).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
+ static void refreshControls(Context c){Session s=active;if(s==null||!s.spoken||s.player==null||!s.voice.equals(voice(c)))return;try{float level=volume(c,s.voice)/100f;s.player.setVolume(level,level);float speed=s.summaryClip?1f:speedPercent(c,s.voice)/100f;s.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){s.status("O aparelho não aceitou o ajuste durante a reprodução; tente ouvir novamente.");}}
  static void interruptPlaying(){if(active!=null&&active.spoken)active.close();}
  private static final class Session {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;final String voice;
   final int priority;final java.util.List<String> summary;int index;
   final long expires;
   MediaPlayer player;
-  boolean initialized,closed,spoken;
+  boolean initialized,closed,spoken,summaryClip;
   final Runnable trySpeak=this::speak,timeout=()->{status("Prazo de reprodução excedido.");close();};
   Session(Context c,Object owner,String text,boolean preview,int priority,java.util.List<String> summary){this.c=c;this.owner=owner;this.text=text;this.preview=preview;this.priority=priority;this.summary=summary;voice=TvNarration.voice(c);audio=c.getSystemService(AudioManager.class);expires=SystemClock.uptimeMillis()+(summary.isEmpty()?13000:40000);}
   void status(String message){Prefs.get(c).edit().putString("narrationStatus",message).apply();}
@@ -408,7 +411,7 @@ final class TvNarration {
   }
   void next(){
    if(closed)return;
-   if(index<summary.size()){String fragment=summary.get(index++);prepareAsset("narration/miro/"+fragment+".mp3",120);}
+   if(index<summary.size()){String fragment=summary.get(index++);summaryClip=true;prepareAsset("narration/miro/"+fragment+".mp3",30);}
    else{status("Áudio integrado reproduzido.");close();}
   }
   void speak(){
@@ -419,7 +422,10 @@ final class TvNarration {
     // TV to lower whatever the user is watching while the voice plays.
     // The clip is short; it mixes over the stream at its own level instead.
     float level=TvNarration.volume(c,voice)/100f;player.setVolume(level,level);
-    try{player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speedPercent(c,voice)/100f).setPitch(1f));}catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
+    // Summary fragments play at natural 1.0x; the announcer speed setting
+    // (default 0.90x) stretched them into robotic word-by-word speech.
+    float speed=summaryClip?1f:speedPercent(c,voice)/100f;
+    try{player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(speed).setPitch(1f));}catch(RuntimeException ignored){status("Velocidade personalizada indisponível neste aparelho.");}
     spoken=true;player.start();status("Reproduzindo voz integrada.");
    }catch(RuntimeException error){status("Falha ao iniciar a reprodução de mídia.");close();}
   }

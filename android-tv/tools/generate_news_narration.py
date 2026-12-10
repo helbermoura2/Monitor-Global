@@ -29,7 +29,6 @@ PHRASES = {
 # owner chose Miro for the summary): magnitude + place spoken
 # after the fixed category phrase. Ids must match TvNarration.seismicSummary.
 FRAGMENTS = {
-    "frag_magnitude": "Magnitude",
     "frag_virgula": "vírgula",
     # Civil-defense dynamic summary phenomena (ids match TvNarration.civilSummary).
     "frag_civil_chuva_intensa": "Chuva intensa",
@@ -121,6 +120,19 @@ FRAGMENTS = {
         "pr": "Porto Rico", "ht": "Haiti", "is": "Islândia", "al": "Albânia",
         "hr": "Croácia", "ro": "Romênia", "ua": "Ucrânia"}.items()},
 }
+# Composite fragments: frequent joins synthesized as one natural phrase
+# instead of word-by-word splices (owner: summary sounded robotic, e.g.
+# "tres"/"oito" as isolated utterances). Magnitude whole part, decimal
+# tenth and compound numbers 21-79 (temperature, ETA, speed, percent,
+# cents) each become a single clip; rarer joins keep the base fragments.
+_WORDS = {0: "zero", 1: "um", 2: "dois", 3: "três", 4: "quatro", 5: "cinco",
+          6: "seis", 7: "sete", 8: "oito", 9: "nove", 10: "dez",
+          20: "vinte", 30: "trinta", 40: "quarenta", 50: "cinquenta",
+          60: "sessenta", 70: "setenta", 80: "oitenta", 90: "noventa"}
+FRAGMENTS.update({f"frag_mag_n{i}": f"magnitude {_WORDS[i]}" for i in range(11)})
+FRAGMENTS.update({f"frag_virgula_n{i}": f"vírgula {_WORDS[i]}" for i in range(10)})
+FRAGMENTS.update({f"frag_num_{n}": f"{_WORDS[n // 10 * 10]} e {_WORDS[n % 10]}"
+                  for n in range(21, 80) if n % 10})
 # Each voice lists candidate sources in preference order. The Razo upstream
 # repo (Lucasllfs/Razo-piper-voice) was disabled on Hugging Face (downloads
 # return HTTP 401 even though the repo is public and not gated), so the
@@ -223,25 +235,34 @@ def generate(out):
             for name, phrase in clips.items():
                 source = root / "source.wav"
                 path = out / key / (name + ".mp3")
+                # Fragments are synthesized slightly faster (0.88) and played
+                # at 1.0x on the TV: the old chain (1.0 synthesis, 0.90x
+                # playback, 120 ms gaps) stretched every word into a
+                # separate robotic utterance.
+                length_scale = 0.88 if name.startswith("frag_") else 1.0
                 with wave.open(str(source), "wb") as wav:
-                    voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=1.0))
+                    voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=length_scale))
                 # Fragments: trim edge silences (Piper pads ~0.25s at the start
                 # and ~0.18s at the end of every clip; with 168 fragments that
                 # alone was ~42% of the audio) and encode at 32 kbps mono.
-                # Measured with the Faber voice: 1,115,472 bytes at
-                # 48 kbps untrimmed (over the 1 MiB cap) -> 498,240 bytes
-                # trimmed at 32 kbps, keeping the full speech span.
+                # Measured with the Miro voice: 254 fragments (with the
+                # composite joins above) total 990,246 bytes at 32 kbps,
+                # inside the 1 MiB cap; the Faber fallback trims shorter.
                 if name.startswith("frag_"):
                     audio_filter = ("loudnorm=I=-18:TP=-2:LRA=7,"
-                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03,"
+                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,"
                         "areverse,"
-                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03,"
+                        "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,"
                         "areverse")
                     bitrate = "32k"
+                    # Source is 22,050 Hz; 24 kHz spends the same 32 kbps on
+                    # the speech band instead of empty spectrum up to 24 kHz.
+                    sample_rate = "24000"
                 else:
                     audio_filter = "loudnorm=I=-18:TP=-2:LRA=7"
                     bitrate = "64k"
-                subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(source), "-af", audio_filter, "-ar", "48000", "-ac", "1", "-c:a", "libmp3lame", "-b:a", bitrate, str(path)], check=True, timeout=30)
+                    sample_rate = "48000"
+                subprocess.run([encoder, "-nostdin", "-v", "error", "-y", "-i", str(source), "-af", audio_filter, "-ar", sample_rate, "-ac", "1", "-c:a", "libmp3lame", "-b:a", bitrate, str(path)], check=True, timeout=30)
                 if not 1000 <= path.stat().st_size <= 180000:
                     raise RuntimeError("Invalid clip: " + key + "/" + name)
             del voice
