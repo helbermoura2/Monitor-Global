@@ -350,7 +350,7 @@ final class TvBroadcastInfoView extends View {
  }
  private String satelliteMotionTicker(WeatherSatelliteClient.Frame frame){
   if(frame==null)return "";
-  if(frame.isStorm())return " · "+frame.stormPlace+" · "+frame.storm.movement()+" · "+stormTime(frame)+" · Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · Deslocamento entre quadros; não é previsão ou alerta oficial";
+  if(frame.isStorm())return " · "+frame.stormPlace+" · "+stormMovement(frame)+" · "+stormTime(frame)+" · Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · Deslocamento entre quadros; não é previsão ou alerta oficial";
   if(frame.isRadar())return " · RADAR OBSERVADO · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+frame.radarUnits()+" · cinza: sem dado confirmado";
   String motion=frame.motion==null
     ?"MOVIMENTO DAS NUVENS: SEM ESTIMATIVA CONFIÁVEL"
@@ -586,6 +586,9 @@ final class TvBroadcastInfoView extends View {
   return reference+BrentQuote.reference(at)+" · "+source;
  }
  private boolean mapLoading(){return weatherMapLoading.getAsBoolean()||kind==SATELLITE&&satelliteStatus.startsWith("Consultando");}
+ private static String stormMovement(WeatherSatelliteClient.Frame frame){
+  return frame.storm.projection!=null?frame.storm.projection.bannerText():frame.storm.movement();
+ }
  private static String stormHeadline(WeatherSatelliteClient.Frame frame){
   return frame.storm.peak>=StormTrack.NOTICE_PEAK?"NÚCLEO INTENSO OBSERVADO":"NÚCLEO DE CHUVA OBSERVADO";
  }
@@ -600,7 +603,7 @@ final class TvBroadcastInfoView extends View {
    eventCategory(c,"OBSERVADO",frame.radarSource());
    fitted(c,stormHeadline(frame)+" · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),
     170f,52f,24f,18f,foreground,brand,650f);
-   String evidence="Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.storm.movement();
+   String evidence="Pico "+Math.round(frame.storm.peak)+" dBZ · "+stormMovement(frame);
    if(frame.hasHailSignal())evidence+=" · Granizo possível";
 
    label(c,evidence,170,74,15,0xffb8d2df,data,650);
@@ -642,7 +645,7 @@ final class TvBroadcastInfoView extends View {
   label(c,displayed==null?(forecastScope==null?"MAPA METEOROLÓGICO":"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:"RADAR · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
-   label(c,displayed.storm.movement()+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
+   label(c,stormMovement(displayed)+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
    label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL · CINZA: SEM DADOS":"CINZA: SEM DADOS DE RADAR",8,232,8,0xffd3d7da,data,184);
   }else if(forecastScope!=null){
    label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);

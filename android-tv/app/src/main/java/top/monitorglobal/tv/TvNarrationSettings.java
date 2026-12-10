@@ -130,7 +130,7 @@ final class TvNarrationSettings {
 
   content.addView(header(a,"RESUMO DINÂMICO"));
   Switch summary=new Switch(a);
-  summary.setText("Resumo dinâmico após a frase fixa (magnitude e lugar, voz Razo)");
+  summary.setText("Resumo dinâmico após a frase fixa (magnitude e lugar, voz Miro)");
   summary.setTextColor(Color.WHITE);summary.setTextSize(17);
   summary.setPadding(dp(a,18),dp(a,10),dp(a,18),dp(a,10));
   summary.setBackground(card(a));summary.setMinHeight(dp(a,64));

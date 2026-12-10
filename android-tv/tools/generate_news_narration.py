@@ -25,7 +25,8 @@ PHRASES = {
     "market": "Cotações.",
     "summary": "Resumo diário."
 }
-# Dynamic summary fragments, Razo voice only (MIT): magnitude + place spoken
+# Dynamic summary fragments, Miro voice only (CC BY-NC-ND, non-commercial;
+# owner chose Miro for the summary): magnitude + place spoken
 # after the fixed category phrase. Ids must match TvNarration.seismicSummary.
 FRAGMENTS = {
     "frag_magnitude": "Magnitude",
@@ -60,6 +61,15 @@ FRAGMENTS = {
     "frag_trovoada": "Trovoada registrada",
     "frag_trovoada_proximidades": "Trovoada nas proximidades",
     "frag_raios_detectados": "Raios detectados",
+    # Storm Tracker projection: heading, speed, trend, estimated arrival.
+    "frag_rumo_norte": "rumo norte", "frag_rumo_nordeste": "rumo nordeste",
+    "frag_rumo_leste": "rumo leste", "frag_rumo_sudeste": "rumo sudeste",
+    "frag_rumo_sul": "rumo sul", "frag_rumo_sudoeste": "rumo sudoeste",
+    "frag_rumo_oeste": "rumo oeste", "frag_rumo_noroeste": "rumo noroeste",
+    "frag_km_hora": "quilômetros por hora",
+    "frag_intensificando": "intensificando",
+    "frag_enfraquecendo": "enfraquecendo",
+    "frag_aproximacao_estimada": "aproximação estimada em",
     "frag_chuva_agora": "Chuva agora",
     "frag_chuva_fraca": "Chuva fraca agora",
     "frag_chuva_moderada": "Chuva moderada agora",
@@ -124,6 +134,9 @@ MODELS = {
     ],
     "miro": [
         ("https://huggingface.co/Phoonnx/pipertts_pt-BR_miro/resolve/46f0d47deaf61ed0d83ae56ccb06bfc20bf328a3/", "miro_pt-BR.onnx", "miro_pt-BR.onnx.json"),
+        # Resilient fallback so a Miro download failure does not break the
+        # publication; Miro remains the preferred summary voice.
+        ("https://huggingface.co/rhasspy/piper-voices/resolve/3aa81dc90fa03bbac332095ba85e1f705d495d13/pt/pt_BR/faber/medium/", "pt_BR-faber-medium.onnx", "pt_BR-faber-medium.onnx.json"),
     ],
 }
 PACK = pathlib.Path(__file__).resolve().parents[1] / "voices" / "argos-thiago-21-frases.zip"
@@ -205,7 +218,7 @@ def generate(out):
             model, config = fetch_model(key, candidates, root)
             voice = PiperVoice.load(str(model), config_path=str(config))
             clips = dict(PHRASES)
-            if key == "razo":
+            if key == "miro":
                 clips.update(FRAGMENTS)
             for name, phrase in clips.items():
                 source = root / "source.wav"
@@ -215,7 +228,7 @@ def generate(out):
                 # Fragments: trim edge silences (Piper pads ~0.25s at the start
                 # and ~0.18s at the end of every clip; with 168 fragments that
                 # alone was ~42% of the audio) and encode at 32 kbps mono.
-                # Measured with the Faber fallback voice: 1,115,472 bytes at
+                # Measured with the Faber voice: 1,115,472 bytes at
                 # 48 kbps untrimmed (over the 1 MiB cap) -> 498,240 bytes
                 # trimmed at 32 kbps, keeping the full speech span.
                 if name.startswith("frag_"):
@@ -235,7 +248,7 @@ def generate(out):
     for path in sorted(out.glob("*/*.mp3")):
         print(path.relative_to(out), path.stat().st_size, flush=True)
     fixed = sum(p.stat().st_size for p in out.glob("*/*.mp3") if not p.name.startswith("frag_"))
-    fragments = sum(p.stat().st_size for p in out.glob("razo/frag_*.mp3"))
+    fragments = sum(p.stat().st_size for p in out.glob("miro/frag_*.mp3"))
     if fixed > 3 * 1024 * 1024:
         raise RuntimeError("Fixed narration package above 3 MiB")
     if fragments > 1024 * 1024:

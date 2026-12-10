@@ -83,7 +83,7 @@ final class Banner {
  boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
   TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,frame,"");
   view.showPotential(potential);
-  String phrase=TvNarration.category("Storm Tracker.",false,false);return narrated(showView(view,duration,0,finished),phrase,frame!=null&&frame.storm!=null?TvNarration.stormTrackSummary(context,frame.storm.lat,frame.storm.lon,phrase):TvNarration.stormSummary("frag_nucleo_tempestade",null,phrase));
+  String phrase=TvNarration.category("Storm Tracker.",false,false);return narrated(showView(view,duration,0,finished),phrase,frame!=null&&frame.storm!=null?TvNarration.stormTrackSummary(context,frame.storm,phrase):TvNarration.stormSummary("frag_nucleo_tempestade",null,phrase));
  }
  boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished){
   TvBroadcastInfoView view=TvBroadcastInfoView.weatherObservation(context,point,scope,radar);
