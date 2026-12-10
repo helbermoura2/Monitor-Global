@@ -98,3 +98,19 @@ html[data-satellite-auto=off] body > .brazil-satellite-control details[open] ~ a
 .marker.tsunami[data-tsunami-state=warning]{border-color:#dc2626;color:#fff;background:#781c24}
 .marker.tsunami[data-tsunami-state=advisory]{border-color:#fb923c;color:#fff;background:#713b19}
 .marker.tsunami[data-tsunami-state=watch]{border-color:#fbbf24;color:#fff;background:#665014}
+
+/* Marcador legível: tamanho por magnitude, idade no desvanecimento, profundidade na borda. */
+.marker{width:auto;min-width:34px}
+.marker[data-size=xs]{min-width:28px;min-height:20px;font-size:11px;border-radius:10px;padding:1px 3px}
+.marker[data-size=s]{min-width:34px;min-height:23px;font-size:12px}
+.marker[data-size=m]{min-width:42px;min-height:27px;font-size:14px}
+.marker[data-size=l]{min-width:50px;min-height:31px;font-size:16px}
+.marker[data-size=xl]{min-width:58px;min-height:35px;font-size:18px}
+.marker[data-age=day]{opacity:.78}
+.marker[data-age=old]{opacity:.5}
+.marker[data-depth=shallow]{border-style:dashed}
+.marker[data-depth=deep]{border-style:double;border-width:3px}
+.marker.cluster{width:auto;min-width:52px;border-radius:17px;padding:2px 7px;font-size:13px}
+#map-legend .cluster-dot{background:#123f59;border-color:#61d0e4}
+#map-legend .swatch.plates{border-color:#f87171}
+.argos-map-filters .plates-toggle{display:flex;align-items:center;gap:8px;min-height:40px}

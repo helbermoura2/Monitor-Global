@@ -26,6 +26,16 @@ public class PhoneWidgetProviderTest {
   assertSame(week,PhoneWidgetProvider.relevant(List.of(small,week),now));
   assertNull(PhoneWidgetProvider.relevant(List.of(small),now));
  }
+ @Test public void brazilianRecordWithoutFloorWinsOverWorldM5(){
+  long now=1_800_000_000_000L;
+  Alert brazil=quake("usp1",1.8,now-5*3_600_000L);brazil.countryCode="BR";brazil.provider="USP";brazil.source="USP/RSBR";
+  Alert world=quake("aaa111",5.9,now-3_600_000L);
+  assertSame(brazil,PhoneWidgetProvider.relevant(List.of(world,brazil),now));
+  Alert big=quake("bbb222",6.8,now-2*3_600_000L);
+  assertSame(big,PhoneWidgetProvider.relevant(List.of(world,brazil,big),now));
+  Alert oldBrazil=quake("usp2",2.4,now-4*86_400_000L);oldBrazil.countryCode="BR";
+  assertSame(world,PhoneWidgetProvider.relevant(List.of(world,oldBrazil),now));
+ }
  @Test public void ageLabels(){
   long now=1_800_000_000_000L;
   assertEquals("há 30 min",PhoneWidgetProvider.age(now-30*60_000L,now));

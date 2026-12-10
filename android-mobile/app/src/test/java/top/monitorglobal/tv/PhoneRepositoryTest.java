@@ -81,6 +81,24 @@ public class PhoneRepositoryTest {
   PhoneRepository restored=new PhoneRepository(new Fake(),true);restored.importCache(repo.exportCache(),now+60000);assertEquals(3,restored.snapshot(now+60000).events.size());assertTrue(restored.snapshot(now+60000).feedStatus.contains("USGS M5+ salvo"));
   assertEquals(1,restored.snapshot(now+8*86400000L).events.size());
  }
+ @Test public void brazilCatalogHasNoMagnitudeFloorAndMergesWithWorld()throws Exception{
+  Fake f=ready();
+  f.put(PhoneRepository.GLOBAL,new JSONObject().put("type","FeatureCollection").put("features",new JSONArray().put(usgs("nc123",5.2,now-3600000))));
+  String usp="#EventID|Time|Latitude|Longitude|Depth/km|Author|Catalog|Contributor|ContributorID|MagType|Magnitude|MagAuthor|EventLocationName|EventType\n"
+   +"ev1|2027-01-15T07:30:00.123456|-5.80|-35.20|4|USP|RSBR|USP|ev1|mR|1.7|USP|Natal - RN|earthquake\n"
+   +"ev2|2027-01-15T07:40:00|-23.50|-46.60|8|USP|RSBR|USP|ev2|mR|0.4|USP|Sao Paulo - SP|earthquake\n"
+   +"bad|linha invalida\n";
+  f.put(PhoneRepository.BRAZIL,200,usp,"");
+  PhoneRepository repo=new PhoneRepository(f,true);
+  PhoneRepository.Snapshot snapshot=repo.refresh(now);
+  assertTrue(snapshot.events.stream().anyMatch(a->a.id.equals("USP-ev1")&&a.magnitude==1.7&&"BR".equals(a.countryCode)));
+  assertTrue(snapshot.events.stream().anyMatch(a->a.id.equals("USP-ev2")&&a.magnitude==0.4));
+  assertTrue(snapshot.events.stream().anyMatch(a->a.id.equals("nc123")));
+  assertTrue(snapshot.feedStatus.contains("USP/RSBR atualizado"));
+  PhoneRepository restored=new PhoneRepository(new Fake(),true);
+  restored.importCache(repo.exportCache(),now+60000);
+  assertTrue(restored.snapshot(now+60000).events.stream().anyMatch(a->a.id.equals("USP-ev1")));
+ }
  @Test public void etagHeaderRejectsNewlines()throws Exception{
   assertEquals("",new PhoneRepository.Response(200,"{}","bad\r\nvalue").etag);
   try{new PhoneRepository.HttpTransport().get("https://untrusted.example", "",100);fail("route restriction");}catch(IOException expected){}

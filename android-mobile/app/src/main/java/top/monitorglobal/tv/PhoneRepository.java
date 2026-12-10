@@ -9,8 +9,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Foreground, on-demand phone data. Call refresh on one worker, never on the UI thread. */
 final class PhoneRepository implements AutoCloseable {
- static final String COVERAGE="M5+ globais, Brasil e áreas monitoradas";
- static final String GLOBAL="usgs-global-m5-week";static final int GLOBAL_LIMIT=2*1024*1024;static final long GLOBAL_WINDOW=7*86400000L,GLOBAL_INTERVAL=5*60000L;
+ static final String COVERAGE="Brasil: todos (USP/RSBR, 72 h) · Mundo: M5+ (USGS, 7 dias)";
+ static final String GLOBAL="usgs-global-m5-week",BRAZIL="usp-brazil-72h";static final int GLOBAL_LIMIT=2*1024*1024,BRAZIL_LIMIT=512*1024;static final long GLOBAL_WINDOW=7*86400000L,GLOBAL_INTERVAL=5*60000L,BRAZIL_WINDOW=72*3600000L,BRAZIL_INTERVAL=10*60000L;
  static final String FEED="tv-alerts?policy=telegram-v1",WEATHER="tv-weather",RAIN="tv-rain?area=liberdade",HOURLY="rain-weather?lat=-23.555&lng=-46.635",DAILY="tv-alerts?view=completed&policy=telegram-v1",SKY="metar-observed?ids=SBSP";
  static final int FEED_LIMIT=256*1024,WEATHER_LIMIT=100000,CACHE_LIMIT=512*1024;
  static final long RETRY=5*60000L;
@@ -28,7 +28,7 @@ final class PhoneRepository implements AutoCloseable {
    weather=w;rain=r;refreshedAt=at;feedStatus=feed;weatherStatus=weatherState;rainStatus=rainState;saved=cached;quakeOk=quakes;tsunamiOk=tsunamis;
   }
  }
- private final Transport transport;private final boolean globalEnabled;private List<Alert> globalEvents=new ArrayList<>();private long nextGlobal,globalAt;private String globalTag="",globalStatus="USGS M5+ aguardando consulta";private final AtomicLong generation=new AtomicLong();private volatile boolean closed;
+ private final Transport transport;private final boolean globalEnabled;private List<Alert> globalEvents=new ArrayList<>(),brazilEvents=new ArrayList<>();private long nextGlobal,globalAt,nextBrazil,brazilAt;private String globalTag="",globalStatus="USGS M5+ aguardando consulta",brazilStatus="USP/RSBR aguardando consulta";private final AtomicLong generation=new AtomicLong();private volatile boolean closed;
  private JSONObject feedData,weatherData,rainData,hourlyData,dailyData;private long nextHourly,nextDaily,lastHourlyAttempt,lastDailyAttempt;private List<Alert> events=new ArrayList<>();private String etag="";
  private PhoneSkyObservation sky;
  private long nextSky;
@@ -42,7 +42,7 @@ final class PhoneRepository implements AutoCloseable {
  Snapshot refresh(long now,boolean forceWeather){
   if(closed)return snapshot(now);if(forceWeather)synchronized(this){nextHourly=lastHourlyAttempt=0;}long ticket=generation.get(),started=System.nanoTime();
   refreshFeed(now,ticket);if(!active(ticket))return snapshot(afterElapsed(now,started));
-  if(globalEnabled)refreshGlobal(afterElapsed(now,started),ticket);if(!active(ticket))return snapshot(afterElapsed(now,started));
+  if(globalEnabled){refreshGlobal(afterElapsed(now,started),ticket);if(!active(ticket))return snapshot(afterElapsed(now,started));refreshBrazil(afterElapsed(now,started),ticket);if(!active(ticket))return snapshot(afterElapsed(now,started));}
   boolean requestWeather,requestRain;
   synchronized(this){requestWeather=(forceWeather||weather(now)==null)&& (forceWeather||now>=nextWeather);requestRain=(forceWeather||rain(now)==null)&&(forceWeather||now>=nextRain);}
   if(requestWeather)refreshForecast(now,ticket,true);if(!active(ticket))return snapshot(afterElapsed(now,started));
@@ -72,8 +72,24 @@ final class PhoneRepository implements AutoCloseable {
   }catch(Exception e){synchronized(this){if(active(ticket))globalStatus=globalAt>0?"USGS M5+ salvo · sem nova consulta":"USGS M5+ indisponível";}}
  }
  static boolean globalValid(Alert a,long now){return "earthquake".equals(a.kind)&&a.magnitude>=5&&a.magnitude<=10&&a.eventTime>0&&a.eventTime<=now+60000&&now-a.eventTime<=GLOBAL_WINDOW;}
+ /** Brasil sem piso de magnitude: qualquer registro USP/RSBR das últimas 72 h. */
+ static boolean brazilValid(Alert a,long now){return "earthquake".equals(a.kind)&&"BR".equalsIgnoreCase(a.countryCode)&&Double.isFinite(a.magnitude)&&a.magnitude<=10&&a.eventTime>0&&a.eventTime<=now+60000&&now-a.eventTime<=BRAZIL_WINDOW;}
+ private void refreshBrazil(long now,long ticket){
+  synchronized(this){if(now<nextBrazil)return;nextBrazil=now+BRAZIL_INTERVAL;}
+  try{
+   Response r=transport.get(BRAZIL,"",BRAZIL_LIMIT);if(!active(ticket))return;
+   if(r.status!=200||r.body.length()>BRAZIL_LIMIT)throw new IOException("USP indisponível");
+   List<Alert> parsed=PhoneQuakeData.parseUsp(r.body);
+   parsed.removeIf(a->!brazilValid(a,now));parsed.sort((a,b)->Long.compare(b.eventTime,a.eventTime));
+   synchronized(this){if(!active(ticket))return;brazilEvents=parsed;brazilAt=now;brazilStatus="USP/RSBR atualizado";}
+  }catch(Exception e){synchronized(this){if(active(ticket))brazilStatus=brazilAt>0?"USP/RSBR salvo · sem nova consulta":"USP/RSBR indisponível";}}
+ }
  static List<Alert> mergeGlobal(List<Alert> primary,List<Alert> global,long now){
+  return mergeCatalogs(primary,global,Collections.emptyList(),now);
+ }
+ static List<Alert> mergeCatalogs(List<Alert> primary,List<Alert> global,List<Alert> brazil,long now){
   List<Alert> out=new ArrayList<>(primary);
+  for(Alert a:brazil)if(brazilValid(a,now)&&out.stream().noneMatch(b->PhoneQuakeData.sameEvent(a,b)))out.add(a);
   for(Alert a:global)if(globalValid(a,now)&&out.stream().noneMatch(b->PhoneQuakeData.sameEvent(a,b)))out.add(a);
   out.sort((a,b)->Long.compare(b.eventTime,a.eventTime));return out;
  }
@@ -98,7 +114,7 @@ final class PhoneRepository implements AutoCloseable {
   WeatherForecast.Summary w=weather(now);RainForecast.Summary r=rain(now);
   String ws=w==null&&weatherData!=null?"Previsão horária indisponível ou vencida":weatherStatus;
   String rs=r==null&&rainData!=null?"Chuva por minuto: indisponível ou vencida":rainStatus;
-  Snapshot result=new Snapshot(globalEnabled?mergeGlobal(events,globalEvents,now):events,w,r,refreshedAt,globalEnabled?feedStatus+" · "+globalStatus:feedStatus,ws,rs,feedSaved,quakeOk||globalAt>0&&now-globalAt<=GLOBAL_INTERVAL*2,tsunamiOk);result.sky=sky!=null&&sky.fresh(now)?sky:null;result.rainSeries=PhoneRainChart.Series.parse(rainData,now);result.hours=PhoneHourly.parse(hourlyData,now);result.hourlyStatus=result.hours.isEmpty()?hourlyStatus:"Modelo horário válido · Rainbow Weather";List<Alert> records=parseDaily(dailyData,now);result.dailyAvailable=records!=null;result.daily=records==null?Collections.emptyList():records;result.dailyDay=records==null?"":dailyData.optString("day");return result;
+  Snapshot result=new Snapshot(globalEnabled?mergeCatalogs(events,globalEvents,brazilEvents,now):events,w,r,refreshedAt,globalEnabled?feedStatus+" · "+globalStatus+" · "+brazilStatus:feedStatus,ws,rs,feedSaved,quakeOk||globalAt>0&&now-globalAt<=GLOBAL_INTERVAL*2||brazilAt>0&&now-brazilAt<=BRAZIL_INTERVAL*2,tsunamiOk);result.sky=sky!=null&&sky.fresh(now)?sky:null;result.rainSeries=PhoneRainChart.Series.parse(rainData,now);result.hours=PhoneHourly.parse(hourlyData,now);result.hourlyStatus=result.hours.isEmpty()?hourlyStatus:"Modelo horário válido · Rainbow Weather";List<Alert> records=parseDaily(dailyData,now);result.dailyAvailable=records!=null;result.daily=records==null?Collections.emptyList():records;result.dailyDay=records==null?"":dailyData.optString("day");return result;
  }
  Snapshot details(long now,boolean daily){return details(now,daily,false);}
  Snapshot details(long now,boolean daily,boolean force){
@@ -114,7 +130,7 @@ final class PhoneRepository implements AutoCloseable {
  private WeatherForecast.Summary weather(long now){try{return weatherData==null?null:WeatherForecast.summarize(weatherData,now);}catch(JSONException e){return null;}}
  private RainForecast.Summary rain(long now){try{return rainData==null?null:RainForecast.summarize(rainData,now);}catch(JSONException e){return null;}}
  synchronized String exportCache(){
-  try{JSONObject out=new JSONObject().put("version",1).put("refreshedAt",refreshedAt).put("etag",etag);if(feedData!=null)out.put("feed",feedData);if(weatherData!=null)out.put("weather",weatherData);if(rainData!=null)out.put("rain",rainData);if(hourlyData!=null)out.put("hourly",hourlyData);if(globalEnabled&&globalAt>0){JSONArray list=new JSONArray();for(Alert a:globalEvents)list.put(AlertCodec.write(a));out.put("global",list).put("globalAt",globalAt).put("globalTag",globalTag);}String json=out.toString();return json.getBytes(StandardCharsets.UTF_8).length<=CACHE_LIMIT?json:"";}catch(JSONException e){return "";}
+  try{JSONObject out=new JSONObject().put("version",1).put("refreshedAt",refreshedAt).put("etag",etag);if(feedData!=null)out.put("feed",feedData);if(weatherData!=null)out.put("weather",weatherData);if(rainData!=null)out.put("rain",rainData);if(hourlyData!=null)out.put("hourly",hourlyData);if(globalEnabled&&globalAt>0){JSONArray list=new JSONArray();for(Alert a:globalEvents)list.put(AlertCodec.write(a));out.put("global",list).put("globalAt",globalAt).put("globalTag",globalTag);}if(globalEnabled&&brazilAt>0){JSONArray list=new JSONArray();for(Alert a:brazilEvents)list.put(AlertCodec.write(a));out.put("brazil",list).put("brazilAt",brazilAt);}String json=out.toString();return json.getBytes(StandardCharsets.UTF_8).length<=CACHE_LIMIT?json:"";}catch(JSONException e){return "";}
  }
  synchronized void importCache(String json,long now){
   if(json==null||json.length()>CACHE_LIMIT||json.getBytes(StandardCharsets.UTF_8).length>CACHE_LIMIT||closed)return;
@@ -122,7 +138,7 @@ final class PhoneRepository implements AutoCloseable {
    JSONObject root=new JSONObject(json);if(root.optInt("version",0)!=1)return;
    JSONObject f=root.optJSONObject("feed");long at=root.optLong("refreshedAt",0);
    if(f!=null&&at>0&&at<=now+60000){Parsed parsed=parseFeed(f,Math.max(now,at));feedData=f;events=parsed.events;quakeOk=parsed.quakeOk;tsunamiOk=parsed.tsunamiOk;etag=cleanEtag(root.optString("etag",""));refreshedAt=at;feedSaved=true;feedStatus="Dados salvos · atualize para conferir";}
-   JSONArray g=root.optJSONArray("global");long ga=root.optLong("globalAt",0);if(globalEnabled&&g!=null&&g.length()<=2000&&ga>0&&ga<=now+60000){List<Alert> saved=new ArrayList<>();for(int i=0;i<g.length();i++){Alert a=AlertCodec.read(g.getJSONObject(i));if(globalValid(a,now))saved.add(a);}globalEvents=saved;globalAt=ga;globalTag=cleanEtag(root.optString("globalTag",""));globalStatus="USGS M5+ salvo · atualize para conferir";}
+   JSONArray g=root.optJSONArray("global");long ga=root.optLong("globalAt",0);if(globalEnabled&&g!=null&&g.length()<=2000&&ga>0&&ga<=now+60000){List<Alert> saved=new ArrayList<>();for(int i=0;i<g.length();i++){Alert a=AlertCodec.read(g.getJSONObject(i));if(globalValid(a,now))saved.add(a);}globalEvents=saved;globalAt=ga;globalTag=cleanEtag(root.optString("globalTag",""));globalStatus="USGS M5+ salvo · atualize para conferir";}JSONArray br=root.optJSONArray("brazil");long ba=root.optLong("brazilAt",0);if(globalEnabled&&br!=null&&br.length()<=500&&ba>0&&ba<=now+60000){List<Alert> saved=new ArrayList<>();for(int i=0;i<br.length();i++){Alert a=AlertCodec.read(br.getJSONObject(i));if(brazilValid(a,now))saved.add(a);}brazilEvents=saved;brazilAt=ba;brazilStatus="USP/RSBR salvo · atualize para conferir";}
    JSONObject h=root.optJSONObject("hourly");if(!PhoneHourly.parse(h,now).isEmpty())hourlyData=h;
    JSONObject w=root.optJSONObject("weather"),r=root.optJSONObject("rain");
    // Forecasts are restored only when their original timestamps remain valid.
@@ -130,7 +146,7 @@ final class PhoneRepository implements AutoCloseable {
    if(r!=null&&RainForecast.summarize(r,now)!=null){rainData=r;rainStatus="Previsão por minuto salva · Liberdade, SP";}
   }catch(Exception ignored){/* Corrupt cache never replaces a valid in-memory state. */}
  }
- void cancel(){generation.incrementAndGet();synchronized(this){nextHourly=nextDaily=lastHourlyAttempt=lastDailyAttempt=nextGlobal=0;}transport.cancel();}
+ void cancel(){generation.incrementAndGet();synchronized(this){nextHourly=nextDaily=lastHourlyAttempt=lastDailyAttempt=nextGlobal=nextBrazil=0;}transport.cancel();}
  @Override public void close(){closed=true;cancel();}
  private static JSONObject object(Response r,int limit)throws IOException,JSONException{
   if(r.status!=200||r.body.isEmpty()||r.body.length()>limit||r.body.getBytes(StandardCharsets.UTF_8).length>limit)throw new IOException("Unavailable or oversized response");return new JSONObject(r.body);
@@ -148,8 +164,8 @@ final class PhoneRepository implements AutoCloseable {
  static final class HttpTransport implements Transport {
   private volatile HttpURLConnection connection;private final AtomicLong generation=new AtomicLong();
   @Override public Response get(String path,String tag,int limit)throws IOException{
-   if(!path.equals(FEED)&&!path.equals(WEATHER)&&!path.equals(RAIN)&&!path.equals(HOURLY)&&!path.equals(DAILY)&&!path.equals(SKY)&&!path.equals(GLOBAL))throw new IOException("Route not allowed");
-   long ticket=generation.get();HttpURLConnection request=(HttpURLConnection)new URL(path.equals(GLOBAL)?"https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson":"https://black-sky-9ba0.terrestre.workers.dev/"+path).openConnection();connection=request;
+   if(!path.equals(FEED)&&!path.equals(WEATHER)&&!path.equals(RAIN)&&!path.equals(HOURLY)&&!path.equals(DAILY)&&!path.equals(SKY)&&!path.equals(GLOBAL)&&!path.equals(BRAZIL))throw new IOException("Route not allowed");
+   long ticket=generation.get();HttpURLConnection request=(HttpURLConnection)new URL(path.equals(GLOBAL)?"https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson":path.equals(BRAZIL)?PhoneQuakeData.uspUrl(System.currentTimeMillis()):"https://black-sky-9ba0.terrestre.workers.dev/"+path).openConnection();connection=request;
    request.setConnectTimeout(8000);request.setReadTimeout(12000);request.setInstanceFollowRedirects(false);request.setRequestProperty("Accept","application/json");request.setRequestProperty("User-Agent","MonitorGlobalMobile");if(!cleanEtag(tag).isEmpty())request.setRequestProperty("If-None-Match",tag);
    try{if(ticket!=generation.get())throw new InterruptedIOException("Cancelled");int status=request.getResponseCode();if(status==304)return new Response(status,"",request.getHeaderField("ETag"));if(status!=200)return new Response(status,"","");
     long declared=request.getContentLengthLong();if(declared>limit)throw new IOException("Response too large");ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream input=request.getInputStream()){byte[] buffer=new byte[4096];int read;while((read=input.read(buffer))!=-1){if(ticket!=generation.get()||Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");if(bytes.size()+read>limit)throw new IOException("Response too large");bytes.write(buffer,0,read);}}
