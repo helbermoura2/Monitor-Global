@@ -25,6 +25,38 @@ PHRASES = {
     "market": "Cotações.",
     "summary": "Resumo diário."
 }
+# Dynamic summary fragments, Razo voice only (MIT): magnitude + place spoken
+# after the fixed category phrase. Ids must match TvNarration.seismicSummary.
+FRAGMENTS = {
+    "frag_magnitude": "Magnitude",
+    "frag_virgula": "vírgula",
+    **{f"frag_n{i}": word for i, word in enumerate(
+        ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"])},
+    **{f"frag_uf_{uf}": name for uf, name in {
+        "ac": "Acre", "al": "Alagoas", "ap": "Amapá", "am": "Amazonas",
+        "ba": "Bahia", "ce": "Ceará", "df": "Distrito Federal",
+        "es": "Espírito Santo", "go": "Goiás", "ma": "Maranhão",
+        "mt": "Mato Grosso", "ms": "Mato Grosso do Sul", "mg": "Minas Gerais",
+        "pa": "Pará", "pb": "Paraíba", "pr": "Paraná", "pe": "Pernambuco",
+        "pi": "Piauí", "rj": "Rio de Janeiro", "rn": "Rio Grande do Norte",
+        "rs": "Rio Grande do Sul", "ro": "Rondônia", "rr": "Roraima",
+        "sc": "Santa Catarina", "sp": "São Paulo", "se": "Sergipe",
+        "to": "Tocantins"}.items()},
+    **{f"frag_pais_{cc}": name for cc, name in {
+        "cl": "Chile", "pe": "Peru", "ar": "Argentina", "bo": "Bolívia",
+        "co": "Colômbia", "ec": "Equador", "ve": "Venezuela", "mx": "México",
+        "us": "Estados Unidos", "ca": "Canadá", "jp": "Japão",
+        "id": "Indonésia", "ph": "Filipinas", "tr": "Turquia", "gr": "Grécia",
+        "it": "Itália", "es": "Espanha", "pt": "Portugal",
+        "nz": "Nova Zelândia", "pg": "Papua-Nova Guiné",
+        "sb": "Ilhas Salomão", "vu": "Vanuatu", "fj": "Fiji", "to": "Tonga",
+        "in": "Índia", "np": "Nepal", "pk": "Paquistão", "af": "Afeganistão",
+        "ir": "Irã", "iq": "Iraque", "ru": "Rússia", "cn": "China",
+        "tw": "Taiwan", "mm": "Mianmar", "th": "Tailândia", "gt": "Guatemala",
+        "cr": "Costa Rica", "pa": "Panamá", "do": "República Dominicana",
+        "pr": "Porto Rico", "ht": "Haiti", "is": "Islândia", "al": "Albânia",
+        "hr": "Croácia", "ro": "Romênia", "ua": "Ucrânia"}.items()},
+}
 MODELS = {
     "razo": ("https://huggingface.co/Lucasllfs/Razo-piper-voice/resolve/9fd8930ed8da7a3edc086a0da8eec786d1ebce70/", "pt-BR-razo-medium.onnx", "config.json"),
     "miro": ("https://huggingface.co/Phoonnx/pipertts_pt-BR_miro/resolve/46f0d47deaf61ed0d83ae56ccb06bfc20bf328a3/", "miro_pt-BR.onnx", "miro_pt-BR.onnx.json"),
@@ -81,7 +113,10 @@ def generate(out):
             fetch(base + model_name, model, 100 * 1024 * 1024)
             fetch(base + config_name, config, 128 * 1024)
             voice = PiperVoice.load(str(model), config_path=str(config))
-            for name, phrase in PHRASES.items():
+            clips = dict(PHRASES)
+            if key == "razo":
+                clips.update(FRAGMENTS)
+            for name, phrase in clips.items():
                 source = root / "source.wav"
                 path = out / key / (name + ".mp3")
                 with wave.open(str(source), "wb") as wav:
@@ -92,8 +127,12 @@ def generate(out):
             del voice
     for path in sorted(out.glob("*/*.mp3")):
         print(path.relative_to(out), path.stat().st_size, flush=True)
-    if sum(p.stat().st_size for p in out.glob("*/*.mp3")) > 3 * 1024 * 1024:
-        raise RuntimeError("Narration package above 3 MiB")
+    fixed = sum(p.stat().st_size for p in out.glob("*/*.mp3") if not p.name.startswith("frag_"))
+    fragments = sum(p.stat().st_size for p in out.glob("razo/frag_*.mp3"))
+    if fixed > 3 * 1024 * 1024:
+        raise RuntimeError("Fixed narration package above 3 MiB")
+    if fragments > 1024 * 1024:
+        raise RuntimeError("Summary fragments above 1 MiB")
 
 if __name__ == "__main__":
     out = pathlib.Path(sys.argv[1]).resolve()

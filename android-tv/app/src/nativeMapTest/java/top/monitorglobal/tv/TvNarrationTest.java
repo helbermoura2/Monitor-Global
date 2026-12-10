@@ -40,6 +40,21 @@ public class TvNarrationTest {
   assertEquals("",TvNarration.clip("Radar meteorológico."));
   assertEquals("",TvNarration.clip("Consulta por voz."));
  }
+ @Test public void dynamicSummaryFragmentsAndPriority(){
+  android.content.Context c=org.robolectric.RuntimeEnvironment.getApplication();
+  Alert a=event("earthquake","earthquake");a.magnitude=6.5;a.countryCode="CL";
+  assertEquals(java.util.Arrays.asList("frag_magnitude","frag_n6","frag_virgula","frag_n5","frag_pais_cl"),
+   TvNarration.seismicSummary(c,a,false,TvNarration.seismic(a,false,false,false)));
+  a.countryCode="ZZ";
+  assertEquals(4,TvNarration.seismicSummary(c,a,false,"Breaking News. Argos Orbis.").size());
+  assertTrue(TvNarration.seismicSummary(c,a,true,"Breaking News. Argos Orbis.").isEmpty());
+  assertTrue(TvNarration.seismicSummary(c,a,false,"").isEmpty());
+  assertTrue(TvNarration.priority("tsunami_warning")>TvNarration.priority("brasil"));
+  assertTrue(TvNarration.priority("brasil")>TvNarration.priority("storm"));
+  assertTrue(TvNarration.priority("storm")>TvNarration.priority("market"));
+  assertEquals("storm",TvNarration.clip("Storm Tracker."));
+  assertEquals("hail",TvNarration.clip("Possibilidade de granizo."));
+ }
  @Test public void defaultVoiceAndIndependentSettings(){
   android.content.Context c=org.robolectric.RuntimeEnvironment.getApplication();
   Prefs.get(c).edit().clear().apply();

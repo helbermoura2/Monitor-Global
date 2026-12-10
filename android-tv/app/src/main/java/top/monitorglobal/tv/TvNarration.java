@@ -11,7 +11,40 @@ final class TvNarration {
  static final String PREF="newsNarration";
  private static final Handler MAIN=new Handler(Looper.getMainLooper());
  private static Session active;
- static final String REPLAY_PREF="newsNarrationReplay",VOICE_PREF="newsNarrationVoice";
+ static final String REPLAY_PREF="newsNarrationReplay",VOICE_PREF="newsNarrationVoice",SUMMARY_PREF="newsNarrationSummary";
+ private static final java.util.Map<String,Long> LAST_SPOKEN=new java.util.HashMap<>();
+ private static final long REPEAT_WINDOW_MS=90000;
+ /** Alert priority: tsunami/extreme civil defense > seismic/civil severe > storm > routine. */
+ static int priority(String clip){
+  if(clip==null)return 0;
+  if(clip.startsWith("tsunami_")||clip.equals("civil_extreme"))return 3;
+  if(clip.equals("global")||clip.equals("brasil")||clip.equals("regional")||clip.startsWith("seismic_")||clip.equals("civil_severe"))return 2;
+  if(clip.equals("storm")||clip.equals("hail"))return 1;
+  return 0;
+ }
+ static boolean summaryEnabled(Context c){return Prefs.get(c).getBoolean(SUMMARY_PREF,true);}
+ private static final java.util.Set<String> SUMMARY_COUNTRIES=new java.util.HashSet<>(java.util.Arrays.asList("CL","PE","AR","BO","CO","EC","VE","MX","US","CA","JP","ID","PH","TR","GR","IT","ES","PT","NZ","PG","SB","VU","FJ","TO","IN","NP","PK","AF","IR","IQ","RU","CN","TW","MM","TH","GT","CR","PA","DO","PR","HT","IS","AL","HR","RO","UA"));
+ /**
+  * Dynamic spoken summary fragments (Razo voice, generated at build time),
+  * played after the fixed category phrase: magnitude and place when a
+  * fragment exists for it. Empty when there is no fixed phrase to follow.
+  */
+ static java.util.List<String> seismicSummary(Context c,Alert a,boolean demo,String phrase){
+  java.util.List<String> out=new java.util.ArrayList<>();
+  if(a==null||demo||phrase==null||phrase.isEmpty()||!"earthquake".equals(a.kind))return out;
+  if(!Double.isFinite(a.magnitude)||a.magnitude<0||a.magnitude>=11)return out;
+  int whole=(int)Math.floor(a.magnitude),tenth=(int)Math.round((a.magnitude-whole)*10);
+  if(tenth==10){whole++;tenth=0;}
+  out.add("frag_magnitude");out.add("frag_n"+whole);out.add("frag_virgula");out.add("frag_n"+tenth);
+  String place=null;
+  if("BR".equalsIgnoreCase(a.countryCode)||"USGS_BR".equalsIgnoreCase(a.catalog)||"USP".equalsIgnoreCase(a.catalog)){
+   try{BrazilGeoStates geo=BrazilGeoStates.load(c);BrazilGeoStates.State s=geo==null?null:geo.fromCoordinates(a.originLongitude,a.originLatitude);if(s!=null)place="frag_uf_"+s.uf.toLowerCase(java.util.Locale.ROOT);}catch(RuntimeException ignored){}
+  }else if(a.countryCode!=null&&SUMMARY_COUNTRIES.contains(a.countryCode.toUpperCase(java.util.Locale.ROOT))){
+   place="frag_pais_"+a.countryCode.toLowerCase(java.util.Locale.ROOT);
+  }
+  if(place!=null)out.add(place);
+  return out;
+ }
  static final String[] VOICES={"thiago","miro","razo"};
  static final String[] PHRASES={"Atenção. Tsunami. Ameaça internacional.","Breaking News. Argos Orbis.","Sismo no Brasil.","Sismo regional.","Atualização sísmica.","Nova estimativa de magnitude.","Atenção. Tsunami. Alerta vermelho.","Atenção. Tsunami. Alerta amarelo.","Atenção. Tsunami. Alerta laranja.","Atenção. Tsunami. Aviso encerrado.","Atenção. Tsunami. Sem ameaça para as regiões indicadas.","Situação de tsunami não confirmada.","Atenção. Tsunami. Boletim informativo.","Temperatura.","Chuva.","Previsão do tempo.","Storm Tracker.","Possibilidade de granizo.","Defesa Civil. Alerta severo.","Defesa Civil. Alerta extremo.","Cotações.","Resumo diário."};
  static String seismic(Alert a,boolean demo,boolean replay,boolean regional){
@@ -42,11 +75,22 @@ final class TvNarration {
  static int volume(Context c,String v){return Math.max(0,Math.min(100,Prefs.get(c).getInt("narrationVolume_"+v,85)));}
  static boolean enabled(Context c){return Prefs.get(c).getBoolean(PREF,false);}
  static boolean allowed(Context c,String text,boolean preview){return (preview|| (text.startsWith("replay:")?Prefs.get(c).getBoolean(REPLAY_PREF,enabled(c)):enabled(c)))&&volume(c,voice(c))>0;}
- static void announce(Context c,Object owner,String text,boolean preview){
+ static void announce(Context c,Object owner,String text,boolean preview){announce(c,owner,text,preview,null);}
+ static void announce(Context c,Object owner,String text,boolean preview,java.util.List<String> summary){
   if(text==null||text.isEmpty()||!allowed(c,text,preview))return;
+  String clip=clip(text);if(clip.isEmpty())return;
+  int priority=priority(clip);long now=SystemClock.uptimeMillis();
+  if(!preview&&priority<3){
+   Long last=LAST_SPOKEN.get(clip);
+   if(last!=null&&now-last<REPEAT_WINDOW_MS)return;
+  }
+  // A lower-priority banner never cuts an alert that is still speaking.
+  if(active!=null&&!active.closed&&priority<active.priority)return;
   Context app=c.getApplicationContext();
   if(active!=null)active.close();
-  Session session=new Session(app,owner,text,preview);active=session;
+  java.util.List<String> fragments=summaryEnabled(app)&&summary!=null?summary:java.util.Collections.emptyList();
+  Session session=new Session(app,owner,text,preview,priority,fragments);active=session;
+  if(!preview)LAST_SPOKEN.put(clip,now);
   session.begin();
  }
  static void cancel(Object owner){if(active!=null&&active.owner==owner)active.close();}
@@ -84,27 +128,41 @@ final class TvNarration {
  static void interruptPlaying(){if(active!=null&&active.spoken)active.close();}
  private static final class Session {
   final Context c;final Object owner;final String text;final boolean preview;final AudioManager audio;final String voice;
-  final long expires=SystemClock.uptimeMillis()+13000;
+  final int priority;final java.util.List<String> summary;int index;
+  final long expires;
   MediaPlayer player;
   boolean initialized,closed,spoken;
   final Runnable trySpeak=this::speak,timeout=()->{status("Prazo de reprodução excedido.");close();};
-  Session(Context c,Object owner,String text,boolean preview){this.c=c;this.owner=owner;this.text=text;this.preview=preview;voice=TvNarration.voice(c);audio=c.getSystemService(AudioManager.class);}
+  Session(Context c,Object owner,String text,boolean preview,int priority,java.util.List<String> summary){this.c=c;this.owner=owner;this.text=text;this.preview=preview;this.priority=priority;this.summary=summary;voice=TvNarration.voice(c);audio=c.getSystemService(AudioManager.class);expires=SystemClock.uptimeMillis()+(summary.isEmpty()?13000:40000);}
   void status(String message){Prefs.get(c).edit().putString("narrationStatus",message).apply();}
   boolean usable(){PowerManager p=c.getSystemService(PowerManager.class);return !closed&&active==this&&allowed(c,text,preview)&&(p==null||p.isInteractive())&&audio!=null&&audio.getStreamVolume(AudioManager.STREAM_MUSIC)>0;}
   void begin(){
    if(!usable()){status("Verifique o som, volume de mídia e tela ligada.");close();return;}
    String name=clip(text);
    if(name.isEmpty()){status("Categoria sem áudio gravado.");close();return;}
-   status("Preparando narração integrada…");MAIN.postDelayed(timeout,13000);
-   try(AssetFileDescriptor fd=c.getAssets().openFd("narration/"+voice+"/"+name+".mp3")){
-    player=new MediaPlayer();
+   status("Preparando narração integrada…");MAIN.postDelayed(timeout,summary.isEmpty()?13000:40000);
+   prepareAsset("narration/"+voice+"/"+name+".mp3",preview?150:1600);
+  }
+  /** Fixed phrase first, then the dynamic summary fragments in sequence. */
+  void prepareAsset(String asset,long delay){
+   try(AssetFileDescriptor fd=c.getAssets().openFd(asset)){
+    if(player==null)player=new MediaPlayer();else player.reset();
     player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
     player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
-    player.setOnPreparedListener(p->{if(closed||p!=player)return;initialized=true;MAIN.postDelayed(trySpeak,preview?150:1600);});
-    player.setOnCompletionListener(p->{if(closed||p!=player)return;status("Áudio integrado reproduzido.");close();});
+    initialized=false;spoken=false;
+    player.setOnPreparedListener(p->{if(closed||p!=player)return;initialized=true;MAIN.postDelayed(trySpeak,delay);});
+    player.setOnCompletionListener(p->{if(closed||p!=player)return;next();});
     player.setOnErrorListener((p,what,extra)->{if(!closed){status("Falha na reprodução de mídia: "+what+"/"+extra);close();}return true;});
     player.prepareAsync();
-   }catch(Exception unavailable){status("Não foi possível abrir o áudio integrado.");close();}
+   }catch(Exception unavailable){
+    // A missing summary fragment must not silence the fixed phrase already heard.
+    if(index<summary.size())next();else{status("Não foi possível abrir o áudio integrado.");close();}
+   }
+  }
+  void next(){
+   if(closed)return;
+   if(index<summary.size()){String fragment=summary.get(index++);prepareAsset("narration/razo/"+fragment+".mp3",120);}
+   else{status("Áudio integrado reproduzido.");close();}
   }
   void speak(){
    if(!usable()||!initialized||spoken||SystemClock.uptimeMillis()>expires-1200){status("Narração cancelada: áudio indisponível ou prazo excedido.");close();return;}
