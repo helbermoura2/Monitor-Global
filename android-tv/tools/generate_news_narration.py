@@ -178,7 +178,18 @@ MODELS = {
 KOKORO_BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 KOKORO_MODEL = ("kokoro-v1.0.int8.onnx", 120 * 1024 * 1024)
 KOKORO_VOICES = ("voices-v1.0.bin", 40 * 1024 * 1024)
-FRAGMENT_BITRATE = "24k"  # Dora speaks longer clips; 271 fragments at 32k would pass 1 MiB
+# Dora fragments ship at the same delivery quality as Thiago's fixed
+# phrases (48 kHz, 64 kbps mono MP3). Kokoro synthesizes at 24 kHz
+# natively; the encode upsamples with soxr when the ffmpeg build has it.
+# 271 fragments at 64k measure 2,137,443 bytes / 2.04 MiB locally
+# (vs 823,196 bytes at the old 24k), which still leaves the APK well
+# under the legacy updater ceiling (8 MiB - 64 KiB = 7.94 MiB): the
+# 1.0.199 APK was 4.47 MiB, so the +1.25 MiB delta lands around
+# ~5.73 MiB. The fragment cap below keeps headroom for growth
+# without silently dropping back to a hissy low bitrate.
+FRAGMENT_BITRATE = "64k"
+FRAGMENT_SAMPLE_RATE = "48000"
+FRAGMENT_LIMIT = 3 * 1024 * 1024
 
 PACK = pathlib.Path(__file__).resolve().parents[1] / "voices" / "argos-thiago-21-frases.zip"
 
@@ -244,15 +255,33 @@ def fetch_model(key, candidates, root):
             print(f"Voice {key}: source failed, trying next: {error}", flush=True)
     raise RuntimeError(f"All sources failed for voice {key}: " + " | ".join(errors))
 
+_soxr_cache = {}
+
+def resample_filter(encoder, sample_rate):
+    """Upsample to the delivery rate with soxr when this ffmpeg build
+    supports it; fall back to the default resampler otherwise."""
+    if encoder not in _soxr_cache:
+        try:
+            probe = subprocess.run([encoder, "-nostdin", "-hide_banner",
+                "-h", "filter=aresample"], capture_output=True, text=True,
+                timeout=30)
+            _soxr_cache[encoder] = "soxr" in (probe.stdout + probe.stderr)
+        except Exception:
+            _soxr_cache[encoder] = False
+    if _soxr_cache[encoder]:
+        return f"aresample={sample_rate}:resampler=soxr:precision=28"
+    return f"aresample={sample_rate}"
+
 def encode(encoder, source, path, fragment):
     if fragment:
         audio_filter = ("loudnorm=I=-18:TP=-2:LRA=7,"
             "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,"
             "areverse,"
             "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,"
-            "areverse")
+            "areverse,"
+            + resample_filter(encoder, FRAGMENT_SAMPLE_RATE))
         bitrate = FRAGMENT_BITRATE
-        sample_rate = "24000"
+        sample_rate = FRAGMENT_SAMPLE_RATE
     else:
         audio_filter = "loudnorm=I=-18:TP=-2:LRA=7"
         bitrate = "64k"
@@ -320,8 +349,9 @@ def generate(out):
     fragments = sum(p.stat().st_size for p in out.glob("dora/frag_*.mp3"))
     if fixed > 3 * 1024 * 1024:
         raise RuntimeError("Fixed narration package above 3 MiB")
-    if fragments > 1024 * 1024:
-        raise RuntimeError("Summary fragments above 1 MiB")
+    if fragments > FRAGMENT_LIMIT:
+        raise RuntimeError(
+            f"Summary fragments above {FRAGMENT_LIMIT // (1024 * 1024)} MiB")
 
 def ensure_supported_python():
     """Kokoro (Dora) requires Python >=3.10,<3.14. If the CI default
