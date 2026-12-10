@@ -84,6 +84,11 @@ public class TvNarrationTest {
   DefesaCivilSp.Notice heat=new DefesaCivilSp.Notice("2","Defesa Civil","Onda de calor em todo o estado.","Extreme",1,2,"Bahia");
   assertEquals(java.util.Arrays.asList("frag_civil_onda_de_calor","frag_uf_ba"),
    TvNarration.civilSummary(heat,false,TvNarration.civil(heat,false,false)));
+  // CAP area lists municipalities: city spoken, state is the offline reserve.
+  DefesaCivilSp.Notice city=new DefesaCivilSp.Notice("5","Defesa Civil de São Paulo (SP)",
+   "Chuva forte e raios.","Severe",1,2,"Sedes na área CAP: Pedreira/SP, Morungaba/SP");
+  assertEquals(java.util.Arrays.asList("frag_civil_chuva_intensa","frag_e","frag_civil_raios","place:Pedreira e região|frag_uf_sp"),
+   TvNarration.civilSummary(city,false,TvNarration.civil(city,false,false)));
   DefesaCivilSp.Notice unknown=new DefesaCivilSp.Notice("3","Defesa Civil","Aviso generico.","Severe",1,2);
   assertTrue(TvNarration.civilSummary(unknown,false,TvNarration.civil(unknown,false,false)).isEmpty());
   assertTrue(TvNarration.civilSummary(n,true,TvNarration.civil(n,false,false)).isEmpty());
@@ -98,24 +103,26 @@ public class TvNarrationTest {
    TvNarration.seismicSummary(org.robolectric.RuntimeEnvironment.getApplication(),tsunami,false,"Atenção. Tsunami. Ameaça internacional."));
   // Weather / rain / forecast.
   WeatherForecast.Summary weather=new WeatherForecast.Summary("21°C","Chuva","Vento","Umidade","",Long.MAX_VALUE,false,"21°C","24°C","80%","10 km/h","20 km/h","Rain");
-  assertEquals(java.util.Arrays.asList("frag_uf_sp","frag_num_21","frag_graus","frag_cond_chuva","frag_sensacao","frag_num_24","frag_graus","frag_umidade","frag_n80","frag_por_cento","frag_vento","frag_n10","frag_km_hora"),
+  assertEquals(java.util.Arrays.asList("place:Liberdade, em São Paulo|frag_uf_sp","frag_num_21","frag_graus","frag_cond_chuva","frag_sensacao","frag_num_24","frag_graus","frag_umidade","frag_n80","frag_por_cento","frag_vento","frag_n10","frag_km_hora"),
    TvNarration.weatherSummary(weather,false,"Temperatura."));
   assertTrue(TvNarration.weatherSummary(weather,true,"Temperatura.").isEmpty());
   RainForecast.Summary rain=new RainForecast.Summary("soon","fraca","Chuva prevista em ~15 min",0,1,"",1,Long.MAX_VALUE,false,15,-1,-1,1.0,"Duração estimada: ~20 min");
-  assertEquals(java.util.Arrays.asList("frag_chuva_prevista","frag_em","frag_n15","frag_minutos","frag_uf_sp"),
+  assertEquals(java.util.Arrays.asList("frag_chuva_prevista","frag_em","frag_n15","frag_minutos","place:na Liberdade, em São Paulo|frag_uf_sp"),
    TvNarration.rainSummary(rain,false,"Chuva."));
   RainForecast.Summary timedRain=new RainForecast.Summary("soon","fraca","Chuva prevista em ~15 min",0,1,"",1,Long.MAX_VALUE,false,15,-1,20,1.0,"Duração estimada: ~20 min");
-  assertEquals(java.util.Arrays.asList("frag_chuva_prevista","frag_em","frag_n15","frag_minutos","frag_duracao_estimada","frag_n20","frag_minutos","frag_uf_sp"),
+  assertEquals(java.util.Arrays.asList("frag_chuva_prevista","frag_em","frag_n15","frag_minutos","frag_duracao_estimada","frag_n20","frag_minutos","place:na Liberdade, em São Paulo|frag_uf_sp"),
    TvNarration.rainSummary(timedRain,false,"Chuva."));
-  assertEquals(java.util.Arrays.asList("frag_amanha","frag_uf_sp","frag_minima","frag_n19","frag_maxima","frag_n30","frag_graus","frag_cond_chuva","frag_chance_chuva","frag_n80","frag_por_cento"),
+  assertEquals(java.util.Arrays.asList("frag_amanha","place:Liberdade, em São Paulo|frag_uf_sp","frag_minima","frag_n19","frag_maxima","frag_n30","frag_graus","frag_cond_chuva","frag_chance_chuva","frag_n80","frag_por_cento"),
    TvNarration.forecastSummary("Amanhã · Liberdade · 11/12","Mín. 19 °C · máx. 30 °C. Maior chance de chuva às 15h (80%).","Previsão do tempo."));
-  // Market: Brent AND dollar, banner order, each value + variation.
+  // Market: Brent AND dollar, banner order, values only (no percent).
   DollarQuote dollar=new DollarQuote(5.42,0.02,0.37,1,"Yahoo Finance");
   BrentQuote brent=new BrentQuote(82.35,83.0,-0.65,-0.78,1,"Yahoo Finance");
-  assertEquals(java.util.Arrays.asList("frag_brent","frag_n80","frag_e","frag_n2","frag_virgula","frag_num_35","frag_baixa","frag_n0","frag_virgula","frag_num_78","frag_por_cento",
-    "frag_dolar","frag_n5","frag_virgula","frag_num_42","frag_alta","frag_n0","frag_virgula","frag_num_37","frag_por_cento"),
+  assertEquals(java.util.Arrays.asList("frag_brent","frag_n80","frag_e","frag_n2","frag_virgula","frag_num_35",
+    "frag_dolar","frag_n5","frag_virgula","frag_num_42"),
    TvNarration.marketSummary(brent,dollar,false,"Cotações."));
-  assertEquals(java.util.Arrays.asList("frag_dolar","frag_n5","frag_virgula","frag_num_42","frag_alta","frag_n0","frag_virgula","frag_num_37","frag_por_cento"),
+  assertEquals("Brent oitenta e dois vírgula trinta e cinco, Dólar cinco vírgula quarenta e dois.",
+   TvNarration.summaryText(TvNarration.marketSummary(brent,dollar,false,"Cotações.")));
+  assertEquals(java.util.Arrays.asList("frag_dolar","frag_n5","frag_virgula","frag_num_42"),
    TvNarration.marketSummary(null,dollar,false,"Cotações."));
   assertTrue(TvNarration.marketSummary(null,dollar,true,"Cotações.").isEmpty());
   // Daily summary totals.
@@ -125,8 +132,12 @@ public class TvNarrationTest {
   // Storm observation phenomenon + state.
   BrazilGeoStates.State sp=new BrazilGeoStates.State("SP","São Paulo");
   NationalStormClient.Observation obs=new NationalStormClient.Observation(-46.6,-23.5,1,2,10,sp,NationalStormClient.Phenomenon.LIGHTNING,"");
-  assertEquals(java.util.Arrays.asList("frag_raios_detectados","frag_uf_sp"),
-   TvNarration.observationSummary(obs,"Storm Tracker."));
+  java.util.List<String> obsSummary=TvNarration.observationSummary(
+   org.robolectric.RuntimeEnvironment.getApplication(),obs,"Storm Tracker.");
+  assertEquals("frag_raios_detectados",obsSummary.get(0));
+  assertTrue(obsSummary.get(1).startsWith("place:perto de "));
+  assertTrue(obsSummary.get(1).endsWith("|frag_uf_sp"));
+  assertEquals("frag_uf_sp",TvNarration.doraFragment(obsSummary.get(1)));
  }
 
  @Test public void stormProjectionHeadingSpeedEtaAndTrend(){
@@ -159,6 +170,13 @@ public class TvNarrationTest {
   assertTrue(summary.contains("frag_aproximacao_estimada"));
   assertTrue(summary.contains("frag_num_42"));
   assertTrue(summary.contains("frag_num_35"));
+  // City spoken for the neural voice; offline reserve is the state/empty.
+  assertTrue(summary.stream().anyMatch(f->f.startsWith("place:perto de ")));
+  assertTrue(summary.contains("place:de Campinas|"));
+  assertEquals("",TvNarration.doraFragment("place:de Campinas|"));
+  String sentence=TvNarration.summaryText(summary);
+  assertTrue(sentence.contains("perto de "));
+  assertTrue(sentence.contains("aproximação estimada em trinta e cinco minutos de Campinas."));
   // Nearly stationary cell: no projection, occurrence summary only.
   StormTrack.Cell c=new StormTrack.Cell();c.lat=-23.0;c.lon=-47.0;c.peak=55;c.area=100;
   StormTrack.Cell d=new StormTrack.Cell();d.lat=-22.999;d.lon=-46.999;d.peak=55;d.area=100;

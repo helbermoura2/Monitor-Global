@@ -50,6 +50,17 @@ final class StormLocation {
   }catch(IOException|JSONException unavailable){return StormProjection.of(track,null);}
  }
 
+ /** Nearest municipality name (no UF) within the same radius as near(). */
+ static String nearestName(Context context,BrazilGeoStates.State state,double lat,double lon){
+  try{
+   StormLocation location=nearest(catalogue(context),state.uf,lat,lon);
+   if(location==null)return null;
+   String name=location.name;
+   int slash=name.lastIndexOf(" / ");
+   return slash>0?name.substring(0,slash):name;
+  }catch(IOException|JSONException unavailable){return null;}
+ }
+
  static StormLocation near(Context context,BrazilGeoStates.State state,StormTrack track){
   try{return nearest(catalogue(context),state.uf,track.lat,track.lon);}
   catch(IOException|JSONException unavailable){return null;}
