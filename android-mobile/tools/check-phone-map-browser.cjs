@@ -82,6 +82,16 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    assert.ok(feature,'feature renderizada: '+label);
    await page.mouse.click(feature.x,feature.y);
   }
+  // Rendered geometry comes back through GeoJSON vector-tile encoding,
+  // which quantizes coordinates to the tile grid (half-step ~3.4e-4 deg
+  // of longitude at the focus zoom 7), so epicenter coordinates are
+  // compared with a 5e-4 deg tolerance (~55 m) instead of strict
+  // equality. That is far below marker scale and still catches any
+  // real drift of the drawn point away from its epicenter.
+  function assertEpicenter(feature,longitude,latitude,message){
+   assert.ok(Math.abs(feature.longitude-longitude)<=5e-4&&Math.abs(feature.latitude-latitude)<=5e-4,
+    (message||'geometria no epicentro')+': esperado '+longitude+','+latitude+' obtido '+feature.longitude+','+feature.latitude);
+  }
   async function renderedCircles(){
    const data=await inspect();
    return data.features.filter(f=>f.layer==='argos-events-circle'&&f.x>=-40&&f.x<=452&&f.y>=-40&&f.y<=780);
@@ -195,7 +205,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   });
   const groupAfter=await rendered('2 · M2,8');
   assert.ok(Math.abs(groupAfter.x-previousPosition.x)<=1&&Math.abs(groupAfter.y-previousPosition.y)<=1,'grupo ancorado no epicentro');
-  assert.equal(groupAfter.longitude,-46.635);assert.equal(groupAfter.latitude,-23.555);
+  assertEpicenter(groupAfter,-46.635,-23.555,'grupo continua no epicentro');
   assert.match(await page.locator('#reference').textContent(),/^3 eventos exibidos ·/,'contagem acompanha o desenhado');
   assert.equal(await page.locator('#event-sheet-expand').getAttribute('aria-expanded'),'true');
   await page.locator('#event-sheet-close').click();
@@ -229,12 +239,11 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await waitRendered('M5,1');await waitRendered('M5,2');
   assert.equal(await page.locator('.marker').count(),0,'sem marcadores DOM');
   const panBefore=await rendered('M5,1');
-  assert.equal(panBefore.longitude,-46.6);assert.equal(panBefore.latitude,-23.5);
+  assertEpicenter(panBefore,-46.6,-23.5);
   await page.mouse.move(206,370);await page.mouse.down();await page.mouse.move(120,370,{steps:8});await page.mouse.up();
   await page.waitForTimeout(700);
   const panAfter=await rendered('M5,1');
-  assert.equal(panAfter.longitude,-46.6,'geometria continua no epicentro após pan');
-  assert.equal(panAfter.latitude,-23.5);
+  assertEpicenter(panAfter,-46.6,-23.5,'geometria continua no epicentro após pan');
   assert.ok(panAfter.x<panBefore.x-50,'ponto projetado acompanha a geografia no pan');
   await page.mouse.click(panAfter.x,panAfter.y);
   await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:5000});
@@ -244,8 +253,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.waitForFunction(z=>MonitorMap.inspect()?.zoom>z+.5,zoomBefore.zoom,{timeout:5000});
   await page.waitForTimeout(400);
   const zoomAfter=await rendered('M5,1');
-  assert.equal(zoomAfter.longitude,-46.6,'geometria continua no epicentro após zoom');
-  assert.equal(zoomAfter.latitude,-23.5);
+  assertEpicenter(zoomAfter,-46.6,-23.5,'geometria continua no epicentro após zoom');
   await page.mouse.click(zoomAfter.x,zoomAfter.y);
   await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:5000});
   await page.locator('#event-sheet-close').click();
