@@ -130,7 +130,7 @@ final class TvNarrationSettings {
 
   content.addView(header(a,"RESUMO DINÂMICO"));
   Switch summary=new Switch(a);
-  summary.setText("Resumo dinâmico após a frase fixa (magnitude e lugar, voz Miro)");
+  summary.setText("Resumo dinâmico após a frase fixa (voz Dora)");
   summary.setTextColor(Color.WHITE);summary.setTextSize(17);
   summary.setPadding(dp(a,18),dp(a,10),dp(a,18),dp(a,10));
   summary.setBackground(card(a));summary.setMinHeight(dp(a,64));
@@ -185,7 +185,7 @@ final class TvNarrationSettings {
   play.setNextFocusRightId(stop.getId());stop.setNextFocusLeftId(play.getId());
 
   TextView credits=new TextView(a);
-  credits.setText("Thiago: áudio fornecido pelo titular da conta AWS. Miro: TigreGotico Lda, CC BY-NC-ND 4.0. Razo: Lucasllfs, MIT. As vozes são reproduzidas offline.");
+  credits.setText("Thiago: áudio fornecido pelo titular da conta AWS. Resumo: Dora (Kokoro, Apache 2.0). Miro: TigreGotico Lda, CC BY-NC-ND 4.0. Razo: Lucasllfs, MIT. As vozes são reproduzidas offline.");
   credits.setTextColor(MUTED);credits.setTextSize(14);
   credits.setPadding(dp(a,2),dp(a,4),dp(a,2),dp(a,8));content.addView(credits);
 
