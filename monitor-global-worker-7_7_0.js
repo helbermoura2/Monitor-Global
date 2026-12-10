@@ -1232,7 +1232,7 @@ export class EarthquakeAlertDelivery {
             if(sourcePolicy(request,ALLOWED_HOSTS)){const response=await handleSourceInObject(request,measuredEnv,this.sourceCache,()=>handleWorkerRequest(request,{...measuredEnv,SHARED_SOURCE_INTERNAL:true}),ALLOWED_HOSTS);await this.sourceCache.flush();return response;}
             if(new URL(request.url).pathname.startsWith('/__telegram-history/'))return handlePersistentHistory(request,this.state.storage);
             if(new URL(request.url).pathname==='/population-exposure')return handlePopulationExposure(request,{...measuredEnv,EARTHQUAKE_ALERTS:undefined,POPULATION_COORDINATOR:undefined},this.state.storage);
-            if(new URL(request.url).pathname==='/tts')return handleTts(new URL(request.url),measuredEnv,this.state.storage);
+            if(new URL(request.url).pathname==='/tts')return handleTts(new URL(request.url),measuredEnv,this.state.storage,request);
             if(new URL(request.url).pathname.startsWith('/telegram-image/'))return serveTelegramOriginal(request,this.state.storage);
             if(/^\/(?:rain-weather|rainbow-snapshot|rainbow-tile)(?:\/|$)/.test(new URL(request.url).pathname))return handleRainbowProductInObject(request,measuredEnv,this.state.storage);
             if(new URL(request.url).pathname==='/national-weather-monitor')return handleNationalWeatherInObject(request,this.state.storage);
@@ -1943,13 +1943,15 @@ async function pollySynthesize(texto, accessKeyId, secretAccessKey, {signal}={})
     });
 }
 
-async function handleTts(reqUrl,env,storage){
+async function handleTts(reqUrl,env,storage,request){
  if(reqUrl.searchParams.get('debug')==='1')return json({ok:true,vozConfigurada:POLLY_VOICE});
  const text=String(reqUrl.searchParams.get('text')||'').trim();
  if(!text||text.length>400)return json({ok:false,error:!text?'texto vazio':'texto longo demais (máx. 400 caracteres)'},400);
- if(storage)return handleSharedVoice(reqUrl,env,storage,pollySynthesize,{voice:POLLY_VOICE});
+ const client=reqUrl.searchParams.get('client')==='tv'?'tv':'';
+ const clientIp=request?.headers?.get('cf-connecting-ip')||request?.headers?.get('x-argos-client-ip')||'';
+ if(storage)return handleSharedVoice(reqUrl,env,storage,pollySynthesize,{voice:POLLY_VOICE,client,clientIp});
  if(!env.EARTHQUAKE_ALERTS)return json({ok:false,error:'Voz compartilhada indisponível; usando a voz do navegador.'},503);
- try{return await env.EARTHQUAKE_ALERTS.get(env.EARTHQUAKE_ALERTS.idFromName('global-shared-voice-v1')).fetch(new Request(reqUrl));}catch{return json({ok:false,error:'Voz temporariamente indisponível; usando a voz do navegador.'},503);}
+ try{return await env.EARTHQUAKE_ALERTS.get(env.EARTHQUAKE_ALERTS.idFromName('global-shared-voice-v1')).fetch(new Request(reqUrl,{headers:{'x-argos-client-ip':clientIp}}));}catch{return json({ok:false,error:'Voz temporariamente indisponível; usando a voz do navegador.'},503);}
 }
 
 async function handlePortugueseTranslation(request,env){
@@ -2162,7 +2164,7 @@ async function handleWorkerRequest(request,env,ctx){
         if (reqUrl.pathname === '/usgs-volcano') { return await handleUsgsVolcano(); }
         if (reqUrl.pathname === '/gdacs-volcano') { return await handleGdacsVolcano(); }
         if (reqUrl.pathname === '/global-volcano') { return await handleGlobalVolcanoAdvisories(); }
-        if (reqUrl.pathname === '/tts') { return await handleTts(reqUrl, env); }
+        if (reqUrl.pathname === '/tts') { return await handleTts(reqUrl, env, null, request); }
         if (reqUrl.pathname === '/gdacs-floods') { return await handleGdacsFloods(); }
         if (reqUrl.pathname === '/afad-earthquakes') { return await handleAfadEarthquakes(reqUrl); }
         if (reqUrl.pathname === '/ingv-earthquakes') { return await handleIngvEarthquakes(reqUrl); }

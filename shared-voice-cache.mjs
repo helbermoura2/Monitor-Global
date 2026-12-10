@@ -11,10 +11,20 @@ export async function pruneVoiceCache(storage,now=Date.now()){
  if(keep.length!==index.length)await storage.put('voice-cache-index',keep);
  if(keep.length)await storage.setAlarm?.(Math.min(...keep.map(x=>x.until))+1000);
 }
-export async function handleSharedVoice(url,env,storage,synthesize,{voice,now=Date.now()}={}){
+export async function handleSharedVoice(url,env,storage,synthesize,{voice,now=Date.now(),client='',clientIp=''}={}){
  const text=String(url.searchParams.get('text')||'').trim();
  if(!text)return fail('texto vazio',400);if(text.length>400)return fail('texto longo demais (máx. 400 caracteres)',400);
  activity(env,'voiceRequests');
+ // TV app route: per-IP hourly cap so /tts?client=tv cannot become an
+ // open public TTS. The website route keeps its existing limits
+ // (400 chars/request, monthly character budget, shared cache).
+ if(client==='tv'){
+  const hour=new Date(now).toISOString().slice(0,13);
+  const rateKey='voice-tv-rate:'+(await hash(clientIp||'unknown')).slice(0,24)+':'+hour;
+  const rate=await storage.get(rateKey)||{count:0,chars:0};
+  if(rate.count>=120||rate.chars+text.length>30000)return fail('Limite temporário da voz da TV atingido.',429);
+  await storage.put(rateKey,{count:rate.count+1,chars:rate.chars+text.length});
+ }
  const key=await hash(JSON.stringify([voice,'neural','pt-BR','mp3',text])),prefix='voice-audio:'+key;
  const cached=await storage.get(prefix+':meta');
  if(cached?.until>now&&Number.isInteger(cached.parts)&&cached.parts>0&&cached.parts<=8&&Number.isSafeInteger(cached.bytes)&&cached.bytes>0&&cached.bytes<=MAX_BYTES){
