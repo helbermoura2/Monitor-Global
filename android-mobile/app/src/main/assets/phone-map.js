@@ -1,16 +1,19 @@
-/* Argos Orbis mobile map: lightweight clusters, verified administrative contours
- * and transparent distinction between observed imagery and forecast metadata. */
+/* Argos Orbis mobile map: native MapLibre event layers (fixed to the
+ * epicenter by construction), verified administrative contours and a
+ * transparent distinction between observed imagery and forecast metadata.
+ * DOM markers are deliberately not used for events: in the Android WebView
+ * they visibly drifted against the geography during pan/zoom. */
 (function(){'use strict';
 const $=id=>document.getElementById(id);
 const notice=$('notice'),retry=$('retry'),empty=$('empty'),reference=$('reference');
-let map=null,satellite=null,boundaries=null,loaded=false,active=true,events=[],focus=null,markers=new Map(),fitted=false,tileErrors=0,needsReload=false;
+let map=null,satellite=null,boundaries=null,loaded=false,active=true,events=[],focus=null,eventGroups=new Map(),fitted=false,tileErrors=0,needsReload=false;
+const EVENT_SOURCE='argos-events',EVENT_CIRCLE='argos-events-circle',EVENT_LABEL='argos-events-label';
 let filter={region:'world',hours:0,minMagnitude:0},opacity=70;
 const ACTIVE_TSUNAMI_STATES=new Set(['warning','watch','advisory']);
 const MIN_ZOOM=-1,MAX_ZOOM=14,MAX_LATITUDE=85.05112878;
 // Preserve quiet/ended bulletins in the native history, but do not pin them as an active threat.
 const onAlertMap=e=>e.kind!=='tsunami'||ACTIVE_TSUNAMI_STATES.has(String(e.state||''));
 const valid=e=>e&&Number.isFinite(e.longitude)&&Number.isFinite(e.latitude)&&Math.abs(e.longitude)<=180&&Math.abs(e.latitude)<=MAX_LATITUDE;
-const nearestLongitude=(longitude,center)=>longitude+360*Math.round((center-longitude)/360);
 function constrainCamera(center,requestedZoom){
  const zoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,requestedZoom));
  // On a tall screen, allow margins above and below the world instead of forcing a zoom-in.
@@ -24,9 +27,64 @@ const haversine=(a,b,c,d)=>{
  const rad=Math.PI/180,dy=(c-a)*rad,dx=(d-b)*rad;
  return 12742*Math.asin(Math.sqrt(Math.min(1,Math.sin(dy/2)**2+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin(dx/2)**2)));
 };
-const magSize=m=>!Number.isFinite(m)?'s':m<3?'xs':m<5?'s':m<6?'m':m<7?'l':'xl';
-const ageBand=t=>{const h=(Date.now()-t)/3600000;return h<24?'fresh':h<72?'day':'old';};
-const depthBand=d=>!Number.isFinite(d)?'':d<70?'shallow':d>=300?'deep':'mid';
+const formatMagnitude=m=>'M'+m.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+// Contained radius scale: readable steps without turning M5+ into a blob.
+const magRadius=m=>!Number.isFinite(m)?5:Math.max(4,Math.min(12,3.2+m*1.05));
+const ageOpacity=t=>{const h=(Date.now()-t)/3600000;return h<24?1:h<72?.78:.55;};
+const labelImages=new Set();
+function ensureLabelImage(label,level,kind){
+ const name='argos-label-'+kind+'-'+level+'-'+label;
+ if(!map||labelImages.has(name)||map.hasImage(name)){labelImages.add(name);return name;}
+ const scale=2,padX=5,height=17;
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ ctx.font='800 11px Rajdhani, Arial, sans-serif';
+ const width=Math.ceil(ctx.measureText(label).width)+padX*2;
+ canvas.width=width*scale;canvas.height=height*scale;
+ ctx.scale(scale,scale);
+ ctx.font='800 11px Rajdhani, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ const radius=height/2;
+ ctx.beginPath();
+ if(typeof ctx.roundRect==='function')ctx.roundRect(.75,.75,width-1.5,height-1.5,radius);
+ else ctx.rect(.75,.75,width-1.5,height-1.5);
+ ctx.fillStyle=level==='high'?'rgba(66,24,37,.94)':'rgba(6,35,49,.92)';ctx.fill();
+ ctx.strokeStyle=kind==='tsunami'?'#69daf7':level==='high'?'#fa786d':level==='medium'?'#ffd68b':'#ffcb70';
+ ctx.lineWidth=1;ctx.stroke();
+ ctx.fillStyle=level==='high'?'#ffb4a4':'#fff5d3';ctx.fillText(label,width/2,height/2+.5);
+ map.addImage(name,{width:canvas.width,height:canvas.height,data:ctx.getImageData(0,0,canvas.width,canvas.height).data},{pixelRatio:scale});
+ labelImages.add(name);
+ return name;
+}
+function raiseEventLayers(){
+ if(!map||!map.getLayer(EVENT_CIRCLE))return;
+ const order=map.getStyle().layers.map(layer=>layer.id);
+ if(order[order.length-2]===EVENT_CIRCLE&&order[order.length-1]===EVENT_LABEL)return;
+ map.moveLayer(EVENT_CIRCLE);map.moveLayer(EVENT_LABEL);
+}
+function ensureEventLayers(){
+ if(!map||!loaded||map.getSource(EVENT_SOURCE))return;
+ map.addSource(EVENT_SOURCE,{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:EVENT_CIRCLE,type:'circle',source:EVENT_SOURCE,paint:{
+  'circle-radius':['get','radius'],
+  'circle-color':['get','color'],
+  'circle-opacity':['get','opacity'],
+  'circle-stroke-color':['get','strokeColor'],
+  'circle-stroke-width':['get','strokeWidth'],
+  'circle-stroke-opacity':['get','opacity']
+ }});
+ // Magnitude for every quake, drawn by the map itself. Collision handling
+ // hides lower magnitudes first when zoomed out (sort key = -magnitude);
+ // zooming in reveals every label. No DOM pill can drift off the epicenter.
+ map.addLayer({id:EVENT_LABEL,type:'symbol',source:EVENT_SOURCE,layout:{
+  'icon-image':['get','icon'],
+  'icon-size':1,
+  'icon-anchor':'top',
+  'icon-offset':[0,9],
+  'icon-padding':2,
+  'icon-allow-overlap':false,
+  'icon-ignore-placement':false,
+  'symbol-sort-key':['get','sortKey']
+ },paint:{'icon-opacity':['get','opacity']}});
+}
 function pga(mag,depth,km){
  const h=Number.isFinite(depth)&&depth>0?Math.max(1,depth):10,correction=Math.log10(h+160)-Math.log10(160);
  const adjusted=mag+.4*correction,distance=Math.sqrt(h*h+4*6379*(6379-h)*Math.sin(km/(2*6379))**2)/(1+.75*correction);
@@ -58,12 +116,17 @@ function drawIntensity(event){
  if(source)source.setData(data);
  else{
   map.addSource('argos-intensity',{type:'geojson',data});
-  map.addLayer({id:'argos-intensity-fill',type:'fill',source:'argos-intensity',paint:{'fill-color':['get','color'],'fill-opacity':.14}});
-  map.addLayer({id:'argos-intensity-line',type:'line',source:'argos-intensity',paint:{'line-color':['get','color'],'line-width':1.6,'line-opacity':.85,'line-dasharray':[3,2]}});
+  const before=map.getLayer(EVENT_CIRCLE)?EVENT_CIRCLE:undefined;
+  map.addLayer({id:'argos-intensity-fill',type:'fill',source:'argos-intensity',paint:{'fill-color':['get','color'],'fill-opacity':.14}},before);
+  map.addLayer({id:'argos-intensity-line',type:'line',source:'argos-intensity',paint:{'line-color':['get','color'],'line-width':1.6,'line-opacity':.85,'line-dasharray':[3,2]}},before);
  }
 }
 function info(message,canRetry){empty.hidden=true;notice.textContent=message;notice.hidden=false;retry.hidden=!canRetry;}
-function removeMarkers(){for(const {marker} of markers.values())marker.remove();markers.clear();}
+function clearEventLayer(){
+ eventGroups.clear();
+ const source=map?.getSource?.(EVENT_SOURCE);
+ if(source)source.setData({type:'FeatureCollection',features:[]});
+}
 function details(id){if(window.MonitorMapBridge&&typeof window.MonitorMapBridge.selectEvent==='function')window.MonitorMapBridge.selectEvent(id);}
 function date(epoch){return Number.isFinite(epoch)&&epoch>0?new Date(epoch).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'} )+' BRT':'Horário não informado';}
 function button(label,onClick){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',onClick);return b;}
@@ -128,8 +191,6 @@ function presentEvents(list,trigger,zoomIn){
  if(list.length===1)content.appendChild(eventSummary(list[0]));
  else content.append(eventList(list),button('Ampliar no mapa',()=>{closeSheet();zoomIn();}));
  presentSheet(list.length>1?list.length+' eventos neste grupo':'Detalhes do evento',content,trigger);
- trigger.classList.remove('epicenter-pulse');
- requestAnimationFrame(()=>{if(sheetTrigger===trigger)trigger.classList.add('epicenter-pulse');});
 }
 function setupSheets(){
  const expand=$('event-sheet-expand');
@@ -173,51 +234,65 @@ function showEvents(){
   else if(filter.region==='brasil')map.jumpTo({center:[-53,-14],zoom:3.1});
   else map.jumpTo({center:[-20,18],zoom:1.15});
  }
- const nextMarkers=new Map();
+ ensureEventLayers();
  // Group only events at (nearly) the same coordinates, anchored on the
- // strongest event's epicenter. Screen-space clustering made labels drift
- // across the map on pan/zoom as groups and centroids changed.
- const cells=new Map(),center=map.getCenter().lng;
+ // strongest event's epicenter. The feature geometry is that epicenter;
+ // MapLibre draws circle + magnitude label from it, so pan/zoom cannot
+ // make them drift against the geography (renderWorldCopies included).
+ const cells=new Map();
  for(const event of list){
-  const longitude=nearestLongitude(event.longitude,center);
-  const key=event.kind==='tsunami'?'tsunami:'+event.id:Math.round(longitude*20)+':'+Math.round(event.latitude*20);
+  const key=event.kind==='tsunami'?'tsunami:'+event.id:Math.round(event.longitude*20)+':'+Math.round(event.latitude*20);
   if(!cells.has(key))cells.set(key,[]);
-  cells.get(key).push({event,longitude});
+  cells.get(key).push(event);
  }
+ const features=[],nextGroups=new Map();
  for(const group of cells.values()){
-  const items=group.map(({event})=>event).sort((a,b)=>(b.magnitude||-99)-(a.magnitude||-99));
+  const items=[...group].sort((a,b)=>(b.magnitude||-99)-(a.magnitude||-99));
   const item=items[0],many=group.length>1;
-  const anchor=group.find(({event})=>event===item);
-  const lon=anchor.longitude,lat=item.latitude;
-  const key=JSON.stringify(group.map(({event})=>event.id).sort());
-  let entry=markers.get(key);
-  if(entry&&Math.abs(lon-entry.longitude)>180){entry.marker.remove();entry=null;}
-  if(!entry){
-   const el=document.createElement('button');el.type='button';
-   entry={el,marker:new maplibregl.Marker({element:el,anchor:'center'}),items:[],zoomIn:null};
-   el.addEventListener('click',()=>presentEvents(entry.items,el,entry.zoomIn));
-   entry.marker.setLngLat([lon,lat]).addTo(map);
-  }else entry.marker.setLngLat([lon,lat]);
-  entry.longitude=lon;
-  const {el}=entry;
-  const top=item;
-  el.className='marker'+(many?' cluster':item.kind==='tsunami'?' tsunami':'');
-  el.dataset.tsunamiState=!many&&item.kind==='tsunami'?item.state||'':'';
-  el.dataset.level=Number.isFinite(top.magnitude)?top.magnitude>=6?'high':top.magnitude>=5?'medium':'low':'';
-  el.dataset.size=magSize(top.magnitude);
-  el.dataset.age=ageBand(Math.max(...items.map(e=>e.eventTime||0)));
-  el.dataset.depth=many?'':depthBand(item.depth);
-  const topLabel=Number.isFinite(top.magnitude)?'M'+top.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'';
-  const label=many?group.length+' eventos agrupados · maior '+topLabel+' · ver registros':item.title||'Evento monitorado';
-  if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
-  const caption=many?String(group.length):(Number.isFinite(top.magnitude)&&top.magnitude>=6?topLabel:'');
-  if(el.textContent!==caption)el.textContent=caption;
-  entry.items=items;
-  entry.zoomIn=many?()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}):null;
-  nextMarkers.set(key,entry);
+  const lon=item.longitude,lat=item.latitude;
+  const key=JSON.stringify(items.map(e=>e.id).sort());
+  const level=Number.isFinite(item.magnitude)?item.magnitude>=6?'high':item.magnitude>=5?'medium':'low':'low';
+  const topLabel=Number.isFinite(item.magnitude)?formatMagnitude(item.magnitude):'';
+  const label=many?group.length+' · '+topLabel:topLabel||(item.kind==='tsunami'?'Tsunami':'Sismo');
+  const opacity=ageOpacity(Math.max(...items.map(e=>e.eventTime||0)));
+  const depth=Number.isFinite(item.depth)?item.depth:null;
+  nextGroups.set(key,{items,longitude:lon,latitude:lat,
+   zoomIn:many?()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}):null});
+  features.push({type:'Feature',
+   geometry:{type:'Point',coordinates:[lon,lat]},
+   properties:{
+    key,label,count:group.length,kind:item.kind||'earthquake',
+    magnitude:Number.isFinite(item.magnitude)?item.magnitude:0,
+    sortKey:-(Number.isFinite(item.magnitude)?item.magnitude:0),
+    radius:item.kind==='tsunami'?7:magRadius(item.magnitude)+(many?1.5:0),
+    color:item.kind==='tsunami'?'#38bdf8':level==='high'?'#e5484d':'#f5b942',
+    opacity,
+    strokeColor:many?'#61d0e4':'#ffffff',
+    strokeWidth:many?2:depth!==null&&depth>=300?2.4:1.4,
+    icon:ensureLabelImage(label,level,item.kind||'earthquake')
+   }});
  }
- for(const [key,{marker}] of markers)if(!nextMarkers.has(key))marker.remove();
- markers=nextMarkers;
+ eventGroups=nextGroups;
+ map.getSource(EVENT_SOURCE).setData({type:'FeatureCollection',features});raiseEventLayers();
+}
+function eventGroupAt(point){
+ if(!map||!loaded||!map.getLayer(EVENT_CIRCLE))return null;
+ const box=[[point.x-16,point.y-16],[point.x+16,point.y+28]];
+ const found=map.queryRenderedFeatures(box,{layers:[EVENT_LABEL,EVENT_CIRCLE]});
+ let best=null;
+ for(const feature of found){
+  const group=eventGroups.get(feature.properties?.key);
+  if(!group)continue;
+  const projected=map.project([group.longitude,group.latitude]);
+  const distance=Math.hypot(projected.x-point.x,projected.y-point.y);
+  if(!best||distance<best.distance)best={group,distance};
+ }
+ return best?.group||null;
+}
+function handleEventClick(event){
+ if(!active)return;
+ const group=eventGroupAt(event.point);
+ if(group)presentEvents(group.items,map.getCanvas(),group.zoomIn);
 }
 function showFocus(){
  if(!active||!focus||!map)return;
@@ -315,8 +390,8 @@ function loadPlates(){
  const draw=data=>{
   if(!map||map.getSource('tectonic-plates'))return;
   map.addSource('tectonic-plates',{type:'geojson',data});
-  map.addLayer({id:'tectonic-plates-glow',type:'line',source:'tectonic-plates',paint:{'line-color':'#dc2626','line-width':2,'line-blur':2,'line-opacity':.12}});
-  map.addLayer({id:'tectonic-plates',type:'line',source:'tectonic-plates',paint:{'line-color':'#f87171','line-width':1,'line-opacity':.45}});
+  map.addLayer({id:'tectonic-plates-glow',type:'line',source:'tectonic-plates',paint:{'line-color':'#dc2626','line-width':2,'line-blur':2,'line-opacity':.12}},map.getLayer(EVENT_CIRCLE)?EVENT_CIRCLE:undefined);
+  map.addLayer({id:'tectonic-plates',type:'line',source:'tectonic-plates',paint:{'line-color':'#f87171','line-width':1,'line-opacity':.45}},map.getLayer(EVENT_CIRCLE)?EVENT_CIRCLE:undefined);
   setPlatesVisible();
  };
  if(platesData){draw(platesData);return;}
@@ -328,27 +403,28 @@ function loadPlates(){
 function initialize(){
  if(typeof document.createElement==='function')closeSheet();
  satellite?.destroy();satellite=null;boundaries?.destroy();boundaries=null;
- removeMarkers();if(map){map.remove();map=null;}loaded=false;tileErrors=0;fitted=false;info('Carregando mapa…',false);
+ clearEventLayer();labelImages.clear();if(map){map.remove();map=null;}loaded=false;tileErrors=0;fitted=false;info('Carregando mapa…',false);
  try{
   if(!window.maplibregl||typeof maplibregl.Map!=='function'){info('Não foi possível carregar os recursos do mapa. Toque para tentar novamente.',true);return;}
   map=new maplibregl.Map({container:'map',center:[-53,-14],zoom:3.1,minZoom:MIN_ZOOM,maxZoom:MAX_ZOOM,renderWorldCopies:true,transformConstrain:constrainCamera,pixelRatio:Math.min(window.devicePixelRatio||1,1.25),maxTileCacheSize:96,fadeDuration:0,attributionControl:false,style:{version:8,sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagens © Esri, Maxar, Earthstar Geographics e GIS User Community'}},layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-fade-duration':0,'raster-brightness-max':.86,'raster-saturation':-.17}}]}});
   map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
   map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right');
   map.on('load',()=>{
-   loaded=true;if(tileErrors===0){notice.hidden=true;retry.hidden=true;}
+   loaded=true;ensureEventLayers();if(tileErrors===0){notice.hidden=true;retry.hidden=true;}
    try{
     if(!window.BrazilSatellite||typeof window.BrazilSatellite.create!=='function')throw Error('Satélite indisponível');
     satellite=window.BrazilSatellite.create({map,host:document.body,enabled:false});satellite.setActive(active);needsReload=false;
    }catch{needsReload=true;info('Não foi possível iniciar o satélite. Toque em Recarregar mapa.',true);}
    try{
     boundaries=window.ArgosBoundaries.create({map,host:document.body,onPlace:nearby,presentPlace:content=>presentSheet('Localidade e sismos próximos',content),
-     shouldOpen:(_point,event)=>!event?.target?.closest?.('.marker')});
+     shouldOpen:point=>!eventGroupAt(point)});
     boundaries?.setActive(active);
    }
    catch{info('Limites administrativos indisponíveis; eventos e imagens permanecem acessíveis.',false);}
    showEvents();showFocus();if(!active)map.stop();
   });
-  map.on('moveend',()=>{if(active)showEvents();});
+  map.on('click',handleEventClick);
+  map.on('styledata',raiseEventLayers);
   map.on('click',()=>{if(controls?.host?.open)controls.host.open=false;const panel=document.querySelector('.admin-boundary-controls');if(panel?.open)panel.open=false;});
   map.on('error',event=>{
    if(event.sourceId==='br-satellite-source'||event.sourceId==='argos-uf'||event.sourceId==='argos-mun')return;
@@ -367,7 +443,23 @@ window.MonitorMap={
  pause(){active=false;satellite?.setActive(false);boundaries?.setActive(false);map?.stop();},
  resume(){active=true;satellite?.setActive(true);boundaries?.setActive(true);map?.resize();showEvents();},
  showSatellite(){if(!satellite&&map)return;setOpacity(opacity);},
- close(){active=false;satellite?.destroy();satellite=null;boundaries?.destroy();boundaries=null;removeMarkers();map?.remove();map=null;loaded=false;events=[];focus=null;}
+ // Diagnostics for the packaged-map check: rendered native features with
+ // their geometry and projected screen point, so anchoring can be asserted
+ // after pan/zoom instead of trusting DOM positions.
+ inspect(){
+  if(!map||!loaded||!map.getLayer(EVENT_CIRCLE))return null;
+  const seen=new Set(),features=[];
+  for(const feature of map.queryRenderedFeatures({layers:[EVENT_CIRCLE,EVENT_LABEL]})){
+   const id=feature.layer.id+':'+feature.properties.key+':'+feature.geometry.coordinates.join(',');
+   if(seen.has(id))continue;seen.add(id);
+   const [longitude,latitude]=feature.geometry.coordinates,point=map.project([longitude,latitude]);
+   features.push({layer:feature.layer.id,key:feature.properties.key,label:feature.properties.label,
+    count:feature.properties.count,magnitude:feature.properties.magnitude,
+    longitude,latitude,x:point.x,y:point.y});
+  }
+  return {zoom:map.getZoom(),center:map.getCenter(),features};
+ },
+ close(){active=false;satellite?.destroy();satellite=null;boundaries?.destroy();boundaries=null;clearEventLayer();labelImages.clear();map?.remove();map=null;loaded=false;events=[];focus=null;}
 };
 retry.addEventListener('click',()=>{if(needsReload)window.location.reload();else initialize();});
 window.addEventListener('pagehide',()=>window.MonitorMap.close());
