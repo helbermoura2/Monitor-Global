@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build-time audio only; no AWS keys or models are packaged."""
-import pathlib, subprocess, sys, tempfile, urllib.request, wave, zipfile, shutil, json
+import os, pathlib, subprocess, sys, tempfile, time, urllib.error, urllib.request, wave, zipfile, shutil, json
 PHRASES = {
     "global": "Brêiquin niús. Argos Órbis.",
     "brasil": "Sismo no Brasil.",
@@ -57,9 +57,20 @@ FRAGMENTS = {
         "pr": "Porto Rico", "ht": "Haiti", "is": "Islândia", "al": "Albânia",
         "hr": "Croácia", "ro": "Romênia", "ua": "Ucrânia"}.items()},
 }
+# Each voice lists candidate sources in preference order. The Razo upstream
+# repo (Lucasllfs/Razo-piper-voice) was disabled on Hugging Face (downloads
+# return HTTP 401 even though the repo is public and not gated), so the
+# official rhasspy/piper-voices mirror of pt_BR-faber-medium (MIT) is the
+# fallback: same Piper pt-BR male voice family, stable source. If the Razo
+# repo is re-enabled, it automatically becomes the primary source again.
 MODELS = {
-    "razo": ("https://huggingface.co/Lucasllfs/Razo-piper-voice/resolve/9fd8930ed8da7a3edc086a0da8eec786d1ebce70/", "pt-BR-razo-medium.onnx", "config.json"),
-    "miro": ("https://huggingface.co/Phoonnx/pipertts_pt-BR_miro/resolve/46f0d47deaf61ed0d83ae56ccb06bfc20bf328a3/", "miro_pt-BR.onnx", "miro_pt-BR.onnx.json"),
+    "razo": [
+        ("https://huggingface.co/Lucasllfs/Razo-piper-voice/resolve/9fd8930ed8da7a3edc086a0da8eec786d1ebce70/", "pt-BR-razo-medium.onnx", "config.json"),
+        ("https://huggingface.co/rhasspy/piper-voices/resolve/3aa81dc90fa03bbac332095ba85e1f705d495d13/pt/pt_BR/faber/medium/", "pt_BR-faber-medium.onnx", "pt_BR-faber-medium.onnx.json"),
+    ],
+    "miro": [
+        ("https://huggingface.co/Phoonnx/pipertts_pt-BR_miro/resolve/46f0d47deaf61ed0d83ae56ccb06bfc20bf328a3/", "miro_pt-BR.onnx", "miro_pt-BR.onnx.json"),
+    ],
 }
 PACK = pathlib.Path(__file__).resolve().parents[1] / "voices" / "argos-thiago-21-frases.zip"
 
@@ -89,12 +100,41 @@ def import_thiago(out):
 
 def fetch(url, target, limit):
     print("Downloading voice asset:", url, flush=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "Argos-Orbis-TV-build/1.0"})
-    with urllib.request.urlopen(request, timeout=90) as response:
-        data = response.read(limit + 1)
-    if not data or len(data) > limit:
-        raise RuntimeError("Invalid model download")
-    target.write_bytes(data)
+    headers = {"User-Agent": "Argos-Orbis-TV-build/1.0"}
+    token = os.environ.get("HF_TOKEN") or os.environ.get("HF_API_TOKEN")
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    last_error = None
+    for attempt in range(1, 4):
+        try:
+            request = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(request, timeout=90) as response:
+                data = response.read(limit + 1)
+            if not data or len(data) > limit:
+                raise RuntimeError("Invalid model download")
+            target.write_bytes(data)
+            return
+        except Exception as error:
+            last_error = error
+            print(f"Download attempt {attempt}/3 failed for {url}: {error}", flush=True)
+            if attempt < 3:
+                time.sleep(5 * attempt)
+    raise RuntimeError(f"Could not download {url} after 3 attempts: {last_error}")
+
+def fetch_model(key, candidates, root):
+    model = root / (key + ".onnx")
+    config = root / (key + ".onnx.json")
+    errors = []
+    for base, model_name, config_name in candidates:
+        try:
+            fetch(base + model_name, model, 100 * 1024 * 1024)
+            fetch(base + config_name, config, 128 * 1024)
+            print(f"Voice {key}: using source {base}", flush=True)
+            return model, config
+        except Exception as error:
+            errors.append(f"{base}: {error}")
+            print(f"Voice {key}: source failed, trying next: {error}", flush=True)
+    raise RuntimeError(f"All sources failed for voice {key}: " + " | ".join(errors))
 
 def generate(out):
     from piper import PiperVoice, SynthesisConfig
@@ -107,11 +147,8 @@ def generate(out):
     import_thiago(out)
     with tempfile.TemporaryDirectory(prefix="argos-voice-") as tmp:
         root = pathlib.Path(tmp)
-        for key, (base, model_name, config_name) in MODELS.items():
-            model = root / (key + ".onnx")
-            config = root / (key + ".onnx.json")
-            fetch(base + model_name, model, 100 * 1024 * 1024)
-            fetch(base + config_name, config, 128 * 1024)
+        for key, candidates in MODELS.items():
+            model, config = fetch_model(key, candidates, root)
             voice = PiperVoice.load(str(model), config_path=str(config))
             clips = dict(PHRASES)
             if key == "razo":
