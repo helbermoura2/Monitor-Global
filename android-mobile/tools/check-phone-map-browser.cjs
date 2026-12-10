@@ -34,7 +34,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  if(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)launch.executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;else launch.channel='chrome';
  browser=await chromium.launch(launch);
  const page=await browser.newPage({viewport:{width:412,height:740},deviceScaleFactor:2,hasTouch:true});
- const errors=[],unexpected=[],workers=[];let tiles=0;const png=tilePng(),satellitePng=tilePng(1200,1200);
+ const errors=[],unexpected=[],workers=[];let tiles=0,plates=0;const png=tilePng(),satellitePng=tilePng(1200,1200);
  page.on('pageerror',error=>errors.push(error.message));
  page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
  page.on('worker',worker=>workers.push(worker.url()));
@@ -48,6 +48,13 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    return route.fulfill({status:200,contentType:mime,body:fs.readFileSync(file)});
   }
   if(u.origin==='https://server.arcgisonline.com'&&u.pathname.startsWith('/ArcGIS/rest/services/World_Imagery/MapServer/tile/')){tiles++;return route.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:png});}
+  // PB2002 plates are an optional external layer in the app (failure only
+  // hides the layer). Serve a local fixture so this check never depends on
+  // raw.githubusercontent.com being reachable from CI.
+  if(u.href==='https://raw.githubusercontent.com/fraxen/tectonicplates/master/GeoJSON/PB2002_boundaries.json'){
+   plates++;
+   return route.fulfill({status:200,contentType:'application/geo+json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({type:'FeatureCollection',features:[{type:'Feature',properties:{Name:'fixture'},geometry:{type:'LineString',coordinates:[[-50,-20],[-40,-10]]}}]})});
+  }
   if(u.hostname==='gibs.earthdata.nasa.gov'){
    if(u.pathname.includes('/wmts/')){const end=Math.floor(Date.now()/600000)*600000-1200000,start=end-3000000,iso=n=>new Date(n).toISOString().replace('.000Z','Z');return route.fulfill({status:200,contentType:'text/xml',headers:{'Access-Control-Allow-Origin':'*'},body:'<Domains><DimensionDomain><Domain>'+iso(start)+'/'+iso(end)+'/PT10M</Domain></DimensionDomain></Domains>'});}
    if(u.pathname.includes('/wms/')||u.pathname.includes('/legends/'))return route.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:satellitePng});
@@ -143,7 +150,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    ]);
    MonitorMap.focus(base);
   });
-  await page.getByRole('button',{name:'2 eventos próximos · ver registros'}).click();
+  await page.getByRole('button',{name:'2 eventos agrupados · maior M2,8 · ver registros'}).click();
   await page.getByRole('button',{name:'Abrir registro · Segundo sismo em SP'}).click();
   await page.waitForFunction(()=>window.__mapSelected==='sp-two');
   await page.locator('#event-sheet-close').click();
@@ -181,7 +188,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.locator('#event-sheet-title').press('Escape');
   assert.equal(await page.locator('#event-sheet').isVisible(),false);
   await page.setViewportSize({width:412,height:740});
-  assert.deepEqual(unexpected,[],'nenhuma rede fora dos recursos controlados');assert.deepEqual(errors,[],'sem erros JavaScript, CSP ou worker');
+  assert.ok(plates>0,'camada de placas solicitada e servida pela fixture local');assert.deepEqual(unexpected,[],'nenhuma rede fora dos recursos controlados');assert.deepEqual(errors,[],'sem erros JavaScript, CSP ou worker');
   // A missing optional module must leave explicit feedback, rather than silently show only the basemap.
   await page.addInitScript(()=>Object.defineProperty(window,'BrazilSatellite',{get:()=>undefined,set:()=>{},configurable:true}));
   await page.goto('https://appassets.androidplatform.net'+assetPrefix+'phone-map.html');
