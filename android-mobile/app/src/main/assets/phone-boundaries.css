@@ -37,12 +37,6 @@
 .argos-map-filters input[type=range]{width:100%;accent-color:#37c5d0}
 .argos-map-opacity{display:block;font:11px system-ui;color:#b5d4e0;padding:4px 0}
 .argos-map-opacity output{font-weight:700;color:#86f3ed}
-.marker{display:flex;align-items:center;justify-content:center;border:1px solid #ffcb70;border-radius:12px;width:40px;min-height:25px;white-space:nowrap;padding:2px 5px;background:#062331e8;color:#fff5d3;font:800 14px Rajdhani,system-ui;box-shadow:0 1px 6px #0009;cursor:pointer}
-.marker:before{display:none!important}
-.marker[data-level=medium]{border-color:#ffd68b;color:#ffe3a6}
-.marker[data-level=high]{border-color:#fa786d;color:#ffb4a4;background:#421825e9}
-.marker.tsunami{border-color:#69daf7;color:#a3f3ff}
-.marker.cluster{width:34px;min-height:34px;border-radius:50%;background:#123f59;color:#e6feff;border:2px solid #61d0e4;font-size:15px}
 #map-legend p{font:11px/1.55 system-ui}
 
 /* In the rain preview, the header overlays the top of the map. */
@@ -94,36 +88,10 @@ html[data-satellite-auto=off] body > .brazil-satellite-control details[open] ~ a
   html[data-satellite-auto=off] body > .brazil-satellite-control{width:52%;max-width:52%}
 }
 
-/* Official tsunami levels; independent of earthquake magnitude. */
-.marker.tsunami[data-tsunami-state=warning]{border-color:#dc2626;color:#fff;background:#781c24}
-.marker.tsunami[data-tsunami-state=advisory]{border-color:#fb923c;color:#fff;background:#713b19}
-.marker.tsunami[data-tsunami-state=watch]{border-color:#fbbf24;color:#fff;background:#665014}
 
-/* Marcador legível: tamanho por magnitude, idade no desvanecimento, profundidade na borda. */
-.marker{width:auto;min-width:34px}
-.marker[data-size=xs]{min-width:28px;min-height:20px;font-size:11px;border-radius:10px;padding:1px 3px}
-.marker[data-size=s]{min-width:34px;min-height:23px;font-size:12px}
-.marker[data-size=m]{min-width:42px;min-height:27px;font-size:14px}
-.marker[data-size=l]{min-width:50px;min-height:31px;font-size:16px}
-.marker[data-size=xl]{min-width:58px;min-height:35px;font-size:18px}
-.marker[data-age=day]{opacity:.78}
-.marker[data-age=old]{opacity:.5}
-.marker[data-depth=shallow]{border-style:dashed}
-.marker[data-depth=deep]{border-style:double;border-width:3px}
-.marker.cluster{width:auto;min-width:52px;border-radius:17px;padding:2px 7px;font-size:13px}
+/* Eventos são camadas nativas do MapLibre (círculo + magnitude), sem marcador DOM. */
 #map-legend .cluster-dot{background:#123f59;border-color:#61d0e4}
 #map-legend .swatch.plates{border-color:#f87171}
 .argos-map-filters .plates-toggle{display:flex;align-items:center;gap:8px;min-height:40px}
 
-/* Seismic markers: dots sized by magnitude; label only for clusters/M6+. */
-.marker{width:18px;min-width:18px;min-height:18px;height:18px;border-radius:50%;padding:0;background:#f5b942;color:#231600;font-size:10px}
-.marker[data-size=xs]{width:12px;min-width:12px;min-height:12px;height:12px}
-.marker[data-size=s]{width:16px;min-width:16px;min-height:16px;height:16px}
-.marker[data-size=m]{width:22px;min-width:22px;min-height:22px;height:22px}
-.marker[data-size=l]{width:30px;min-width:30px;min-height:30px;height:30px;font-size:11px}
-.marker[data-size=xl]{width:40px;min-width:40px;min-height:40px;height:40px;font-size:12px}
-.marker[data-level=high]{background:#e5484d;color:#fff}
-.marker.cluster{width:30px;min-width:30px;min-height:30px;height:30px;border-radius:50%;background:#123f59;color:#e6feff;font-size:13px;padding:0}
-.marker.tsunami{width:22px;min-width:22px;min-height:22px;height:22px;background:#38bdf8}
 
-.maplibregl-marker{transition:none!important;animation:none!important}

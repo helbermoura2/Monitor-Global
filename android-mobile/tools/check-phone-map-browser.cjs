@@ -66,6 +66,27 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.waitForFunction(()=>window.MonitorMap&&document.querySelector('.maplibregl-canvas')&&document.querySelectorAll('.maplibregl-ctrl-group').length>0&&document.getElementById('notice').hidden,null,{timeout:20000});
   const state=await page.evaluate(()=>{const canvas=document.querySelector('.maplibregl-canvas');return {canvasWidth:canvas.width,canvasHeight:canvas.height,webgl2:!!canvas.getContext('webgl2'),version:maplibregl.getVersion(),controls:document.querySelectorAll('.maplibregl-ctrl-group').length,attribution:document.querySelector('.maplibregl-ctrl-attrib').textContent};});
   assert.ok(state.canvasWidth>0&&state.canvasHeight>0);assert.ok(state.webgl2,'canvas possui contexto WebGL2 real');assert.ok(state.controls>0);assert.ok(tiles>0,'raster solicita e decodifica os tiles locais');assert.match(state.attribution,/Esri/);
+  // Native event layers: assert on rendered features (geometry + projected
+  // point + magnitude label), never on DOM marker positions.
+  const inspect=()=>page.evaluate(()=>MonitorMap.inspect());
+  async function waitRendered(label,layer='argos-events-label'){
+   await page.waitForFunction(({label,layer})=>MonitorMap.inspect()?.features.some(f=>f.label===label&&f.layer===layer),{label,layer},{timeout:5000});
+  }
+  async function rendered(label,layer='argos-events-circle'){
+   await waitRendered(label,layer);
+   const data=await inspect();
+   return data.features.find(f=>f.label===label&&f.layer===layer&&f.x>=-40&&f.x<=452);
+  }
+  async function clickRendered(label){
+   const feature=await rendered(label);
+   assert.ok(feature,'feature renderizada: '+label);
+   await page.mouse.click(feature.x,feature.y);
+  }
+  async function renderedCircles(){
+   const data=await inspect();
+   return data.features.filter(f=>f.layer==='argos-events-circle'&&f.x>=-40&&f.x<=452&&f.y>=-40&&f.y<=780);
+  }
+  assert.equal(await page.locator('.marker').count(),0,'sem marcadores DOM de evento');
   assert.equal(await page.locator('.brazil-satellite-control input[type=checkbox]').isChecked(),false,'satélite desligado por padrão no mapa de sismos');
   await page.locator('.brazil-satellite-control input[type=checkbox]').check();
   await page.waitForFunction(()=>document.querySelector('.brazil-satellite-control')?.dataset.ready==='true',null,{timeout:15000});
@@ -76,8 +97,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.evaluate(()=>{MonitorMap.pause();MonitorMap.resume();});
   assert.equal(await page.locator('.brazil-satellite-control').count(),1,'retomar não duplica os controles');
   await page.locator('.brazil-satellite-control summary').click();
-  await page.evaluate(()=>{window.__mapSelected=null;window.__mapInjected=false;window.MonitorMapBridge={selectEvent(id){window.__mapSelected=id;}};window.MonitorMap.setEvents([{id:'map-test',kind:'earthquake',title:'M6,0 · Exemplo <img src=x onerror="window.__mapInjected=true">',longitude:85,latitude:27}]);});
-  await page.locator('.marker').click();
+  await page.evaluate(()=>{window.__mapSelected=null;window.__mapInjected=false;window.MonitorMapBridge={selectEvent(id){window.__mapSelected=id;}};window.MonitorMap.setEvents([{id:'map-test',kind:'earthquake',title:'M6,0 · Exemplo <img src=x onerror="window.__mapInjected=true">',longitude:85,latitude:27,magnitude:6}]);});
+  await clickRendered('M6,0');
   assert.equal(await page.locator('#event-sheet-title').evaluate(el=>el===document.activeElement),true);
   await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
   await page.waitForFunction(()=>window.__mapSelected==='map-test',null,{timeout:5000});assert.equal(await page.locator('#event-sheet img').count(),0);assert.equal(await page.evaluate(()=>window.__mapInjected),false);
@@ -95,18 +116,18 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     {...base,id:'no-threat',kind:'tsunami',state:'noThreat'},
     {...base,id:'ended',kind:'tsunami',state:'ended'},
     {...base,id:'active',kind:'tsunami',state:'warning'}
-   ]);
+   ]);MonitorMap.focus(base);
   });
-  assert.equal(await page.locator('.marker.tsunami').count(),1,'apenas o aviso oficial ativo aparece no mapa');
+  await waitRendered('Tsunami','argos-events-circle');assert.equal((await renderedCircles()).length,1,'apenas o aviso oficial ativo aparece no mapa');
   assert.equal(await page.locator('.admin-boundary-controls:not([open])').count(),1,'limites iniciam recolhidos');
   assert.equal(await page.locator('.argos-map-filters:not([open])').count(),1,'filtros iniciam recolhidos');
   await page.evaluate(()=>MonitorMap.setEvents([{id:'quiet',kind:'tsunami',state:'noThreat',title:'Sem ameaça',longitude:-47,latitude:-15,eventTime:Date.now(),source:'PTWC'}]));
-  assert.equal(await page.locator('.marker').count(),0,'boletim sem ameaça não recebe marcador');
+  await page.waitForFunction(()=>MonitorMap.inspect()?.features.length===0,null,{timeout:5000});assert.equal((await renderedCircles()).length,0,'boletim sem ameaça não recebe marcador');
   assert.match(await page.locator('#empty').textContent(),/Nenhum aviso ativo de tsunami/);
   await page.evaluate(()=>{
    MonitorMap.setEvents([
-    {id:'date-line-west',kind:'earthquake',title:'Sismo a oeste da linha',longitude:178,latitude:0},
-    {id:'date-line-east',kind:'earthquake',title:'Sismo a leste da linha',longitude:-178,latitude:0}
+    {id:'date-line-west',kind:'earthquake',title:'Sismo a oeste da linha',longitude:178,latitude:0,magnitude:5.5},
+    {id:'date-line-east',kind:'earthquake',title:'Sismo a leste da linha',longitude:-178,latitude:0,magnitude:5.6}
    ]);
   });
   const filters=page.locator('.argos-map-filters');
@@ -116,17 +137,14 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   }
   async function dateLineMarkersVisible(){
    await page.waitForFunction(()=>{
-    const markers=[...document.querySelectorAll('.marker:not(.cluster)')];
-    return markers.length===2&&markers.every(marker=>{
-     const box=marker.getBoundingClientRect();
-     return box.left>=0&&box.right<=innerWidth;
-    });
+    const features=MonitorMap.inspect()?.features.filter(f=>f.layer==='argos-events-circle'&&f.x>=0&&f.x<=innerWidth)||[];
+    const labels=new Set(features.map(f=>f.label));
+    return labels.has('M5,5')&&labels.has('M5,6');
    },null,{timeout:5000});
   }
   await useMapFilterAction('Enquadrar eventos');
   await dateLineMarkersVisible();
-  const east=page.getByRole('button',{name:'Sismo a leste da linha',exact:true});
-  const before=await east.boundingBox();
+  const before=await rendered('M5,6');
   const touch=await page.context().newCDPSession(page);
   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:255,y:475}]});
   for(let x=245;x>=185;x-=10){
@@ -134,14 +152,14 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   }
   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await page.waitForFunction(initialX=>{
-   const marker=document.querySelector('.marker[aria-label="Sismo a leste da linha"]');
-   const box=marker?.getBoundingClientRect();
-   return box&&box.left>=0&&box.left<initialX-50;
+   const feature=MonitorMap.inspect()?.features.find(f=>f.label==='M5,6'&&f.layer==='argos-events-circle'&&f.x>=0&&f.x<initialX-50);
+   return Boolean(feature);
   },before.x,{timeout:5000});
   await useMapFilterAction('Visão mundial');
   await page.waitForFunction(()=>{
-   const markers=[...document.querySelectorAll('.marker:not(.cluster)')];
-   return markers.length===2&&Math.abs(markers[0].getBoundingClientRect().x-markers[1].getBoundingClientRect().x)>innerWidth*.8;
+   const features=MonitorMap.inspect()?.features.filter(f=>f.layer==='argos-events-circle'&&f.x>=0&&f.x<=innerWidth)||[];
+   const west=features.find(f=>f.label==='M5,5'),east=features.find(f=>f.label==='M5,6');
+   return west&&east&&Math.abs(west.x-east.x)>innerWidth*.8;
   },null,{timeout:5000});
   await dateLineMarkersVisible();
   await page.evaluate(()=>{
@@ -157,17 +175,16 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    MonitorMap.focus(base);
   });
   assert.match(await page.locator('#reference').textContent(),/^2 eventos exibidos · Brasil: todos \(USP\/RSBR, 72 h\) · Mundo: M5\+ \(USGS, 7 dias\)$/,'contagem coerente: Brasil piso 0 entra, estrangeiro abaixo de M5 fica fora');
-  await page.getByRole('button',{name:'2 eventos agrupados · maior M2,8 · ver registros'}).click();
+  await clickRendered('2 · M2,8');
   await page.getByRole('button',{name:'Abrir registro · Segundo sismo em SP'}).click();
   await page.waitForFunction(()=>window.__mapSelected==='sp-two');
   await page.locator('#event-sheet-close').click();
-  await page.mouse.click(246,370);
+  await clickRendered('2 · M2,8');
   await page.getByRole('button',{name:'Abrir registro · Primeiro sismo em SP'}).click();
   await page.waitForFunction(()=>window.__mapSelected==='sp-one');
   await page.locator('#event-sheet-expand').click();
   assert.equal(await page.locator('#event-sheet-expand').getAttribute('aria-expanded'),'true');
-  const groupMarker=await page.locator('.marker.cluster').elementHandle();
-  const previousPosition=await groupMarker.boundingBox();
+  const previousPosition=await rendered('2 · M2,8');
   await page.evaluate(()=>{
    const base={kind:'earthquake',longitude:-46.635,latitude:-23.555,countryCode:'BR'};
    MonitorMap.setEvents([
@@ -176,19 +193,19 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     {...base,id:'br-new',title:'Novo sismo no Brasil',longitude:-50,latitude:-25,magnitude:3.2}
    ]);
   });
-  assert.equal(await groupMarker.evaluate(el=>el.isConnected),true);
-  assert.deepEqual(await groupMarker.boundingBox(),previousPosition);
-  assert.equal(await page.locator('.marker').count(),2,'cluster de SP e novo sismo brasileiro, sem reagrupar');
+  const groupAfter=await rendered('2 · M2,8');
+  assert.ok(Math.abs(groupAfter.x-previousPosition.x)<=1&&Math.abs(groupAfter.y-previousPosition.y)<=1,'grupo ancorado no epicentro');
+  assert.equal(groupAfter.longitude,-46.635);assert.equal(groupAfter.latitude,-23.555);
   assert.match(await page.locator('#reference').textContent(),/^3 eventos exibidos ·/,'contagem acompanha o desenhado');
   assert.equal(await page.locator('#event-sheet-expand').getAttribute('aria-expanded'),'true');
   await page.locator('#event-sheet-close').click();
   await page.setViewportSize({width:320,height:640});
   await page.evaluate(()=>{
    document.documentElement.style.fontSize='23px';
-   const event={id:'long-title',kind:'earthquake',title:'M5,0 · '+('LocalidadeExtremamenteLonga'.repeat(10)),longitude:-46.635,latitude:-23.555};
+   const event={id:'long-title',kind:'earthquake',title:'M5,0 · '+('LocalidadeExtremamenteLonga'.repeat(10)),longitude:-46.635,latitude:-23.555,magnitude:5};
    MonitorMap.setEvents([event]);MonitorMap.focus(event);
   });
-  await page.locator('.marker').click();
+  await clickRendered('M5,0');
   await page.waitForFunction(()=>{
    const sheet=document.getElementById('event-sheet'),content=document.getElementById('event-sheet-content');
    const bounds=sheet.getBoundingClientRect();
@@ -197,18 +214,54 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.locator('#event-sheet-title').press('Escape');
   assert.equal(await page.locator('#event-sheet').isVisible(),false);
   await page.setViewportSize({width:412,height:740});
-  // Markers stay fixed to their epicenter: panning must not regroup/drift them.
+  // Native features stay fixed to their epicenter: after pan and zoom the
+  // rendered geometry is still the epicenter, its projected point moves
+  // with the geography, and clicking that point opens the same event.
+  // Every quake carries its magnitude label (collision only hides smaller
+  // labels when zoomed out; zooming in reveals them all).
   await page.evaluate(()=>{
    MonitorMap.setEvents([
     {id:'pan-a',kind:'earthquake',title:'Sismo A',longitude:-46.6,latitude:-23.5,magnitude:5.1,countryCode:'BR'},
     {id:'pan-b',kind:'earthquake',title:'Sismo B',longitude:-46.1,latitude:-23.5,magnitude:5.2,countryCode:'BR'}
    ]);
+   MonitorMap.focus({longitude:-46.35,latitude:-23.5});
   });
-  assert.equal(await page.locator('.marker').count(),2);
+  await waitRendered('M5,1');await waitRendered('M5,2');
+  assert.equal(await page.locator('.marker').count(),0,'sem marcadores DOM');
+  const panBefore=await rendered('M5,1');
+  assert.equal(panBefore.longitude,-46.6);assert.equal(panBefore.latitude,-23.5);
   await page.mouse.move(206,370);await page.mouse.down();await page.mouse.move(120,370,{steps:8});await page.mouse.up();
-  await page.waitForTimeout(600);
-  assert.equal(await page.locator('.marker').count(),2,'pan não reagrupa marcadores');
-  assert.equal(await page.locator('.marker.cluster').count(),0,'sem cluster por célula de tela');
+  await page.waitForTimeout(700);
+  const panAfter=await rendered('M5,1');
+  assert.equal(panAfter.longitude,-46.6,'geometria continua no epicentro após pan');
+  assert.equal(panAfter.latitude,-23.5);
+  assert.ok(panAfter.x<panBefore.x-50,'ponto projetado acompanha a geografia no pan');
+  await page.mouse.click(panAfter.x,panAfter.y);
+  await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:5000});
+  await page.locator('#event-sheet-close').click();
+  const zoomBefore=await inspect();
+  await page.mouse.move(panAfter.x,panAfter.y);await page.mouse.wheel(0,-700);
+  await page.waitForFunction(z=>MonitorMap.inspect()?.zoom>z+.5,zoomBefore.zoom,{timeout:5000});
+  await page.waitForTimeout(400);
+  const zoomAfter=await rendered('M5,1');
+  assert.equal(zoomAfter.longitude,-46.6,'geometria continua no epicentro após zoom');
+  assert.equal(zoomAfter.latitude,-23.5);
+  await page.mouse.click(zoomAfter.x,zoomAfter.y);
+  await page.waitForFunction(()=>document.getElementById('event-sheet-content').textContent.includes('Sismo A'),null,{timeout:5000});
+  await page.locator('#event-sheet-close').click();
+  // Collision at world zoom: the larger magnitude label wins the space.
+  await page.evaluate(()=>{
+   MonitorMap.setEvents([
+    {id:'big',kind:'earthquake',title:'Sismo maior',longitude:-46.6,latitude:-23.5,magnitude:6.5,countryCode:'BR'},
+    {id:'small',kind:'earthquake',title:'Sismo menor',longitude:-46.4,latitude:-23.5,magnitude:5,countryCode:'BR'}
+   ]);
+  });
+  await useMapFilterAction('Visão mundial');
+  await page.waitForTimeout(700);
+  await waitRendered('M6,5');
+  const worldLabels=(await inspect()).features.filter(f=>f.layer==='argos-events-label').map(f=>f.label);
+  assert.ok(worldLabels.includes('M6,5'),'maior magnitude visível em zoom afastado');
+  assert.ok(!worldLabels.includes('M5,0'),'colisão esconde a menor em zoom afastado');
   await page.locator('.argos-map-filters summary').click();
   assert.equal(await page.locator('#map-plates').isChecked(),false,'placas desligadas por padrão');
   await page.locator('#map-plates').check();
