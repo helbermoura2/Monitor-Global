@@ -63,4 +63,19 @@ public class TvNarrationTest {
   assertEquals(70,TvNarration.speedPercent(c,"thiago"));assertEquals(90,TvNarration.speedPercent(c,"razo"));assertEquals(25,TvNarration.volume(c,"razo"));assertEquals(85,TvNarration.volume(c,"thiago"));
   assertTrue(TvNarration.allowed(c,"Chuva.",false));assertFalse(TvNarration.allowed(c,"replay:Chuva.",false));
  }
+
+ @Test public void civilSummaryPhenomenonAndState(){
+  DefesaCivilSp.Notice n=new DefesaCivilSp.Notice("1","Defesa Civil Estadual De São Paulo",
+   "Defesa Civil:Chuva forte se espalhando pela regiao de Sao Bernardo do Campo. Tem raios, vento e condicao para granizo. Abrigue-se.",
+   "Severe",1,2);
+  assertEquals(java.util.Arrays.asList("frag_civil_chuva_intensa","frag_uf_sp"),
+   TvNarration.civilSummary(n,false,TvNarration.civil(n,false,false)));
+  DefesaCivilSp.Notice heat=new DefesaCivilSp.Notice("2","Defesa Civil","Onda de calor em todo o estado.","Extreme",1,2,"Bahia");
+  assertEquals(java.util.Arrays.asList("frag_civil_onda_de_calor","frag_uf_ba"),
+   TvNarration.civilSummary(heat,false,TvNarration.civil(heat,false,false)));
+  DefesaCivilSp.Notice unknown=new DefesaCivilSp.Notice("3","Defesa Civil","Aviso generico.","Severe",1,2);
+  assertTrue(TvNarration.civilSummary(unknown,false,TvNarration.civil(unknown,false,false)).isEmpty());
+  assertTrue(TvNarration.civilSummary(n,true,TvNarration.civil(n,false,false)).isEmpty());
+  assertTrue(TvNarration.civilSummary(n,false,"").isEmpty());
+ }
 }
