@@ -40,7 +40,16 @@ test('event filters only show data present in the catalog, no false safety claim
  assert.match(map,/filter\.minMagnitude>0/);
  assert.match(map,/e\.countryCode/);
  assert.match(map,/nesta consulta\. Isso não significa ausência de eventos/);
- assert.match(map,/clusters|Cluster in projected screen space/i);
+ // Native MapLibre rendering: GeoJSON source + circle layer for the point
+ // and symbol layer for the magnitude label, drawn from the epicenter
+ // geometry so pan/zoom cannot make markers drift. No DOM markers and no
+ // screen-space clustering.
+ assert.match(map,/map\.addSource\(EVENT_SOURCE,\{type:'geojson'/);
+ assert.match(map,/map\.addLayer\(\{id:EVENT_CIRCLE,type:'circle',source:EVENT_SOURCE/);
+ assert.match(map,/map\.addLayer\(\{id:EVENT_LABEL,type:'symbol',source:EVENT_SOURCE/);
+ assert.match(map,/'icon-image':\['get','icon'\]/);
+ assert.match(map,/'symbol-sort-key':\['get','sortKey'\]/);
+ assert.doesNotMatch(map,/new maplibregl\.Marker|Cluster in projected screen space/i);
  assert.match(map,/presentEvents/);
  assert.match(map,/event-sheet-content.*replaceChildren\(content\)/);
 });
