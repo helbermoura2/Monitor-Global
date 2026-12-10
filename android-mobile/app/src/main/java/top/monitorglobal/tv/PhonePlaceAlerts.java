@@ -8,7 +8,7 @@ import java.util.concurrent.*;
 import org.json.*;
 import top.monitorglobal.mobile.R;
 
-/** Checks the USGS catalog periodically. The list and matching stay on the device. */
+/** Checks USGS (world) and USP/RSBR (Brazil, no magnitude floor) periodically. The list and matching stay on the device. */
 public final class PhonePlaceAlerts extends JobService {
  private static final int JOB_ID=271114;
  private static final long HOUR=3600000L;
@@ -22,7 +22,7 @@ public final class PhonePlaceAlerts extends JobService {
   boolean matches(Alert a,double distanceKm){
    return a.eventTime>=since&&a.magnitude>=min&&distanceKm<=km;
   }
-  boolean valid(){return !name.trim().isEmpty()&&name.length()<=80&&MapFrame.located(lon,lat)&&km>=10&&km<=1000&&min>=5&&min<=9;}
+  boolean valid(){return !name.trim().isEmpty()&&name.length()<=80&&MapFrame.located(lon,lat)&&km>=10&&km<=1000&&min>=0&&min<=9;}
  }
  private static SharedPreferences prefs(Context c){return c.getSharedPreferences("seismic-places",MODE_PRIVATE);}
  static List<Place> saved(Context c){
@@ -63,7 +63,10 @@ public final class PhonePlaceAlerts extends JobService {
  }
  @Override public boolean onStopJob(JobParameters params){if(pending!=null)pending.cancel(true);return false;}
  private void check()throws Exception{
-  List<Alert> events=PhoneQuakeData.catalog(PhoneQuakeData.USGS+"/earthquakes/feed/v1.0/summary/4.5_day.geojson");
+  List<Alert> events=new ArrayList<>();
+  try{events.addAll(PhoneQuakeData.catalogBrazil(System.currentTimeMillis()));}catch(Exception ignored){}
+  try{events.addAll(PhoneQuakeData.catalog(PhoneQuakeData.USGS+"/earthquakes/feed/v1.0/summary/4.5_day.geojson"));}catch(Exception ignored){}
+  events.removeIf(a->events.stream().anyMatch(b->b!=a&&PhoneQuakeData.sameEvent(a,b)&&events.indexOf(b)<events.indexOf(a)));
   long now=System.currentTimeMillis();
   SharedPreferences store=prefs(this);
   SharedPreferences.Editor edit=store.edit();
@@ -72,7 +75,8 @@ public final class PhonePlaceAlerts extends JobService {
   for(Alert a:events){
    if(Thread.currentThread().isInterrupted()||!PhonePush.enabled(this)||!PhonePush.allowed(this))break;
    String key="seen-"+a.id;
-   if(store.contains(key)||a.eventTime>now||now-a.eventTime>6*HOUR)continue;
+   long window="BR".equalsIgnoreCase(a.countryCode)?72*HOUR:6*HOUR;
+   if(store.contains(key)||a.eventTime>now||now-a.eventTime>window)continue;
    List<String> matches=new ArrayList<>();
    for(Place p:saved(this)){
     double km=PhoneQuakeData.distance(p.lat,p.lon,a.originLatitude,a.originLongitude);
@@ -86,11 +90,11 @@ public final class PhonePlaceAlerts extends JobService {
  private boolean post(Alert a,List<String> matches)throws JSONException{
   NotificationManager manager=getSystemService(NotificationManager.class);
   String channel="seismic-places",tag="place-"+a.id;
-  manager.createNotificationChannel(new NotificationChannel(channel,"Sismos perto de lugares salvos",NotificationManager.IMPORTANCE_DEFAULT));
+  manager.createNotificationChannel(new NotificationChannel(channel,"Sismos em lugares salvos",NotificationManager.IMPORTANCE_DEFAULT));
   Intent intent=new Intent(this,PhoneActivity.class).setAction(tag).putExtra(PhonePush.EXTRA,AlertCodec.write(a).toString())
    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
   PendingIntent tap=PendingIntent.getActivity(this,0,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-  String message=String.join("\n",matches)+"\nFonte: USGS";
+  String message=String.join("\n",matches)+"\nFonte: "+(a.source.isEmpty()?"USGS":a.source);
   if(!PhonePush.enabled(this)||!PhonePush.allowed(this))return false;
   try{
    manager.notify(tag,0,new Notification.Builder(this,channel).setSmallIcon(R.drawable.ic_notification)

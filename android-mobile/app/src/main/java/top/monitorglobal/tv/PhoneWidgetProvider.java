@@ -19,8 +19,9 @@ import top.monitorglobal.mobile.R;
 
 /**
  * Home-screen widget: municipal weather (Open-Meteo, same model as the
- * climate page) plus the most relevant recent earthquake (USGS M5+ catalog,
- * the same global criterion the app uses). When the widget is tall enough a
+ * climate page) plus the most relevant recent earthquake: Brazilian
+ * USP/RSBR records with no magnitude floor (72 h) take priority, world
+ * events keep the USGS M5+ criterion. When the widget is tall enough a
  * rain section is added below the quake, reusing the hourly rain chance from
  * the same Open-Meteo forecast already fetched for the weather line (no
  * extra source and no Rainbow quota spent by the widget). Refresh is
@@ -92,12 +93,18 @@ public final class PhoneWidgetProvider extends AppWidgetProvider {
   long quakeAt=prefs.getLong("widgetQuakeAt",0);
   boolean strong=prefs.getBoolean("widgetQuakeStrong",false);
   try{
-   Alert quake=relevant(PhoneQuakeData.catalog(QUAKE_URL),now);
+   java.util.List<Alert> catalog=new java.util.ArrayList<>();
+   try{catalog.addAll(PhoneQuakeData.catalogBrazil(now));}catch(Exception ignored){}
+   try{catalog.addAll(PhoneQuakeData.catalog(QUAKE_URL));}catch(Exception ignored){}
+   if(catalog.isEmpty())throw new java.io.IOException("Catálogos indisponíveis");
+   Alert quake=relevant(catalog,now);
    if(quake!=null){
-    double distance=PhoneQuakeData.distance(city.lat,city.lon,quake.originLatitude,quake.originLongitude);
     quakeLine=String.format(Locale.forLanguageTag("pt-BR"),"M%.1f · %s",quake.magnitude,place(quake));
-    quakeDetail=age(quake.eventTime,now)+" · "+Math.round(distance)+" km de "+city.name+" · USGS";
-    strong=quake.magnitude>=6.5&&now-quake.eventTime<=24*3_600_000L;
+    quakeDetail=age(quake.eventTime,now)
+     +(Double.isFinite(quake.depth)?" · prof. "+Math.round(quake.depth)+" km":"")
+     +" · "+(quake.source.isEmpty()?"USGS":quake.source);
+    strong=quake.magnitude>=6.5&&now-quake.eventTime<=24*3_600_000L
+     ||isBrazil(quake)&&quake.magnitude>=4&&now-quake.eventTime<=72*3_600_000L;
     quakeAt=now;
     prefs.edit().putString("widgetQuake",quakeLine).putString("widgetQuakeDetail",quakeDetail)
      .putLong("widgetQuakeAt",quakeAt).putBoolean("widgetQuakeStrong",strong).apply();
@@ -113,7 +120,7 @@ public final class PhoneWidgetProvider extends AppWidgetProvider {
     weatherDetail.isEmpty()?"Toque para abrir o Argos Orbis":weatherDetail);
    views.setTextViewText(R.id.widget_quake,quakeLine.isEmpty()?"Sismo: sem dados recentes":quakeLine);
    views.setTextViewText(R.id.widget_quake_detail,
-    quakeDetail.isEmpty()?"Catálogo USGS M5+":quakeDetail);
+    quakeDetail.isEmpty()?"Brasil: todos (USP/RSBR) · Mundo: M5+":quakeDetail);
    views.setTextColor(R.id.widget_quake,strong?0xffff9d7a:0xffebc687);
    int minHeight=manager.getAppWidgetOptions(id)
     .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,0);
@@ -161,22 +168,35 @@ public final class PhoneWidgetProvider extends AppWidgetProvider {
   return new String[]{phrase,detail.toString()};
  }
 
- /** Strongest M5+ in the last 24h, otherwise the most recent M5+ of the week. */
+ static boolean isBrazil(Alert a){return "BR".equalsIgnoreCase(a.countryCode)||"USP".equalsIgnoreCase(a.provider);}
+ /**
+  * Brazilian record first (no magnitude floor, last 72 h, most recent),
+  * unless a world M6.5+ happened in the last 24 h. Without Brazil:
+  * strongest M5+ in 24 h, otherwise most recent M5+ of the week.
+  */
  static Alert relevant(List<Alert> catalog,long now){
-  Alert recent=null,strongestToday=null;
+  Alert recent=null,strongestToday=null,brazil=null,bigWorld=null;
   for(Alert a:catalog){
+   if(isBrazil(a)&&PhoneRepository.brazilValid(a,now)){
+    if(brazil==null||a.eventTime>brazil.eventTime)brazil=a;
+    continue;
+   }
    if(!PhoneRepository.globalValid(a,now))continue;
    if(recent==null||a.eventTime>recent.eventTime)recent=a;
-   if(now-a.eventTime<=24*3_600_000L&&(strongestToday==null||a.magnitude>strongestToday.magnitude))
-    strongestToday=a;
+   if(now-a.eventTime<=24*3_600_000L){
+    if(strongestToday==null||a.magnitude>strongestToday.magnitude)strongestToday=a;
+    if(a.magnitude>=6.5&&(bigWorld==null||a.magnitude>bigWorld.magnitude))bigWorld=a;
+   }
   }
+  if(bigWorld!=null)return bigWorld;
+  if(brazil!=null)return brazil;
   return strongestToday!=null?strongestToday:recent;
  }
  private static String place(Alert quake){
   String title=quake.title==null?"":quake.title;
   int cut=title.indexOf(" · ");
   String place=cut>=0?title.substring(cut+3):title;
-  return place.isEmpty()?"local do catálogo USGS":place;
+  return place.isEmpty()?"local do catálogo":place;
  }
  static String age(long at,long now){
   long minutes=Math.max(0,(now-at)/60_000L);

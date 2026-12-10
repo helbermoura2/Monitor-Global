@@ -24,6 +24,44 @@ const haversine=(a,b,c,d)=>{
  const rad=Math.PI/180,dy=(c-a)*rad,dx=(d-b)*rad;
  return 12742*Math.asin(Math.sqrt(Math.min(1,Math.sin(dy/2)**2+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin(dx/2)**2)));
 };
+const magSize=m=>!Number.isFinite(m)?'s':m<3?'xs':m<5?'s':m<6?'m':m<7?'l':'xl';
+const ageBand=t=>{const h=(Date.now()-t)/3600000;return h<24?'fresh':h<72?'day':'old';};
+const depthBand=d=>!Number.isFinite(d)?'':d<70?'shallow':d>=300?'deep':'mid';
+function pga(mag,depth,km){
+ const h=Number.isFinite(depth)&&depth>0?Math.max(1,depth):10,correction=Math.log10(h+160)-Math.log10(160);
+ const adjusted=mag+.4*correction,distance=Math.sqrt(h*h+4*6379*(6379-h)*Math.sin(km/(2*6379))**2)/(1+.75*correction);
+ return Math.pow(10,adjusted*.575)/(.36*Math.pow(distance,1.25+adjusted/22)+10);
+}
+function extentKm(mag,depth,threshold){let lo=0,hi=12000;for(let i=0;i<32;i++){const mid=(lo+hi)/2;if(pga(mag,depth,mid)>=threshold)lo=mid;else hi=mid;}return lo;}
+function circleRing(lng,lat,radiusKm){
+ const ring=[],delta=radiusKm/6371,phi1=lat*Math.PI/180,lambda1=lng*Math.PI/180;
+ for(let i=0;i<=72;i++){
+  const bearing=i/72*2*Math.PI;
+  const phi2=Math.asin(Math.sin(phi1)*Math.cos(delta)+Math.cos(phi1)*Math.sin(delta)*Math.cos(bearing));
+  const lambda2=lambda1+Math.atan2(Math.sin(bearing)*Math.sin(delta)*Math.cos(phi1),Math.cos(delta)-Math.sin(phi1)*Math.sin(phi2));
+  ring.push([((lambda2*180/Math.PI+540)%360)-180,phi2*180/Math.PI]);
+ }
+ return ring;
+}
+let platesOn=true;
+function drawIntensity(event){
+ if(!map||!loaded)return;
+ const source=map.getSource('argos-intensity');
+ const features=[];
+ if(event&&event.kind==='earthquake'&&Number.isFinite(event.magnitude)&&event.magnitude>=2){
+  for(const [label,threshold,color] of [['II',1,'#4a9adc'],['IV',5,'#82d6ff'],['VI',26,'#ffff00']]){
+   const radius=extentKm(event.magnitude,event.depth,threshold);
+   if(radius>=3)features.push({type:'Feature',properties:{label,color},geometry:{type:'Polygon',coordinates:[circleRing(event.longitude,event.latitude,radius)]}});
+  }
+ }
+ const data={type:'FeatureCollection',features};
+ if(source)source.setData(data);
+ else{
+  map.addSource('argos-intensity',{type:'geojson',data});
+  map.addLayer({id:'argos-intensity-fill',type:'fill',source:'argos-intensity',paint:{'fill-color':['get','color'],'fill-opacity':.14}});
+  map.addLayer({id:'argos-intensity-line',type:'line',source:'argos-intensity',paint:{'line-color':['get','color'],'line-width':1.6,'line-opacity':.85,'line-dasharray':[3,2]}});
+ }
+}
 function info(message,canRetry){empty.hidden=true;notice.textContent=message;notice.hidden=false;retry.hidden=!canRetry;}
 function removeMarkers(){for(const {marker} of markers.values())marker.remove();markers.clear();}
 function details(id){if(window.MonitorMapBridge&&typeof window.MonitorMapBridge.selectEvent==='function')window.MonitorMapBridge.selectEvent(id);}
@@ -39,6 +77,11 @@ function eventSummary(event,action='Ver detalhes'){
  if(event.kind==='tsunami')detailsList.push(({warning:'Alerta de tsunami',advisory:'Aviso de tsunami',watch:'Vigilância de tsunami'})[event.state]||'Boletim de tsunami');
  specs.textContent=detailsList.join(' · ')||'Registro monitorado';content.appendChild(specs);
  const when=document.createElement('small');when.textContent=date(event.eventTime);content.appendChild(when);
+ if(event.kind==='earthquake'&&Number.isFinite(event.magnitude)&&event.magnitude>=2){
+  const note=document.createElement('small');
+  note.textContent='Círculos no mapa: intensidade estimada (modelo radial MMI II/IV/VI), não é ShakeMap oficial.';
+  content.appendChild(note);
+ }
  if(event.source){const source=document.createElement('small');source.textContent='Fonte: '+event.source;content.appendChild(source);}
  const detailButton=button(action,()=>details(event.id));
  if(action!=='Ver detalhes')detailButton.setAttribute('aria-label',action+' · '+title.textContent);
@@ -59,6 +102,7 @@ function expandSheet(expanded){
 }
 function closeSheet(restoreFocus=false){
  const sheet=$('event-sheet');
+ drawIntensity(null);
  if(sheet.hidden)return;
  sheet.hidden=true;
  $('event-sheet-content').replaceChildren();
@@ -80,6 +124,7 @@ function presentSheet(title,content,trigger=null){
 }
 function presentEvents(list,trigger,zoomIn){
  const content=document.createElement('div');
+ drawIntensity(list.length===1?list[0]:null);
  if(list.length===1)content.appendChild(eventSummary(list[0]));
  else content.append(eventList(list),button('Ampliar no mapa',()=>{closeSheet();zoomIn();}));
  presentSheet(list.length>1?list.length+' eventos neste grupo':'Detalhes do evento',content,trigger);
@@ -113,7 +158,7 @@ function filtered(){
  });
 }
 function countMessage(list){
- reference.textContent=list.length+' eventos exibidos no mapa';
+ reference.textContent=list.length+' eventos exibidos · Brasil: todos (USP/RSBR, 72 h) · Mundo: M5+ (USGS, 7 dias)';
  empty.textContent=events.length&&events.every(e=>e.kind==='tsunami')?'Nenhum aviso ativo de tsunami nesta consulta. Boletins informativos e encerrados permanecem no histórico.':'Sem eventos para os filtros escolhidos nesta consulta. Isso não significa ausência de eventos.';
 }
 function showEvents(){
@@ -123,14 +168,15 @@ function showEvents(){
  if(!fitted&&list.length&&!focus){
   fitted=true;
   if(list.length===1)map.jumpTo({center:[list[0].longitude,list[0].latitude],zoom:5});
-  else map.jumpTo({center:[-53,-14],zoom:3.1}); // Brazil overview first; distant events remain browsable.
+  else if(filter.region==='brasil')map.jumpTo({center:[-53,-14],zoom:3.1});
+  else map.jumpTo({center:[-20,18],zoom:1.15});
  }
  const nextMarkers=new Map();
  // Cluster in projected screen space, without a glyph server or per-frame workload.
  const cells=new Map(),zoom=map.getZoom(),center=map.getCenter().lng;
  for(const event of list){
   const longitude=nearestLongitude(event.longitude,center);
-  const pt=map.project([longitude,event.latitude]),key=zoom<9?Math.floor(pt.x/51)+':'+Math.floor(pt.y/51):longitude+':'+event.latitude;
+  const pt=map.project([longitude,event.latitude]),key=event.kind==='tsunami'?'tsunami:'+event.id:zoom<9?Math.floor(pt.x/51)+':'+Math.floor(pt.y/51):longitude+':'+event.latitude;
   if(!cells.has(key))cells.set(key,[]);
   cells.get(key).push({event,longitude});
  }
@@ -149,14 +195,20 @@ function showEvents(){
   }else entry.marker.setLngLat([lon,lat]);
   entry.longitude=lon;
   const {el}=entry;
+  const items=group.map(({event})=>event).sort((a,b)=>(b.magnitude||-99)-(a.magnitude||-99));
+  const top=items[0];
   el.className='marker'+(many?' cluster':item.kind==='tsunami'?' tsunami':'');
   el.dataset.tsunamiState=!many&&item.kind==='tsunami'?item.state||'':'';
-  el.dataset.level=!many&&Number.isFinite(item.magnitude)?item.magnitude>=6?'high':item.magnitude>=5?'medium':'low':'';
-  const label=many?group.length+' eventos próximos · ver registros':item.title||'Evento monitorado';
+  el.dataset.level=Number.isFinite(top.magnitude)?top.magnitude>=6?'high':top.magnitude>=5?'medium':'low':'';
+  el.dataset.size=magSize(top.magnitude);
+  el.dataset.age=ageBand(Math.max(...items.map(e=>e.eventTime||0)));
+  el.dataset.depth=many?'':depthBand(item.depth);
+  const topLabel=Number.isFinite(top.magnitude)?'M'+top.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'';
+  const label=many?group.length+' eventos agrupados · maior '+topLabel+' · ver registros':item.title||'Evento monitorado';
   if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
-  const caption=many?String(group.length):Number.isFinite(item.magnitude)?'M'+item.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'';
+  const caption=many?group.length+(topLabel?' · '+topLabel:''):topLabel;
   if(el.textContent!==caption)el.textContent=caption;
-  entry.items=group.map(({event})=>event);
+  entry.items=items;
   entry.zoomIn=many?()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}):null;
   nextMarkers.set(key,entry);
  }
@@ -205,10 +257,14 @@ function createFilters(){
  const hours=document.createElement('select');hours.setAttribute('aria-label','Período disponível na fonte');
  for(const [id,title] of [[0,'Todo o catálogo recebido'],[1,'Última 1 hora'],[24,'Últimas 24 horas'],[168,'Últimos 7 dias*']])hours.appendChild(new Option(title,String(id)));
  const label=document.createElement('label');label.textContent='Magnitude mínima';
- const mag=document.createElement('input');mag.type='range';mag.min='0';mag.max='8';mag.step='0.5';mag.value='0';mag.id='map-mag';
+ const mag=document.createElement('input');mag.type='range';mag.min='0';mag.max='9';mag.step='0.5';mag.value='0';mag.id='map-mag';
  const value=document.createElement('output');value.htmlFor='map-mag';value.textContent='Todas';
  const row=document.createElement('div');row.className='filter-mag';row.append(label,value);host.append(region,hours,row,mag);
  const caveat=document.createElement('small');caveat.textContent='* Até 7 dias, se houver registros no catálogo recebido. Não é cobertura garantida.';host.appendChild(caveat);
+ const platesLabel=document.createElement('label');platesLabel.className='plates-toggle';
+ const platesBox=document.createElement('input');platesBox.type='checkbox';platesBox.checked=platesOn;platesBox.id='map-plates';
+ platesLabel.append(platesBox,document.createTextNode('Placas tectônicas (PB2002)'));host.appendChild(platesLabel);
+ platesBox.addEventListener('change',()=>{platesOn=platesBox.checked;setPlatesVisible();});
  host.appendChild(button('Enquadrar eventos',()=>{
   const list=filtered();if(!list.length||!map)return;
   closeSheet();fitted=true;frameEvents(list);host.open=false;
@@ -219,7 +275,7 @@ function createFilters(){
   map.fitBounds([[-180,-82],[180,82]],{padding:20,duration:250});
   host.open=false;
  }));
- region.addEventListener('change',()=>{closeSheet();filter.region=region.value;fitted=true;showEvents();});
+ region.addEventListener('change',()=>{closeSheet();filter.region=region.value;fitted=true;if(map){if(filter.region==='brasil')map.easeTo({center:[-53,-14],zoom:3.1,duration:250});else map.fitBounds([[-180,-82],[180,82]],{padding:20,duration:250});}showEvents();});
  hours.addEventListener('change',()=>{closeSheet();filter.hours=Number(hours.value);fitted=true;showEvents();});
  mag.addEventListener('input',()=>{closeSheet();filter.minMagnitude=Number(mag.value);value.textContent=filter.minMagnitude?'M'+filter.minMagnitude.toFixed(1)+'+':'Todas';fitted=true;showEvents();});
  host.addEventListener('pointerdown',e=>e.stopPropagation());document.body.appendChild(host);
@@ -244,6 +300,27 @@ function createOpacity(){
  slider.addEventListener('input',()=>{number.textContent=slider.value+'%';setOpacity(slider.value);});
  panel.appendChild(slider);$('map-legend').appendChild(panel);
 }
+function setPlatesVisible(){
+ if(!map)return;
+ for(const id of ['tectonic-plates-glow','tectonic-plates'])
+  if(map.getLayer(id))map.setLayoutProperty(id,'visibility',platesOn?'visible':'none');
+}
+let platesData=null;
+function loadPlates(){
+ if(!map)return;
+ const draw=data=>{
+  if(!map||map.getSource('tectonic-plates'))return;
+  map.addSource('tectonic-plates',{type:'geojson',data});
+  map.addLayer({id:'tectonic-plates-glow',type:'line',source:'tectonic-plates',paint:{'line-color':'#dc2626','line-width':5,'line-blur':3,'line-opacity':.3}});
+  map.addLayer({id:'tectonic-plates',type:'line',source:'tectonic-plates',paint:{'line-color':'#f87171','line-width':1.8,'line-opacity':.85}});
+  setPlatesVisible();
+ };
+ if(platesData){draw(platesData);return;}
+ fetch('https://raw.githubusercontent.com/fraxen/tectonicplates/master/GeoJSON/PB2002_boundaries.json')
+  .then(r=>{if(!r.ok)throw Error('placas');return r.json();})
+  .then(d=>{platesData=d;draw(d);})
+  .catch(()=>{/* sem placas o mapa continua; a legenda credita o modelo */});
+}
 function initialize(){
  if(typeof document.createElement==='function')closeSheet();
  satellite?.destroy();satellite=null;boundaries?.destroy();boundaries=null;
@@ -265,6 +342,7 @@ function initialize(){
     boundaries?.setActive(active);
    }
    catch{info('Limites administrativos indisponíveis; eventos e imagens permanecem acessíveis.',false);}
+   loadPlates();
    showEvents();showFocus();if(!active)map.stop();
   });
   map.on('moveend',()=>{if(active)showEvents();});

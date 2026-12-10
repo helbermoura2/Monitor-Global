@@ -81,7 +81,7 @@ final class PhoneMapView extends FrameLayout {
     @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
      Uri uri=request.getUrl();
      if(localAsset(uri)){WebResourceResponse response=loader.shouldInterceptRequest(uri);if(response!=null&&brazilPage&&(uri.getPath().equals(ASSET_PREFIX+"inpe-radar-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-catalog.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-panel-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-grid.mjs")||uri.getPath().equals(ASSET_PREFIX+"inpe-radar-layer-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-storm-tracker.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-stations-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-stations-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-rain-gauges.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-models-advanced.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-models-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-map-compare.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-meteo-history.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-meteo-history-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-national-weather.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-meteo-ai-contract.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-hail-panel.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-hail-model.mjs")||uri.getPath().equals(ASSET_PREFIX+"phone-meteo-explain.mjs")||uri.getPath().equals(ASSET_PREFIX+"vendor/cappi/inpe-cappi-worker.mjs")))response.setMimeType("text/javascript");return response==null?blocked():response;}
-     return tileResource(uri)||(!rainPage&&!brazilPage&&(satelliteResource(uri)||municipalMeshResource(uri)))||(rainPage&&(rainResource(uri)||rainBaseResource(uri)||rainHourlyResource(uri)||streetResource(uri)||municipalMeshResource(uri)))||(brazilPage&&(forecastResource(uri)||ensembleResource(uri)||satelliteResource(uri)||mobileGoesResource(uri)||inpeGoesResource(uri)||radarResource(uri)||inpeCatalogResource(uri)||inpeCappiResource(uri)||weatherObservationResource(uri)||inmetStationCatalogResource(uri)||mobileMetarResource(uri)||mobilePluviometersResource(uri)||nationalWeatherMonitorResource(uri)||nationalMeteoAiResource(uri)||municipalMeshResource(uri)))?null:blocked();
+     return tileResource(uri)||(!rainPage&&!brazilPage&&(satelliteResource(uri)||municipalMeshResource(uri)||platesResource(uri)))||(rainPage&&(rainResource(uri)||rainBaseResource(uri)||rainHourlyResource(uri)||streetResource(uri)||municipalMeshResource(uri)))||(brazilPage&&(forecastResource(uri)||ensembleResource(uri)||satelliteResource(uri)||mobileGoesResource(uri)||inpeGoesResource(uri)||radarResource(uri)||inpeCatalogResource(uri)||inpeCappiResource(uri)||weatherObservationResource(uri)||inmetStationCatalogResource(uri)||mobileMetarResource(uri)||mobilePluviometersResource(uri)||nationalWeatherMonitorResource(uri)||nationalMeteoAiResource(uri)||municipalMeshResource(uri)))?null:blocked();
     }
     @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
      if(allowedPage(request.getUrl()))return false;
@@ -125,6 +125,12 @@ final class PhoneMapView extends FrameLayout {
  /** Pin municipal meshes to a single immutable, attributed geodata snapshot.
   * Only known Brazilian UFs; no arbitrary URL, query, redirects or asset proxy.
   */
+ /** PB2002 plate boundaries, same public dataset the website draws. */
+ static boolean platesResource(Uri uri){
+  return "https".equalsIgnoreCase(uri.getScheme())&&"raw.githubusercontent.com".equalsIgnoreCase(uri.getHost())
+   &&uri.getPort()==-1&&uri.getUserInfo()==null&&uri.getQuery()==null&&uri.getFragment()==null
+   &&"/fraxen/tectonicplates/master/GeoJSON/PB2002_boundaries.json".equals(uri.getPath());
+ }
  static boolean municipalMeshResource(Uri uri){
   if(!"https".equalsIgnoreCase(uri.getScheme())||!"cdn.jsdelivr.net".equalsIgnoreCase(uri.getHost())
    ||uri.getPort()!=-1||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null)return false;

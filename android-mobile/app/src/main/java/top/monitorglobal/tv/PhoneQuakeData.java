@@ -18,7 +18,7 @@ final class PhoneQuakeData {
  }
  static byte[] read(String url,int limit)throws IOException{
   HttpURLConnection connection=(HttpURLConnection)new URL(url).openConnection();
-  connection.setConnectTimeout(5000);connection.setReadTimeout(5000);connection.setInstanceFollowRedirects(false);
+  connection.setConnectTimeout(5000);connection.setReadTimeout(5000);connection.setInstanceFollowRedirects(false);connection.setRequestProperty("User-Agent","MonitorGlobalMobile");connection.setRequestProperty("Accept","application/json,text/plain");
   try{
    if(connection.getResponseCode()!=200||connection.getContentLength()>limit)throw new IOException("Fonte indisponível");
    try(InputStream input=connection.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
@@ -54,9 +54,61 @@ final class PhoneQuakeData {
    String place=properties.isNull("place")?"Localização do catálogo USGS":properties.optString("place");
    Alert event=new Alert(id,"earthquake",Long.toString(properties.optLong("updated",time)),String.format(Locale.forLanguageTag("pt-BR"),"M%.1f · %s",mag,place),"","earthquake",time,time,false);
    event.source="USGS";event.provider="USGS";event.officialEventId=id;event.aliases.add("USGS:"+id);event.originTime=time;event.originLongitude=lon;event.originLatitude=lat;
-   event.depth=coords.optDouble(2);event.magnitude=mag;events.add(event);
+   event.depth=coords.optDouble(2);event.magnitude=mag;
+   if(place.toLowerCase(Locale.ROOT).contains("brazil")||place.toLowerCase(Locale.ROOT).contains("brasil"))event.countryCode="BR";
+   event.feltSummary=feltSummary(properties);
+   events.add(event);
   }
   return events;
+ }
+ /** Relatos/intensidade publicados pelo USGS; vazio quando a fonte não traz. */
+ static String feltSummary(JSONObject properties){
+  int felt=properties.optInt("felt",0);double cdi=properties.optDouble("cdi",Double.NaN),mmi=properties.optDouble("mmi",Double.NaN);
+  java.util.List<String> parts=new ArrayList<>();
+  if(felt>0)parts.add(felt+(felt==1?" relato de percepção (USGS DYFI)":" relatos de percepção (USGS DYFI)"));
+  if(Double.isFinite(cdi)&&cdi>0)parts.add(String.format(Locale.forLanguageTag("pt-BR"),"intensidade relatada até %.1f",cdi));
+  if(Double.isFinite(mmi)&&mmi>0)parts.add(String.format(Locale.forLanguageTag("pt-BR"),"MMI instrumental %.1f",mmi));
+  return String.join(" · ",parts);
+ }
+ /** USP/RSBR (FDSN texto), caixa do Brasil, 72 h e sem piso de magnitude. */
+ static String uspUrl(long now){
+  java.time.Instant end=java.time.Instant.ofEpochMilli(now+5*60000L),start=java.time.Instant.ofEpochMilli(now-72*3600000L);
+  return "https://moho.iag.usp.br/fdsnws/event/1/query?format=text&starttime="+start+"&endtime="+end
+   +"&minlatitude=-34&maxlatitude=6&minlongitude=-74&maxlongitude=-28&limit=200&orderby=time";
+ }
+ static List<Alert> catalogBrazil(long now)throws IOException{
+  return parseUsp(new String(read(uspUrl(now),512_000),StandardCharsets.UTF_8));
+ }
+ static List<Alert> parseUsp(String text){
+  List<Alert> events=new ArrayList<>();
+  if(text==null)return events;
+  for(String line:text.split("\\n")){
+   line=line.trim();if(line.isEmpty()||line.startsWith("#"))continue;
+   String[] c=line.split("\\|",-1);if(c.length<14)continue;
+   if(!c[13].trim().isEmpty()&&!c[13].trim().equalsIgnoreCase("earthquake"))continue;
+   try{
+    String id=c[0].trim();if(!id.matches("[A-Za-z0-9_-]{1,60}"))continue;
+    long time=parseUspTime(c[1].trim());
+    double lat=Double.parseDouble(c[2].trim()),lon=Double.parseDouble(c[3].trim());
+    double depth=Double.parseDouble(c[4].trim()),mag=Double.parseDouble(c[10].trim());
+    if(time<=0||!MapFrame.located(lon,lat)||!Double.isFinite(mag)||mag<-3||mag>10)continue;
+    String place=c[12].trim().isEmpty()?"Brasil":c[12].trim();
+    Alert event=new Alert("USP-"+id,"earthquake",Long.toString(time),
+     String.format(Locale.forLanguageTag("pt-BR"),"M%.1f · %s",mag,place),"","earthquake",time,time,false);
+    event.source="USP/RSBR";event.provider="USP";event.catalog="RSBR";event.officialEventId=id;
+    event.aliases.add("USP:"+id);event.countryCode="BR";event.originTime=time;
+    event.originLongitude=lon;event.originLatitude=lat;event.depth=depth;event.magnitude=mag;
+    events.add(event);
+   }catch(RuntimeException ignored){/* linha inválida não derruba o catálogo */}
+  }
+  return events;
+ }
+ static long parseUspTime(String value){
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.(\\d+))?").matcher(value==null?"":value);
+  if(!m.find())return 0;
+  String fraction=(m.group(2)==null?"000":m.group(2)+"000").substring(0,3);
+  try{return java.time.Instant.parse(m.group(1)+"."+fraction+"Z").toEpochMilli();}
+  catch(RuntimeException e){return 0;}
  }
  static String usgsId(Alert a){
   for(String alias:a.aliases)if(alias.startsWith("USGS:")&&alias.substring(5).matches("[A-Za-z0-9]{3,40}"))return alias.substring(5);
