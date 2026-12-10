@@ -28,9 +28,10 @@ PHRASES = {
 # Dynamic summary fragments, Dora voice only (Kokoro-82M pf_dora, Apache
 # 2.0; owner chose a female Brazilian voice for the summary): the full
 # banner data spoken after the fixed category phrase. Ids must match
-# TvNarration. If the Kokoro download/synthesis fails in CI, the fragments
-# fall back to the Piper Miro/Faber chain so publication never breaks; the
-# build log says which voice was actually generated.
+# TvNarration. Dora is mandatory: if the Kokoro download/synthesis fails,
+# the build fails instead of silently publishing another voice (the
+# 1.0.199 release shipped Piper Miro fragments in the dora/ folder
+# through the old fallback while the UI said "voz Dora").
 FRAGMENTS = {
     "frag_virgula": "vírgula",
     # Civil-defense dynamic summary phenomena (ids match TvNarration.civilSummary).
@@ -269,7 +270,7 @@ def write_wav(path, samples, sample_rate):
 
 def generate_dora(out, root, encoder):
     """Summary fragments in Dora's voice; raises on any failure so the
-    caller can fall back to Piper instead of breaking the publication."""
+    build fails instead of publishing a substitute voice."""
     from kokoro_onnx import Kokoro
     model = root / KOKORO_MODEL[0]; voices = root / KOKORO_VOICES[0]
     fetch(KOKORO_BASE + KOKORO_MODEL[0], model, KOKORO_MODEL[1])
@@ -304,22 +305,15 @@ def generate(out):
                     voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=1.0))
                 encode(encoder, source, path, False)
             del voice
-        # Summary fragments: Dora (Kokoro) preferred; Piper fallback keeps
-        # the publication alive if the Kokoro download/synthesis fails.
+        # Summary fragments: Dora (Kokoro) is mandatory. Never fall back
+        # to another voice silently: fail the build so a release labeled
+        # "voz Dora" can only ship with Dora fragments.
         try:
             generate_dora(out, root, encoder)
         except Exception as error:
-            print(f"Dora/Kokoro failed, falling back to Piper summary voice: {error}", flush=True)
-            from piper import PiperVoice, SynthesisConfig
-            model, config = fetch_model("miro", MODELS["miro"], root)
-            voice = PiperVoice.load(str(model), config_path=str(config))
-            for name, phrase in FRAGMENTS.items():
-                source = root / "source.wav"
-                with wave.open(str(source), "wb") as wav:
-                    voice.synthesize_wav(phrase, wav, syn_config=SynthesisConfig(length_scale=0.88))
-                encode(encoder, source, out / "dora" / (name + ".mp3"), True)
-            del voice
-            print("Summary fragments: Piper fallback (not Dora)", flush=True)
+            raise RuntimeError(
+                "Dora/Kokoro summary generation failed; refusing to publish "
+                f"a substitute voice: {error}") from error
     for path in sorted(out.glob("*/*.mp3")):
         print(path.relative_to(out), path.stat().st_size, flush=True)
     fixed = sum(p.stat().st_size for p in out.glob("*/*.mp3") if not p.name.startswith("frag_"))
@@ -329,7 +323,29 @@ def generate(out):
     if fragments > 1024 * 1024:
         raise RuntimeError("Summary fragments above 1 MiB")
 
+def ensure_supported_python():
+    """Kokoro (Dora) requires Python >=3.10,<3.14. If the CI default
+    python3 is newer, re-exec under a supported interpreter from PATH or
+    the GitHub-hosted toolcache instead of failing the Dora install."""
+    if (3, 10) <= sys.version_info < (3, 14):
+        return
+    import glob
+    candidates = [shutil.which(name) for name in
+                  ("python3.12", "python3.13", "python3.11", "python3.10")]
+    candidates += sorted(glob.glob(
+        "/opt/hostedtoolcache/Python/3.1[0-3]*/x64/bin/python"), reverse=True)
+    for candidate in candidates:
+        if candidate and pathlib.Path(candidate).resolve() != pathlib.Path(sys.executable).resolve():
+            print(f"Re-exec narration generator under {candidate} "
+                  f"(current Python {sys.version.split()[0]} unsupported by Kokoro)", flush=True)
+            os.execv(candidate, [candidate, __file__, *sys.argv[1:]])
+    raise SystemExit(
+        f"Python {sys.version.split()[0]} is unsupported by Kokoro "
+        "(requires >=3.10,<3.14) and no supported interpreter was found; "
+        "refusing to publish a substitute summary voice")
+
 if __name__ == "__main__":
+    ensure_supported_python()
     out = pathlib.Path(sys.argv[1]).resolve()
     if len(sys.argv) > 2 and sys.argv[2] == "--generate":
         generate(out)
@@ -340,11 +356,9 @@ if __name__ == "__main__":
             subprocess.run([sys.executable, "-m", "venv", tmp], check=True, timeout=120)
             python = pathlib.Path(tmp) / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
             subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "piper-tts==1.3.0", "imageio-ffmpeg==0.6.0"], check=True, timeout=240)
-            # Kokoro (Dora) is preferred but optional: if its install fails
-            # on the CI Python (e.g. requires_python mismatch), generation
-            # falls back to the Piper summary voice instead of aborting
-            # the whole publication before any fragment is generated.
-            kokoro = subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "kokoro-onnx==0.6.0"], timeout=240)
-            if kokoro.returncode != 0:
-                print("WARNING: kokoro-onnx install failed; summary fragments will use the Piper fallback voice", flush=True)
+            # Kokoro (Dora) is mandatory (requires_python >=3.10,<3.14;
+            # CI pins Python 3.12). A failed install fails the build
+            # instead of silently shipping another summary voice.
+            print("Narration generator Python:", sys.version, flush=True)
+            subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "kokoro-onnx==0.6.0"], check=True, timeout=240)
             subprocess.run([str(python), __file__, str(out), "--generate"], check=True, timeout=1800)
