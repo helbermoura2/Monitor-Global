@@ -65,15 +65,18 @@ final class PhoneGpsLocation {
  static PhoneLocalWeather.City effectiveCity(Context context,PhoneLocalWeather.City manual){
   if(!enabled(context)||!permitted(context))return manual;
   long now=System.currentTimeMillis();
-  double lat=Double.NaN,lon=Double.NaN;
+  // No not-a-number sentinel here: lint's Range check tracks a constant
+  // invalid longitude into the distance/City calls below and fails the
+  // build, even though the finite/Brazil guard returns manual.
+  double lat=0,lon=0;boolean located=false;
   Location fix=lastKnown(context);
-  if(fix!=null&&now-fix.getTime()<=MAX_FIX_AGE_MS){lat=fix.getLatitude();lon=fix.getLongitude();remember(context,fix);}
+  if(fix!=null&&now-fix.getTime()<=MAX_FIX_AGE_MS){lat=fix.getLatitude();lon=fix.getLongitude();located=true;remember(context,fix);}
   else{
    SharedPreferences prefs=prefs(context);
    long at=prefs.getLong(AT,0);
-   if(at>0&&now-at<=MAX_FIX_AGE_MS){lat=prefs.getFloat(LAT,Float.NaN);lon=prefs.getFloat(LON,Float.NaN);}
+   if(at>0&&now-at<=MAX_FIX_AGE_MS){lat=prefs.getFloat(LAT,0f);lon=prefs.getFloat(LON,0f);located=true;}
   }
-  if(!Double.isFinite(lat)||!Double.isFinite(lon)||lat<-35||lat>6||lon<-75||lon>-28)return manual;
+  if(!located||!Double.isFinite(lat)||!Double.isFinite(lon)||lat<-35||lat>6||lon<-75||lon>-28)return manual;
   String name="Localização atual",uf="GPS",id="gps0000";
   try{
    List<PhoneLocalWeather.City> cities=PhoneLocalWeather.catalog(context);
