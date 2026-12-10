@@ -87,6 +87,8 @@ public class PhoneRepositoryTest {
   String usp="#EventID|Time|Latitude|Longitude|Depth/km|Author|Catalog|Contributor|ContributorID|MagType|Magnitude|MagAuthor|EventLocationName|EventType\n"
    +"ev1|2027-01-15T07:30:00.123456|-5.80|-35.20|4|USP|RSBR|USP|ev1|mR|1.7|USP|Natal - RN|earthquake\n"
    +"ev2|2027-01-15T07:40:00|-23.50|-46.60|8|USP|RSBR|USP|ev2|mR|0.4|USP|Sao Paulo - SP|earthquake\n"
+   +"ev3|2027-01-15T07:45:00|-12.00|-77.00|20|USP|RSBR|USP|ev3|mR|4.4|USP|Near Coast of Peru|earthquake\n"
+   +"ev4|2027-01-15T07:50:00|-18.00|-65.00|100|USP|RSBR|USP|ev4|mR|5.0|USP|Southern Bolivia|earthquake\n"
    +"bad|linha invalida\n";
   f.put(PhoneRepository.BRAZIL,200,usp,"");
   PhoneRepository repo=new PhoneRepository(f,true);
@@ -94,6 +96,13 @@ public class PhoneRepositoryTest {
   assertTrue(snapshot.events.stream().anyMatch(a->a.id.equals("USP-ev1")&&a.magnitude==1.7&&"BR".equals(a.countryCode)));
   assertTrue(snapshot.events.stream().anyMatch(a->a.id.equals("USP-ev2")&&a.magnitude==0.4));
   assertTrue(snapshot.events.stream().anyMatch(a->a.id.equals("nc123")));
+  // USP source alone is not Brazil: foreign below M5 stays out, foreign M5 is not BR.
+  assertFalse(snapshot.events.stream().anyMatch(a->a.id.equals("USP-ev3")));
+  assertFalse(snapshot.events.stream().anyMatch(a->"BR".equals(a.countryCode)&&a.title.contains("Peru")));
+  java.util.List<Alert> usp=PhoneQuakeData.parseUsp(usp);
+  assertEquals("PE",usp.stream().filter(a->a.id.equals("USP-ev3")).findFirst().get().countryCode);
+  assertEquals("BO",usp.stream().filter(a->a.id.equals("USP-ev4")).findFirst().get().countryCode);
+  assertFalse(PhoneRepository.brazilValid(usp.stream().filter(a->a.id.equals("USP-ev3")).findFirst().get(),now));
   assertTrue(snapshot.feedStatus.contains("USP/RSBR atualizado"));
   PhoneRepository restored=new PhoneRepository(new Fake(),true);
   restored.importCache(repo.exportCache(),now+60000);

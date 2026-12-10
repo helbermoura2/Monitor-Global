@@ -151,7 +151,7 @@ function filtered(){
  const now=Date.now();
  return events.filter(e=>{
   if(!onAlertMap(e))return false;
-  if(filter.region==='brasil'&&e.countryCode!=='BR'&&!(e.longitude>=-74&&e.longitude<=-32&&e.latitude>=-34&&e.latitude<=6))return false;
+  if(filter.region==='brasil'&&e.countryCode!=='BR')return false;
   if(filter.hours>0&&(!Number.isFinite(e.eventTime)||e.eventTime<now-filter.hours*3600000||e.eventTime>now+3600000))return false;
   if(filter.minMagnitude>0&&(!Number.isFinite(e.magnitude)||e.magnitude<filter.minMagnitude))return false;
   return true;
