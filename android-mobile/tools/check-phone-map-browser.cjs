@@ -66,6 +66,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.waitForFunction(()=>window.MonitorMap&&document.querySelector('.maplibregl-canvas')&&document.querySelectorAll('.maplibregl-ctrl-group').length>0&&document.getElementById('notice').hidden,null,{timeout:20000});
   const state=await page.evaluate(()=>{const canvas=document.querySelector('.maplibregl-canvas');return {canvasWidth:canvas.width,canvasHeight:canvas.height,webgl2:!!canvas.getContext('webgl2'),version:maplibregl.getVersion(),controls:document.querySelectorAll('.maplibregl-ctrl-group').length,attribution:document.querySelector('.maplibregl-ctrl-attrib').textContent};});
   assert.ok(state.canvasWidth>0&&state.canvasHeight>0);assert.ok(state.webgl2,'canvas possui contexto WebGL2 real');assert.ok(state.controls>0);assert.ok(tiles>0,'raster solicita e decodifica os tiles locais');assert.match(state.attribution,/Esri/);
+  assert.equal(await page.locator('.brazil-satellite-control input[type=checkbox]').isChecked(),false,'satélite desligado por padrão no mapa de sismos');
+  await page.locator('.brazil-satellite-control input[type=checkbox]').check();
   await page.waitForFunction(()=>document.querySelector('.brazil-satellite-control')?.dataset.ready==='true',null,{timeout:15000});
   await page.screenshot({path:path.join(output,'map-empty.png')});
   await page.locator('.brazil-satellite-control summary').click({timeout:5000});
@@ -188,7 +190,11 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.locator('#event-sheet-title').press('Escape');
   assert.equal(await page.locator('#event-sheet').isVisible(),false);
   await page.setViewportSize({width:412,height:740});
-  assert.ok(plates>0,'camada de placas solicitada e servida pela fixture local');assert.deepEqual(unexpected,[],'nenhuma rede fora dos recursos controlados');assert.deepEqual(errors,[],'sem erros JavaScript, CSP ou worker');
+  await page.locator('.argos-map-filters summary').click();
+  assert.equal(await page.locator('#map-plates').isChecked(),false,'placas desligadas por padrão');
+  await page.locator('#map-plates').check();
+  for(let i=0;i<50&&plates===0;i++)await page.waitForTimeout(100);
+  assert.ok(plates>0,'camada de placas solicitada ao ligar e servida pela fixture local');assert.deepEqual(unexpected,[],'nenhuma rede fora dos recursos controlados');assert.deepEqual(errors,[],'sem erros JavaScript, CSP ou worker');
   // A missing optional module must leave explicit feedback, rather than silently show only the basemap.
   await page.addInitScript(()=>Object.defineProperty(window,'BrazilSatellite',{get:()=>undefined,set:()=>{},configurable:true}));
   await page.goto('https://appassets.androidplatform.net'+assetPrefix+'phone-map.html');

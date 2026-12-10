@@ -43,7 +43,7 @@ function circleRing(lng,lat,radiusKm){
  }
  return ring;
 }
-let platesOn=true;
+let platesOn=false;
 function drawIntensity(event){
  if(!map||!loaded)return;
  const source=map.getSource('argos-intensity');
@@ -152,6 +152,8 @@ function filtered(){
  return events.filter(e=>{
   if(!onAlertMap(e))return false;
   if(filter.region==='brasil'&&e.countryCode!=='BR')return false;
+  // Piso 0 só no Brasil; fora dele o mapa segue o critério mundial M5+.
+  if(e.kind==='earthquake'&&e.countryCode!=='BR'&&Number.isFinite(e.magnitude)&&e.magnitude<5)return false;
   if(filter.hours>0&&(!Number.isFinite(e.eventTime)||e.eventTime<now-filter.hours*3600000||e.eventTime>now+3600000))return false;
   if(filter.minMagnitude>0&&(!Number.isFinite(e.magnitude)||e.magnitude<filter.minMagnitude))return false;
   return true;
@@ -206,7 +208,7 @@ function showEvents(){
   const topLabel=Number.isFinite(top.magnitude)?'M'+top.magnitude.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'';
   const label=many?group.length+' eventos agrupados · maior '+topLabel+' · ver registros':item.title||'Evento monitorado';
   if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
-  const caption=many?group.length+(topLabel?' · '+topLabel:''):topLabel;
+  const caption=many?String(group.length):(Number.isFinite(top.magnitude)&&top.magnitude>=6?topLabel:'');
   if(el.textContent!==caption)el.textContent=caption;
   entry.items=items;
   entry.zoomIn=many?()=>map.easeTo({center:[lon,lat],zoom:Math.min(MAX_ZOOM,map.getZoom()+2.2),duration:250}):null;
@@ -264,7 +266,7 @@ function createFilters(){
  const platesLabel=document.createElement('label');platesLabel.className='plates-toggle';
  const platesBox=document.createElement('input');platesBox.type='checkbox';platesBox.checked=platesOn;platesBox.id='map-plates';
  platesLabel.append(platesBox,document.createTextNode('Placas tectônicas (PB2002)'));host.appendChild(platesLabel);
- platesBox.addEventListener('change',()=>{platesOn=platesBox.checked;setPlatesVisible();});
+ platesBox.addEventListener('change',()=>{platesOn=platesBox.checked;if(platesOn)loadPlates();setPlatesVisible();});
  host.appendChild(button('Enquadrar eventos',()=>{
   const list=filtered();if(!list.length||!map)return;
   closeSheet();fitted=true;frameEvents(list);host.open=false;
@@ -311,8 +313,8 @@ function loadPlates(){
  const draw=data=>{
   if(!map||map.getSource('tectonic-plates'))return;
   map.addSource('tectonic-plates',{type:'geojson',data});
-  map.addLayer({id:'tectonic-plates-glow',type:'line',source:'tectonic-plates',paint:{'line-color':'#dc2626','line-width':5,'line-blur':3,'line-opacity':.3}});
-  map.addLayer({id:'tectonic-plates',type:'line',source:'tectonic-plates',paint:{'line-color':'#f87171','line-width':1.8,'line-opacity':.85}});
+  map.addLayer({id:'tectonic-plates-glow',type:'line',source:'tectonic-plates',paint:{'line-color':'#dc2626','line-width':2,'line-blur':2,'line-opacity':.12}});
+  map.addLayer({id:'tectonic-plates',type:'line',source:'tectonic-plates',paint:{'line-color':'#f87171','line-width':1,'line-opacity':.45}});
   setPlatesVisible();
  };
  if(platesData){draw(platesData);return;}
@@ -334,7 +336,7 @@ function initialize(){
    loaded=true;if(tileErrors===0){notice.hidden=true;retry.hidden=true;}
    try{
     if(!window.BrazilSatellite||typeof window.BrazilSatellite.create!=='function')throw Error('Satélite indisponível');
-    satellite=window.BrazilSatellite.create({map,host:document.body});satellite.setActive(active);needsReload=false;
+    satellite=window.BrazilSatellite.create({map,host:document.body,enabled:false});satellite.setActive(active);needsReload=false;
    }catch{needsReload=true;info('Não foi possível iniciar o satélite. Toque em Recarregar mapa.',true);}
    try{
     boundaries=window.ArgosBoundaries.create({map,host:document.body,onPlace:nearby,presentPlace:content=>presentSheet('Localidade e sismos próximos',content),
@@ -342,7 +344,6 @@ function initialize(){
     boundaries?.setActive(active);
    }
    catch{info('Limites administrativos indisponíveis; eventos e imagens permanecem acessíveis.',false);}
-   loadPlates();
    showEvents();showFocus();if(!active)map.stop();
   });
   map.on('moveend',()=>{if(active)showEvents();});
@@ -354,7 +355,7 @@ function initialize(){
   map.on('webglcontextlost',()=>{loaded=false;info('O mapa foi pausado pelo aparelho. Toque para recarregar.',true);});
  }catch{info('Não foi possível abrir o mapa. Os eventos continuam acessíveis na lista.',true);}
 }
-if(typeof document.createElement==='function'){controls=createFilters();createOpacity();setupSheets();}
+if(typeof document.createElement==='function'){controls=createFilters();setupSheets();}
 window.MonitorMap={
  setEvents(value){
   events=Array.isArray(value)?value.slice(0,600).filter(e=>valid(e)&&typeof e.id==='string'&&typeof e.title==='string'):[];
