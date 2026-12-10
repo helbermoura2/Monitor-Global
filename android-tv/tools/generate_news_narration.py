@@ -323,7 +323,29 @@ def generate(out):
     if fragments > 1024 * 1024:
         raise RuntimeError("Summary fragments above 1 MiB")
 
+def ensure_supported_python():
+    """Kokoro (Dora) requires Python >=3.10,<3.14. If the CI default
+    python3 is newer, re-exec under a supported interpreter from PATH or
+    the GitHub-hosted toolcache instead of failing the Dora install."""
+    if (3, 10) <= sys.version_info < (3, 14):
+        return
+    import glob
+    candidates = [shutil.which(name) for name in
+                  ("python3.12", "python3.13", "python3.11", "python3.10")]
+    candidates += sorted(glob.glob(
+        "/opt/hostedtoolcache/Python/3.1[0-3]*/x64/bin/python"), reverse=True)
+    for candidate in candidates:
+        if candidate and pathlib.Path(candidate).resolve() != pathlib.Path(sys.executable).resolve():
+            print(f"Re-exec narration generator under {candidate} "
+                  f"(current Python {sys.version.split()[0]} unsupported by Kokoro)", flush=True)
+            os.execv(candidate, [candidate, __file__, *sys.argv[1:]])
+    raise SystemExit(
+        f"Python {sys.version.split()[0]} is unsupported by Kokoro "
+        "(requires >=3.10,<3.14) and no supported interpreter was found; "
+        "refusing to publish a substitute summary voice")
+
 if __name__ == "__main__":
+    ensure_supported_python()
     out = pathlib.Path(sys.argv[1]).resolve()
     if len(sys.argv) > 2 and sys.argv[2] == "--generate":
         generate(out)
