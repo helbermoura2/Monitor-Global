@@ -5,9 +5,14 @@ import android.provider.Settings;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 
-/** National rotation of observed radar and satellite lightning cards. */
+/** Storm Tracker cards for the Liberdade reference point in São Paulo. */
 final class StormMonitor implements AutoCloseable {
  static final long INTERVAL=5*60000L,COOLDOWN=60*60000L,GLOBAL_GAP=5*60000L,DURATION=15000;
+ static final double LIBERDADE_LAT=-23.555,LIBERDADE_LON=-46.635;
+ private static final double LOCAL_RADIUS_KM=2;
+ static boolean inLiberdade(double lat,double lon){
+  return StormTrack.distance(LIBERDADE_LAT,LIBERDADE_LON,lat,lon)<=LOCAL_RADIUS_KM;
+ }
  private final Context c;private final BooleanSupplier allowed;private final Handler main=new Handler(Looper.getMainLooper());private final Banner banner;
  private ExecutorService worker;private NationalStormClient client;private RainViewerTvRadar localRadar,trackingRadar;private WeatherSatelliteClient.Frame frame;private boolean closed,started,busy;private int generation;private final Runnable pulse=()->tick();
  StormMonitor(Context c,BooleanSupplier allowed){this.c=c;this.allowed=allowed;banner=new Banner(c);}
@@ -42,7 +47,7 @@ final class StormMonitor implements AutoCloseable {
    if(secondary!=null){
     String prior=result==null?"Catálogo INPE indisponível":result.status;
     result=new NationalStormClient.Scan(result==null?cursor:result.cursor,
-     prior+" · RainViewer · "+secondary.compared+" áreas comparadas"+
+     prior+" · RainViewer · "+secondary.compared+" área(s) local(is) comparada(s)"+
       (secondary.frame==null?" · sem núcleo rastreável nesta rodada":" · núcleo observado"),
      secondary.frame,secondary.key,result==null?null:result.forecast);
    }
@@ -53,7 +58,7 @@ final class StormMonitor implements AutoCloseable {
     if(trackingRadar==radar)trackingRadar=null;
     if(closed||ticket!=generation){if(ready!=null&&ready.frame!=null)ready.frame.close();return;}
     if(secondary!=null)Prefs.get(c).edit().putInt("stormRainViewerCursor",secondary.cursor).apply();
-    if(ready==null){Prefs.get(c).edit().putString("stormStatus","Catálogo de radar indisponível").apply();showObservation(observed,null);return;}
+    if(ready==null){Prefs.get(c).edit().putString("stormStatus","Liberdade · catálogo de radar indisponível").apply();showObservation(observed,null);return;}
     Prefs.get(c).edit().putString("stormCursor",ready.cursor).putString("stormStatus",ready.status).apply();
     if(ready.frame==null){showObservation(observed,ready.forecast);return;}
     long current=System.currentTimeMillis(),delivered=Prefs.get(c).getLong("stormNoticeAt",0);String id=ready.radarKey+"|"+ready.frame.at;String radarKey="stormNoticeAt:"+ready.radarKey;long radarDelivered=Prefs.get(c).getLong(radarKey,0);
@@ -82,7 +87,7 @@ final class StormMonitor implements AutoCloseable {
    // Previously only METAR hail was selected, so lightning/thunder
    // observations were fetched and silently discarded.
    long previous=prefs.getLong("stormObservationAt:"+point.state.uf,0);
-   if(!point.fresh(now+DURATION)||
+   if(!inLiberdade(point.lat,point.lon)||!point.fresh(now+DURATION)||
     point.end<=prefs.getLong("stormObservationAtSource:"+point.state.uf,0)||!canNotify(now,last,previous))continue;
    int rank=observationRank(point),bestRank=selected==null?-1:observationRank(selected);
    if(selected==null||rank>bestRank||rank==bestRank&&(previous<oldest||previous==oldest&&point.end>selected.end)){selected=point;oldest=previous;}
@@ -110,7 +115,7 @@ final class StormMonitor implements AutoCloseable {
   NationalStormClient.Risk selected=null;
   BrazilGeoStates.State region=null;
   for(NationalStormClient.Risk risk:forecast.risks){
-   if(!risk.hailInNextHour(now))continue;
+   if(!inLiberdade(risk.lat,risk.lon)||!risk.hailInNextHour(now))continue;
    BrazilGeoStates.State state=states.fromCoordinates(risk.lon,risk.lat);
    if(state==null||!canNotify(now,0,prefs.getLong("stormHailForecastAt:"+state.uf,0)))continue;
    if(selected==null||NationalStormClient.stronger(risk,selected)){selected=risk;region=state;}
@@ -135,7 +140,7 @@ final class StormMonitor implements AutoCloseable {
   BrazilGeoStates.State region=null;
   long oldest=Long.MAX_VALUE;
   for(NationalStormClient.Potential point:forecast.potential){
-   if(!point.nearTerm(now))continue;
+   if(!inLiberdade(point.lat,point.lon)||!point.nearTerm(now))continue;
    BrazilGeoStates.State state=states.fromCoordinates(point.lon,point.lat);
    if(state==null)continue;
    long previous=prefs.getLong("stormPotentialAt:"+state.uf,0);

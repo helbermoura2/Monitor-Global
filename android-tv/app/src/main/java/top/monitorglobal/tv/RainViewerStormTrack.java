@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Fallback from a bounded, rotating set of observed RainViewer mosaic tiles across Brazil. */
+/** Fallback using observed RainViewer mosaics around Liberdade. */
 final class RainViewerStormTrack {
  private static final int FIRST_X=9,LAST_X=12,FIRST_Y=15,LAST_Y=19;
  private static final int ROWS=LAST_Y-FIRST_Y+1,COUNT=(LAST_X-FIRST_X+1)*ROWS;
@@ -57,6 +57,7 @@ final class RainViewerStormTrack {
   for(int i=0;i<COUNT&&SystemClock.elapsedRealtime()<deadline;i++){
    int tile=cursor;cursor=(cursor+1)%COUNT;
    int x=FIRST_X+tile/ROWS,y=FIRST_Y+tile%ROWS;
+   if(x!=tileX(StormMonitor.LIBERDADE_LON)||y!=tileY(StormMonitor.LIBERDADE_LAT))continue;
    String key="RainViewer/"+x+"/"+y;
    long shown=cooldowns.getOrDefault(key,0L);
    if(!StormMonitor.canNotify(now,0,shown))continue;
@@ -67,6 +68,7 @@ final class RainViewerStormTrack {
     RadarCappi b=grid(readTile(radar,RainViewerTvRadar.trackingTile(latest,x,y),deadline),mask,x,y);
     compared++;
     for(StormTrack track:StormTrack.match(a,b,old.at,latest.at,System.currentTimeMillis(),45)){
+     if(!StormMonitor.inLiberdade(track.lat,track.lon))continue;
      BrazilGeoStates.State state=states.fromCoordinates(track.lon,track.lat);
      if(state==null)continue;
      InfraredPlan.Scope scope=new InfraredPlan.Scope(state.uf,track.lon-1.15,track.lat-1,track.lon+1.15,track.lat+1);
@@ -80,7 +82,7 @@ final class RainViewerStormTrack {
        StormLocation location=StormLocation.near(context,state,track);
        if(location!=null)location.draw(canvas,geography,scope);
        radar.check(deadline);
-       return new Result(cursor,compared,key,WeatherSatelliteClient.Frame.rainViewerStorm(image,track,scope,StormLocation.label(location,state)));
+       return new Result(cursor,compared,key,WeatherSatelliteClient.Frame.rainViewerStorm(image,track,scope,"Liberdade · São Paulo – SP"));
       }catch(Exception|OutOfMemoryError failure){image.recycle();throw failure;}
      }
     }

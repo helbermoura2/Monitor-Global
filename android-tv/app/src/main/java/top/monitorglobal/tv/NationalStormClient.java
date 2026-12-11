@@ -94,7 +94,7 @@ final class NationalStormClient implements AutoCloseable {
   List<Observation> out=new ArrayList<>();
   try{out.addAll(metar(new JSONArray(readText(METAR,300000,SystemClock.elapsedRealtime()+10000)),now,states));}
   catch(Exception unavailable){}
-  try{out.addAll(lightning(new JSONObject(readText(LIGHTNING,900000,SystemClock.elapsedRealtime()+10000)),now,states));}
+  try{out.addAll(lightning(new JSONObject(readText(LIGHTNING,900000,SystemClock.elapsedRealtime()+10000)),now,states,true));}
   catch(Exception unavailable){}
   return out;
  }
@@ -133,6 +133,9 @@ final class NationalStormClient implements AutoCloseable {
   return result;
  }
  static List<Observation> lightning(JSONObject root,long now,BrazilGeoStates states){
+  return lightning(root,now,states,false);
+ }
+ private static List<Observation> lightning(JSONObject root,long now,BrazilGeoStates states,boolean local){
   long start=root.optLong("start",0),end=root.optLong("end",0);
   JSONArray cells=root.optJSONArray("cells");
   if(root.optInt("version")!=1||!"NOAA GOES-19 GLM".equals(root.optString("source"))||
@@ -149,6 +152,7 @@ final class NationalStormClient implements AutoCloseable {
    if(!Double.isFinite(lon)||!Double.isFinite(lat)||lon< -75||lon> -28||lat< -35||lat>6||count<=0)continue;
    BrazilGeoStates.State state=states.fromCoordinates(lon,lat);
    if(state==null)continue;
+   if(local&&!StormMonitor.inLiberdade(lat,lon))continue;
    Observation previous=byState.get(state.uf);
    if(previous==null||count>previous.count)byState.put(state.uf,new Observation(lon,lat,start,end,count,state,Phenomenon.LIGHTNING,""));
   }
@@ -270,9 +274,15 @@ final class NationalStormClient implements AutoCloseable {
  Scan scan(long now,String cursor,Map<String,Long> cooldowns)throws Exception{
   if(closed)throw new IOException("Cancelado");
   String raw=readText(CATALOG,200000,SystemClock.elapsedRealtime()+65000);
-  List<Pair> pairs=parse(raw,now);JSONObject data=new JSONObject(raw);Forecast forecast=forecast(data,now);
+  List<Pair> pairs=new ArrayList<>(parse(raw,now));JSONObject data=new JSONObject(raw);Forecast forecast=forecast(data,now);
+  pairs.removeIf(pair->StormMonitor.LIBERDADE_LON<pair.bounds[0]||StormMonitor.LIBERDADE_LON>pair.bounds[2]
+   ||StormMonitor.LIBERDADE_LAT<pair.bounds[1]||StormMonitor.LIBERDADE_LAT>pair.bounds[3]);
+  forecast=new Forecast(
+   forecast.risks.stream().filter(risk->StormMonitor.inLiberdade(risk.lat,risk.lon)).collect(java.util.stream.Collectors.toList()),
+   forecast.potential.stream().filter(point->StormMonitor.inLiberdade(point.lat,point.lon)).collect(java.util.stream.Collectors.toList()),
+   forecast.valid,forecast.total,forecast.at);
   List<Candidate> batch=plan(pairs,cursor,forecast);
-  if(batch.isEmpty())return new Scan(cursor,"Brasil · "+forecast.coverage()+" · "+
+  if(batch.isEmpty())return new Scan(cursor,"Liberdade · São Paulo – SP · "+
    ("unavailable".equals(data.getJSONObject("radar").optString("status"))?"catálogo de radar indisponível":"sem pares recentes de radar"),null,"",forecast);
   long deadline=SystemClock.elapsedRealtime()+120000;int inspected=0;String nextCursor=cursor,bestKey="";WeatherSatelliteClient.Frame best=null;
   try{
@@ -287,7 +297,7 @@ final class NationalStormClient implements AutoCloseable {
     }
    }
    if(closed||Thread.currentThread().isInterrupted()){if(best!=null){best.close();best=null;}return new Scan(nextCursor,"Varredura cancelada",null);}
-   Scan result=new Scan(nextCursor,"Brasil · "+forecast.coverage()+" · "+inspected+"/"+pairs.size()+" radares elegíveis nesta rodada · cobertura parcial"+(best==null?"":" · núcleo observado "+best.scope.name),best,bestKey,forecast);
+   Scan result=new Scan(nextCursor,"Liberdade · São Paulo – SP · "+inspected+"/"+pairs.size()+" radares elegíveis nesta rodada · cobertura parcial"+(best==null?"":" · núcleo observado "+best.scope.name),best,bestKey,forecast);
    best=null;return result;
   }finally{if(best!=null)best.close();}
  }
@@ -311,6 +321,7 @@ final class NationalStormClient implements AutoCloseable {
    if(closed||Thread.currentThread().isInterrupted())throw new IOException("Cancelado");
    BrazilGeoStates states=BrazilGeoStates.load(context);if(states==null)throw new IOException("Contorno estadual indisponível");
    for(StormTrack t:StormTrack.match(a,b,pair.previousAt,pair.at,System.currentTimeMillis())){
+    if(!StormMonitor.inLiberdade(t.lat,t.lon))continue;
     BrazilGeoStates.State state=states.fromCoordinates(t.lon,t.lat);if(state==null)continue;
     if(!show)return new Scan(pair.key(),"Núcleo observado · intervalo de repetição ativo",null);
     double half=Math.max(1.5,Math.max(Math.abs(t.lon-t.previousLon),Math.abs(t.lat-t.previousLat))+1);
@@ -322,7 +333,7 @@ final class NationalStormClient implements AutoCloseable {
       StormLocation location=StormLocation.near(context,state,t);
       if(location!=null)location.draw(c,geo,scope);
       if(closed||!t.fresh(System.currentTimeMillis())){image.recycle();return new Scan(pair.key(),"Observação vencida",null);}
-      return new Scan(pair.key(),"Núcleo intenso observado · "+state.uf,WeatherSatelliteClient.Frame.storm(image,t,scope,pair.owner,pair.radar,StormLocation.label(location,state)));
+      return new Scan(pair.key(),"Núcleo intenso observado · "+state.uf,WeatherSatelliteClient.Frame.storm(image,t,scope,pair.owner,pair.radar,"Liberdade · São Paulo – SP"));
      }catch(Exception|OutOfMemoryError e){image.recycle();throw e;}
     }
    }

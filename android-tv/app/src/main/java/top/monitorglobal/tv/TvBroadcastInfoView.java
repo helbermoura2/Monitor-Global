@@ -169,11 +169,11 @@ final class TvBroadcastInfoView extends View {
                                                        double lat,double lon,String models,long at,
                                                        InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar){
   String coordinates=String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon);
-  String detail=state.name+" · ponto do modelo "+coordinates
+  String detail="Liberdade · São Paulo – SP · ponto do modelo "+coordinates
    +"\n"+models+" · "+BrDates.time(at)+(radar==null?" · Sem radar recente":"");
   TvBroadcastInfoView view=new TvBroadcastInfoView(c,POTENTIAL_FORECAST,null,null,null,null,radar,null,false);
   if(radar!=null)view.forecastScope=scope;
-  weatherText(view,title+" · "+state.uf,detail);
+  weatherText(view,title+" · Liberdade",detail);
   view.setContentDescription(view.ticker+(radar==null?" · Sem radar recente na área":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
   return view;
  }
@@ -184,9 +184,9 @@ final class TvBroadcastInfoView extends View {
   view.satelliteLightning=point.kind==NationalStormClient.Phenomenon.LIGHTNING;
   String title=point.title()+" · "+point.state.uf;
   String detail=view.satelliteLightning
-   ?point.state.name+" · "+BrDates.time(point.start)+" a "+BrDates.time(point.end)
+   ?"Liberdade · São Paulo – SP · "+BrDates.time(point.start)+" a "+BrDates.time(point.end)
     +"\n"+point.count+(point.count==1?" detecção":" detecções")+" na área · NOAA GOES-19"
-   :point.state.name+" · "+point.station+" · "+BrDates.time(point.end)+"\nBoletim de observação METAR";
+   :"Liberdade · São Paulo – SP · "+point.station+" · "+BrDates.time(point.end)+"\nBoletim de observação METAR";
   weatherText(view,title,detail);
   view.ticker=title+" · "+detail.replace('\n',' ');
   view.setContentDescription(view.ticker);
@@ -393,7 +393,7 @@ final class TvBroadcastInfoView extends View {
  }
  private void drawHeader(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame){
   OledNewsChrome.base(c,p);
-  if(kind==CIVIL_ALERT)OledNewsChrome.tab(c,p,demo?"SIMULAÇÃO":civilFromPhone?"DEFESA CIVIL":civilReplay?"DEFESA CIVIL":"ALERTA OFICIAL",true);
+  if(kind==CIVIL_ALERT)OledNewsChrome.tab(c,p,civilNotice.level().toUpperCase(java.util.Locale.ROOT),true);
   else OledNewsChrome.tab(c,p,dailyWeatherText!=null?"BOLETIM DO TEMPO":BannerOpening.title(effects.category),true);
   OledNewsChrome.tab(c,p,demo?"TESTE FICTÍCIO":civilReplay?"REPLAY":civilFromPhone?"CELULAR":"AO VIVO",false);
   // Retain every event-specific native metric, status, timestamp and dynamic value.
@@ -503,6 +503,14 @@ final class TvBroadcastInfoView extends View {
   c.drawLine(tail,92.1f,head,92.1f,p);
   c.restore();p.setStyle(Paint.Style.FILL);
  }
+ private String civilLocation(){
+  String area=civilNotice.area.trim();
+  String capPrefix="Sedes na área CAP: ";
+  if(area.startsWith(capPrefix))area=area.substring(capPrefix.length()).trim();
+  if(!area.isEmpty())return area.replaceAll("\\s*/\\s*", " – ");
+  if(!civilFromPhone)return "São Paulo – SP";
+  return "Localidade não informada";
+ }
  private void drawCivilAlert(Canvas c,long elapsed){
   String caption=civilReplay?(civilFromPhone?"REPLAY • CELULAR":"REGISTRO HISTÓRICO"):
    demo?(civilFromPhone?"TESTE • CELULAR":"TESTE • TV"):
@@ -512,15 +520,9 @@ final class TvBroadcastInfoView extends View {
   fill(c,28f,65.9f,138f,1.2f,0xffc52943);
   civilCentered(c,caption,97f,77.1f,11.5f,9.5f,144f,data,0xffdae2e8);
   // The shared renderer paints the exact same Civil Defense source rule.
-  // Title and two-line message use the wider newsroom column, leaving a safe
+  // Location and two-line message use the wider newsroom column, leaving a safe
   // separation from the official animated eye at the far right.
-  boolean national=!civilNotice.area.isEmpty()&&!civilFromPhone;
-  String level=civilNotice.level().toUpperCase(java.util.Locale.ROOT);
-  fitted(c,national?"ALERTA OFICIAL "+("Extreme".equals(civilNotice.severity)?"EXTREMO":"SEVERO"):level,
-    190f,52f,25f,19f,0xffffb49c,brand,622f);
-  // Area and expiry stay in the scrolling ticker and in the accessibility
-  // description. A second row here pushed the two-line message below the
-  // footer clip (FOOTER_TOP=94), so only its first line was visible.
+  fitted(c,civilLocation(),190f,52f,25f,16f,0xffffb49c,brand,622f);
   if(civilMessageScrolls&&motionEnabled())drawCivilMessageScroll(c,elapsed);
   else{c.save();c.translate(190f,56f);civilMessage.draw(c);c.restore();}
   // The logo boundary is also shared with every other event.
