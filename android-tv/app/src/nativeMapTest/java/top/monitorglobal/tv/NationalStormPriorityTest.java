@@ -83,8 +83,10 @@ public class NationalStormPriorityTest {
   assertEquals(0,NationalStormClient.riskScore(pair("c",-66),f));
   assertTrue(NationalStormClient.forecast(root(NOW-5*3600000L,samples),NOW).risks.isEmpty());
  }
- @Test public void scanReportsForecastWhenRadarIsUnavailable()throws Exception{
-  JSONObject data=root(NOW-60000,new JSONArray().put(sample(-22,-48,96,NOW+3600000,"both")))
+ @Test public void scanReportsOnlyLiberdadeForecastWhenRadarIsUnavailable()throws Exception{
+  JSONObject data=root(NOW-60000,new JSONArray()
+   .put(sample(-22,-48,99,NOW+3600000,"both"))
+   .put(sample(-23.555,-46.635,96,NOW+3600000,"single")))
    .put("policy","national-meteo-v1").put("tracking","catalogue-only")
    .put("radar",new JSONObject().put("status","unavailable"));
   try(NationalStormClient client=new NationalStormClient(null,(url,limit,deadline)->data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))){
@@ -92,7 +94,9 @@ public class NationalStormPriorityTest {
    assertNull(scan.frame);
    assertEquals("ICON",scan.forecast.risks.get(0).models);
    assertEquals(NOW+3600000,scan.forecast.risks.get(0).at);
-   assertTrue(scan.status.contains("1 com possibilidade de granizo"));
+   assertEquals(1,scan.forecast.risks.size());
+   assertEquals(-23.555,scan.forecast.risks.get(0).lat,0.00001);
+   assertTrue(scan.status.contains("Liberdade"));
    assertTrue(scan.status.contains("catálogo de radar indisponível"));
   }
  }
