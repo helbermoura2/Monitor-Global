@@ -636,6 +636,7 @@ function openStormDetails(feature,provider,trigger=null){
  const location=document.createElement('strong');
  location.className='storm-detail-location';location.textContent='Identificando município e estado…';
  fact('Fonte',provider);
+ if(data.experimental===true)fact('Triagem', 'Candidato experimental · rotação não verificada');
  if(Number.isFinite(Number(data.speed)))fact('Velocidade estimada',data.speed+' km/h');
  if(data.direction)fact('Direção estimada',data.direction);
  if(Number.isFinite(when)&&when>0){
@@ -725,7 +726,7 @@ function showInpe(url,coordinates,label,motion=null,provider="INPE",fitArea=fals
   if(motion?.type==='FeatureCollection'&&Array.isArray(motion.features)&&motion.features.length<=160&&motion.features.length){
    map.addSource('br-inpe-motion',{type:'geojson',data:motion,attribution:'Deslocamento estimado entre quadros observados · '+provider});
    map.addLayer({id:'br-inpe-motion-line',type:'line',source:'br-inpe-motion',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':'#ffffff','line-width':3,'line-opacity':.95}});
-   map.addLayer({id:'br-inpe-motion-point',type:'circle',source:'br-inpe-motion',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':6,'circle-color':'#ff9b32','circle-stroke-color':'#ffffff','circle-stroke-width':2}});
+   map.addLayer({id:'br-inpe-motion-point',type:'circle',source:'br-inpe-motion',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':6,'circle-color':['case',['==',['get','experimental'],true],'#d8adff','#ff9b32'],'circle-stroke-color':'#ffffff','circle-stroke-width':2}});
    // Local DOM text avoids unavailable vector glyph endpoints and works offline.
    for(const feature of motion.features){
     if(feature.geometry.type!=='Point')continue;

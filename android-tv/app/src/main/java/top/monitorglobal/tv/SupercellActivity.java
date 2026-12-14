@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 /** A national view of supercell evidence, with an offline documented replay. */
 public final class SupercellActivity extends Activity {
  private static final int PURPLE=0xffd8adff, MODEL_INK=0xff6bc5ed;
- private static final int LIVE=-1, TRIAGE=-2;
+ private static final int LIVE=-1, TRIAGE=-2, EXPERIMENT=-3;
  private static final InfraredPlan.Scope REPLAY_SCOPE=
    new InfraredPlan.Scope("SUDESTE", -49.3, -24.5, -44.5, -20.9);
  private static final HistoricalPoint[] REPLAY={
@@ -49,7 +49,8 @@ public final class SupercellActivity extends Activity {
  private int frame=LIVE;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private NationalStormClient request;
- private final Runnable refresh=()->loadTriage();
+ private String radarCursor="";
+ private final Runnable refresh=()->load();
 
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);
@@ -68,9 +69,12 @@ public final class SupercellActivity extends Activity {
   root.addView(controls);
   Button live=button(controls,"Ao vivo");
   Button triage=button(controls,"Triagem por modelo");
-  Button replay=button(controls,"Replay histórico");
-  next=button(controls,"Próximo ponto");
-  button(controls,"Voltar").setOnClickListener(v->finish());
+  Button radar=button(controls,"Radar + modelo");
+  LinearLayout replayControls=new LinearLayout(this);
+  root.addView(replayControls);
+  Button replay=button(replayControls,"Replay histórico");
+  next=button(replayControls,"Próximo ponto");
+  button(replayControls,"Voltar").setOnClickListener(v->finish());
 
   LinearLayout content=new LinearLayout(this);
   root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
@@ -91,11 +95,12 @@ public final class SupercellActivity extends Activity {
 
   live.setOnClickListener(v->show(LIVE));
   triage.setOnClickListener(v->show(TRIAGE));
+  radar.setOnClickListener(v->show(EXPERIMENT));
   replay.setOnClickListener(v->show(0));
   next.setOnClickListener(v->show((frame+1)%REPLAY.length));
   int restored=saved==null?-1:saved.getInt("frame",-1);
-  show(restored==TRIAGE||restored>=0&&restored<REPLAY.length?restored:LIVE);
-  (frame==TRIAGE?triage:frame==LIVE?live:replay).requestFocus();
+  show(restored==EXPERIMENT||restored==TRIAGE||restored>=0&&restored<REPLAY.length?restored:LIVE);
+  (frame==EXPERIMENT?radar:frame==TRIAGE?triage:frame==LIVE?live:replay).requestFocus();
  }
 
  @Override protected void onSaveInstanceState(Bundle out){
@@ -109,12 +114,18 @@ public final class SupercellActivity extends Activity {
   HistoricalPoint point=frame<0?null:REPLAY[frame];
   next.setEnabled(point!=null);
   map.show(point);
-  if(frame==TRIAGE){
+  if(frame==EXPERIMENT){
+   status.setText("CANDIDATOS EXPERIMENTAIS · BRASIL");
+   location.setText("Comparando radar e modelo…");
+   details.setText("Núcleos persistentes em dois quadros INPE, perto de uma amostra de modelo favorável.");
+   source.setText("Rotação não verificada. Cobertura depende dos radares com pares recentes.");
+   load();
+  }else if(frame==TRIAGE){
    status.setText("TRIAGEM POR MODELO · BRASIL");
    location.setText("Consultando modelos…");
    details.setText("Pontos amostrados com CAPE ≥ 1.000 J/kg e cisalhamento 850–500 hPa ≥ 15 m/s.");
    source.setText("Quadrados azuis: ambiente favorável estimado. A rotação ainda requer dados Doppler.");
-   loadTriage();
+   load();
   }else if(point==null){
    status.setText("AO VIVO · DADOS INSUFICIENTES");
    location.setText("Brasil");
@@ -126,6 +137,38 @@ public final class SupercellActivity extends Activity {
    details.setText("05/06/2016 · por volta de "+point.time+" BRT\nTrajeto documentado da supercélula. O marcador indica o município em posição aproximada.");
    source.setText("Fonte: radar Doppler de Bauru (IPMet), análise publicada em WCD Discussions.\nDOI: 10.5194/wcd-2021-35");
   }
+ }
+
+ private void load(){
+  if(frame==EXPERIMENT)loadExperimental();
+  else if(frame==TRIAGE)loadTriage();
+ }
+
+ private void loadExperimental(){
+  if(request!=null||isFinishing())return;
+  NationalStormClient client=new NationalStormClient(getApplicationContext());
+  request=client;
+  String cursor=radarCursor;
+  worker.execute(()->{
+   NationalStormClient.ExperimentalScan result=null;
+   try(NationalStormClient ignored=client){
+    result=client.experimental(System.currentTimeMillis(),cursor);
+   }catch(Exception unavailable){
+    // No candidates are shown without both sources.
+   }
+   NationalStormClient.ExperimentalScan scan=result;
+   runOnUiThread(()->{
+    if(request!=client||frame!=EXPERIMENT||isFinishing())return;
+    request=null;
+    if(scan!=null)radarCursor=scan.cursor;
+    map.showCandidates(scan==null?Collections.emptyList():scan.candidates);
+    location.setText(scan==null||scan.compared==0?"Dados insuficientes":
+      scan.candidates.size()+" candidato(s) nesta rodada");
+    source.setText(scan==null?"INPE e Open-Meteo · consulta indisponível. Rotação não verificada.":
+      "INPE e Open-Meteo · "+scan.compared+"/"+scan.eligible+" radares elegíveis comparados nesta rodada. Rotação não verificada.");
+    map.postDelayed(refresh,5*60000L);
+   });
+  });
  }
 
  private void loadTriage(){
@@ -166,13 +209,13 @@ public final class SupercellActivity extends Activity {
 
  @Override protected void onStop(){
   cancelTriage();
-  if(frame==TRIAGE)map.showModel(Collections.emptyList());
+  if(frame==TRIAGE||frame==EXPERIMENT)map.show(null);
   super.onStop();
  }
 
  @Override protected void onStart(){
   super.onStart();
-  if(frame==TRIAGE)loadTriage();
+  load();
  }
 
  @Override protected void onDestroy(){
@@ -206,6 +249,7 @@ public final class SupercellActivity extends Activity {
   private final Path national, regional;
   private HistoricalPoint point;
   private List<NationalStormClient.Potential> model=Collections.emptyList();
+  private List<StormTrack> candidates=Collections.emptyList();
 
   SupercellMap(Context context){
    super(context);
@@ -216,6 +260,7 @@ public final class SupercellActivity extends Activity {
   void show(HistoricalPoint point){
    this.point=point;
    model=Collections.emptyList();
+   candidates=Collections.emptyList();
    setContentDescription(point==null?"Mapa do Brasil. Dados insuficientes.":
      "Mapa histórico. Marcador aproximado em "+point.place+".");
    invalidate();
@@ -224,6 +269,12 @@ public final class SupercellActivity extends Activity {
   void showModel(List<NationalStormClient.Potential> model){
    this.model=model;
    setContentDescription("Mapa da triagem por modelo. "+model.size()+" pontos favoráveis na amostragem.");
+   invalidate();
+  }
+
+  void showCandidates(List<StormTrack> candidates){
+   this.candidates=candidates;
+   setContentDescription("Mapa experimental. "+candidates.size()+" candidatos. Rotação não verificada.");
    invalidate();
   }
 
@@ -244,6 +295,11 @@ public final class SupercellActivity extends Activity {
    for(NationalStormClient.Potential sample:model){
     float x=scope.x(sample.lon),y=scope.y(sample.lat);
     canvas.drawRect(x-7,y-7,x+7,y+7,paint);
+   }
+   paint.setColor(PURPLE);
+   paint.setStrokeWidth(4);
+   for(StormTrack sample:candidates){
+    if(sample.fresh(System.currentTimeMillis()))canvas.drawCircle(scope.x(sample.lon),scope.y(sample.lat),12,paint);
    }
    if(point!=null){
     float x=scope.x(point.lon),y=scope.y(point.lat);

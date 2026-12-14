@@ -3,7 +3,7 @@ import {discover} from './inpe-radar-catalog.mjs';
 import {regionBounds,describeRadar} from './inpe-radar-panel-model.mjs';
 import {availableLevels,selectCappi,fetchCappi,officialCappiUrl,MAX_AGE} from './inpe-radar-layer-model.mjs';
 import {DBZ_PALETTE} from './inpe-radar-grid.mjs';
-import {selectTrackingPair,track,observedFeatures} from './phone-storm-tracker.mjs';
+import {selectTrackingPair,track,observedFeatures,experimentalCandidates} from './phone-storm-tracker.mjs';
 const $=id=>document.getElementById(id);
 const panel=$('inpe-catalog'),status=$('inpe-catalog-status'),results=$('inpe-catalog-results'),search=$('inpe-catalog-search');
 let controller=null,serial=0,lastAttempt=0,cache=new Map(),day='',used=0,worker=null,abortDecode=null,savedFile=null,expiry=0,renderCount=0;
@@ -79,18 +79,36 @@ async function showMotion(frames){
   }
   const result=track(planes[0],planes[1]);
   if(result.status!=='ok')throw Error('Quadros sem grade ou horários comparáveis');
-  const features=observedFeatures(result),current=planes[1];
+  let candidates=result.tracks;
+  if(experimentalMode){
+   timer=setTimeout(()=>c.abort(),10000);
+   const response=await fetch('https://black-sky-9ba0.terrestre.workers.dev/national-weather-monitor',
+    {signal:c.signal,credentials:'omit',redirect:'error'});
+   if(!response.ok)throw Error('Modelo indisponível');
+   const text=await response.text();clearTimeout(timer);
+   if(ticket!==serial||c.signal.aborted||panel.hidden)return;
+   if(text.length>200000)throw Error('Catálogo de modelos inválido');
+   candidates=experimentalCandidates(result,JSON.parse(text));
+   if(candidates===null)throw Error('Triagem de modelo indisponível ou vencida');
+  }
+  const features=observedFeatures({...result,tracks:candidates}),current=planes[1];
+  if(experimentalMode)for(const feature of features.features){
+   feature.properties.experimental=true;
+   feature.properties.label='Candidato experimental';
+  }
   if(Date.now()-pair.previous.time>MAX_AGE)throw Error('Observações expiradas');
   if(!(current.rgba instanceof Uint8ClampedArray)||current.rgba.length!==1000000)throw Error('Grade inválida');
   const canvas=document.createElement('canvas');canvas.width=canvas.height=500;
   canvas.getContext('2d').putImageData(new ImageData(current.rgba,500,500),0,0);
   const count=features.features.filter(f=>f.geometry.type==='Point').length;
-  const label='Storm Tracker · '+pair.current.radar+' · '+clock(pair.previous.time)+' → '+clock(pair.current.time)+' · '+count+' deslocamento(s) estimado(s) entre quadros · '+result.unmatched+' núcleo(s) sem associação · não é previsão';
-  if(!window.MonitorMap?.showInpe?.(canvas.toDataURL('image/png'),current.coordinates,label,features,'INPE',false,trackerHeading('INPE',count)))throw Error('Mapa indisponível');
+  const label=experimentalMode?
+   'Radar INPE + modelo · '+pair.current.radar+' · '+clock(pair.current.time)+' · '+count+' candidato(s) · rotação não verificada':
+   'Storm Tracker · '+pair.current.radar+' · '+clock(pair.previous.time)+' → '+clock(pair.current.time)+' · '+count+' deslocamento(s) estimado(s) entre quadros · '+result.unmatched+' núcleo(s) sem associação · não é previsão';
+  if(!window.MonitorMap?.showInpe?.(canvas.toDataURL('image/png'),current.coordinates,label,features,'INPE',false,experimentalMode?'Candidatos experimentais · rotação não verificada':trackerHeading('INPE',count)))throw Error('Mapa indisponível');
   window.dispatchEvent(new CustomEvent('argos-meteo-history',{detail:{kind:'radar',product:'Storm Tracker',radar:pair.current.radar,owner:pair.current.owner,time:pair.current.time,previousTime:pair.previous.time,altitude:3000,tracks:count}}));
   status.textContent=label;
-  expiry=setTimeout(()=>{removeLayer();status.textContent='Observações expiradas. Consulte novamente.';},Math.max(0,pair.previous.time+MAX_AGE-Date.now()));
- }catch(e){if(ticket===serial){removeLayer();if(trackingMode)void showRainViewer(searchPoint());else status.textContent='Storm Tracker: '+String(e.message||e).slice(0,160);}}
+  expiry=setTimeout(()=>{removeLayer();status.textContent='Observações expiradas. Consulte novamente.';},Math.max(0,Math.min(pair.previous.time+MAX_AGE,pair.current.time+(experimentalMode?45*60000:MAX_AGE))-Date.now()));
+ }catch(e){if(ticket===serial){removeLayer();if(trackingMode&&!experimentalMode)void showRainViewer(searchPoint());else status.textContent=(experimentalMode?'Dados insuficientes: ':'Storm Tracker: ')+String(e.message||e).slice(0,160);}}
  finally{clearTimeout(timer);if(controller===c){controller=null;search.disabled=false;}}
 }
 function searchPoint(){
@@ -114,7 +132,7 @@ async function showRainViewer(point=null){
    'Storm Tracker · '+String(error.message||error).slice(0,160)+'. Sem conclusão sobre a área.';
  }finally{clearTimeout(timer);if(controller===c){controller=null;search.disabled=false;}}
 }
-let trackingMode=false;
+let trackingMode=false,experimentalMode=false;
 function display(data){
  clear();const trackable=[];
  for(const radar of data.radars){
@@ -131,7 +149,7 @@ function display(data){
    times.addEventListener('change',update);update();
    button.addEventListener('click',()=>showFrame(frames[Number(times.value)],Number(levels.value)));
    item.append(row('p','Horário e altitude observados'),times,levels,button);
-   const motion=row('button','Storm Tracker · deslocamento observado');motion.type='button';motion.disabled=!selectTrackingPair(radar.frames);motion.addEventListener('click',()=>showMotion(radar.frames));item.append(motion,row('small','Comparação de dois quadros a 3 km. Direção e velocidade estimadas; sem projeção futura ou alerta oficial.'));
+   const motion=row('button',experimentalMode?'Avaliar este radar · experimental':'Storm Tracker · deslocamento observado');motion.type='button';motion.disabled=!selectTrackingPair(radar.frames);motion.addEventListener('click',()=>showMotion(radar.frames));item.append(motion,row('small','Comparação de dois quadros a 3 km. Direção e velocidade estimadas; sem projeção futura ou alerta oficial.'));
    if(!motion.disabled)trackable.push(radar.frames);
    if(trackingMode){item.open=true;for(const control of [times,levels,button])control.hidden=true;}
   }else item.append(row('small','Sem grade NetCDF utilizável nesta consulta; a miniatura não será sobreposta sem georreferenciamento verificado.'));
@@ -142,7 +160,7 @@ function display(data){
  if(data.expanded)status.textContent+=' · busca regional ampliada';
  if(!data.radars.length&&(data.rejected||data.stale))status.textContent+=' · '+data.rejected+' registros rejeitados, '+data.stale+' antigos.';
  if(trackingMode&&trackable.length===1)void showMotion(trackable[0]);
- if(trackingMode&&!trackable.length)void showRainViewer(searchPoint());
+ if(trackingMode&&!experimentalMode&&!trackable.length)void showRainViewer(searchPoint());
 }
 async function query(){
  if(controller||panel.hidden)return;
@@ -178,23 +196,24 @@ async function query(){
   cache.set(key,data);if(cache.size>8)cache.delete(cache.keys().next().value);
   display(data);
  }catch{if(serial===ticket&&!panel.hidden){
-  if(trackingMode)void showRainViewer(point);
-  else status.textContent='Catálogo INPE indisponível nesta consulta. O RainViewer continua disponível.';
+  if(trackingMode&&!experimentalMode)void showRainViewer(point);
+  else status.textContent=experimentalMode?'Dados insuficientes: catálogo INPE indisponível nesta consulta.':'Catálogo INPE indisponível nesta consulta. O RainViewer continua disponível.';
  }}
  finally{clearTimeout(timeout);if(controller===c){controller=null;search.disabled=false;}}
 }
-function openMode(tracking){
- cancel();removeLayer();clear();trackingMode=tracking;
+function openMode(tracking,experimental=false){
+ cancel();removeLayer();clear();trackingMode=tracking;experimentalMode=experimental;
  window.MonitorMap?.closeScientificPanels?.();window.MonitorMap?.openInpeCatalog?.();
- const center=window.MonitorMap?.inpeCenter?.();$('inpe-region').options[0].hidden=!tracking;
- $('inpe-region').value=tracking?'brazil':center?.zoom>=5?'center':'city';$('inpe-advanced').open=false;$('inpe-query-point').textContent='';
- $('inpe-panel-title').textContent=tracking?'STORM TRACKER · BRASIL':'RADARES OFICIAIS · INPE';
- $('inpe-mode-description').textContent=tracking?'Compara dois quadros recentes do mesmo radar. Visão nacional pelo RainViewer; consulte o INPE ao escolher uma região. Direção e velocidade observadas, sem trajetória futura.':'Consulta manual da região central do mapa. Mova o mapa para selecionar outra região.';
+ const center=window.MonitorMap?.inpeCenter?.();$('inpe-region').options[0].hidden=!tracking||experimental;
+ $('inpe-region').value=experimental?'center':tracking?'brazil':center?.zoom>=5?'center':'city';$('inpe-advanced').open=false;$('inpe-query-point').textContent='';
+ $('inpe-panel-title').textContent=experimental?'SUPERCÉLULAS · CANDIDATOS EXPERIMENTAIS':tracking?'STORM TRACKER · BRASIL':'RADARES OFICIAIS · INPE';
+ $('inpe-mode-description').textContent=experimental?'Busca núcleos persistentes no radar INPE perto de amostras favoráveis do modelo. Rotação não verificada.':tracking?'Compara dois quadros recentes do mesmo radar. Visão nacional pelo RainViewer; consulte o INPE ao escolher uma região. Direção e velocidade observadas, sem trajetória futura.':'Consulta manual da região central do mapa. Mova o mapa para selecionar outra região.';
  search.textContent='Tentar novamente';
  status.textContent='Buscando observações recentes…';query();
 }
 $('inpe-catalog-toggle').addEventListener('click',()=>openMode(false));
 $('storm-tracker-toggle').addEventListener('click',()=>openMode(true));
+$('supercell-radar-toggle')?.addEventListener('click',()=>openMode(true,true));
 $('inpe-catalog-close').addEventListener('click',()=>{cancel();removeLayer();panel.hidden=true;window.MonitorMap?.returnToMap?.();});
 search.addEventListener('click',query);$('inpe-region').addEventListener('change',()=>{cancel();clear();lastAttempt=0;query();});
 window.addEventListener('argos-inpe-pause',()=>{cancel();removeLayer();panel.hidden=true;});

@@ -58,3 +58,20 @@ test('observed map geometry contains past-to-present line and present point only
  assert.match(geo.features[1].properties.label,/km\/h · L/);
  assert.equal(observedFeatures({status:'incompatible',tracks:result.tracks}).features.length,0);
 });
+
+
+test('experimental screen requires fresh radar and a nearby model sample at the observation time',async()=>{
+ const {experimentalCandidates}=await import('../../android-mobile/app/src/main/assets/phone-storm-tracker.mjs');
+ const now=1800000000000,at=now-600000;
+ const core={current:[-54,-29],observedAt:at,peakDbz:56,previousPeakDbz:54};
+ const forecast={at:now-1800000,validUntil:now+3600000,status:'sampled',environmentValid:1,samples:[
+  {lon:-54,lat:-29,potential:[{at,profiles:[{model:'ncep_gfs_seamless',cape:1500,shear850500:20}]}]}
+ ]};
+ const catalogue={policy:'national-meteo-v1',forecast};
+ const result={tracks:[core,{...core,current:[-51,-29]},{...core,observedAt:now-46*60000},{...core,previousPeakDbz:49}]};
+ assert.deepEqual(experimentalCandidates(result,catalogue,now),[core]);
+ forecast.samples[0].potential[0].at=now+2*3600000;
+ assert.deepEqual(experimentalCandidates(result,catalogue,now),[]);
+ forecast.validUntil=now;
+ assert.equal(experimentalCandidates(result,catalogue,now),null);
+});
