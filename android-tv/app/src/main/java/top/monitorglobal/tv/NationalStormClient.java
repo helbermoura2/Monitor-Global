@@ -68,7 +68,9 @@ final class NationalStormClient implements AutoCloseable {
  }
  private String readText(String url,int limit,long deadline)throws Exception{return new String(reader.read(url,limit,deadline),StandardCharsets.UTF_8);}
  Forecast environment(long now)throws Exception{
-  JSONObject root=new JSONObject(readText(CATALOG,200000,SystemClock.elapsedRealtime()+65000));
+  return environment(new JSONObject(readText(CATALOG,200000,SystemClock.elapsedRealtime()+65000)),now);
+ }
+ private static Forecast environment(JSONObject root,long now)throws Exception{
   if(!"national-meteo-v1".equals(root.optString("policy")))throw new JSONException("Contrato nacional incompatível");
   JSONObject data=root.getJSONObject("forecast");
   Forecast forecast=forecast(root,now);
@@ -76,6 +78,51 @@ final class NationalStormClient implements AutoCloseable {
     data.optInt("environmentValid",0)<=0)throw new IOException("Triagem indisponível");
   return forecast;
  }
+ static final class ExperimentalScan {
+  final List<StormTrack> candidates=new ArrayList<>();
+  final int eligible;
+  int compared;
+  String cursor;
+  ExperimentalScan(int eligible,String cursor){this.eligible=eligible;this.cursor=cursor;}
+ }
+
+ ExperimentalScan experimental(long now,String cursor)throws Exception{
+  String raw=readText(CATALOG,200000,SystemClock.elapsedRealtime()+65000);
+  List<Pair> pairs=parse(raw,now);
+  Forecast model=environment(new JSONObject(raw),now);
+  ExperimentalScan result=new ExperimentalScan(pairs.size(),cursor);
+  BrazilGeoStates states=BrazilGeoStates.load(context);
+  if(states==null)throw new IOException("Contorno estadual indisponível");
+  long deadline=SystemClock.elapsedRealtime()+55000;
+  for(Pair pair:rotation(pairs,cursor,3)){
+   if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)break;
+   result.cursor=pair.key();
+   try{
+    RadarCappi[] grids=loadPair(pair,Math.min(deadline,SystemClock.elapsedRealtime()+22000));
+    List<StormTrack> tracks=StormTrack.match(grids[0],grids[1],pair.previousAt,pair.at,System.currentTimeMillis());
+    result.compared++;
+    for(StormTrack track:tracks){
+     if(states.fromCoordinates(track.lon,track.lat)==null||!matchesEnvironment(track,model))continue;
+     if(result.candidates.stream().noneMatch(old->StormTrack.distance(old.lat,old.lon,track.lat,track.lon)<=12)){
+      result.candidates.add(track);
+     }
+    }
+   }catch(Exception unavailable){
+    // A radar without comparable files contributes no coverage in this round.
+   }
+  }
+  return result;
+ }
+
+ static boolean matchesEnvironment(StormTrack track,Forecast model){
+  if(track.peak<50||track.previousPeak<50)return false;
+  for(Potential sample:model.potential){
+   if(Math.abs(sample.at-track.at)<=3600000L&&
+     StormTrack.distance(sample.lat,sample.lon,track.lat,track.lon)<=75)return true;
+  }
+  return false;
+ }
+
  enum Phenomenon { LIGHTNING, THUNDER, VICINITY_THUNDER, HAIL }
  static final class Observation {
   final double lon,lat;
@@ -321,12 +368,17 @@ final class NationalStormClient implements AutoCloseable {
   for(int i=0;i<Math.min(limit,sorted.size());i++)result.add(sorted.get((start+i)%sorted.size()));
   return result;
  }
- private Scan scanPair(Pair pair,long deadline,boolean show){
-  try{
+ private RadarCappi[] loadPair(Pair pair,long deadline)throws Exception{
    String bbox=String.format(Locale.ROOT,"%.5f,%.5f,%.5f,%.5f",pair.bounds[0],pair.bounds[1],pair.bounds[2],pair.bounds[3]);
    String url=STAC+"?collections="+COLLECTION+"&bbox="+bbox+"&datetime="+URLEncoder.encode(Instant.ofEpochMilli(pair.previousAt)+"/"+Instant.ofEpochMilli(pair.at),"UTF-8")+"&limit=100";
    String[] links=assets(readText(url,2*1024*1024,deadline),pair);
-   RadarCappi a=RadarCappi.decode(reader.read(links[0],12*1024*1024,deadline)),b=RadarCappi.decode(reader.read(links[1],12*1024*1024,deadline));
+   return new RadarCappi[]{RadarCappi.decode(reader.read(links[0],12*1024*1024,deadline)),
+    RadarCappi.decode(reader.read(links[1],12*1024*1024,deadline))};
+ }
+ private Scan scanPair(Pair pair,long deadline,boolean show){
+  try{
+   RadarCappi[] grids=loadPair(pair,deadline);
+   RadarCappi a=grids[0],b=grids[1];
    if(closed||Thread.currentThread().isInterrupted())throw new IOException("Cancelado");
    BrazilGeoStates states=BrazilGeoStates.load(context);if(states==null)throw new IOException("Contorno estadual indisponível");
    for(StormTrack t:StormTrack.match(a,b,pair.previousAt,pair.at,System.currentTimeMillis())){

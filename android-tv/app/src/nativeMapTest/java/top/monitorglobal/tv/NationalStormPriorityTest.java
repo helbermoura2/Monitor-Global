@@ -118,6 +118,21 @@ public class NationalStormPriorityTest {
    }catch(java.io.IOException expected){}
   }
  }
+ @Test public void experimentalMatchRequiresNearbyContemporaneousModelAndPersistentCore(){
+  StormTrack.Cell old=new StormTrack.Cell(),current=new StormTrack.Cell();
+  old.lat=current.lat=-29;old.lon=current.lon=-54;old.peak=52;current.peak=55;
+  StormTrack observed=new StormTrack(old,current,NOW-600000,NOW);
+  NationalStormClient.Potential local=new NationalStormClient.Potential(-29,-54,NOW,"GFS");
+  NationalStormClient.Potential distant=new NationalStormClient.Potential(-29,-50,NOW,"GFS");
+  NationalStormClient.Potential later=new NationalStormClient.Potential(-29,-54,NOW+7200000,"GFS");
+  assertTrue(NationalStormClient.matchesEnvironment(observed,
+   new NationalStormClient.Forecast(List.of(),List.of(local),1,1,NOW)));
+  assertFalse(NationalStormClient.matchesEnvironment(observed,
+   new NationalStormClient.Forecast(List.of(),List.of(distant,later),2,2,NOW)));
+  old.peak=49;
+  assertFalse(NationalStormClient.matchesEnvironment(new StormTrack(old,current,NOW-600000,NOW),
+   new NationalStormClient.Forecast(List.of(),List.of(local),1,1,NOW)));
+ }
  @Test public void priorityNeverStarvesOrdinaryRadarRotation()throws Exception{
   List<NationalStormClient.Pair> pairs=new ArrayList<>();
   for(int i=0;i<16;i++)pairs.add(pair(String.format(Locale.ROOT,"%02d",i),-72+i*2));

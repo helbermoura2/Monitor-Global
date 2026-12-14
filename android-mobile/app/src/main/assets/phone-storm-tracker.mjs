@@ -72,10 +72,33 @@ export function track(previous,current,now=Date.now()){
   const ratio=next.areaKm2/old.areaKm2;
   if(reverse.get(next.id).length!==1||old.truncated||next.truncated||d>maxKm||ratio<.5||ratio>2)continue;
   const speed=d*60/minutes,heading=d<.5?null:bearing(old.center,next.center);
-  tracks.push({previous:old.center,current:next.center,peakDbz:next.peakDbz,areaKm2:next.areaKm2,speedKmh:speed,bearingDeg:heading,intervalMinutes:minutes,observedAt:current.time});
+  tracks.push({previous:old.center,current:next.center,peakDbz:next.peakDbz,previousPeakDbz:old.peakDbz,areaKm2:next.areaKm2,speedKmh:speed,bearingDeg:heading,intervalMinutes:minutes,observedAt:current.time});
  }
  return {status:'ok',tracks,observed:b.objects,unmatched:b.objects.length-tracks.length,validFraction:b.validFraction};
 }
+// Environmental proximity is a screening criterion, never a rotation measurement.
+export function experimentalCandidates(result,catalogue,now=Date.now()){
+ const forecast=catalogue?.forecast;
+ const hour=3600000;
+ if(catalogue?.policy!=='national-meteo-v1'||forecast?.status==='unavailable'||
+  !finite(forecast?.at)||forecast.at<=0||forecast.at>now+60000||now-forecast.at>=4*hour||
+  !finite(forecast.validUntil)||forecast.validUntil<=now||!(forecast.environmentValid>0)||
+  !Array.isArray(forecast.samples))return null;
+ const favorable=[];
+ for(const point of forecast.samples.slice(0,100)){
+  if(!point||!finite(point.lon)||!finite(point.lat)||point.lon< -75||point.lon> -28||point.lat< -35||point.lat>6)continue;
+  for(const period of (Array.isArray(point.potential)?point.potential:[]).slice(0,6)){
+   if(!finite(period?.at)||!Array.isArray(period.profiles))continue;
+   if(period.profiles.slice(0,2).some(p=>p&&['ncep_gfs_seamless','icon_seamless'].includes(p.model)&&
+     finite(p.cape)&&p.cape>=1000&&finite(p.shear850500)&&p.shear850500>=15)){
+    favorable.push({position:[point.lon,point.lat],at:period.at});
+   }
+  }
+ }
+ return result.tracks.filter(t=>t.peakDbz>=50&&t.previousPeakDbz>=50&&t.observedAt<=now&&
+  now-t.observedAt<=45*60000&&favorable.some(p=>Math.abs(p.at-t.observedAt)<=hour&&distance(t.current,p.position)<=75));
+}
+
 export function extrapolate(track,horizonMinutes){
  if(!track||!Array.isArray(track.current)||track.current.length!==2||!track.current.every(finite)||!finite(track.speedKmh)||track.speedKmh<0||track.speedKmh>MAX_SPEED||!finite(track.bearingDeg)||!Number.isInteger(horizonMinutes)||horizonMinutes<5||horizonMinutes>30)return null;
  const km=track.speedKmh*horizonMinutes/60;
