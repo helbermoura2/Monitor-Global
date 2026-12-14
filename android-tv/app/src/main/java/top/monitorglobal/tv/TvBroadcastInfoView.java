@@ -653,7 +653,7 @@ final class TvBroadcastInfoView extends View {
    label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
   }else if(radar&&kind==CIVIL_ALERT){
-   label(c,"RADAR REGIONAL · RainViewer",8,232,9,0xffd3d7da,data,184);
+   label(c,displayed.isRainViewer()?"RADAR REGIONAL · RainViewer":"INPE · CAPPI 3 km · refletividade dBZ",8,232,9,0xffd3d7da,data,184);
   }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
    label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);

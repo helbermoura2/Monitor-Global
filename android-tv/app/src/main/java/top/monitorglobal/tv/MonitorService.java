@@ -621,8 +621,17 @@ public final class MonitorService extends Service {
   InfraredPlan.Scope scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
   if(scope==null)scope=StormLocation.civilScope(this,notice.area);
   if(scope==null)return null;
-  try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this);RainViewerTvRadar radar=new RainViewerTvRadar(this)){
-   return radar.regional(geography,scope,8000);
+  final long deadline=SystemClock.elapsedRealtime()+8000;
+  try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this)){
+   try(RadarMapClient cappi=new RadarMapClient()){
+    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,System.currentTimeMillis(),4000);
+    if(image!=null)return image;
+   }catch(Exception|OutOfMemoryError unavailable){}
+   long remaining=deadline-SystemClock.elapsedRealtime();
+   if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
+   try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
+    return radar.regional(geography,scope,remaining);
+   }
   }catch(Exception|OutOfMemoryError unavailable){return null;}
  }
  static InfraredPlan.Scope civilRadarScope(BrazilGeoStates states,String area){
