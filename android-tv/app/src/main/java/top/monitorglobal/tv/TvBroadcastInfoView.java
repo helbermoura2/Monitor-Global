@@ -231,7 +231,6 @@ final class TvBroadcastInfoView extends View {
   v.setContentDescription(notice.level()+" · "+v.ticker);
   return v;
  }
- /** Presentation metadata for the optional transparent full-screen radar layer. */
  boolean civilIsExtreme(){return kind==CIVIL_ALERT&&civilNotice!=null&&"Extreme".equals(civilNotice.severity);}
  boolean civilIsReplay(){return kind==CIVIL_ALERT&&civilReplay;}
  boolean civilIsSimulation(){return kind==CIVIL_ALERT&&demo;}
@@ -365,7 +364,7 @@ final class TvBroadcastInfoView extends View {
   p.setTypeface(OledNewsChrome.clockFont());p.setTextAlign(Paint.Align.LEFT);p.setTextScaleX(1f);p.setTextSize(18f);p.setColor(Color.WHITE);
   c.drawText(clock,58-p.measureText(clock)/2f,118,p);
  }
- private void drawIdentity(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame){
+ private void drawIdentity(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame,boolean civilOpening){
   // Same one-at-a-time site/Telegram fade used by seismic and daily summary banners.
   long now=System.currentTimeMillis(),minute=now/60000;
   if(minute!=clockMinute){clockMinute=minute;clockText=NewsBannerView.formatClock(now);}
@@ -375,6 +374,7 @@ final class TvBroadcastInfoView extends View {
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
   String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?stormHeadline(frame):frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
+  if(civilOpening)visibleTicker="DEFESA CIVIL";
   if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
   if(!severePotential.isEmpty())visibleTicker=severePotential+" · "+visibleTicker;
   if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
@@ -392,6 +392,9 @@ final class TvBroadcastInfoView extends View {
   c.restoreToCount(tickerLayer);c.restore();
  }
  private void drawHeader(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame){
+  long openingMs=civilOpeningMs();
+  boolean civilOpening=elapsed>=0&&elapsed<openingMs;
+  long messageElapsed=kind==CIVIL_ALERT?Math.max(0,elapsed-openingMs):elapsed;
   OledNewsChrome.base(c,p);
   if(kind==CIVIL_ALERT)OledNewsChrome.tab(c,p,civilNotice.level().toUpperCase(java.util.Locale.ROOT),true);
   else OledNewsChrome.tab(c,p,dailyWeatherText!=null?"BOLETIM DO TEMPO":BannerOpening.title(effects.category),true);
@@ -404,7 +407,7 @@ final class TvBroadcastInfoView extends View {
   else if(kind==WEATHER)drawWeather(c,elapsed);
   else if(kind==BRENT)drawBrent(c,elapsed);
   else if(kind==VOICE_STATUS||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)drawVoiceStatus(c,elapsed);
-  else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed);
+  else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed,messageElapsed,civilOpening,openingMs);
   else drawSatelliteNews(c,frame);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,TvEffectsController.wet(rain),TvEffectsController.storm(rain,weather));
   // Shared source / content / logo divisions in every information banner.
@@ -414,7 +417,7 @@ final class TvBroadcastInfoView extends View {
   if(kind==BRENT)BroadcastVisuals.sectionDivider(c,p,BroadcastVisuals.MARKET_DIVIDER_X);
   c.restore();
   drawRadar(c,elapsed); // One official eye in every informational strip.
-  drawIdentity(c,elapsed,frame);
+  drawIdentity(c,messageElapsed,frame,civilOpening);
  }
  private void icon(Canvas c,int index,float x,float y,float size){c.save();c.translate(x,y);c.scale(size/24,size/24);weatherIcons[index].draw(c);c.restore();}
  private void categoryIcon(Canvas c,int index,float x,float y,float size,long elapsed){
@@ -489,20 +492,33 @@ final class TvBroadcastInfoView extends View {
   p.setColor(color);
   c.drawText(text,centerX-p.measureText(text)/2f,baseline,p);
  }
- /** One low-intensity red edge sweep at entry; never flashes the warning text. */
- private void civilEdgeSweep(Canvas c,long elapsed){
-  if(!motionEnabled()||elapsed<0)return;
-  long duration=effects.full()?820:480;
-  if(elapsed>=duration)return;
-  float phase=TvEffectsController.ease(TvEffectsController.phase(elapsed,duration));
-  float head=20f+794f*phase,tail=Math.max(20f,head-(effects.full()?116f:64f));
-  p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(effects.full()?1.7f:1.1f);
-  p.setColor(Color.argb(Math.round(160*(1-phase)),255,75,96));
-  c.save();c.clipRect(19f,31f,822f,94f);
-  c.drawLine(tail,32.2f,head,32.2f,p);
-  c.drawLine(tail,92.1f,head,92.1f,p);
-  c.restore();p.setStyle(Paint.Style.FILL);
+ // Keep the introduction short and skip it for historical or reduced-motion playback.
+ long civilOpeningMs(){
+  if(kind!=CIVIL_ALERT||civilReplay||!motionEnabled())return 0;
+  return effects.full()?780:420;
  }
+
+ private void drawCivilOpening(Canvas c,long elapsed,long duration){
+  int accent=civilIsExtreme()?0xffff4f68:0xffffb95f;
+  int base=civilIsExtreme()?0xff741626:0xff654019;
+  float sweep=TvEffectsController.ease(TvEffectsController.phase(elapsed,Math.max(1,duration-110)));
+  float width=622f*sweep;
+  fill(c,190,32,622,61,base);
+  fill(c,190,32,width,3,accent);
+  fill(c,190,90,width,3,accent);
+
+  c.save();c.clipRect(190,35,812,90);
+  float head=190+760*sweep;
+  p.setShader(new LinearGradient(head-120,0,head,0,
+    new int[]{Color.TRANSPARENT,(accent&0x00ffffff)|0x55000000,Color.TRANSPARENT},
+    null,Shader.TileMode.CLAMP));
+  c.drawRect(head-120,35,head,90,p);
+  p.setShader(null);
+  c.restore();
+  civilCentered(c,civilNotice.level().toUpperCase(java.util.Locale.ROOT),
+    501,62,34,24,590,brand,Color.WHITE);
+ }
+
  private String civilLocation(){
   String area=civilNotice.area.trim();
   String capPrefix="Sedes na área CAP: ";
@@ -511,7 +527,7 @@ final class TvBroadcastInfoView extends View {
   if(!civilFromPhone)return "São Paulo – SP";
   return "Localidade não informada";
  }
- private void drawCivilAlert(Canvas c,long elapsed){
+ private void drawCivilAlert(Canvas c,long elapsed,long messageElapsed,boolean opening,long openingMs){
   String caption=civilReplay?(civilFromPhone?"REPLAY • CELULAR":"REGISTRO HISTÓRICO"):
    demo?(civilFromPhone?"TESTE • CELULAR":"TESTE • TV"):
    civilFromPhone?"CELULAR • NÃO É CAP":civilNotice.area.isEmpty()?"SÃO PAULO • CAPITAL":"CAP • OFICIAL";
@@ -519,14 +535,16 @@ final class TvBroadcastInfoView extends View {
   civilCentered(c,"DEFESA CIVIL",97f,54.7f,19.5f,16f,144f,brand,Color.WHITE);
   fill(c,28f,65.9f,138f,1.2f,0xffc52943);
   civilCentered(c,caption,97f,77.1f,11.5f,9.5f,144f,data,0xffdae2e8);
+  if(opening){
+   drawCivilOpening(c,elapsed,openingMs);
+   return;
+  }
   // The shared renderer paints the exact same Civil Defense source rule.
   // Location and two-line message use the wider newsroom column, leaving a safe
   // separation from the official animated eye at the far right.
   fitted(c,civilLocation(),190f,52f,25f,16f,0xffffb49c,brand,622f);
-  if(civilMessageScrolls&&motionEnabled())drawCivilMessageScroll(c,elapsed);
+  if(civilMessageScrolls&&motionEnabled())drawCivilMessageScroll(c,messageElapsed);
   else{c.save();c.translate(190f,56f);civilMessage.draw(c);c.restore();}
-  // The logo boundary is also shared with every other event.
-  civilEdgeSweep(c,elapsed);
  }
  // One clean scrolling line for messages that do not fit in two lines.
  // Same speed and start delay as the footer ticker; without motion the
