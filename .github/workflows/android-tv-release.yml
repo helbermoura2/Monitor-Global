@@ -70,8 +70,8 @@ jobs:
           if old.get('enabled') and new['versionCode']<=old['versionCode']:
               raise SystemExit('Incremente versionCode/versionName em main antes de publicar. A versão instalada não será sobrescrita.')
           PY
-          # CAP snapshot refreshes cannot change signed binaries. Permit only their
-          # data files to advance main; abort if any source, build or release file moves.
+          # Runtime CAP and GLM snapshots are retrieved over HTTPS by the app.
+          # Permit just those data files; source, build and release files still abort.
           check_upstream() {
             git fetch origin main
             git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
@@ -79,14 +79,14 @@ jobs:
             }
             python - <<'PY'
           import os,subprocess
-          allowed={'data/defesa-civil-sp.json','data/defesa-civil-br.json'}
+          allowed={'data/defesa-civil-sp.json','data/defesa-civil-br.json','data/goes-19-lightning.json'}
           changed=set(subprocess.check_output([
            'git','diff','--name-only',os.environ['GITHUB_SHA'],'origin/main'
           ],text=True).splitlines())
           unexpected=sorted(changed-allowed)
           if unexpected:
            raise SystemExit('Código/main alterado durante assinatura: '+', '.join(unexpected))
-          print('Mudanças upstream permitidas (CAP):',sorted(changed))
+          print('Mudanças upstream permitidas (CAP ou GLM):',sorted(changed))
           PY
           }
           check_upstream
@@ -103,7 +103,7 @@ jobs:
             check_upstream
             git rebase origin/main
             if git push origin HEAD:main; then published=true; break; fi
-            echo "::warning::Atualização CAP simultânea; revalidando upstream."
+            echo "::warning::Atualização CAP ou GLM simultânea; revalidando upstream."
           done
           if [ "$published" != true ]; then
             echo "::error::Publicação não concluída após três tentativas seguras"
