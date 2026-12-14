@@ -1,0 +1,44 @@
+name: Restore TV 1.0.208 update distribution
+on:
+  push:
+    branches: [codex/publicar-tv-10208]
+    paths: [.github/workflows/recover-tv-static-release.yml]
+permissions:
+  contents: read
+jobs:
+  deploy-static-monitor:
+    if: github.repository == 'helbermoura2/Monitor-Global'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7da9d0e08d22eb5df15bcba568a4f515187ff7a3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the signed release files and static target
+        run: |
+          jq -e '.release.enabled and .release.versionCode == 10208 and .release.versionName == "1.0.208" and .release.sha256 == "1b89e7289a9de4ce0c76e584c3bfd01786bdb4c57a7e3bad6e55c9dae151a17d"' android-tv/distribution/stable.json
+          printf '%s  %s\n' 1b89e7289a9de4ce0c76e584c3bfd01786bdb4c57a7e3bad6e55c9dae151a17d downloads/monitor-global-tv-1.0.208.apk | sha256sum --check
+          grep -Fx 'name = "monitor"' wrangler-monitor.toml
+      - name: Deploy the registered static Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4.173.1 deploy --config wrangler-monitor.toml --keep-vars
+      - name: Verify the exact URLs requested by the TV
+        run: |
+          for attempt in $(seq 1 18); do
+            if curl -fsS --max-time 15 https://monitorglobal.top/android-tv/distribution/stable.json |
+               jq -e '.release.enabled and .release.versionCode == 10208 and .release.sha256 == "1b89e7289a9de4ce0c76e584c3bfd01786bdb4c57a7e3bad6e55c9dae151a17d"' &&
+               curl -fsS --max-time 25 https://monitorglobal.top/downloads/monitor-global-tv-1.0.208.apk -o /tmp/argos-tv-10208.apk &&
+               printf '%s  %s\n' 1b89e7289a9de4ce0c76e584c3bfd01786bdb4c57a7e3bad6e55c9dae151a17d /tmp/argos-tv-10208.apk | sha256sum --check; then
+              exit 0
+            fi
+            sleep 8
+          done
+          exit 1
