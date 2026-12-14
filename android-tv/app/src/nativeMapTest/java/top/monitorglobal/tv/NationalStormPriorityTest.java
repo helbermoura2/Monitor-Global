@@ -100,6 +100,24 @@ public class NationalStormPriorityTest {
    assertTrue(scan.status.contains("catálogo de radar indisponível"));
   }
  }
+ @Test public void environmentReadsNationalModelPointsWithoutRadarAndRejectsExpiredData()throws Exception{
+  JSONObject profile=new JSONObject().put("model","ncep_gfs_seamless").put("cape",1400).put("shear850500",19);
+  JSONObject hour=new JSONObject().put("at",NOW+3600000).put("profiles",new JSONArray().put(profile));
+  JSONObject point=sample(-25.5,-49.2,95,NOW+3600000,"single").put("potential",new JSONArray().put(hour));
+  JSONObject data=root(NOW-1000,new JSONArray().put(point)).put("policy","national-meteo-v1");
+  JSONObject forecast=data.getJSONObject("forecast").put("environmentValid",1).put("validUntil",NOW+3600000);
+  try(NationalStormClient client=new NationalStormClient(null,(url,limit,deadline)->{
+   assertEquals(NationalStormClient.CATALOG,url);
+   return data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+  })){
+   assertEquals("GFS",client.environment(NOW).potential.get(0).models);
+   forecast.put("validUntil",NOW);
+   try{
+    client.environment(NOW);
+    fail("Expired model data must not populate the map");
+   }catch(java.io.IOException expected){}
+  }
+ }
  @Test public void priorityNeverStarvesOrdinaryRadarRotation()throws Exception{
   List<NationalStormClient.Pair> pairs=new ArrayList<>();
   for(int i=0;i<16;i++)pairs.add(pair(String.format(Locale.ROOT,"%02d",i),-72+i*2));

@@ -67,6 +67,15 @@ final class NationalStormClient implements AutoCloseable {
   if(urls[0]==null||urls[1]==null||urls[0].equals(urls[1]))throw new JSONException("Par de arquivos indisponível");return urls;
  }
  private String readText(String url,int limit,long deadline)throws Exception{return new String(reader.read(url,limit,deadline),StandardCharsets.UTF_8);}
+ Forecast environment(long now)throws Exception{
+  JSONObject root=new JSONObject(readText(CATALOG,200000,SystemClock.elapsedRealtime()+65000));
+  if(!"national-meteo-v1".equals(root.optString("policy")))throw new JSONException("Contrato nacional incompatível");
+  JSONObject data=root.getJSONObject("forecast");
+  Forecast forecast=forecast(root,now);
+  if(forecast.at==0||now-forecast.at>=4*3600000L||data.optLong("validUntil",0)<=now||
+    data.optInt("environmentValid",0)<=0)throw new IOException("Triagem indisponível");
+  return forecast;
+ }
  enum Phenomenon { LIGHTNING, THUNDER, VICINITY_THUNDER, HAIL }
  static final class Observation {
   final double lon,lat;

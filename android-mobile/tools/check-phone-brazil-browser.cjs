@@ -141,6 +141,14 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.match(nationalDetail,/CAPE 1700 J\/kg/);
  assert.equal(await page.evaluate(()=>window.__map.getLayer('national-monitor-potential')?.type),'fill');
  await page.locator('#national-monitor-close').click();assert.equal(await page.evaluate(()=>!!window.__map.getSource('national-weather-monitor')),false);
+ await page.locator('#layers-toggle').click();await page.locator('#supercell-triage-toggle').click();
+ await page.waitForFunction(()=>document.querySelector('#national-monitor-status').textContent.includes('1 ponto(s) favorável'));
+ assert.match(await page.locator('#national-monitor-title').innerText(),/TRIAGEM POR MODELO/);
+ assert.match(await page.locator('#national-monitor-legend').innerText(),/rotação ainda requer dados Doppler/);
+ const triageDetail=await page.locator('#national-monitor-detail').innerText();
+ assert.match(triageDetail,/CAPE 1700 J\/kg/);
+ assert.doesNotMatch(triageDetail,/granizo|pares de radar/i);
+ await page.locator('#national-monitor-close').click();
  // Regression: alpha compositing over a deliberately light basemap, camera alignment and fixed controls.
  const national=await page.evaluate(()=>{
   const m=window.__map;m.jumpTo({center:[-53,-15],zoom:2.65});
