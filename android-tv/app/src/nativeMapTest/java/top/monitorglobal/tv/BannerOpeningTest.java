@@ -37,6 +37,23 @@ public class BannerOpeningTest {
   assertEquals("TSUNAMI",BannerOpening.title(TvEffectsController.EffectsCategory.TSUNAMI));
   assertEquals("COTAÇÕES",BannerOpening.title(TvEffectsController.EffectsCategory.MARKET));
  }
+ @Test public void fullOpeningTitleIsCenteredOnTheTvCanvas(){
+  BannerOpening opening=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.CIVIL,false),
+    15000,"ALERTA SEVERO","AO VIVO");
+  Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
+  try{
+   opening.draw(new Canvas(image),1400,126);
+   int left=960,right=-1;
+   for(int y=36;y<90;y++)for(int x=100;x<800;x++){
+    int pixel=image.getPixel(x,y);
+    if(Color.red(pixel)>220&&Color.green(pixel)>220&&Color.blue(pixel)>220){
+     left=Math.min(left,x);right=Math.max(right,x);
+    }
+   }
+   assertTrue("Opening title rendered",right>left);
+   assertEquals(480f,(left+right)/2f,3f);
+  }finally{opening.stop();image.recycle();}
+ }
  @Test public void openerNeverDrawsTheDataUnderItAndWipeHasDisjointPixels(){
   class Data extends View {int draws;final Paint p=new Paint();Data(){super(c);}protected void onDraw(Canvas canvas){draws++;canvas.drawColor(Color.MAGENTA);}}
   TvEffectsController effects=new TvEffectsController(c,TvEffectsController.EffectsCategory.RAIN,false);

@@ -24,19 +24,21 @@ final class OfficialArgosLogo {
  private static final float X=830f,Y=31f,W=95f,H=62f;
  private static final float ART_W=664f,ART_H=430f;
  private static final float CX=332f,CY=215f;
- private static volatile Bitmap base,still;
+ private static volatile Bitmap base,still,trail;
  private static final Object LOCK=new Object();
  private static final ThreadLocal<Paint> BRUSH=ThreadLocal.withInitial(()->new Paint(Paint.ANTI_ALIAS_FLAG));
+ private static final Path OPEN_EYE=eye(1f,new Path());
  private static final ThreadLocal<Path> EYE=ThreadLocal.withInitial(Path::new);
  private static final RectF DESTINATION=new RectF(X,Y,X+W,Y+H);
  private static final android.graphics.Typeface INSCRIPTION=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL);
  private OfficialArgosLogo(){}
 
  static void prepare(Context c){
-  if(base!=null&&still!=null)return;
+  if(base!=null&&still!=null&&trail!=null)return;
   synchronized(LOCK){
    if(base==null)base=read(c,"argos-official-logo-base.b64");
    if(still==null)still=read(c,"argos-official-logo.b64");
+   if(trail==null)trail=RadarLogoView.prepareTrail();
   }
  }
  private static Bitmap read(Context context,String name){
@@ -62,26 +64,27 @@ final class OfficialArgosLogo {
   c.save();c.clipRect(X,Y,X+W,Y+H);
   c.drawBitmap(artwork,null,DESTINATION,p);
   c.save();c.translate(X,Y);c.scale(W/ART_W,H/ART_H);
-  Path eye=EYE.get();
-  eye.reset();
-  eye.moveTo(59,CY);eye.quadTo(CX,-51,605,CY);eye.quadTo(CX,481,59,CY);eye.close();
   p.setColor(Color.BLACK);p.setStyle(Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(13f);
-  c.drawPath(eye,p);
-  eye.reset();
+  c.drawPath(OPEN_EYE,p);
   float open=eyeOpenness(elapsed,animate);
-  eye.moveTo(59,CY);eye.quadTo(CX,CY-266*open,605,CY);
-  eye.quadTo(CX,CY+266*open,59,CY);eye.close();
+  Path eye=open==1f?OPEN_EYE:eye(open,EYE.get());
   c.save();c.clipPath(eye);
   c.clipRect(0,84,ART_W,ART_H-84);
   c.translate(CX,CY);c.scale(3.74f,3.74f);c.translate(-64,-64);
   float sweep=animate?Math.floorMod(elapsed,BroadcastVisuals.RADAR_PERIOD_MS)*360f/BroadcastVisuals.RADAR_PERIOD_MS:225f;
-  RadarLogoView.drawRadar(c,p,sweep);
+  RadarLogoView.drawRadar(c,p,sweep,trail);
   c.restore();
   p.setColor(0xffc4a16a);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(7f);
   c.drawPath(eye,p);
   c.restore();
   drawInscriptions(c,p);
   c.restore();
+ }
+ private static Path eye(float open,Path path){
+  path.rewind();
+  path.moveTo(59,CY);path.quadTo(CX,CY-266*open,605,CY);
+  path.quadTo(CX,CY+266*open,59,CY);path.close();
+  return path;
  }
  private static void drawInscriptions(Canvas c,Paint p){
   // The faithful 664px official image is 95px wide on TV. Repaint its

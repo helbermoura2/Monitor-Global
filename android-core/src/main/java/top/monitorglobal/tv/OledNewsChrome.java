@@ -167,7 +167,7 @@ final class OledNewsChrome {
   if(opacity<=0)return;
   // Paint just one address over the grey plate already drawn by base().
   // A fade-through-blank guarantees both labels are never present together.
-  int layer=c.saveLayerAlpha(BRAND_PLATE_LEFT,FOOTER_GREY_TOP,RIGHT,126,opacity);
+  int layer=c.save();
   c.clipRect(BRAND_PLATE_LEFT+2,FOOTER_GREY_TOP,RIGHT-2,126);
   // Center the single visible address optically, not against the left box edge.
   String address=footerText(elapsed);
@@ -176,10 +176,11 @@ final class OledNewsChrome {
   p.setTextSize(size);
   while(size>9.5f&&p.measureText(address)>available){size-=.5f;p.setTextSize(size);}
   p.setColor(INK);p.setStyle(Paint.Style.FILL);
-  Paint.FontMetrics metrics=p.getFontMetrics();
+  p.setAlpha(opacity);
   float centerY=(FOOTER_GREY_TOP+126f)/2f;
-  float baseline=centerY-(metrics.ascent+metrics.descent)/2f;
+  float baseline=centerY-(p.ascent()+p.descent())/2f;
   c.drawText(address,(BRAND_PLATE_LEFT+RIGHT-p.measureText(address))/2f,baseline,p);
+  p.setAlpha(255);
   c.restoreToCount(layer);
  }
 }

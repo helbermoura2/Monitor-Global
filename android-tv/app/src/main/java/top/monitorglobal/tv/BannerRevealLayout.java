@@ -12,6 +12,7 @@ final class BannerRevealLayout extends FrameLayout {
    TvBroadcastInfoView info=(TvBroadcastInfoView)row;
    opening=new BannerOpening(policy,duration,info.bannerHeadline(),info.bannerStatus());
   }else opening=new BannerOpening(policy,duration);
+  if(opening.visible(0))opening.prepare();
  exiting=false;sceneStarted=false;}
  long openingLead(){return opening!=null&&opening.visible(0)?opening.transitionStart():0;}
  void startPresentation(long when){
