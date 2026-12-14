@@ -25,7 +25,7 @@ public class BannerOpeningTest {
   BannerRevealLayout host=new BannerRevealLayout(context);host.addView(row,new FrameLayout.LayoutParams(-1,-1));host.configure(policy(row),20000);host.reveal(1);
   host.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));host.layout(0,0,960,h);
   long when=SystemClock.uptimeMillis()-elapsed;host.startPresentation(when);
-  if(row instanceof NewsBannerView)((NewsBannerView)row).startPresentation(when,true);else if(row instanceof BrazilNationalBannerView)((BrazilNationalBannerView)row).startPresentation(when,true);else ((TvBroadcastInfoView)row).startPresentation(when,true);
+  if(row instanceof NewsBannerView)((NewsBannerView)row).startPresentation(when,true);else if(row instanceof BrazilNationalBannerView)((BrazilNationalBannerView)row).startPresentation(when,true);else ((TvBroadcastInfoView)row).startPresentation(when+host.openingLead(),true);
   Bitmap b=Bitmap.createBitmap(960,h,Bitmap.Config.ARGB_8888);host.draw(new Canvas(b));host.removeAllViews();return b;
  }
  @Test public void allRequestedHeadlinesAreExplicit(){
@@ -45,10 +45,10 @@ public class BannerOpeningTest {
   Bitmap b=Bitmap.createBitmap(960,h,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(b);
   try{
    host.startPresentation(SystemClock.uptimeMillis()-1200);host.draw(canvas);assertEquals("no normal banner is rendered beneath the opening",0,data.draws);
-   host.startPresentation(SystemClock.uptimeMillis()-1975);b.eraseColor(Color.TRANSPARENT);host.draw(canvas);assertEquals(1,data.draws);
+   host.startPresentation(SystemClock.uptimeMillis()-2975);b.eraseColor(Color.TRANSPARENT);host.draw(canvas);assertEquals(1,data.draws);
    assertEquals("left of wipe is ONLY data",Color.MAGENTA,b.getPixel(100,Banner.insetDp(c)+60));
    assertNotEquals("right of wipe is ONLY opening",Color.MAGENTA,b.getPixel(800,Banner.insetDp(c)+60));
-   host.startPresentation(SystemClock.uptimeMillis()-2300);b.eraseColor(Color.TRANSPARENT);host.draw(canvas);assertEquals(Color.MAGENTA,b.getPixel(800,Banner.insetDp(c)+60));
+   host.startPresentation(SystemClock.uptimeMillis()-3350);b.eraseColor(Color.TRANSPARENT);host.draw(canvas);assertEquals(Color.MAGENTA,b.getPixel(800,Banner.insetDp(c)+60));
   }finally{b.recycle();}
  }
  @Test public void weatherIconMovesAfterTheOpeningAndSettlesInItsSlot(){
@@ -56,7 +56,7 @@ public class BannerOpeningTest {
    "28°C","Nublado","Vento 11 km/h","Umidade 60%","Modelo horário",
    System.currentTimeMillis()+600000,false,"28°C","29°C","60%","11 km/h","19 km/h","Cloudy");
   TvBroadcastInfoView row=TvBroadcastInfoView.weather(c,null,weather,false);
-  Bitmap moving=scene(c,row,2750), settled=scene(c,row,3400), later=scene(c,row,4000);
+  Bitmap moving=scene(c,row,3750), settled=scene(c,row,4400), later=scene(c,row,5000);
   try{
    int changes=0;
    for(int y=row.mapSpace+35;y<row.mapSpace+76;y++)for(int x=246;x<285;x++){

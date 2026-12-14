@@ -7,12 +7,17 @@ final class BannerRevealLayout extends FrameLayout {
  private TvEffectsController effects;private boolean exiting,sceneStarted;
  private long sceneStart;private BannerOpening opening;
  void configure(TvEffectsController policy){configure(policy,Long.MAX_VALUE);}
- void configure(TvEffectsController policy,long duration){effects=policy;opening=new BannerOpening(policy,duration);exiting=false;sceneStarted=false;}
+ void configure(TvEffectsController policy,long duration){effects=policy;View row=getChildAt(0);
+  if(row instanceof TvBroadcastInfoView){
+   TvBroadcastInfoView info=(TvBroadcastInfoView)row;
+   opening=new BannerOpening(policy,duration,info.bannerHeadline(),info.bannerStatus());
+  }else opening=new BannerOpening(policy,duration);
+ exiting=false;sceneStarted=false;}
  long openingLead(){return opening!=null&&opening.visible(0)?opening.transitionStart():0;}
  void startPresentation(long when){
   sceneStart=when;sceneStarted=true;
   if(getChildAt(0) instanceof TvBroadcastInfoView){
-   long openingMs=opening!=null&&opening.visible(0)?opening.duration():0;
+   long openingMs=opening!=null&&opening.visible(0)?opening.duration()-opening.transitionStart():0;
    ((TvBroadcastInfoView)getChildAt(0)).iconOpeningDelay(openingMs);
   }
   invalidate();
@@ -65,7 +70,7 @@ final class BannerRevealLayout extends FrameLayout {
     opening.draw(canvas,elapsed,bodyHeight());canvas.restoreToCount(layer);
    }else opening.draw(canvas,elapsed,bodyHeight());
    canvas.restoreToCount(intro);
-   if(seam>0&&seam<getWidth()&&effects.full()&&effects.category==TvEffectsController.EffectsCategory.GLOBAL_M6){
+   if(seam>0&&seam<getWidth()&&effects.full()){
     float height=getHeight()-getPaddingTop()-getPaddingBottom();
     float top=getPaddingTop()+(Prefs.get(getContext()).getBoolean("themeTop",false)?0:mapInset())*height/totalHeight();
     float scale=height/totalHeight();

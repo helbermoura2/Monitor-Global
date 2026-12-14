@@ -27,7 +27,7 @@ final class TvEffectsController {
   category=type;replay=historical;demonstration=demo;requested=selected(c);
  }
  void disableOpening(){openingAllowed=false;}
- boolean openingAllowed(){return openingAllowed&&animated()&&category!=EffectsCategory.VOICE&&category!=EffectsCategory.CIVIL;}
+ boolean openingAllowed(){return openingAllowed&&animated();}
  static EffectsMode selected(Context c){
   try{return EffectsMode.valueOf(Prefs.get(c).getString(PREF_MODE,"FULL"));}
   catch(IllegalArgumentException e){return EffectsMode.FULL;}
