@@ -21,7 +21,7 @@ class UnifiedChrome(unittest.TestCase):
         self.assertIn("BroadcastVisuals.radar(c,paint,elapsed,motionEnabled())", quake)
         self.assertIn("BroadcastVisuals.radar(c,p,elapsed,motionEnabled())", other)
         self.assertIn("BroadcastVisuals.tickerOffset(elapsed,length,motionEnabled())", quake)
-        # Civil Defense holds its ticker still for 3.5 s before normal scrolling.
+        # Civil Defense holds its ticker still for 3.5 s after the introduction.
         # Weather/satellite tickers may use a faster dedicated rate; all other banners keep the shared default.
         self.assertIn("BroadcastVisuals.tickerOffset(tickerTime,length,motionEnabled(),tickerSpeed)", other)
         self.assertIn("(kind==SATELLITE||frame!=null&&(kind==WEATHER||kind==RAIN))?65f:BroadcastVisuals.TICKER_PX_PER_SECOND", other)
@@ -33,7 +33,8 @@ class UnifiedChrome(unittest.TestCase):
         self.assertIn("RadarLogoView.drawArtwork(c,logo,sweep,open,false)",source("OledNewsChrome.java"))
         self.assertIn("RADAR_PERIOD_MS=7200L", shared)
         self.assertIn("postInvalidateOnAnimation()", other)
-        self.assertIn("private void drawIdentity(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame)", other)
+        self.assertIn("private void drawIdentity(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame,boolean civilOpening)", other)
+        self.assertIn("drawIdentity(c,messageElapsed,frame,civilOpening)", other)
         self.assertIn("BannerTimeline.page(elapsed,2)", other)
 
     def test_all_regional_notice_routes_use_the_original_seismic_banner(self):

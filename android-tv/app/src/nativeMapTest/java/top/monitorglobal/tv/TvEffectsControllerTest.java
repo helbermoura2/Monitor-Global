@@ -68,16 +68,18 @@ public class TvEffectsControllerTest {
    Bitmap image=Bitmap.createBitmap(960,height,Bitmap.Config.ARGB_8888);try{host.draw(new Canvas(image));int footerY=130+(top?0:v.mapSpace);assertTrue("Brazil footer remains visible while the host moves",Color.alpha(image.getPixel(400,footerY))>100);export(image,"BRAZIL-host-"+mode+"-"+model+"-"+top);}finally{image.recycle();}
   }
  }
- @Test public void civilFullScreenRespectsAllMotionModes(){
+ @Test public void civilStripOpeningRespectsMotionSettingsAndReplay(){
+  long now=System.currentTimeMillis();
+  DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("fixture","Defesa Civil","Mensagem de teste.",
+    "Extreme",now,now+20000);
   TvEffectsController.select(c,TvEffectsController.EffectsMode.FULL);
-  assertTrue(CivilScreenEffect.eligible(c));
-  assertEquals(CivilScreenEffect.FULL_MS,new CivilScreenEffect(c,false,true).duration());
-  assertEquals(CivilScreenEffect.FULL_MS,new CivilScreenEffect(c,true,false).duration());
+  TvBroadcastInfoView full=TvBroadcastInfoView.civilAlert(c,notice);
+  assertEquals(780,full.civilOpeningMs());
+  assertEquals(0,TvBroadcastInfoView.civilAlert(c,notice,false,true).civilOpeningMs());
   TvEffectsController.select(c,TvEffectsController.EffectsMode.SOFT);
-  assertTrue(CivilScreenEffect.eligible(c));
-  assertEquals(CivilScreenEffect.SOFT_MS,new CivilScreenEffect(c,false,false).duration());
+  assertEquals(420,TvBroadcastInfoView.civilAlert(c,notice).civilOpeningMs());
   TvEffectsController.select(c,TvEffectsController.EffectsMode.OFF);
-  assertFalse(CivilScreenEffect.eligible(c));
+  assertEquals(0,TvBroadcastInfoView.civilAlert(c,notice).civilOpeningMs());
  }
  @Test public void noFabricatedWeatherAndNoNewPriceCounters(){
   assertFalse(TvEffectsController.wet(null));assertFalse(TvEffectsController.storm(null,null));
