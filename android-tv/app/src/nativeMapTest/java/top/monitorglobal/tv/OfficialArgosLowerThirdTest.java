@@ -50,12 +50,11 @@ public class OfficialArgosLowerThirdTest {
    "29°C","Parcialmente nublado","18 km/h","48%",
    "Modelo horário",System.currentTimeMillis()+600000,false,
    "29°C","28°C","48%","18 km/h","27 km/h","PartlyCloudy");
+  TvEffectsController.select(c,TvEffectsController.EffectsMode.OFF);
   TvBroadcastInfoView weather=TvBroadcastInfoView.weather(c,null,summary,false);
   BrentQuote oil=new BrentQuote(78.45,77.5,.95,1.22,System.currentTimeMillis()-60000,"Yahoo Finance");
   DollarQuote usd=new DollarQuote(5.35,.04,.76,System.currentTimeMillis()-60000,"Yahoo Finance");
   TvBroadcastInfoView market=TvBroadcastInfoView.market(c,oil,usd,false);
-  java.lang.reflect.Field animation=TvBroadcastInfoView.class.getDeclaredField("animate");
-  animation.setAccessible(true);animation.setBoolean(market,false);animation.setBoolean(weather,false);
   Bitmap a=render(weather,1000),b=render(market,1000);
   try{
    assertEquals(35f,BroadcastVisuals.BRAND_RIGHT_INSET,0.001f);
@@ -93,7 +92,11 @@ public class OfficialArgosLowerThirdTest {
   java.lang.reflect.Method draw=TvBroadcastInfoView.class.getDeclaredMethod("drawOfficialMarketLogo",Canvas.class,long.class);draw.setAccessible(true);
   Bitmap a=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888),b=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
   try{
-   draw.invoke(view,new Canvas(a),1000L);draw.invoke(view,new Canvas(b),2800L);
+   long phase=android.os.SystemClock.uptimeMillis()%396000;
+   org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(397000-phase));
+   draw.invoke(view,new Canvas(a),1000L);
+   org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1800));
+   draw.invoke(view,new Canvas(b),2800L);
    int changed=0;
    for(int y=48;y<78;y++)for(int x=857;x<899;x++)if(a.getPixel(x,y)!=b.getPixel(x,y))changed++;
    assertTrue("radar pointer must advance between frames",changed>10);
