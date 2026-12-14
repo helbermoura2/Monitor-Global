@@ -20,8 +20,8 @@ public class RegionalCappiTest {
  @Test public void findsRecentCappiFromDifferentOperatorsInTheAlertArea()throws Exception{
   JSONArray features=new JSONArray()
    .put(item("sdcsc","ararangua","2026-12-14T04:10:00Z","202612140410",new double[]{-52,-31,-50,-29}))
-   .put(item("decea","cangucu","2026-12-14T03:50:00Z","202612140350",new double[]{-55,-34,-50,-29}))
-   .put(item("decea","cangucu","2026-12-14T03:20:00Z","202612140320",new double[]{-55,-34,-50,-29}))
+   .put(item("decea","cangucu","2026-12-14T03:30:00Z","202612140330",new double[]{-55,-34,-50,-29}))
+   .put(item("decea","cangucu","2026-12-14T03:10:00Z","202612140310",new double[]{-55,-34,-50,-29}))
    .put(item("decea","gama","2026-12-14T04:15:00Z","202612140415",new double[]{-50,-18,-45,-13}))
    .put(item("decea","cangucu","2026-12-14T04:19:00Z","202612140415",new double[]{-55,-34,-50,-29}));
   String json=new JSONObject().put("type","FeatureCollection").put("features",features).toString();
