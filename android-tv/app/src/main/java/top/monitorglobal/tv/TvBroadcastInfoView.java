@@ -495,13 +495,14 @@ final class TvBroadcastInfoView extends View {
  // Keep the introduction short and skip it for historical or reduced-motion playback.
  long civilOpeningMs(){
   if(kind!=CIVIL_ALERT||civilReplay||!motionEnabled())return 0;
-  return effects.full()?780:420;
+  return effects.entranceMs()+(effects.full()?1000:750);
  }
 
  private void drawCivilOpening(Canvas c,long elapsed,long duration){
   int accent=civilIsExtreme()?0xffff4f68:0xffffb95f;
   int base=civilIsExtreme()?0xff741626:0xff654019;
-  float sweep=TvEffectsController.ease(TvEffectsController.phase(elapsed,Math.max(1,duration-110)));
+  long visibleElapsed=Math.max(0,elapsed-effects.entranceMs());
+  float sweep=TvEffectsController.ease(TvEffectsController.phase(visibleElapsed,duration-effects.entranceMs()));
   float width=622f*sweep;
   fill(c,190,32,622,61,base);
   fill(c,190,32,width,3,accent);
@@ -516,7 +517,7 @@ final class TvBroadcastInfoView extends View {
   p.setShader(null);
   c.restore();
   civilCentered(c,civilNotice.level().toUpperCase(java.util.Locale.ROOT),
-    501,62,34,24,590,brand,Color.WHITE);
+    501,62,38,26,590,brand,Color.WHITE);
  }
 
  private String civilLocation(){
@@ -671,7 +672,12 @@ final class TvBroadcastInfoView extends View {
    label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
   }else if(radar&&kind==CIVIL_ALERT){
-   label(c,displayed.isRainViewer()?"RADAR REGIONAL · RainViewer":"INPE · CAPPI 3 km · refletividade dBZ",8,232,9,0xffd3d7da,data,184);
+   if(displayed.isRainViewer()){
+    label(c,"RADAR REGIONAL · RainViewer",8,232,9,0xffd3d7da,data,184);
+   }else{
+    label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL · CINZA: SEM DADO":"REFLETIVIDADE · dBZ",8,217,8,Color.WHITE,data,184);
+    label(c,"INPE · CAPPI 3 km · grade de 1 km",8,232,9,0xffd3d7da,data,184);
+   }
   }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
    label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);

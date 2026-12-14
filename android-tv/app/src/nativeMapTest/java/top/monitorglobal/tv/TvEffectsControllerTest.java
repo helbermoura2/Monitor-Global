@@ -74,10 +74,10 @@ public class TvEffectsControllerTest {
     "Extreme",now,now+20000);
   TvEffectsController.select(c,TvEffectsController.EffectsMode.FULL);
   TvBroadcastInfoView full=TvBroadcastInfoView.civilAlert(c,notice);
-  assertEquals(780,full.civilOpeningMs());
+  assertEquals(1520,full.civilOpeningMs());
   assertEquals(0,TvBroadcastInfoView.civilAlert(c,notice,false,true).civilOpeningMs());
   TvEffectsController.select(c,TvEffectsController.EffectsMode.SOFT);
-  assertEquals(420,TvBroadcastInfoView.civilAlert(c,notice).civilOpeningMs());
+  assertEquals(970,TvBroadcastInfoView.civilAlert(c,notice).civilOpeningMs());
   TvEffectsController.select(c,TvEffectsController.EffectsMode.OFF);
   assertEquals(0,TvBroadcastInfoView.civilAlert(c,notice).civilOpeningMs());
  }

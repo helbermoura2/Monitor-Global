@@ -32,9 +32,10 @@ public class RegionalCappiTest {
  }
 
  @Test public void coverageUsesActualCellsAndRejectsHolesInTheAlertArea(){
-  assertTrue(RadarMapClient.regionalCoverage(PORTO_ALEGRE,(lat,lon)->0));
-  assertFalse(RadarMapClient.regionalCoverage(PORTO_ALEGRE,(lat,lon)->lon>-51?25:Float.NaN));
-  assertFalse(RadarMapClient.regionalCoverage(PORTO_ALEGRE,(lat,lon)->lon==-51&&lat==-30?25:Float.NaN));
+  assertEquals(25,RadarMapClient.regionalCoverage(PORTO_ALEGRE,(lat,lon)->0));
+  assertEquals(0,RadarMapClient.regionalCoverage(PORTO_ALEGRE,(lat,lon)->lon>-51?25:Float.NaN));
+  assertEquals(1,RadarMapClient.regionalCoverage(PORTO_ALEGRE,(lat,lon)->lon==-51&&lat==-30?25:Float.NaN));
+  assertEquals(15,RadarMapClient.regionalCoverage(PORTO_ALEGRE,(lat,lon)->lon>=-51?25:Float.NaN));
  }
 
  private static JSONObject item(String owner,String radar,String time,String stamp,double[] bounds)throws Exception{
