@@ -82,14 +82,20 @@ public class TvBroadcastInfoViewTest {
   DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("fixture","Defesa Civil",
     "Mensagem oficial de teste para o aviso.", "Extreme",now,now+60000);
   TvBroadcastInfoView view=TvBroadcastInfoView.civilAlert(c,notice);
-  Bitmap intro=render(view,"civil-opening",500);
-  Bitmap message=render(view,"civil-opening-message",1200);
+  Bitmap intro=render(view,"civil-opening",1050);
+  Bitmap message=render(view,"civil-opening-message",1800);
   try{
    assertEquals(126,intro.getHeight());
    assertTrue("The introduction colors the alert text column",
      Color.red(intro.getPixel(790,42))>Color.red(message.getPixel(790,42))+40);
    assertEquals("The introduction does not color the logo column",
      message.getPixel(930,42),intro.getPixel(930,42));
+   try(FileOutputStream out=new FileOutputStream("/tmp/monitor-tv-banner-civil-opening.png")){
+    assertTrue(intro.compress(Bitmap.CompressFormat.PNG,100,out));
+   }
+   try(FileOutputStream out=new FileOutputStream("/tmp/monitor-tv-banner-civil-message.png")){
+    assertTrue(message.compress(Bitmap.CompressFormat.PNG,100,out));
+   }
   }finally{intro.recycle();message.recycle();}
  }
  @Test public void officialCivilNoticeRendersInTheStandardStrip()throws Exception{
@@ -97,7 +103,7 @@ public class TvBroadcastInfoViewTest {
   String message="Mensagem fictícia para teste de renderização. Zona Central e Leste de São Paulo.";
   DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("fixture","Defesa Civil Estadual de São Paulo",message,"Severe",now,now+60000);
   TvBroadcastInfoView view=TvBroadcastInfoView.civilAlert(c,notice);
-  Bitmap b=render(view,"civil-alert");
+  Bitmap b=render(view,"civil-alert",1800);
   try{
    assertEquals(126,b.getHeight());
    assertTrue(view.getContentDescription().toString().contains(message));
