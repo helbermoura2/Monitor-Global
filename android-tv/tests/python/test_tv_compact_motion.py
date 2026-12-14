@@ -61,7 +61,7 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn('"INFRAVERMELHO · "+displayed.scope.name', info)
         self.assertIn('CAPPI recente indisponível', info)
         self.assertIn('satellite.prepare(true)', source("RainMonitor.java"))
-        self.assertIn('radar.regional(geography,HOURLY_CAPPI,System.currentTimeMillis(),RADAR_BUDGET)', satellite)
+        self.assertIn('radar.hourly(geography,HOURLY_CAPPI,System.currentTimeMillis(),RADAR_BUDGET)', satellite)
         self.assertIn("NÃO É RADAR DE CHUVA", info)
         self.assertIn("WeatherSatelliteSequence.displayFrame", info)
         self.assertIn("radar.latestWithin(now,RADAR_BUDGET)", satellite)

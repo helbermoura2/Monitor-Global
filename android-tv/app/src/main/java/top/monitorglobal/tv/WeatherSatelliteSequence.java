@@ -15,7 +15,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
    WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
    return new Loader(){
     public WeatherSatelliteClient.Frame load()throws Exception{
-     return radar.regional(geography,HOURLY_CAPPI,System.currentTimeMillis(),RADAR_BUDGET);
+     return radar.hourly(geography,HOURLY_CAPPI,System.currentTimeMillis(),RADAR_BUDGET);
     }
     public void close(){radar.close();geography.close();}
    };

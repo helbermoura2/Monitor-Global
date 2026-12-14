@@ -653,7 +653,7 @@ final class TvBroadcastInfoView extends View {
    label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
   }else if(radar){
    for(int i=0;i<RadarIntensity.count();i++){float x=9+i*26;fill(c,x,206,25,5,RadarIntensity.color(i)|0xff000000);label(c,RadarIntensity.label(i).split("–")[0],x,220,9,Color.WHITE,data,25);}
-   label(c,"INPE/DECEA · dBZ · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
+   label(c,kind==WEATHER?"INPE · cinza: sem valor válido":"INPE/DECEA · dBZ · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
   }else if(displayed!=null){
    if(displayed.legend!=null&&!displayed.legend.isRecycled()){
     p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setAlpha(255);p.setFilterBitmap(true);

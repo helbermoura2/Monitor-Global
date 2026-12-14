@@ -112,6 +112,15 @@ final class RadarMapClient implements AutoCloseable {
  }
 
  WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget)throws Exception{
+  return regional(geography,scope,now,budget,true);
+ }
+
+ WeatherSatelliteClient.Frame hourly(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget)throws Exception{
+  // Display a valid CAPPI scan even when the local crop contains no measurable echoes.
+  return regional(geography,scope,now,budget,false);
+ }
+
+ private WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget,boolean requireLocalReturns)throws Exception{
   long deadline=SystemClock.elapsedRealtime()+budget;
   String period=URLEncoder.encode(Instant.ofEpochMilli(now-REGIONAL_MAX_AGE)+"/"+Instant.ofEpochMilli(now),"UTF-8");
   String box=String.format(Locale.ROOT,"%.5f,%.5f,%.5f,%.5f",scope.west,scope.south,scope.east,scope.north);
@@ -124,7 +133,7 @@ final class RadarMapClient implements AutoCloseable {
    try{
     RadarCappi grid=RadarCappi.decode(read(item.href,12*1024*1024,deadline));
     int coverage=regionalCoverage(scope,grid::sample);
-    if(coverage<10||SystemClock.elapsedRealtime()>=deadline)continue;
+    if(requireLocalReturns&&coverage<10||SystemClock.elapsedRealtime()>=deadline)continue;
     android.graphics.Bitmap image=RadarMapRender.render(geography,scope,grid::sample);
     if(SystemClock.elapsedRealtime()>=deadline){
      image.recycle();
