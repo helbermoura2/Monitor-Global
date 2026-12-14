@@ -50,9 +50,12 @@ final class NationalStormClient implements AutoCloseable {
  }
  static Pair choose(List<Pair> pairs,String cursor){if(pairs.isEmpty())return null;for(Pair p:pairs)if(p.key().compareTo(cursor)>0)return p;return pairs.get(0);}
  static String allowedAsset(String address,Pair p,long at){
+  return allowedAsset(address,p.owner,p.radar,at);
+ }
+ static String allowedAsset(String address,String owner,String radar,long at){
   try{URI u=URI.create(address);String stamp=DateTimeFormatter.ofPattern("uuuuMMddHHmm",Locale.ROOT).withZone(ZoneOffset.UTC).format(Instant.ofEpochMilli(at));
-   if(!token(p.owner)||!token(p.radar)||!"https".equals(u.getScheme())||!"data.inpe.br".equals(u.getHost())||u.getUserInfo()!=null||u.getPort()!=-1||u.getQuery()!=null||u.getFragment()!=null)return null;
-   String path="/bdc/data/br-weather-radar-cappi/"+p.owner+"/"+p.radar+"/cappi/cappi3km_nc/"+stamp.substring(0,4)+"/"+stamp.substring(4,6)+"/cappi3km_"+stamp+".nc";
+   if(!token(owner)||!token(radar)||!"https".equals(u.getScheme())||!"data.inpe.br".equals(u.getHost())||u.getUserInfo()!=null||u.getPort()!=-1||u.getQuery()!=null||u.getFragment()!=null)return null;
+   String path="/bdc/data/br-weather-radar-cappi/"+owner+"/"+radar+"/cappi/cappi3km_nc/"+stamp.substring(0,4)+"/"+stamp.substring(4,6)+"/cappi3km_"+stamp+".nc";
    return path.equals(u.getRawPath())?address:null;
   }catch(RuntimeException e){return null;}
  }

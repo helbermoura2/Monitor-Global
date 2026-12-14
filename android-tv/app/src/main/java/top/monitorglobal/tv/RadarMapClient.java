@@ -67,6 +67,76 @@ final class RadarMapClient implements AutoCloseable {
     u.getRawPath().matches("/bdc/data/br-weather-radar-cappi/decea/"+radar+"/cappi/cappi3km_nc/[0-9]{4}/[0-9]{2}/cappi3km_[0-9]{12}\\.nc");
   }catch(RuntimeException e){return false;}
  }
+ private static final long REGIONAL_MAX_AGE=45*60000L;
+ static final class RegionalItem {
+  final String owner,radar,href;
+  final long at;
+  RegionalItem(String owner,String radar,String href,long at){
+   this.owner=owner;this.radar=radar;this.href=href;this.at=at;
+  }
+ }
+
+ static List<RegionalItem> regionalItems(String json,InfraredPlan.Scope scope,long now)throws JSONException{
+  JSONObject response=new JSONObject(json);
+  if(!"FeatureCollection".equals(response.optString("type")))throw new JSONException("Catálogo inválido");
+  JSONArray features=response.getJSONArray("features");
+  List<RegionalItem> result=new ArrayList<>();
+  for(int i=0;i<Math.min(60,features.length());i++)try{
+   JSONObject item=features.getJSONObject(i),properties=item.getJSONObject("properties");
+   if(!COLLECTION.equals(item.optString("collection")))continue;
+   JSONArray bounds=item.getJSONArray("bbox");
+   if(bounds.length()!=4)continue;
+   double lon=(scope.west+scope.east)/2,lat=(scope.south+scope.north)/2;
+   if(!(bounds.getDouble(0)<=lon&&lon<=bounds.getDouble(2)&&
+        bounds.getDouble(1)<=lat&&lat<=bounds.getDouble(3)))continue;
+   long at=Instant.parse(properties.getString("datetime")).toEpochMilli();
+   if(at<=0||at>now||now-at>REGIONAL_MAX_AGE)continue;
+   String owner=properties.getString("owner"),radar=properties.getString("radar");
+   String href=item.getJSONObject("assets").getJSONObject("cappi3km").getString("href");
+   if(NationalStormClient.allowedAsset(href,owner,radar,at)!=null)result.add(new RegionalItem(owner,radar,href,at));
+  }catch(RuntimeException|JSONException unsupported){}
+  result.sort(Comparator.comparingLong((RegionalItem item)->item.at).reversed());
+  return result;
+ }
+
+ static boolean regionalCoverage(InfraredPlan.Scope scope,RadarMapRender.Sampler sampler){
+  double latitude=(scope.south+scope.north)/2,longitude=(scope.west+scope.east)/2;
+  if(!Float.isFinite(sampler.sample(latitude,longitude)))return false;
+  int present=0;
+  for(int row=1;row<=5;row++)for(int column=1;column<=5;column++){
+   double lat=scope.south+(scope.north-scope.south)*row/6;
+   double lon=scope.west+(scope.east-scope.west)*column/6;
+   if(Float.isFinite(sampler.sample(lat,lon)))present++;
+  }
+  return present>=18;
+ }
+
+ WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget)throws Exception{
+  long deadline=SystemClock.elapsedRealtime()+budget;
+  String period=URLEncoder.encode(Instant.ofEpochMilli(now-REGIONAL_MAX_AGE)+"/"+Instant.ofEpochMilli(now),"UTF-8");
+  String box=String.format(Locale.ROOT,"%.5f,%.5f,%.5f,%.5f",scope.west,scope.south,scope.east,scope.north);
+  String url=ROOT+"?collections="+COLLECTION+"&bbox="+box+"&datetime="+period+"&limit=60";
+  List<RegionalItem> items=regionalItems(new String(read(url,2*1024*1024,deadline),StandardCharsets.UTF_8),scope,now);
+  Set<String> tried=new HashSet<>();
+  for(RegionalItem item:items){
+   if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline||tried.size()>=3)break;
+   if(!tried.add(item.href))continue;
+   try{
+    RadarCappi grid=RadarCappi.decode(read(item.href,12*1024*1024,deadline));
+    if(!regionalCoverage(scope,grid::sample)||SystemClock.elapsedRealtime()>=deadline)continue;
+    android.graphics.Bitmap image=RadarMapRender.render(geography,scope,grid::sample);
+    if(SystemClock.elapsedRealtime()>=deadline){
+     image.recycle();
+     return null;
+    }
+    return WeatherSatelliteClient.Frame.cappi(image,item.at,scope,item.owner,item.radar);
+   }catch(IOException unavailable){
+    if(closed||Thread.currentThread().isInterrupted())throw unavailable;
+   }
+  }
+  return null;
+ }
+
  List<Long> times(long now)throws Exception{
   refresh(now,SystemClock.elapsedRealtime()+25000);return new ArrayList<>(catalog.keySet());
  }

@@ -10,6 +10,10 @@ final class WeatherSatelliteClient implements AutoCloseable {
   Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times,Source source){this(image,legend,at,scope,times,source,"");}
   private Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times,Source source,String radarCredit){this.image=image;this.legend=legend;this.at=at;this.scope=scope;this.times=new ArrayList<>(times);this.source=source;this.radarCredit=radarCredit;}
   static Frame radar(Bitmap image,RadarMapClient.Frame radar,InfraredPlan.Scope scope){return new Frame(image,null,radar.at,scope,Collections.singletonList(radar.at),Source.RADAR,radar.credit());}
+  static Frame cappi(Bitmap image,long at,InfraredPlan.Scope scope,String owner,String radar){
+   return new Frame(image,null,at,scope,Collections.singletonList(at),Source.RADAR,
+    "INPE / "+owner.toUpperCase(Locale.ROOT)+" · "+radar+" · CAPPI 3 km");
+  }
   static Frame rainViewer(Bitmap image,long at,InfraredPlan.Scope scope){return new Frame(image,null,at,scope,Collections.singletonList(at),Source.RAINVIEWER,"RainViewer · rainviewer.com · cobertura parcial possível");}
   static Frame storm(Bitmap image,StormTrack t,InfraredPlan.Scope scope,String owner,String radar,String state){Frame f=new Frame(image,null,t.at,scope,Arrays.asList(t.previousAt,t.at),Source.STORM,"INPE / "+owner.toUpperCase(Locale.ROOT)+" · "+radar+" · CAPPI 3 km");f.storm=t;f.stormPlace=state;return f;}
   static Frame rainViewerStorm(Bitmap image,StormTrack track,InfraredPlan.Scope scope,String state){
