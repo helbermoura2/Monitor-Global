@@ -67,7 +67,7 @@ final class RadarMapClient implements AutoCloseable {
     u.getRawPath().matches("/bdc/data/br-weather-radar-cappi/decea/"+radar+"/cappi/cappi3km_nc/[0-9]{4}/[0-9]{2}/cappi3km_[0-9]{12}\\.nc");
   }catch(RuntimeException e){return false;}
  }
- private static final long REGIONAL_MAX_AGE=45*60000L;
+ private static final long REGIONAL_MAX_AGE=60*60000L;
  static final class RegionalItem {
   final String owner,radar,href;
   final long at;
