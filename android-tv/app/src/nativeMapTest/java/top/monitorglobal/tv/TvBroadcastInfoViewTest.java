@@ -76,22 +76,6 @@ public class TvBroadcastInfoViewTest {
    assertTrue("price ink remains visible",light>80);assertTrue("negative variation remains visible",red>20);
   }finally{b.recycle();}
  }
- @Test public void civilOpeningPaintsOnlyTheStripThenRevealsTheMessage()throws Exception{
-  TvEffectsController.select(c,TvEffectsController.EffectsMode.FULL);
-  long now=System.currentTimeMillis();
-  DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("fixture","Defesa Civil",
-    "Mensagem oficial de teste para o aviso.", "Extreme",now,now+60000);
-  TvBroadcastInfoView view=TvBroadcastInfoView.civilAlert(c,notice);
-  Bitmap intro=render(view,"civil-opening",500);
-  Bitmap message=render(view,"civil-opening-message",1200);
-  try{
-   assertEquals(126,intro.getHeight());
-   assertTrue("The introduction colors the alert text column",
-     Color.red(intro.getPixel(790,42))>Color.red(message.getPixel(790,42))+40);
-   assertEquals("The introduction does not color the logo column",
-     message.getPixel(930,42),intro.getPixel(930,42));
-  }finally{intro.recycle();message.recycle();}
- }
  @Test public void officialCivilNoticeRendersInTheStandardStrip()throws Exception{
   long now=System.currentTimeMillis();
   String message="Mensagem fictícia para teste de renderização. Zona Central e Leste de São Paulo.";

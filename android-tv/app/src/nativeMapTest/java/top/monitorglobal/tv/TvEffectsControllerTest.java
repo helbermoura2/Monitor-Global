@@ -68,18 +68,16 @@ public class TvEffectsControllerTest {
    Bitmap image=Bitmap.createBitmap(960,height,Bitmap.Config.ARGB_8888);try{host.draw(new Canvas(image));int footerY=130+(top?0:v.mapSpace);assertTrue("Brazil footer remains visible while the host moves",Color.alpha(image.getPixel(400,footerY))>100);export(image,"BRAZIL-host-"+mode+"-"+model+"-"+top);}finally{image.recycle();}
   }
  }
- @Test public void civilStripOpeningRespectsMotionSettingsAndReplay(){
-  long now=System.currentTimeMillis();
-  DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("fixture","Defesa Civil","Mensagem de teste.",
-    "Extreme",now,now+20000);
-  TvEffectsController.select(c,TvEffectsController.EffectsMode.FULL);
-  TvBroadcastInfoView full=TvBroadcastInfoView.civilAlert(c,notice);
-  assertEquals(780,full.civilOpeningMs());
-  assertEquals(0,TvBroadcastInfoView.civilAlert(c,notice,false,true).civilOpeningMs());
-  TvEffectsController.select(c,TvEffectsController.EffectsMode.SOFT);
-  assertEquals(420,TvBroadcastInfoView.civilAlert(c,notice).civilOpeningMs());
-  TvEffectsController.select(c,TvEffectsController.EffectsMode.OFF);
-  assertEquals(0,TvBroadcastInfoView.civilAlert(c,notice).civilOpeningMs());
+ @Test public void civilStripUsesBreakingNewsTimingAndRespectsMotionSettings(){
+  for(TvEffectsController.EffectsMode mode:TvEffectsController.EffectsMode.values()){
+   TvEffectsController.select(c,mode);
+   BannerOpening global=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.GLOBAL_M6,false),15000);
+   BannerOpening civil=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.CIVIL,false),15000);
+   assertEquals(global.duration(),civil.duration());
+   assertEquals(global.transitionStart(),civil.transitionStart());
+   assertEquals(global.standard(),civil.standard());
+   assertEquals(mode!=TvEffectsController.EffectsMode.OFF,civil.visible(0));
+  }
  }
  @Test public void noFabricatedWeatherAndNoNewPriceCounters(){
   assertFalse(TvEffectsController.wet(null));assertFalse(TvEffectsController.storm(null,null));

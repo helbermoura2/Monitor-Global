@@ -141,7 +141,7 @@ final class Banner {
     host.startPresentation(presentationStart);
     long summaryLead=summaryCount>0?host.openingLead():0;
     if(row instanceof NewsBannerView)((NewsBannerView)row).startPresentation(presentationStart+summaryLead,animated);
-    else if(row instanceof TvBroadcastInfoView)((TvBroadcastInfoView)row).startPresentation(presentationStart,animated);
+    else if(row instanceof TvBroadcastInfoView)((TvBroadcastInfoView)row).startPresentation(presentationStart+host.openingLead(),animated);
     else if(row instanceof BrazilNationalBannerView)((BrazilNationalBannerView)row).startPresentation(presentationStart,animated);
     if(activeEffects.animated())animateWipe(host,0,1);
     TvNarration.announce(context,Banner.this,narration,false,narrationSummary);narration="";narrationSummary=java.util.Collections.emptyList();

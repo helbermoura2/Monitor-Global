@@ -48,7 +48,7 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("WeatherForecast.due", source("RainMonitor.java"))
         self.assertIn("WeatherForecast.slot", source("RainMonitor.java")) if False else None
 
-    def test_satellite_infrared_updates_the_weather_inset_without_second_handoff(self):
+    def test_hourly_cappi_and_rain_maps_update_the_inset_without_second_handoff(self):
         satellite = source("WeatherSatelliteSequence.java")
         info = source("TvBroadcastInfoView.java")
         self.assertIn('banner.showSatellite(frame,"",DURATION', satellite)
@@ -59,7 +59,9 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("satellite::currentFrame", source("RainMonitor.java"))
         self.assertNotIn("satellite.start()", source("RainMonitor.java"))
         self.assertIn('"INFRAVERMELHO · "+displayed.scope.name', info)
-        self.assertIn('mapLoading()?"Consultando fontes…":"Dados indisponíveis"', info)
+        self.assertIn('CAPPI recente indisponível', info)
+        self.assertIn('satellite.prepare(true)', source("RainMonitor.java"))
+        self.assertIn('radar.hourly(geography,HOURLY_CAPPI,System.currentTimeMillis(),RADAR_BUDGET)', satellite)
         self.assertIn("NÃO É RADAR DE CHUVA", info)
         self.assertIn("WeatherSatelliteSequence.displayFrame", info)
         self.assertIn("radar.latestWithin(now,RADAR_BUDGET)", satellite)

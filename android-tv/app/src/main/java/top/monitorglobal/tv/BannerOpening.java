@@ -13,10 +13,13 @@ final class BannerOpening {
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final TvEffectsController effects;
  private final long slot;
- private final String title;
+ private final String title,status;
  private boolean stopped;
  BannerOpening(TvEffectsController policy,long duration){
-  effects=policy;slot=duration;title=title(policy.category);
+  this(policy,duration,title(policy.category),policy.demonstration?"TESTE FICTÍCIO":policy.replay?"REPLAY":"AO VIVO");
+ }
+ BannerOpening(TvEffectsController policy,long duration,String headline,String status){
+  effects=policy;slot=duration;title=headline;this.status=status;
  }
  static String title(TvEffectsController.EffectsCategory category){
   switch(category){case BRAZIL:return "SISMO NO BRASIL";case REGIONAL:return "SISMO REGIONAL";
@@ -24,8 +27,8 @@ final class BannerOpening {
    case SATELLITE:return "SATÉLITE";case TSUNAMI:return "TSUNAMI";case SUMMARY:return "RESUMO DIÁRIO";
    case VOICE:return "CONSULTA POR VOZ";case CIVIL:return "DEFESA CIVIL";default:return "BREAKING NEWS";}
  }
- long duration(){return effects.full()?(effects.category==TvEffectsController.EffectsCategory.GLOBAL_M6?GlobalM6Intro.END_MS:2300):750;}
- long transitionStart(){return effects.full()&&effects.category==TvEffectsController.EffectsCategory.GLOBAL_M6?GlobalM6Intro.HOLD_END_MS:duration()-(effects.full()?650:300);}
+ long duration(){return effects.full()?GlobalM6Intro.END_MS:750;}
+ long transitionStart(){return effects.full()?GlobalM6Intro.HOLD_END_MS:duration()-(effects.full()?650:300);}
  boolean visible(long elapsed){return !stopped&&effects.openingAllowed()&&slot>duration()+2000&&elapsed>=0&&elapsed<duration();}
  float contentFraction(long elapsed){return TvEffectsController.ease(TvEffectsController.phase(elapsed-transitionStart(),duration()-transitionStart()));}
  void stop(){stopped=true;}
@@ -35,7 +38,7 @@ final class BannerOpening {
   while(size>12&&paint.measureText(s)>max){size-=.5f;paint.setTextSize(size);}
   paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(color);c.drawText(s,x,y,paint);
  }
- boolean standard(){return effects.category!=TvEffectsController.EffectsCategory.GLOBAL_M6||!effects.full();}
+ boolean standard(){return !effects.full();}
  float arrival(long elapsed){return TvEffectsController.ease(TvEffectsController.phase(elapsed,effects.full()?450:160));}
  void draw(Canvas c,long elapsed,float height){
   if(standard()){drawStandard(c,elapsed,height);return;}
@@ -78,7 +81,7 @@ final class BannerOpening {
  private void drawChrome(Canvas c,long elapsed){
   OledNewsChrome.base(c,paint);
   OledNewsChrome.tab(c,paint,title,true);
-  OledNewsChrome.tab(c,paint,effects.demonstration?"TESTE FICTÍCIO":effects.replay?"REPLAY":"AO VIVO",false);
+  OledNewsChrome.tab(c,paint,status,false);
   rect(c,8,94,106,126,OledNewsChrome.RED_DARK);
   text(c,NewsBannerView.formatClock(System.currentTimeMillis()),35,118,18,62,Color.WHITE);
   OledNewsChrome.brandFooter(c,paint,elapsed,true);

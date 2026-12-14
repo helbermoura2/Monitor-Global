@@ -364,7 +364,7 @@ final class TvBroadcastInfoView extends View {
   p.setTypeface(OledNewsChrome.clockFont());p.setTextAlign(Paint.Align.LEFT);p.setTextScaleX(1f);p.setTextSize(18f);p.setColor(Color.WHITE);
   c.drawText(clock,58-p.measureText(clock)/2f,118,p);
  }
- private void drawIdentity(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame,boolean civilOpening){
+ private void drawIdentity(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame){
   // Same one-at-a-time site/Telegram fade used by seismic and daily summary banners.
   long now=System.currentTimeMillis(),minute=now/60000;
   if(minute!=clockMinute){clockMinute=minute;clockText=NewsBannerView.formatClock(now);}
@@ -374,7 +374,6 @@ final class TvBroadcastInfoView extends View {
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
   String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?stormHeadline(frame):frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
-  if(civilOpening)visibleTicker="DEFESA CIVIL";
   if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
   if(!severePotential.isEmpty())visibleTicker=severePotential+" · "+visibleTicker;
   if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
@@ -391,14 +390,17 @@ final class TvBroadcastInfoView extends View {
   OledNewsChrome.fadeTickerEdges(c,tickerLeft,tickerRight);
   c.restoreToCount(tickerLayer);c.restore();
  }
+ String bannerHeadline(){
+  if(kind==CIVIL_ALERT)return civilNotice.level().toUpperCase(java.util.Locale.ROOT);
+  if(dailyWeatherText!=null)return "BOLETIM DO TEMPO";
+  if(kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)return voiceTitle;
+  return BannerOpening.title(effects.category);
+ }
+ String bannerStatus(){return demo?"TESTE FICTÍCIO":civilReplay?"REPLAY":civilFromPhone?"CELULAR":"AO VIVO";}
  private void drawHeader(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame){
-  long openingMs=civilOpeningMs();
-  boolean civilOpening=elapsed>=0&&elapsed<openingMs;
-  long messageElapsed=kind==CIVIL_ALERT?Math.max(0,elapsed-openingMs):elapsed;
   OledNewsChrome.base(c,p);
-  if(kind==CIVIL_ALERT)OledNewsChrome.tab(c,p,civilNotice.level().toUpperCase(java.util.Locale.ROOT),true);
-  else OledNewsChrome.tab(c,p,dailyWeatherText!=null?"BOLETIM DO TEMPO":BannerOpening.title(effects.category),true);
-  OledNewsChrome.tab(c,p,demo?"TESTE FICTÍCIO":civilReplay?"REPLAY":civilFromPhone?"CELULAR":"AO VIVO",false);
+  OledNewsChrome.tab(c,p,bannerHeadline(),true);
+  OledNewsChrome.tab(c,p,bannerStatus(),false);
   // Retain every event-specific native metric, status, timestamp and dynamic value.
   c.save();c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP);
   int effectLayer=c.saveLayerAlpha(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP,effects.opacity(elapsed));
@@ -407,7 +409,7 @@ final class TvBroadcastInfoView extends View {
   else if(kind==WEATHER)drawWeather(c,elapsed);
   else if(kind==BRENT)drawBrent(c,elapsed);
   else if(kind==VOICE_STATUS||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)drawVoiceStatus(c,elapsed);
-  else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed,messageElapsed,civilOpening,openingMs);
+  else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed);
   else drawSatelliteNews(c,frame);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,TvEffectsController.wet(rain),TvEffectsController.storm(rain,weather));
   // Shared source / content / logo divisions in every information banner.
@@ -417,7 +419,7 @@ final class TvBroadcastInfoView extends View {
   if(kind==BRENT)BroadcastVisuals.sectionDivider(c,p,BroadcastVisuals.MARKET_DIVIDER_X);
   c.restore();
   drawRadar(c,elapsed); // One official eye in every informational strip.
-  drawIdentity(c,messageElapsed,frame,civilOpening);
+  drawIdentity(c,elapsed,frame);
  }
  private void icon(Canvas c,int index,float x,float y,float size){c.save();c.translate(x,y);c.scale(size/24,size/24);weatherIcons[index].draw(c);c.restore();}
  private void categoryIcon(Canvas c,int index,float x,float y,float size,long elapsed){
@@ -492,33 +494,6 @@ final class TvBroadcastInfoView extends View {
   p.setColor(color);
   c.drawText(text,centerX-p.measureText(text)/2f,baseline,p);
  }
- // Keep the introduction short and skip it for historical or reduced-motion playback.
- long civilOpeningMs(){
-  if(kind!=CIVIL_ALERT||civilReplay||!motionEnabled())return 0;
-  return effects.full()?780:420;
- }
-
- private void drawCivilOpening(Canvas c,long elapsed,long duration){
-  int accent=civilIsExtreme()?0xffff4f68:0xffffb95f;
-  int base=civilIsExtreme()?0xff741626:0xff654019;
-  float sweep=TvEffectsController.ease(TvEffectsController.phase(elapsed,Math.max(1,duration-110)));
-  float width=622f*sweep;
-  fill(c,190,32,622,61,base);
-  fill(c,190,32,width,3,accent);
-  fill(c,190,90,width,3,accent);
-
-  c.save();c.clipRect(190,35,812,90);
-  float head=190+760*sweep;
-  p.setShader(new LinearGradient(head-120,0,head,0,
-    new int[]{Color.TRANSPARENT,(accent&0x00ffffff)|0x55000000,Color.TRANSPARENT},
-    null,Shader.TileMode.CLAMP));
-  c.drawRect(head-120,35,head,90,p);
-  p.setShader(null);
-  c.restore();
-  civilCentered(c,civilNotice.level().toUpperCase(java.util.Locale.ROOT),
-    501,62,34,24,590,brand,Color.WHITE);
- }
-
  private String civilLocation(){
   String area=civilNotice.area.trim();
   String capPrefix="Sedes na área CAP: ";
@@ -527,7 +502,7 @@ final class TvBroadcastInfoView extends View {
   if(!civilFromPhone)return "São Paulo – SP";
   return "Localidade não informada";
  }
- private void drawCivilAlert(Canvas c,long elapsed,long messageElapsed,boolean opening,long openingMs){
+ private void drawCivilAlert(Canvas c,long elapsed){
   String caption=civilReplay?(civilFromPhone?"REPLAY • CELULAR":"REGISTRO HISTÓRICO"):
    demo?(civilFromPhone?"TESTE • CELULAR":"TESTE • TV"):
    civilFromPhone?"CELULAR • NÃO É CAP":civilNotice.area.isEmpty()?"SÃO PAULO • CAPITAL":"CAP • OFICIAL";
@@ -535,15 +510,11 @@ final class TvBroadcastInfoView extends View {
   civilCentered(c,"DEFESA CIVIL",97f,54.7f,19.5f,16f,144f,brand,Color.WHITE);
   fill(c,28f,65.9f,138f,1.2f,0xffc52943);
   civilCentered(c,caption,97f,77.1f,11.5f,9.5f,144f,data,0xffdae2e8);
-  if(opening){
-   drawCivilOpening(c,elapsed,openingMs);
-   return;
-  }
   // The shared renderer paints the exact same Civil Defense source rule.
   // Location and two-line message use the wider newsroom column, leaving a safe
   // separation from the official animated eye at the far right.
   fitted(c,civilLocation(),190f,52f,25f,16f,0xffffb49c,brand,622f);
-  if(civilMessageScrolls&&motionEnabled())drawCivilMessageScroll(c,messageElapsed);
+  if(civilMessageScrolls&&motionEnabled())drawCivilMessageScroll(c,elapsed);
   else{c.save();c.translate(190f,56f);civilMessage.draw(c);c.restore();}
  }
  // One clean scrolling line for messages that do not fit in two lines.
@@ -662,7 +633,7 @@ final class TvBroadcastInfoView extends View {
   }
   if(forecastScope!=null)drawForecastPoint(c,displayed);
   fill(c,0,0,200,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,200,1,OledNewsChrome.RED_DARK);
-  label(c,displayed==null?(forecastScope==null?"MAPA METEOROLÓGICO":"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:"RADAR · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
+  label(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,stormMovement(displayed)+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
@@ -671,13 +642,18 @@ final class TvBroadcastInfoView extends View {
    label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
   }else if(radar&&kind==CIVIL_ALERT){
-   label(c,displayed.isRainViewer()?"RADAR REGIONAL · RainViewer":"INPE · CAPPI 3 km · refletividade dBZ",8,232,9,0xffd3d7da,data,184);
+   if(displayed.isRainViewer()){
+    label(c,"RADAR REGIONAL · RainViewer",8,232,9,0xffd3d7da,data,184);
+   }else{
+    label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL · CINZA: SEM DADO":"REFLETIVIDADE · dBZ",8,217,8,Color.WHITE,data,184);
+    label(c,"INPE · CAPPI 3 km · grade de 1 km",8,232,9,0xffd3d7da,data,184);
+   }
   }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
    label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
   }else if(radar){
    for(int i=0;i<RadarIntensity.count();i++){float x=9+i*26;fill(c,x,206,25,5,RadarIntensity.color(i)|0xff000000);label(c,RadarIntensity.label(i).split("–")[0],x,220,9,Color.WHITE,data,25);}
-   label(c,"INPE/DECEA · dBZ · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
+   label(c,kind==WEATHER?"INPE · cinza: sem valor válido":"INPE/DECEA · dBZ · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
   }else if(displayed!=null){
    if(displayed.legend!=null&&!displayed.legend.isRecycled()){
     p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setAlpha(255);p.setFilterBitmap(true);
@@ -686,7 +662,7 @@ final class TvBroadcastInfoView extends View {
    }
    label(c,"IR · °C",8,218,9,Color.WHITE,data,40);
    label(c,displayed.source==WeatherSatelliteClient.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,232,10,0xffd3d7da,data,184);
-  }else label(c,mapLoading()?"Consultando fontes…":"Dados indisponíveis",8,232,11,Color.WHITE,data,184);
+  }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"CAPPI recente indisponível":"Dados indisponíveis",8,232,11,Color.WHITE,data,184);
   if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,245,10,0xffd3d7da,brand,184);
   p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,200,250,5,5,p);p.setStyle(Paint.Style.FILL);
   c.restoreToCount(save);c.restoreToCount(placement);
