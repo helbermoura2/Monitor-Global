@@ -1,5 +1,6 @@
 # Deploy dos assets do monitor (manifesto/APK da TV) apos o official release 1.0.216:
 # o commit do bot nao dispara o workflow de push, entao este toque publica no dominio.
+# Re-disparo para a verificacao do dominio rodar com manifesto/APK ja propagados.
 monitor-global-worker-7_7_0.js
 wrangler.toml
 wrangler-monitor.toml
