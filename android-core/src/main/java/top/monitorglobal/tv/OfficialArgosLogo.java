@@ -72,7 +72,7 @@ final class OfficialArgosLogo {
   c.clipRect(0,84,ART_W,ART_H-84);
   c.translate(CX,CY);c.scale(3.74f,3.74f);c.translate(-64,-64);
   float sweep=animate?Math.floorMod(elapsed,BroadcastVisuals.RADAR_PERIOD_MS)*360f/BroadcastVisuals.RADAR_PERIOD_MS:225f;
-  RadarLogoView.drawRadar(c,p,sweep,trail);
+  RadarLogoView.drawRadar(c,p,sweep,animate?trail:null);
   c.restore();
   p.setColor(0xffc4a16a);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(7f);
   c.drawPath(eye,p);
