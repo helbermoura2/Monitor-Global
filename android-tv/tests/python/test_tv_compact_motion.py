@@ -48,11 +48,14 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         # Core seismic banner places via BannerMapPlacement directly; the
         # TV-only views still go through the delegating MapInset.
         self.assertIn("BannerMapPlacement.begin(", source("NewsBannerView.java"))
-        for view in ("BrazilNationalBannerView.java", "TvBroadcastInfoView.java"):
-            self.assertIn("MapInset.begin(", source(view))
+        # Brazil banner (TV-only) still goes through the delegating MapInset;
+        # TvBroadcastInfoView lives in the core and places via BannerMapPlacement.
+        self.assertIn("MapInset.begin(", source("BrazilNationalBannerView.java"))
+        self.assertIn("BannerMapPlacement.begin(", card)
         self.assertIn('"RADAR · "+displayed.scope.name', card)
         self.assertNotIn("WEATHER||kind==RAIN?615:649", card)
-        self.assertIn('getBoolean("weatherSatellite",true)?0:weatherInsetDp(c)', card)
+        self.assertIn("(kind==WEATHER||kind==RAIN)&&!this.config.weatherMapEnabled()?0:this.config.mapSpace()", card)
+        self.assertIn('.weatherMapEnabled(Prefs.get(context).getBoolean("weatherSatellite",true))', source("TvBannerHost.java"))
         self.assertIn("themeTop", display)
         self.assertIn("static final long DURATION=12000L", weather)
         self.assertIn("WeatherForecast.due", source("RainMonitor.java"))
@@ -73,7 +76,7 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn('satellite.prepare(true)', source("RainMonitor.java"))
         self.assertIn('radar.hourly(geography,HOURLY_CAPPI,System.currentTimeMillis(),RADAR_BUDGET)', satellite)
         self.assertIn("NÃO É RADAR DE CHUVA", info)
-        self.assertIn("WeatherSatelliteSequence.displayFrame", info)
+        self.assertIn("ArgosMapFrame.displayFrame", info)
         self.assertIn("radar.latestWithin(now,RADAR_BUDGET)", satellite)
         budgets = re.search(r"RADAR_BUDGET=(\d+),FALLBACK_BUDGET=(\d+),PARALLEL_BUDGET=(\d+)", satellite)
         self.assertIsNotNone(budgets)
