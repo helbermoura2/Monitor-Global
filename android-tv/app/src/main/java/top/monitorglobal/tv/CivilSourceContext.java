@@ -20,7 +20,13 @@ final class CivilSourceContext {
  static String describe(DefesaCivilSp.Notice notice,long now,boolean phone,boolean replay,boolean demo){
   if(notice==null)return "ORIGEM DO AVISO INDISPONÍVEL";
   StringBuilder out=new StringBuilder();
-  if(demo)out.append("SIMULAÇÃO · NÃO É ALERTA REAL · ").append(notice.issuer);
+  if(demo){
+   out.append("SIMULAÇÃO · NÃO É ALERTA REAL · ");
+   // Simulated phone relay keeps its provenance: demo must not relabel a
+   // phone capture with the issuer as if it were an official CAP notice.
+   if(phone)out.append("ORIGEM CELULAR · NÃO VERIFICADO VIA CAP · ORIGEM NÃO VERIFICADA VIA CAP");
+   else out.append(notice.issuer);
+  }
   else if(phone){
    out.append(replay?"REPLAY HISTÓRICO · NÃO É ALERTA ATUAL · NÃO É AVISO ATUAL · ":"");
    out.append("ORIGEM CELULAR · NÃO VERIFICADO VIA CAP · ORIGEM NÃO VERIFICADA VIA CAP");
