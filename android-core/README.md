@@ -6,6 +6,7 @@ This Android library is the shared source of truth for protocol, forecast, date,
 
 - `android-tv`: includes this directory as Gradle project `:core`.
 - `android-mobile`: includes the same project `:core`; the former `preparePhoneModels` source-copy task is retired.
+- Mosaico TV (separate repo): includes this directory as `:argos-core` from a pinned checkout of this repository at `external/Monitor-Global` (no submodule/gitlink; the pinned commit lives in `argos-core.pin` in the Mosaico repo and its CI checks this repo out at that ref before Gradle).
 
 ## Compatibility boundary
 
@@ -42,3 +43,13 @@ minSdk is 24 (Mosaico TV). `java.time` use in this module is covered by core
 library desugaring, which consuming apps must also enable.
 `ValueAnimator.areAnimatorsEnabled()` (API 26) is isolated behind
 `BannerAnimators` with a version guard.
+
+## Consuming from another repository
+
+The host build must declare the Android library plugin version in its
+root `build.gradle` (`id 'com.android.library' version '8.7.3' apply
+false`, as `android-tv/build.gradle` does): this module declares the
+plugin without a version. The host app must also enable core library
+desugaring (`desugar_jdk_libs:2.1.5`). minSdk here is 24, so hosts at
+minSdk 24 need no manifest override. Bump the consumer by pinning a
+new full commit SHA of this repository, never a branch name.
