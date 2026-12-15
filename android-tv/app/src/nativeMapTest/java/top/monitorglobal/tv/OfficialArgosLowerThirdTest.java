@@ -50,7 +50,7 @@ public class OfficialArgosLowerThirdTest {
    "29°C","Parcialmente nublado","18 km/h","48%",
    "Modelo horário",System.currentTimeMillis()+600000,false,
    "29°C","28°C","48%","18 km/h","27 km/h","PartlyCloudy");
-  TvEffectsController.select(c,TvEffectsController.EffectsMode.OFF);
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);
   TvBroadcastInfoView weather=TvBroadcastInfoView.weather(c,null,summary,false);
   BrentQuote oil=new BrentQuote(78.45,77.5,.95,1.22,System.currentTimeMillis()-60000,"Yahoo Finance");
   DollarQuote usd=new DollarQuote(5.35,.04,.76,System.currentTimeMillis()-60000,"Yahoo Finance");

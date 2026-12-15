@@ -20,7 +20,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 /**
- * Cliente do bound service do Mosaico (Fase 0, protocolo v1).
+ * Cliente do bound service do Mosaico (Fase 0/1, protocolo v1).
+ * Fase 1: o SHOW_EVENT carrega sempre os campos opcionais da tarja
+ * oficial (MosaicoEventDetails saneado); beta88 ignora campo extra e
+ * handshake/ack/fallback/anti-dupla seguem os da Fase 0.
  *
  * O Argos continua decidindo fila, elegibilidade, anti-repeticao e narracao;
  * aqui so transportamos o evento ja decidido e devolvemos os acks. Sem
@@ -136,14 +139,59 @@ final class MosaicoSinkClient {
   Pending entry=new Pending(event,callback);
   pending.put(event.eventId,entry);
   Bundle data=new Bundle();
+  MosaicoEventDetails details=event.details.sanitized();
   data.putString("eventId",event.eventId);
-  data.putString("title",event.title);
-  data.putString("detail",event.detail);
+  // Sem bit da tarja oficial (beta88): title/detail exatamente como na
+  // Fase 0, com prefixo TESTE/REPLAY/revisao. Com o bit, prefixo sai
+  // para a tarja oficial nao duplicar o rotulo que ela mesma monta.
+  data.putString("title",MosaicoProtocol.wireTitle(
+   event.title,details.demo,details.replay,capabilities));
+  data.putString("detail",MosaicoProtocol.wireDetail(
+   event.detail,details.revision,capabilities));
   data.putString("severity",event.severity);
   data.putString("category",event.category);
   data.putString("displayMode",event.displayMode);
   data.putLong("durationMs",event.durationMs);
   data.putLong("expiresAtEpochMs",event.expiresAtEpochMs);
+  // Fase 1, sempre (ausencia = vazio/NaN/0/-1/false): comuns.
+  data.putBoolean("demo",details.demo);
+  data.putBoolean("replay",details.replay);
+  data.putBoolean("fromPhone",details.fromPhone);
+  data.putString("ticker",details.ticker);
+  data.putString("source",details.source);
+  data.putLong("issuedAtEpochMs",details.issuedAtEpochMs);
+  data.putLong("eventTimeEpochMs",details.eventTimeEpochMs);
+  // Sismo/tsunami/regional/Brasil (+ coordenadas para o mapa futuro).
+  data.putString("kind",details.kind);
+  data.putString("state",details.state);
+  data.putDouble("magnitude",details.magnitude);
+  data.putDouble("previousMagnitude",details.previousMagnitude);
+  data.putDouble("depthKm",details.depthKm);
+  data.putString("revision",details.revision);
+  data.putString("countryCode",details.countryCode);
+  data.putString("targetArea",details.targetArea);
+  data.putString("tsunamiSummary",details.tsunamiSummary);
+  data.putString("companionKind",details.companionKind);
+  data.putString("companionState",details.companionState);
+  data.putString("companionTitle",details.companionTitle);
+  data.putString("companionDetail",details.companionDetail);
+  data.putString("companionSource",details.companionSource);
+  data.putDouble("originLatitude",details.originLatitude);
+  data.putDouble("originLongitude",details.originLongitude);
+  // Defesa Civil (message inteira, sem truncar).
+  data.putString("issuer",details.issuer);
+  data.putString("message",details.message);
+  data.putString("area",details.area);
+  // Chuva forte.
+  data.putString("rainState",details.rainState);
+  data.putString("rainLevel",details.rainLevel);
+  data.putString("stopText",details.stopText);
+  data.putDouble("rainRateMmH",details.rainRateMmH);
+  data.putDouble("rainAmountMm",details.rainAmountMm);
+  data.putDouble("rainForecastRateMmH",details.rainForecastRateMmH);
+  data.putInt("rainArrivalMinutes",details.rainArrivalMinutes);
+  data.putInt("rainEndMinutes",details.rainEndMinutes);
+  data.putInt("rainDurationMinutes",details.rainDurationMinutes);
   long sentUptime=SystemClock.uptimeMillis();
   if(!send(MosaicoProtocol.SHOW_EVENT,0,0,data)){
    pending.remove(event.eventId);

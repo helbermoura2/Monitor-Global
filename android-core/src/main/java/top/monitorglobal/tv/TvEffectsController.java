@@ -1,7 +1,5 @@
 package top.monitorglobal.tv;
 
-import android.animation.ValueAnimator;
-import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -11,7 +9,6 @@ import android.graphics.RectF;
 final class TvEffectsController {
  enum EffectsMode { FULL, SOFT, OFF }
  enum EffectsCategory { GLOBAL_M6, BRAZIL, REGIONAL, TSUNAMI, WEATHER, RAIN, MARKET, SUMMARY, SATELLITE, VOICE, CIVIL }
- static final String PREF_MODE="tvEffectsMode";
  final EffectsCategory category;
  final EffectsMode requested;
  final boolean replay,demonstration;
@@ -20,26 +17,29 @@ final class TvEffectsController {
  private final RectF rainRadar=new RectF(122,36,160,74);
  private long started;
  private boolean stopped;
- TvEffectsController(Context c,EffectsCategory type,boolean historical){
-  this(c,type,historical,false);
+ private final ArgosBannerConfig.FrameListener frameListener;
+ TvEffectsController(EffectsCategory type,boolean historical,EffectsMode mode){
+  this(type,historical,false,mode,null);
  }
- TvEffectsController(Context c,EffectsCategory type,boolean historical,boolean demo){
-  category=type;replay=historical;demonstration=demo;requested=selected(c);
+ TvEffectsController(EffectsCategory type,boolean historical,boolean demo,EffectsMode mode){
+  this(type,historical,demo,mode,null);
+ }
+ TvEffectsController(EffectsCategory type,boolean historical,boolean demo,EffectsMode mode,
+                     ArgosBannerConfig.FrameListener listener){
+  category=type;replay=historical;demonstration=demo;
+  requested=mode==null?EffectsMode.FULL:mode;frameListener=listener;
+ }
+ static EffectsMode fromConfig(ArgosBannerConfig.EffectsMode mode){
+  if(mode==null)return EffectsMode.FULL;
+  switch(mode){case SOFT:return EffectsMode.SOFT;case OFF:return EffectsMode.OFF;default:return EffectsMode.FULL;}
  }
  void disableOpening(){openingAllowed=false;}
  boolean openingAllowed(){return openingAllowed&&animated();}
- static EffectsMode selected(Context c){
-  try{return EffectsMode.valueOf(Prefs.get(c).getString(PREF_MODE,"FULL"));}
-  catch(IllegalArgumentException e){return EffectsMode.FULL;}
- }
- static void select(Context c,EffectsMode mode){Prefs.get(c).edit().putString(PREF_MODE,mode.name()).apply();}
- static String label(Context c){switch(selected(c)){case SOFT:return "Suave";case OFF:return "Sem efeitos";default:return "Completo";}}
- static boolean enabled(Context c){return selected(c)!=EffectsMode.OFF&&ValueAnimator.areAnimatorsEnabled();}
- EffectsMode mode(){return stopped||!ValueAnimator.areAnimatorsEnabled()?EffectsMode.OFF:replay&&requested==EffectsMode.FULL?EffectsMode.SOFT:requested;}
+ EffectsMode mode(){return stopped||!BannerAnimators.enabled()?EffectsMode.OFF:replay&&requested==EffectsMode.FULL?EffectsMode.SOFT:requested;}
  boolean animated(){return mode()!=EffectsMode.OFF;}
  boolean full(){return mode()==EffectsMode.FULL;}
- void start(long when){RuntimeDiagnostics.resetFrameClock();started=when;stopped=false;}
- void stop(){RuntimeDiagnostics.resetFrameClock();stopped=true;}
+ void start(long when){if(frameListener!=null)frameListener.resetFrameClock();started=when;stopped=false;}
+ void stop(){if(frameListener!=null)frameListener.resetFrameClock();stopped=true;}
  long elapsed(long now){return Math.max(0,now-started);}
  long entranceMs(){
   if(!animated())return 0;

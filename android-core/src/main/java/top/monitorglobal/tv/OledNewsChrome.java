@@ -149,6 +149,13 @@ final class OledNewsChrome {
   return raw.replaceAll("\\s*•\\s*","      •      ");
  }
  static Typeface clockFont(){return titleFont(null);}
+ /** Dark-red clock plate in the footer, shared by every strip/opening. */
+ static void clockPlate(Canvas c,Paint p,String clock){
+  p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(RED_DARK);
+  c.drawRect(LEFT,BroadcastVisuals.FOOTER_TOP,106,BroadcastVisuals.FOOTER_TOP+BroadcastVisuals.FOOTER_HEIGHT,p);
+  p.setTypeface(clockFont());p.setTextAlign(Paint.Align.LEFT);p.setTextScaleX(1f);p.setTextSize(18f);p.setColor(Color.WHITE);
+  c.drawText(clock,58-p.measureText(clock)/2f,118,p);
+ }
  static Typeface tickerFont(){
   return regularFont();
  }

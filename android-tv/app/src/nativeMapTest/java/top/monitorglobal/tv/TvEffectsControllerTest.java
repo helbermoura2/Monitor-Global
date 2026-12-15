@@ -29,8 +29,8 @@ public class TvEffectsControllerTest {
  private Bitmap exit(View v){BannerRevealLayout host=new BannerRevealLayout(c);host.addView(v,new FrameLayout.LayoutParams(-1,-1));host.configure(policy(v));host.exiting();host.reveal(.25f);host.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height(v),View.MeasureSpec.EXACTLY));host.layout(0,0,960,height(v));start(v,TvEffectsDemo.duration(policy(v).category)-100);Bitmap b=Bitmap.createBitmap(960,height(v),Bitmap.Config.ARGB_8888);host.draw(new Canvas(b));host.removeAllViews();return b;}
  @Test public void modesPersistAndReplaysDowngradeWithoutChangingUserChoice(){
   for(TvEffectsController.EffectsMode m:TvEffectsController.EffectsMode.values()){
-   TvEffectsController.select(c,m);assertEquals(m,TvEffectsController.selected(c.getApplicationContext()));
-   TvEffectsController live=new TvEffectsController(c,TvEffectsController.EffectsCategory.BRAZIL,false),replay=new TvEffectsController(c,TvEffectsController.EffectsCategory.BRAZIL,true);
+   TvEffectsPrefs.select(c,m);assertEquals(m,TvEffectsPrefs.selected(c.getApplicationContext()));
+   TvEffectsController live=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,false,TvEffectsPrefs.selected(c)),replay=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,true,TvEffectsPrefs.selected(c));
    assertEquals(m,live.mode());assertEquals(m==TvEffectsController.EffectsMode.FULL?TvEffectsController.EffectsMode.SOFT:m,replay.mode());
    live.start(100);assertEquals(50,live.elapsed(150));live.stop();assertFalse(live.animated());live.start(200);assertEquals(m,live.mode());
   }
@@ -46,7 +46,7 @@ public class TvEffectsControllerTest {
  }
  @Test public void allTenLayoutsHaveFullSoftOffProofAtEntryMiddleAndExit()throws Exception{
   for(TvEffectsController.EffectsMode mode:TvEffectsController.EffectsMode.values()){
-   TvEffectsController.select(c,mode);
+   TvEffectsPrefs.select(c,mode);
    for(TvEffectsController.EffectsCategory category:TvEffectsController.EffectsCategory.values()){
     View v=TvEffectsDemo.create(c,category);String description=v.getContentDescription().toString();
     assertTrue("fixtures are explicitly fictitious",description.toUpperCase(java.util.Locale.ROOT).contains("SIMULA" )||description.toUpperCase(java.util.Locale.ROOT).contains("FICT"));
@@ -58,9 +58,9 @@ public class TvEffectsControllerTest {
  }
  @Test public void brazilHostDoesNotCropFooterAtEitherPositionOrMode()throws Exception{
   for(boolean top:new boolean[]{true,false})for(TvEffectsController.EffectsMode mode:TvEffectsController.EffectsMode.values())for(int model:new int[]{1,2}){
-   Prefs.get(c).edit().putBoolean("themeTop",top).putInt(BrazilNationalBannerView.PREF_MODEL,model).commit();TvEffectsController.select(c,mode);
+   Prefs.get(c).edit().putBoolean("themeTop",top).putInt(BrazilNationalBannerView.PREF_MODEL,model).commit();TvEffectsPrefs.select(c,mode);
    BrazilNationalBannerView v=new BrazilNationalBannerView(c,TvEffectsDemo.quake(true,false),true,false);
-   BannerRevealLayout host=new BannerRevealLayout(c);host.setPadding(0,12,0,12);host.addView(v,new FrameLayout.LayoutParams(-1,-1));host.configure(v.effects);host.reveal(mode==TvEffectsController.EffectsMode.OFF?0:.6f);
+   BannerRevealLayout host=new BannerRevealLayout(c,TvBannerHost.config(c));host.setPadding(0,12,0,12);host.addView(v,new FrameLayout.LayoutParams(-1,-1));host.configure(v.effects);host.reveal(mode==TvEffectsController.EffectsMode.OFF?0:.6f);
    // Brazil now has the exact same 180-unit map viewport as regional and satellite.
    // Keep the host test realistic: the footer sits below the inset in bottom mode.
    int height=150+v.mapSpace;
@@ -70,9 +70,9 @@ public class TvEffectsControllerTest {
  }
  @Test public void civilStripUsesBreakingNewsTimingAndRespectsMotionSettings(){
   for(TvEffectsController.EffectsMode mode:TvEffectsController.EffectsMode.values()){
-   TvEffectsController.select(c,mode);
-   BannerOpening global=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.GLOBAL_M6,false),15000);
-   BannerOpening civil=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.CIVIL,false),15000);
+   TvEffectsPrefs.select(c,mode);
+   BannerOpening global=new BannerOpening(new TvEffectsController(TvEffectsController.EffectsCategory.GLOBAL_M6,false,TvEffectsPrefs.selected(c)),15000);
+   BannerOpening civil=new BannerOpening(new TvEffectsController(TvEffectsController.EffectsCategory.CIVIL,false,TvEffectsPrefs.selected(c)),15000);
    assertEquals(global.duration(),civil.duration());
    assertEquals(global.transitionStart(),civil.transitionStart());
    assertEquals(global.standard(),civil.standard());
@@ -81,14 +81,14 @@ public class TvEffectsControllerTest {
  }
  @Test public void noFabricatedWeatherAndNoNewPriceCounters(){
   assertFalse(TvEffectsController.wet(null));assertFalse(TvEffectsController.storm(null,null));
-  TvEffectsController.select(c,TvEffectsController.EffectsMode.OFF);
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);
   TvBroadcastInfoView missing=TvBroadcastInfoView.market(c,null,null,false);
   assertTrue(missing.getContentDescription().toString().contains("sem cotação confirmada"));
   assertEquals(255,missing.effects.imageOpacity(0));assertEquals(15000,TvEffectsDemo.duration(TvEffectsController.EffectsCategory.REGIONAL));assertEquals(6000,BannerTimeline.SUMMARY_PAGE_MS);
  }
  @Test public void hiddenBannerCannotResurrectFromAnOldExitCallback(){
   for(TvEffectsController.EffectsMode mode:TvEffectsController.EffectsMode.values()){
-   TvEffectsController.select(c,mode);Banner banner=new Banner(c);assertTrue(banner.showEffectsDemo(TvEffectsController.EffectsCategory.BRAZIL));banner.hide();
+   TvEffectsPrefs.select(c,mode);Banner banner=new Banner(c);assertTrue(banner.showEffectsDemo(TvEffectsController.EffectsCategory.BRAZIL));banner.hide();
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(25));assertNull(banner.activeView());
   }
  }
@@ -109,9 +109,9 @@ public class TvEffectsControllerTest {
   for(TvEffectsController.EffectsCategory category:TvEffectsController.EffectsCategory.values()){
    // Sample the tsunami page before its crossfade into the next bulletin page.
    long settled=category==TvEffectsController.EffectsCategory.TSUNAMI?BannerTimeline.PAGE_MS-200:8000;
-   TvEffectsController.select(c,TvEffectsController.EffectsMode.OFF);Bitmap baseline=render(TvEffectsDemo.create(c,category),settled);
+   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);Bitmap baseline=render(TvEffectsDemo.create(c,category),settled);
    try{for(TvEffectsController.EffectsMode mode:new TvEffectsController.EffectsMode[]{TvEffectsController.EffectsMode.FULL,TvEffectsController.EffectsMode.SOFT}){
-    TvEffectsController.select(c,mode);Bitmap next=render(TvEffectsDemo.create(c,category),settled);
+    TvEffectsPrefs.select(c,mode);Bitmap next=render(TvEffectsDemo.create(c,category),settled);
     try{int top=category==TvEffectsController.EffectsCategory.BRAZIL?31:category==TvEffectsController.EffectsCategory.MARKET||category==TvEffectsController.EffectsCategory.VOICE||category==TvEffectsController.EffectsCategory.CIVIL?31:Banner.insetDp(c)+31;
      int bottom=top+60;
      for(int y=top;y<bottom;y++)for(int x=category==TvEffectsController.EffectsCategory.BRAZIL?272:223;x<812;x++)assertEquals("settled content layout: "+category+" / "+mode,baseline.getPixel(x,y),next.getPixel(x,y));
@@ -122,13 +122,13 @@ public class TvEffectsControllerTest {
  @Test public void newPresentationDoesNotCountItsIdleGapAsJank(){
   RuntimeDiagnostics.resetFrameClock();long before=RuntimeDiagnostics.frameSnapshot().optLong("gapsOver100ms");
   RuntimeDiagnostics.frame(1000000000L,1000000,true);
-  TvEffectsController policy=new TvEffectsController(c,TvEffectsController.EffectsCategory.WEATHER,false);policy.start(2000);
+  TvEffectsController policy=new TvEffectsController(TvEffectsController.EffectsCategory.WEATHER,false,false,TvEffectsPrefs.selected(c),TvBannerHost.config(c).frameListener());policy.start(2000);
   RuntimeDiagnostics.frame(3600000000000L,1000000,true);
   assertEquals(before,RuntimeDiagnostics.frameSnapshot().optLong("gapsOver100ms"));policy.stop();
  }
  @Test public void approvedM6OpeningIsExclusiveToFullAndIndependentSwitch()throws Exception{
   for(TvEffectsController.EffectsMode mode:TvEffectsController.EffectsMode.values())for(boolean opening:new boolean[]{true,false}){
-   TvEffectsController.select(c,mode);Prefs.get(c).edit().putBoolean(GlobalM6Intro.PREF_ENABLED,opening).commit();
+   TvEffectsPrefs.select(c,mode);Prefs.get(c).edit().putBoolean(TvBannerHost.GLOBAL_M6_INTRO_PREF,opening).commit();
    Bitmap b=BannerOpeningTest.scene(c,TvEffectsDemo.create(c,TvEffectsController.EffectsCategory.GLOBAL_M6),500);
    try{int red=0;for(int y=Banner.insetDp(c)+48;y<Banner.insetDp(c)+88;y++)for(int x=270;x<800;x++){
     int color=b.getPixel(x,y);if(Color.red(color)>125&&Color.green(color)<65&&Color.blue(color)<115)red++;

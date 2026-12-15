@@ -3,10 +3,14 @@ import pathlib
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 JAVA = ROOT / "android-tv/app/src/main/java/top/monitorglobal/tv"
+CORE = ROOT / "android-core/src/main/java/top/monitorglobal/tv"
 
 class RainAndReplayTest(unittest.TestCase):
  def read(self, name):
-  return (JAVA / name).read_text(encoding="utf-8")
+  path = JAVA / name
+  if not path.exists():
+   path = CORE / name
+  return path.read_text(encoding="utf-8")
  def test_separate_buttons_query_separate_sources(self):
   activity=self.read("MainActivity.java")
   service=self.read("MonitorService.java")

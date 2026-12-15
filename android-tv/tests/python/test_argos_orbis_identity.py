@@ -17,7 +17,9 @@ class ArgosOrbisIdentity(unittest.TestCase):
   self.assertIn('setTitle("Vincular Argos Orbis à Alexa")',main)
  def test_all_lower_thirds_show_one_consistent_official_footer(self):
   for file in ("NewsBannerView.java","TvBroadcastInfoView.java"):
-   s=(SRC/file).read_text(encoding="utf-8")
+   path=SRC/file
+   if not path.exists():path=CORE/file
+   s=path.read_text(encoding="utf-8")
    self.assertIn("OledNewsChrome.brandFooter(",s)
    self.assertNotIn('"monitorglobal.top":"@monitor_global"',s)
    self.assertIn("BroadcastVisuals.radar(",s)

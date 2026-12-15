@@ -38,7 +38,7 @@ public class BannerOpeningTest {
   assertEquals("COTAÇÕES",BannerOpening.title(TvEffectsController.EffectsCategory.MARKET));
  }
  @Test public void fullOpeningTitleIsCenteredOnTheTvCanvas(){
-  BannerOpening opening=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.CIVIL,false),
+  BannerOpening opening=new BannerOpening(new TvEffectsController(TvEffectsController.EffectsCategory.CIVIL,false,TvEffectsPrefs.selected(c)),
     15000,"ALERTA SEVERO","AO VIVO");
   Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
   try{
@@ -56,7 +56,7 @@ public class BannerOpeningTest {
  }
  @Test public void openerNeverDrawsTheDataUnderItAndWipeHasDisjointPixels(){
   class Data extends View {int draws;final Paint p=new Paint();Data(){super(c);}protected void onDraw(Canvas canvas){draws++;canvas.drawColor(Color.MAGENTA);}}
-  TvEffectsController effects=new TvEffectsController(c,TvEffectsController.EffectsCategory.RAIN,false);
+  TvEffectsController effects=new TvEffectsController(TvEffectsController.EffectsCategory.RAIN,false,TvEffectsPrefs.selected(c));
   Data data=new Data();BannerRevealLayout host=new BannerRevealLayout(c);host.addView(data,new FrameLayout.LayoutParams(-1,-1));host.configure(effects,12000);host.reveal(1);
   int h=126+Banner.insetDp(c);host.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));host.layout(0,0,960,h);
   Bitmap b=Bitmap.createBitmap(960,h,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(b);
@@ -84,20 +84,20 @@ public class BannerOpeningTest {
   }finally{moving.recycle();settled.recycle();later.recycle();}
  }
  @Test public void urgentAndShortPresentationsNeverWaitForOpening(){
-  TvEffectsController urgent=new TvEffectsController(c,TvEffectsController.EffectsCategory.TSUNAMI,false);
+  TvEffectsController urgent=new TvEffectsController(TvEffectsController.EffectsCategory.TSUNAMI,false,TvEffectsPrefs.selected(c));
   Alert bulletin=new Alert("test","tsunami","","","","warning",0,0,false);
   assertTrue(NewsBannerView.urgentTsunami(bulletin));
   urgent.disableOpening();
   assertFalse(new BannerOpening(urgent,15000).visible(500));
-  TvEffectsController routine=new TvEffectsController(c,TvEffectsController.EffectsCategory.TSUNAMI,false);
+  TvEffectsController routine=new TvEffectsController(TvEffectsController.EffectsCategory.TSUNAMI,false,TvEffectsPrefs.selected(c));
   assertTrue(new BannerOpening(routine,15000).visible(500));
-  TvEffectsController rain=new TvEffectsController(c,TvEffectsController.EffectsCategory.RAIN,false);
+  TvEffectsController rain=new TvEffectsController(TvEffectsController.EffectsCategory.RAIN,false,TvEffectsPrefs.selected(c));
   assertFalse(new BannerOpening(rain,3000).visible(500));rain.disableOpening();assertFalse(new BannerOpening(rain,12000).visible(500));
-  TvEffectsController.select(c,TvEffectsController.EffectsMode.OFF);assertFalse(new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.MARKET,false),12000).visible(500));
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);assertFalse(new BannerOpening(new TvEffectsController(TvEffectsController.EffectsCategory.MARKET,false,TvEffectsPrefs.selected(c)),12000).visible(500));
  }
  @Test public void fullAndSoftHaveOneFiniteOpeningAndDoNotRestart(){
   for(TvEffectsController.EffectsMode mode:new TvEffectsController.EffectsMode[]{TvEffectsController.EffectsMode.FULL,TvEffectsController.EffectsMode.SOFT}){
-   TvEffectsController.select(c,mode);BannerOpening intro=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.WEATHER,false),15000);
+   TvEffectsPrefs.select(c,mode);BannerOpening intro=new BannerOpening(new TvEffectsController(TvEffectsController.EffectsCategory.WEATHER,false,TvEffectsPrefs.selected(c)),15000);
    assertTrue(intro.visible(100));assertFalse(intro.visible(intro.duration()));assertFalse(intro.visible(8000));assertEquals(1,intro.contentFraction(intro.duration()),0);intro.stop();assertFalse(intro.visible(100));
   }
  }
@@ -145,7 +145,7 @@ public class BannerOpeningTest {
   assertTrue("extreme body redder: "+extremeBody+" vs "+severeBody,extremeBody>severeBody+20);
  }
  private int bodyRedness(String headline){
-  BannerOpening opening=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.CIVIL,false),
+  BannerOpening opening=new BannerOpening(new TvEffectsController(TvEffectsController.EffectsCategory.CIVIL,false,TvEffectsPrefs.selected(c)),
    15000,headline,"AO VIVO");
   Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
   try{
@@ -158,7 +158,7 @@ public class BannerOpeningTest {
   for(String headline:new String[]{"ALERTA EXTREMO","TSUNAMI","POSSIBILIDADE DE GRANIZO"}){
    TvEffectsController.EffectsCategory category=headline.startsWith("ALERTA")?TvEffectsController.EffectsCategory.CIVIL
     :headline.equals("TSUNAMI")?TvEffectsController.EffectsCategory.TSUNAMI:TvEffectsController.EffectsCategory.VOICE;
-   BannerOpening opening=new BannerOpening(new TvEffectsController(c,category,false),15000,headline,"AO VIVO");
+   BannerOpening opening=new BannerOpening(new TvEffectsController(category,false,TvEffectsPrefs.selected(c)),15000,headline,"AO VIVO");
    Bitmap image=Bitmap.createBitmap(960,220,Bitmap.Config.ARGB_8888);
    try{
     for(long elapsed:new long[]{350,900,1800,3000}){
@@ -174,12 +174,12 @@ public class BannerOpeningTest {
  }
  @Test public void entranceTimingIsUnchangedForEveryEvent(){
   for(TvEffectsController.EffectsCategory category:TvEffectsController.EffectsCategory.values()){
-   TvEffectsController.select(c,TvEffectsController.EffectsMode.FULL);
-   BannerOpening full=new BannerOpening(new TvEffectsController(c,category,false),20000);
+   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.FULL);
+   BannerOpening full=new BannerOpening(new TvEffectsController(category,false,TvEffectsPrefs.selected(c)),20000);
    assertEquals(category+" FULL duration",3350,full.duration());
    assertEquals(category+" FULL seam start",2600,full.transitionStart());
-   TvEffectsController.select(c,TvEffectsController.EffectsMode.SOFT);
-   BannerOpening soft=new BannerOpening(new TvEffectsController(c,category,false),20000);
+   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.SOFT);
+   BannerOpening soft=new BannerOpening(new TvEffectsController(category,false,TvEffectsPrefs.selected(c)),20000);
    assertEquals(category+" SOFT duration",750,soft.duration());
   }
  }

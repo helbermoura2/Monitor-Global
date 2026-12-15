@@ -3,10 +3,18 @@ plugins { id 'com.android.library' }
 android {
  namespace 'br.com.argosorbis.core'
  compileSdk 35
- defaultConfig { minSdk 28 }
+ // minSdk 24 so Mosaico TV (minSdk 24) can consume the shared tarja.
+ // java.time in this module is covered by core library desugaring;
+ // every consuming app must enable it too (Argos TV/mobile/Mosaico do).
+ defaultConfig { minSdk 24 }
  compileOptions {
   sourceCompatibility JavaVersion.VERSION_11
   targetCompatibility JavaVersion.VERSION_11
+  coreLibraryDesugaringEnabled true
  }
  lint { abortOnError true }
+}
+dependencies {
+ coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+ testImplementation 'junit:junit:4.13.2'
 }

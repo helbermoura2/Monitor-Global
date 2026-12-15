@@ -16,8 +16,9 @@ android {
   // Fim de semana no Brasil não é confundido com abertura da referência global.
   // Fase 0 Argos no Mosaico: cliente do bound service + redirecionamento com ack/fallback.
   // Correcao do OOM da 1.0.215: teardown do cliente Mosaico idempotente (unbind so se registrado).
-  versionCode 10216
-  versionName '1.0.216'
+  // Fase 1 Argos no Mosaico: tarja oficial promovida ao android-core (minSdk 24 + desugaring), overlay sem mudanca de comportamento.
+  versionCode 10217
+  versionName '1.0.217'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
@@ -25,7 +26,7 @@ android {
   buildConfigField 'String', 'OFFICIAL_SIGNER_SHA256', '"' + identity.certificateSha256 + '"'
   testInstrumentationRunner 'android.test.InstrumentationTestRunner'
  }
- compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11; coreLibraryDesugaringEnabled true }
  buildFeatures { buildConfig true }
  buildTypes {
   debug { applicationIdSuffix '.dev'; versionNameSuffix '-dev'; resValue 'string', 'app_name', 'Argos Orbis TV · Desenvolvimento' }
@@ -38,6 +39,7 @@ android {
 }
 // QR encoding is local; no camera permission or remote QR service.
 dependencies {
+ coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
  implementation project(':core')
  implementation 'com.google.zxing:core:3.5.3'
  testImplementation 'junit:junit:4.13.2'

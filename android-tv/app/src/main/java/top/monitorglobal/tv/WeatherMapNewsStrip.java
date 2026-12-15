@@ -42,7 +42,7 @@ final class WeatherMapNewsStrip extends View {
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);if(getWidth()==0||getHeight()==0)return;
   long elapsed=SystemClock.uptimeMillis()-started;
-  boolean animate=TvEffectsController.enabled(getContext());
+  boolean animate=TvEffectsPrefs.enabled(getContext());
   c.save();c.scale(getWidth()/960f,getHeight()/126f);
   OledNewsChrome.base(c,p);OledNewsChrome.tab(c,p,"METEOROLOGIA",true);OledNewsChrome.tab(c,p,badge,false);
   BroadcastVisuals.newsroomDividers(c,p,BroadcastVisuals.SOURCE_DIVIDER_X);

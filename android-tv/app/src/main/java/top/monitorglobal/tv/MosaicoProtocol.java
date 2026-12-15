@@ -1,9 +1,14 @@
 package top.monitorglobal.tv;
 import java.util.Locale;
 /**
- * Fase 0 do Argos dentro do Mosaico: contrato v1 entre Argos TV (cerebro)
+ * Fase 0/1 do Argos dentro do Mosaico: contrato v1 entre Argos TV (cerebro)
  * e Mosaico TV (tela). Logica pura, sem Android, para teste unitario.
  * Transporte: bound service exportado no Mosaico, Messenger + Bundle.
+ * Fase 1 (tarja oficial): VERSION continua 1 e handshake/ack/fallback/
+ * anti-dupla nao mudam; o SHOW_EVENT ganha campos opcionais
+ * (MosaicoEventDetails, sempre enviados, beta88 ignora) e o HELLO_ACK
+ * pode anunciar o bit CAP_OFFICIAL_TARJA quando a fachada do core esta
+ * no APK do Mosaico.
  */
 final class MosaicoProtocol {
  static final String ACTION="br.com.mosaicotv.action.ARGOS_EVENT_SINK";
@@ -11,7 +16,7 @@ final class MosaicoProtocol {
  static final int VERSION=1;
  static final int HELLO=1,HEARTBEAT=2,SHOW_EVENT=3,HIDE_EVENT=4,BYE=5;
  static final int HELLO_ACK=101,HEARTBEAT_ACK=102,ACK_RECEIVED=103,ACK_SHOWING=104,ACK_DONE=105;
- static final int CAP_L=1,CAP_OVERLAY=2;
+ static final int CAP_L=1,CAP_OVERLAY=2,CAP_OFFICIAL_TARJA=4;
  static final long HEARTBEAT_MS=5000L,TTL_MS=12000L,ACK_TIMEOUT_MS=1500L;
  private MosaicoProtocol(){}
 
@@ -95,12 +100,44 @@ final class MosaicoProtocol {
   return value.replace(":","").replace(" ","").trim().toLowerCase(Locale.ROOT);
  }
 
+ /**
+  * Titulo como vai no fio. Decisao Fase 1: o Banner monta title/detail
+  * como na Fase 0 (prefixo TESTE/REPLAY no titulo, revisao no detalhe),
+  * porque a beta88 desenha title/detail como vierem e um teste ficticio
+  * nunca pode parecer alerta real nela. Com demo/replay booleanos e o
+  * bit CAP_OFFICIAL_TARJA anunciado, a tarja oficial monta os rotulos
+  * dela (TESTE FICTICIO/REPLAY no cabecalho, revisao a partir do campo
+  * revision): ai o prefixo sai aqui, uma vez, para nao duplicar. Sem o
+  * bit, vai exatamente como na Fase 0.
+  */
+ static String wireTitle(String title,boolean demo,boolean replay,int capabilities){
+  String value=title==null?"":title;
+  if((capabilities&CAP_OFFICIAL_TARJA)==0)return value;
+  if(demo&&value.startsWith("TESTE · "))return value.substring("TESTE · ".length());
+  if(replay&&value.startsWith("REPLAY · "))return value.substring("REPLAY · ".length());
+  return value;
+ }
+ /** Detalhe como vai no fio: idem, prefixo de revisao so sem tarja oficial. */
+ static String wireDetail(String detail,String revision,int capabilities){
+  String value=detail==null?"":detail;
+  if((capabilities&CAP_OFFICIAL_TARJA)==0)return value;
+  if(revision!=null&&!revision.isEmpty()&&value.startsWith(revision+" · "))
+   return value.substring(revision.length()+3);
+  return value;
+ }
+
  /** Evento redirecionado; os campos sao exatamente os do Bundle SHOW_EVENT. */
  static final class Event {
   final String eventId,title,detail,severity,category,displayMode;
   final long durationMs,expiresAtEpochMs;
+  /** Campos opcionais da tarja oficial (Fase 1); nunca null. */
+  final MosaicoEventDetails details;
   Event(String eventId,String title,String detail,String severity,String category,
         Mode mode,long durationMs,long expiresAtEpochMs){
+   this(eventId,title,detail,severity,category,mode,durationMs,expiresAtEpochMs,null);
+  }
+  Event(String eventId,String title,String detail,String severity,String category,
+        Mode mode,long durationMs,long expiresAtEpochMs,MosaicoEventDetails details){
    this.eventId=eventId==null?"":eventId;
    this.title=title==null?"":title;
    this.detail=detail==null?"":detail;
@@ -109,6 +146,7 @@ final class MosaicoProtocol {
    this.displayMode=modeName(mode);
    this.durationMs=Math.max(0,durationMs);
    this.expiresAtEpochMs=expiresAtEpochMs;
+   this.details=details==null?new MosaicoEventDetails():details;
   }
  }
 }

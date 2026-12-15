@@ -6,14 +6,12 @@ final class MapInset {
   * M6+, Brasil, regional/replay and weather/infrared all use the same anchor.
   * Do not hardcode a left coordinate: 649 + 310 previously overshot the 925 right edge by 34.
   */
- static final float FRAME_WIDTH=200f, FRAME_HEIGHT=250f;
+ static final float FRAME_WIDTH=BannerMapPlacement.FRAME_WIDTH, FRAME_HEIGHT=BannerMapPlacement.FRAME_HEIGHT;
  static final float MAP_TOP=24f, MAP_HEIGHT=180f;
- static float portraitWidth(float physicalHeight,float xScale){return physicalHeight*.8f/xScale;}
- static int insetDp(Context c){android.util.DisplayMetrics m=c.getResources().getDisplayMetrics();int available=(int)(m.heightPixels/m.density)-126-64;return available<80?0:Math.min(230,available);}
+ static float portraitWidth(float physicalHeight,float xScale){return BannerMapPlacement.portraitWidth(physicalHeight,xScale);}
+ static int insetDp(Context c){return BannerMapPlacement.insetDp(c);}
  static int begin(Canvas c,float sx,float sy,float mapSpace,float bodyHeight,boolean below,float reveal,boolean full){
-  float height=mapSpace-4f,width=portraitWidth(height*sy,sx),slide=(1-reveal)*(full?24:14);
-  int save=c.save();c.clipRect(0,below?bodyHeight:0,960,below?bodyHeight+mapSpace:mapSpace);
-  c.translate(OledNewsChrome.RIGHT-width,below?bodyHeight+4-slide:slide);c.scale(width/FRAME_WIDTH,height/FRAME_HEIGHT);c.clipRect(0,0,FRAME_WIDTH,FRAME_HEIGHT);return save;
+  return BannerMapPlacement.begin(c,sx,sy,mapSpace,bodyHeight,below,reveal,full);
  }
  static MapFrame portraitFrame(MapFrame f){
   double w=f.east-f.west,h=f.north-f.south,ratio=FRAME_WIDTH/MAP_HEIGHT;

@@ -32,7 +32,7 @@ public class GlobalM6IntroTest {
   Prefs.get(context).edit().clear().commit();
  }
  private boolean active(Alert a,boolean demo,boolean replay,boolean summary,boolean regional){
-  return GlobalM6Intro.eligible(context,a,demo,replay,summary,regional);
+  ArgosBannerConfig cfg=TvBannerHost.config(context,a);return GlobalM6Intro.eligible(a,demo,replay,summary,regional,cfg.cinemaModeEnabled(),cfg.globalM6IntroEnabled(),cfg.brazilAlert());
  }
  @Test public void useOnlyActualWorldM6PlusQuakes(){
   Alert a=quake();
@@ -51,20 +51,20 @@ public class GlobalM6IntroTest {
   a.companion=null;
   a.countryCode="BR";assertFalse(active(a,false,false,false,false));
   a.countryCode="JP";
-  Prefs.get(context).edit().putBoolean(GlobalM6Intro.PREF_ENABLED,false).commit();
+  Prefs.get(context).edit().putBoolean(TvBannerHost.GLOBAL_M6_INTRO_PREF,false).commit();
   assertFalse("user can restore classic M6+ lower-third",active(a,false,false,false,false));
  }
  @Test public void introStopsAndRevealsSameNewsBulletin(){
   assertTrue(GlobalM6Intro.visible(1200,true));
   assertFalse(GlobalM6Intro.visible(3500,true));
   assertFalse("reduced motion never flashes",GlobalM6Intro.visible(1200,false));
-  BannerOpening scene=new BannerOpening(new TvEffectsController(context,TvEffectsController.EffectsCategory.GLOBAL_M6,false),20000);
+  BannerOpening scene=new BannerOpening(new TvEffectsController(TvEffectsController.EffectsCategory.GLOBAL_M6,false,TvEffectsPrefs.selected(context)),20000);
   assertEquals(0f,scene.contentFraction(GlobalM6Intro.HOLD_END_MS),0);
   assertTrue(scene.contentFraction(3000)>0);
   assertEquals(1f,scene.contentFraction(GlobalM6Intro.END_MS),0);
  }
  @Test public void nativeLayoutHasWhiteWordmarkAndNoOverscan(){
-  NewsBannerView demo=new NewsBannerView(context,quake(),true,false);
+  NewsBannerView demo=new NewsBannerView(context,quake(),true,false,TvBannerHost.config(context,quake()));
   Bitmap bitmap=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
   try{
    // The draw method only paints a small TV lower-third: no full-screen image.
@@ -90,12 +90,12 @@ public class GlobalM6IntroTest {
   }finally{bitmap.recycle();}
  }
  @Test public void originalBulletinAndSummaryStillOwnTheirContent()throws Exception{
-  NewsBannerView a=new NewsBannerView(context,quake(),false,false);
+  NewsBannerView a=new NewsBannerView(context,quake(),false,false,TvBannerHost.config(context,quake()));
   java.lang.reflect.Field f=NewsBannerView.class.getDeclaredField("globalM6Intro");
   f.setAccessible(true);
   assertTrue(f.getBoolean(a));
-  assertFalse(f.getBoolean(new NewsBannerView(context,quake(),false,true)));
+  assertFalse(f.getBoolean(new NewsBannerView(context,quake(),false,true,TvBannerHost.config(context,quake()))));
   assertFalse(f.getBoolean(new NewsBannerView(context,List.of(quake()),
-    "2026-11-16",false,true)));
+    "2026-11-16",false,true,TvBannerHost.config(context))));
  }
 }

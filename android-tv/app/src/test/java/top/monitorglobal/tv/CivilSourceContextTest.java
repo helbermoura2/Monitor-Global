@@ -49,6 +49,16 @@ public class CivilSourceContextTest {
   assertTrue(replay.contains("ORIGEM CELULAR"));
   assertTrue(replay.contains("NÃO VERIFICADO VIA CAP"));
  }
+ @Test public void simulatedPhoneRelayKeepsPhoneProvenance(){
+  long now=1800000000000L;
+  DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("phone-demo","Defesa Civil de São Paulo (SP)",
+   "Alerta simulado", "Extreme",now-2*60000,now+8*60000);
+  String text=CivilSourceContext.describe(notice,now,true,false,true);
+  assertTrue(text.contains("SIMULAÇÃO · NÃO É ALERTA REAL"));
+  assertTrue(text.contains("ORIGEM CELULAR"));
+  assertTrue(text.contains("NÃO VERIFICADO VIA CAP"));
+  assertFalse(text.contains("CAP OFICIAL"));
+ }
  @Test public void replayAndExpiredValidityRemainExplicit(){
   long now=1800000000000L;
   DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("cap-old","Defesa Civil Estadual de São Paulo",

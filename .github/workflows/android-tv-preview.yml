@@ -37,11 +37,11 @@ jobs:
           java -cp /tmp/tv-java-tests top.monitorglobal.tv.TrustPolicyCheck
           javac -d /tmp/tv-java-tests android-core/src/main/java/top/monitorglobal/tv/Alert.java android-tv/app/src/main/java/top/monitorglobal/tv/DemoAlerts.java android-tv/tests/DemoAlertsCheck.java
           java -cp /tmp/tv-java-tests top.monitorglobal.tv.DemoAlertsCheck
-          javac -d /tmp/tv-java-tests android-core/src/main/java/top/monitorglobal/tv/Alert.java android-core/src/main/java/top/monitorglobal/tv/AlertPairing.java android-tv/app/src/main/java/top/monitorglobal/tv/BannerTimeline.java android-tv/app/src/main/java/top/monitorglobal/tv/DemoAlerts.java android-tv/tests/BannerTimelineCheck.java
+          javac -d /tmp/tv-java-tests android-core/src/main/java/top/monitorglobal/tv/Alert.java android-core/src/main/java/top/monitorglobal/tv/AlertPairing.java android-core/src/main/java/top/monitorglobal/tv/BannerTimeline.java android-tv/app/src/main/java/top/monitorglobal/tv/DemoAlerts.java android-tv/tests/BannerTimelineCheck.java
           java -cp /tmp/tv-java-tests top.monitorglobal.tv.BannerTimelineCheck
       - name: Build and inspect APK
         working-directory: android-tv
-        run: ./gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest :core:testDebugUnitTest
       - name: Check APK size for installed legacy updater
         run: |
           python - <<'PY'

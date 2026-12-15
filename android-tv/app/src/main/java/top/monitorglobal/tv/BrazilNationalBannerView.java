@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /** National seismic bulletin on the shared Argos Orbis TV strip. */
-final class BrazilNationalBannerView extends View {
+final class BrazilNationalBannerView extends View implements BannerScene {
  static final int MODEL_BACKUP=1, MODEL_APPROVED=2;
  static final String PREF_MODEL="brazilBannerModel";
  static final float WIDTH=960f,HEIGHT=OledNewsChrome.FOOTER_END;
@@ -44,7 +44,7 @@ final class BrazilNationalBannerView extends View {
   super(context);
   alert=event;demo=demonstration;replay=repeated;
   mapSpace=Banner.insetDp(context);mapBelow=Prefs.get(context).getBoolean("themeTop",false);
-  effects=new TvEffectsController(context,TvEffectsController.EffectsCategory.BRAZIL,replay,demo);
+  effects=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,replay,demo,TvEffectsPrefs.selected(context));
   if(!event.revision.isEmpty()||event.companion!=null)effects.disableOpening();
   backup=Prefs.get(context).getInt(PREF_MODEL,MODEL_APPROVED)==MODEL_BACKUP;
   geography=BrazilGeoStates.load(context);
@@ -159,7 +159,9 @@ final class BrazilNationalBannerView extends View {
  private long seismicStripMs,seismicTailMs,tailStarted;
  private boolean seismicMapOnly;
  void configureSeismic(long strip,long tail){seismicStripMs=strip;seismicTailMs=tail;}
- boolean seismicMapOnly(){return seismicMapOnly;}
+ @Override public boolean seismicMapOnly(){return seismicMapOnly;}
+ @Override public int mapSpace(){return mapSpace;}
+ @Override public float bodyHeight(){return HEIGHT;}
  boolean enterSeismicMapOnly(){
   if(seismicTailMs<=0||mapSpace<=0||mapBelow||detailMap==null||!detailMap.hasShaking(alert))return false;
   seismicMapOnly=true;tailStarted=SystemClock.uptimeMillis();mapReveal=1;invalidate();return true;
@@ -197,7 +199,7 @@ final class BrazilNationalBannerView extends View {
   if(running){if(animated)postInvalidateOnAnimation();else postInvalidateDelayed(60000-Math.floorMod(System.currentTimeMillis(),60000));}
  }
  private float mapReveal=1;
- void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
+ @Override public void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
  private void drawDetailMap(Canvas c){
   if(mapSpace<=0||detailMap==null||mapReveal<=0)return;
   int placement=MapInset.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,mapBelow,mapReveal,effects.full());

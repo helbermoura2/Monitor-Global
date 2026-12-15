@@ -381,7 +381,7 @@ final class BannerOpening {
   c.drawBitmap(chrome,0f,0f,null);
   long now=System.currentTimeMillis(),minute=now/60000;
   if(minute!=clockMinute){clockMinute=minute;clock=NewsBannerView.formatClock(now);}
-  TvBroadcastInfoView.drawClockPlate(c,paint,clock);
+  OledNewsChrome.clockPlate(c,paint,clock);
   OledNewsChrome.brandFooter(c,paint,elapsed,true);
   BroadcastVisuals.radar(c,paint,android.os.SystemClock.uptimeMillis(),true);
  }

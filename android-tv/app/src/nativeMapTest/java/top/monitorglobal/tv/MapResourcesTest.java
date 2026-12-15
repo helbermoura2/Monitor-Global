@@ -49,7 +49,7 @@ public class MapResourcesTest {
   stall.set(true);MapInset inset=new MapInset(context,()->{});try{inset.prepare(quake(1800000000000L));await(()->open.get()>0);inset.close();await(()->((ExecutorService)unchecked(inset,"worker")).isTerminated());assertEquals(0,open.get());assertTrue(ready(inset).isEmpty());}finally{stall.set(false);inset.close();}
  }
  @Test public void pairedBannerDrawsTheMapOfItsCurrentEightSecondPage() throws Exception {
-  Alert quake=quake(1800000000000L);NewsBannerView view=new NewsBannerView(context,quake,true,false);int space=(Integer)value(view,"mapSpace");assertTrue(space>0);view.layout(0,0,960,126+space);view.onAttachedToWindow();MapInset inset=(MapInset)value(view,"mapInset");Map<Alert,Object> ready=ready(inset);
+  Alert quake=quake(1800000000000L);NewsBannerView view=new NewsBannerView(context,quake,true,false,TvBannerHost.config(context,quake));int space=(Integer)value(view,"mapSpace");assertTrue(space>0);view.layout(0,0,960,126+space);view.onAttachedToWindow();MapInset inset=((TvBannerHost.MapInsetHost)value(view,"mapInset")).inset();Map<Alert,Object> ready=ready(inset);
   try{await(()->ready.size()==2&&ready.values().stream().allMatch(d->unchecked(d,"image")!=null));long start=android.os.SystemClock.uptimeMillis();view.startPresentation(start,true);
    Object[] pages=(Object[])value(view,"pages");
    assertSame("Tsunami must be the first paired page",quake.companion,value(pages[0],"alert"));
@@ -109,7 +109,7 @@ public class MapResourcesTest {
    Alert a=new Alert("USGS:us7000ttlm",mode==3?"tsunami":"earthquake","v","M6,0 · 214 km a noroeste de Port-Olry, nas ilhas ao norte do arquipélago de Vanuatu","Profundidade: 10 km · USGS",mode==3?"warning":"earthquake",1800000000000L,1800000000000L,true);a.magnitude=6;a.depth=10;a.countryCode="VU";
    if(mode==1){a.magnitude=6.1;a=a.revised(6);}
    if(mode==3){a=new Alert(a.id,"tsunami","v","Costas citadas no boletim oficial · Região costeira das ilhas ao norte do arquipélago de Vanuatu","PTWC","warning",a.issuedAt,a.eventTime,true);a.countryCode="VU";}
-   NewsBannerView view=mode==2?new NewsBannerView(context,List.of(a),"2026-10-27",true,true):new NewsBannerView(context,a,false,false);
+   NewsBannerView view=mode==2?new NewsBannerView(context,List.of(a),"2026-10-27",true,true,TvBannerHost.config(context)):new NewsBannerView(context,a,false,false,TvBannerHost.config(context,a));
    int mapSpace=(Integer)value(view,"mapSpace"),height=126+mapSpace;view.layout(0,0,960,height);
    Object page=((Object[])value(view,"pages"))[0];String headline=(String)value(page,"headline");assertTrue(headline.endsWith("Vanuatu"));
    float size=mode==1?26:31;Paint expectedPaint=new Paint(Paint.ANTI_ALIAS_FLAG);expectedPaint.setTypeface((Typeface)value(view,"brand"));expectedPaint.setTextSize(size);expectedPaint.setColor(Color.WHITE);

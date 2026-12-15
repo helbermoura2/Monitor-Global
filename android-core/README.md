@@ -6,6 +6,7 @@ This Android library is the shared source of truth for protocol, forecast, date,
 
 - `android-tv`: includes this directory as Gradle project `:core`.
 - `android-mobile`: includes the same project `:core`; the former `preparePhoneModels` source-copy task is retired.
+- Mosaico TV (separate repo): includes this directory as `:argos-core` from a pinned checkout of this repository at `external/Monitor-Global` (no submodule/gitlink; the pinned commit lives in `argos-core.pin` in the Mosaico repo and its CI checks this repo out at that ref before Gradle).
 
 ## Compatibility boundary
 
@@ -17,4 +18,38 @@ The TV install identity is deliberately independent of this module: `application
 
 Alert protocol and pairing, map frame, Brazilian date formatting, country flags, minute/hourly rain and weather models, weather briefing parsing/client, daily weather brief, São Paulo civil-defence feed, and the shared radar/logo/OLED broadcast rendering primitives.
 
-The mobile asset preparation task continues to package the shared flag/font assets and explicitly includes the official logo bitmaps used by the extracted visual classes.
+## Official tarja (Fase 1 Argos no Mosaico)
+
+The official lower-third now lives here: `NewsBannerView` (seismic/tsunami/
+regional/summary strip, virtual canvas 960x126), `BannerOpening` (per-event
+entrances from 1.0.214, effect only inside the strip, centered; ALERTA
+EXTREMO much stronger than SEVERO; Breaking News opening unchanged),
+`BannerRevealLayout` (opening/wipe host), `TvEffectsController`,
+`BannerTimeline`, `GlobalM6Intro`, `HeadlineMotion`, `SeismicFooter`,
+`SeismicInsetModel` and `DailySeismicTotals`. Public facade for other apps:
+`ArgosTarja` + `ArgosBannerConfig` (all host decisions injected by
+parameter; the core never reads host prefs) + `ArgosBannerMapHost`.
+The official golden logo artwork ships as library assets
+(`argos-official-logo.b64`, `argos-official-logo-base.b64`) and merges into
+every consuming app; it is no longer duplicated in the TV/mobile assets.
+
+Still in the Argos TV app, for the next phase: the civil/rain/weather/market
+content view (`TvBroadcastInfoView`), the Brazil strip
+(`BrazilNationalBannerView`) and the rich map drawing (`MapInset`, injected
+into the core strip through `ArgosBannerMapHost`). Country flags also stay
+in the TV/mobile assets; without them the strip simply draws no flag.
+
+minSdk is 24 (Mosaico TV). `java.time` use in this module is covered by core
+library desugaring, which consuming apps must also enable.
+`ValueAnimator.areAnimatorsEnabled()` (API 26) is isolated behind
+`BannerAnimators` with a version guard.
+
+## Consuming from another repository
+
+The host build must declare the Android library plugin version in its
+root `build.gradle` (`id 'com.android.library' version '8.7.3' apply
+false`, as `android-tv/build.gradle` does): this module declares the
+plugin without a version. The host app must also enable core library
+desugaring (`desugar_jdk_libs:2.1.5`). minSdk here is 24, so hosts at
+minSdk 24 need no manifest override. Bump the consumer by pinning a
+new full commit SHA of this repository, never a branch name.

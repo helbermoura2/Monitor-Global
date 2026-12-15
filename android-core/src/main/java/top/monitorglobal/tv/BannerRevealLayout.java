@@ -8,52 +8,59 @@ final class BannerRevealLayout extends FrameLayout {
  private long sceneStart;private BannerOpening opening;
  void configure(TvEffectsController policy){configure(policy,Long.MAX_VALUE);}
  void configure(TvEffectsController policy,long duration){effects=policy;View row=getChildAt(0);
-  if(row instanceof TvBroadcastInfoView){
-   TvBroadcastInfoView info=(TvBroadcastInfoView)row;
-   opening=new BannerOpening(policy,duration,info.bannerHeadline(),info.bannerStatus());
+  BannerScene scene=row instanceof BannerScene?(BannerScene)row:null;
+  if(scene!=null&&scene.openingHeadline()!=null){
+   opening=new BannerOpening(policy,duration,scene.openingHeadline(),scene.openingStatus());
   }else opening=new BannerOpening(policy,duration);
   if(opening.visible(0))opening.prepare();
  exiting=false;sceneStarted=false;}
+ /** Explicit headline/status (facade entrance over host content). */
+ void configure(TvEffectsController policy,long duration,String headline,String status){
+  effects=policy;opening=new BannerOpening(policy,duration,headline,status);
+  if(opening.visible(0))opening.prepare();
+  exiting=false;sceneStarted=false;
+ }
  long openingLead(){return opening!=null&&opening.visible(0)?opening.transitionStart():0;}
  void startPresentation(long when){
   sceneStart=when;sceneStarted=true;
-  if(getChildAt(0) instanceof TvBroadcastInfoView){
+  if(getChildAt(0) instanceof BannerScene){
    long openingMs=opening!=null&&opening.visible(0)?opening.duration()-opening.transitionStart():0;
-   ((TvBroadcastInfoView)getChildAt(0)).iconOpeningDelay(openingMs);
+   ((BannerScene)getChildAt(0)).iconOpeningDelay(openingMs);
   }
   invalidate();
  }
  void exiting(){exiting=true;}
- private boolean brazil(){return getChildCount()>0&&getChildAt(0) instanceof BrazilNationalBannerView;}
- private float bodyHeight(){return brazil()?BrazilNationalBannerView.HEIGHT:126f;}
+ private BannerScene scene(){return getChildCount()>0&&getChildAt(0) instanceof BannerScene?(BannerScene)getChildAt(0):null;}
+ private float bodyHeight(){BannerScene scene=scene();return scene!=null?scene.bodyHeight():126f;}
  private float totalHeight(){return bodyHeight()+mapInset();}
- BannerRevealLayout(Context c){super(c);}
+ private ArgosBannerConfig config;
+ BannerRevealLayout(Context c){this(c,ArgosBannerConfig.defaults(c));}
+ BannerRevealLayout(Context c,ArgosBannerConfig config){super(c);this.config=config==null?ArgosBannerConfig.defaults(c):config;}
+ void setConfig(ArgosBannerConfig config){if(config!=null)this.config=config;}
+ ArgosBannerConfig config(){return config;}
  private int mapInset(){
-  if(brazil())return ((BrazilNationalBannerView)getChildAt(0)).mapSpace;
-  if(getChildCount()>0&&getChildAt(0) instanceof TvBroadcastInfoView)return ((TvBroadcastInfoView)getChildAt(0)).mapSpace;
-  return Banner.insetDp(getContext());
+  BannerScene scene=scene();
+  return scene!=null?scene.mapSpace():config.mapSpace();
  }
  // Let the strip establish itself before revealing its map. Retract the map first.
  static float mapProgress(float progress,boolean exiting){
   return TvEffectsController.ease(exiting?(progress-.42f)/.58f:(progress-.22f)/.78f);
  }
  private void revealMap(float visible){
-  View child=getChildAt(0);
-  if(child instanceof NewsBannerView)((NewsBannerView)child).mapReveal(visible);
-  else if(child instanceof TvBroadcastInfoView)((TvBroadcastInfoView)child).mapReveal(visible);
-  else if(child instanceof BrazilNationalBannerView)((BrazilNationalBannerView)child).mapReveal(visible);
+  BannerScene scene=scene();
+  if(scene!=null)scene.mapReveal(visible);
  }
  void reveal(float value){progress=Math.max(0,Math.min(1,value));invalidate();}
  @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
   super.onSizeChanged(w,h,oldw,oldh);outline.reset();float height=h-getPaddingTop()-getPaddingBottom();
-  float top=getPaddingTop()+(Prefs.get(getContext()).getBoolean("themeTop",false)?0:mapInset())*height/(totalHeight());
+  float top=getPaddingTop()+(config.mapBelow()?0:mapInset())*height/(totalHeight());
   float radius=8*w/960f;outline.addRoundRect(0,top,w,top+bodyHeight()*height/(totalHeight()),new float[]{0,0,0,0,radius,radius,radius,radius},Path.Direction.CW);
   red=new LinearGradient(0,0,Math.max(1,w*.4f),0,new int[]{Color.rgb(191,24,39),Color.rgb(227,38,63),Color.rgb(191,24,39)},null,Shader.TileMode.CLAMP);
  }
  @Override protected void onDetachedFromWindow(){sceneStarted=false;if(opening!=null)opening.stop();super.onDetachedFromWindow();}
  @Override protected void dispatchDraw(Canvas canvas){
   View activeChild=getChildAt(0);
-  if((activeChild instanceof NewsBannerView&&((NewsBannerView)activeChild).seismicMapOnly())||(activeChild instanceof BrazilNationalBannerView&&((BrazilNationalBannerView)activeChild).seismicMapOnly())){super.dispatchDraw(canvas);return;}
+  if(activeChild instanceof BannerScene&&((BannerScene)activeChild).seismicMapOnly()){super.dispatchDraw(canvas);return;}
   long elapsed=android.os.SystemClock.uptimeMillis()-sceneStart;
   if(sceneStarted&&!exiting&&opening!=null&&opening.visible(elapsed)){
    long frameStart=android.os.SystemClock.elapsedRealtimeNanos();
@@ -63,22 +70,22 @@ final class BannerRevealLayout extends FrameLayout {
    if(seam>0){int child=canvas.save();canvas.clipRect(0,0,seam,getHeight());super.dispatchDraw(canvas);canvas.restoreToCount(child);}
    int intro=canvas.save();canvas.clipRect(seam,0,getWidth(),getHeight());
    canvas.translate(0,getPaddingTop());canvas.scale(getWidth()/960f,(getHeight()-getPaddingTop()-getPaddingBottom())/totalHeight());
-   canvas.translate(0,Prefs.get(getContext()).getBoolean("themeTop",false)?0:mapInset());
+   canvas.translate(0,config.mapBelow()?0:mapInset());
    float arrival=opening.standard()?opening.arrival(elapsed):1;
    if(arrival<1){
-    canvas.translate(0,(1-arrival)*10*(Prefs.get(getContext()).getBoolean("themeTop",false)?-1:1));
+    canvas.translate(0,(1-arrival)*10*(config.mapBelow()?-1:1));
     int layer=canvas.saveLayerAlpha(8,0,925,bodyHeight(),Math.round(255*arrival));
     opening.draw(canvas,elapsed,bodyHeight());canvas.restoreToCount(layer);
    }else opening.draw(canvas,elapsed,bodyHeight());
    canvas.restoreToCount(intro);
    if(seam>0&&seam<getWidth()&&effects.full()){
     float height=getHeight()-getPaddingTop()-getPaddingBottom();
-    float top=getPaddingTop()+(Prefs.get(getContext()).getBoolean("themeTop",false)?0:mapInset())*height/totalHeight();
+    float top=getPaddingTop()+(config.mapBelow()?0:mapInset())*height/totalHeight();
     float scale=height/totalHeight();
     paint.setShader(null);paint.setColor(0xffef8899);paint.setStrokeWidth(2*scale);
     canvas.drawLine(seam-8*scale,top+93*scale,seam,top+93*scale,paint);
    }
-   RuntimeDiagnostics.frame(frameStart,android.os.SystemClock.elapsedRealtimeNanos()-frameStart,true);
+   if(config.frameListener()!=null)config.frameListener().frame(frameStart,android.os.SystemClock.elapsedRealtimeNanos()-frameStart,true);
    postInvalidateOnAnimation();return;
   }
   boolean animated=effects!=null&&effects.animated();
@@ -99,7 +106,7 @@ final class BannerRevealLayout extends FrameLayout {
   if(exiting&&effects!=null&&effects.animated()){
    int restore=canvas.save();
    float travel=getPaddingBottom()*(1-progress);
-   canvas.translate(0,Prefs.get(getContext()).getBoolean("themeTop",false)?-travel:travel);
+   canvas.translate(0,config.mapBelow()?-travel:travel);
    int layer=canvas.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*progress));
    super.dispatchDraw(canvas);canvas.restoreToCount(layer);canvas.restoreToCount(restore);return;
   }
@@ -109,14 +116,14 @@ final class BannerRevealLayout extends FrameLayout {
    int restore=canvas.save();
    boolean tsunami=effects.category==TvEffectsController.EffectsCategory.TSUNAMI;
    float travel=tsunami?0:getPaddingBottom()*(1-progress)*(effects.full()?.75f:.45f);
-   canvas.translate(0,Prefs.get(getContext()).getBoolean("themeTop",false)?-travel:travel);
+   canvas.translate(0,config.mapBelow()?-travel:travel);
    int layer=canvas.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*(.72f+.28f*progress)));
    super.dispatchDraw(canvas);canvas.restoreToCount(layer);canvas.restoreToCount(restore);return;
   }
-  float bannerTop=getPaddingTop()+(Prefs.get(getContext()).getBoolean("themeTop",false)?0:mapInset())*(getHeight()-getPaddingTop()-getPaddingBottom())/(totalHeight());
+  float bannerTop=getPaddingTop()+(config.mapBelow()?0:mapInset())*(getHeight()-getPaddingTop()-getPaddingBottom())/(totalHeight());
   float bannerBottom=bannerTop+bodyHeight()*(getHeight()-getPaddingTop()-getPaddingBottom())/(totalHeight());
   // The inset rises from behind the fixed banner; the approved red wipe still affects only the banner.
-  int mapClip=canvas.save();if(Prefs.get(getContext()).getBoolean("themeTop",false))canvas.clipRect(0,bannerBottom,getWidth(),getHeight());else canvas.clipRect(0,0,getWidth(),bannerTop);super.dispatchDraw(canvas);canvas.restoreToCount(mapClip);
+  int mapClip=canvas.save();if(config.mapBelow())canvas.clipRect(0,bannerBottom,getWidth(),getHeight());else canvas.clipRect(0,0,getWidth(),bannerTop);super.dispatchDraw(canvas);canvas.restoreToCount(mapClip);
   float sweep=progress*1.4f*getWidth(),left=Math.max(0,sweep-getWidth()*.4f),right=Math.min(getWidth(),sweep);
   int outer=canvas.save();canvas.clipPath(outline);
   if(left>0){int content=canvas.save();canvas.clipRect(0,0,left,getHeight());super.dispatchDraw(canvas);canvas.restoreToCount(content);}

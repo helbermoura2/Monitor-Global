@@ -110,5 +110,42 @@ public class MosaicoProtocolTest {
   assertEquals(30000,event.durationMs);
   assertEquals(123456789L,event.expiresAtEpochMs);
   assertEquals("OVERLAY",MosaicoProtocol.modeName(MosaicoProtocol.Mode.OVERLAY));
+  // Sem detalhes informados: ausencia, nunca null.
+  assertNotNull(event.details);
+  assertFalse(event.details.demo);
+  assertEquals("",event.details.ticker);
+ }
+ @Test public void wireTitleKeepsPhaseZeroPrefixWithoutOfficialTarja(){
+  int beta88=MosaicoProtocol.CAP_L|MosaicoProtocol.CAP_OVERLAY;
+  // Beta88 desenha title/detail como vierem: prefixo fica, teste ficticio
+  // nunca parece alerta real nela.
+  assertEquals("TESTE · M6,8 · Honshu",
+   MosaicoProtocol.wireTitle("TESTE · M6,8 · Honshu",true,false,beta88));
+  assertEquals("REPLAY · Alerta extremo · Defesa Civil",
+   MosaicoProtocol.wireTitle("REPLAY · Alerta extremo · Defesa Civil",false,true,beta88));
+  assertEquals("M6,5 → M6,8 · Profundidade: 28 km",
+   MosaicoProtocol.wireDetail("M6,5 → M6,8 · Profundidade: 28 km","M6,5 → M6,8",beta88));
+ }
+ @Test public void wireTitleStripsPrefixOnlyWithOfficialTarjaBit(){
+  int official=MosaicoProtocol.CAP_L|MosaicoProtocol.CAP_OVERLAY
+   |MosaicoProtocol.CAP_OFFICIAL_TARJA;
+  // Tarja oficial monta TESTE FICTICIO/REPLAY e a revisao: prefixo sai
+  // uma vez, sem duplicar rotulo.
+  assertEquals("M6,8 · Honshu",
+   MosaicoProtocol.wireTitle("TESTE · M6,8 · Honshu",true,false,official));
+  assertEquals("Alerta extremo · Defesa Civil",
+   MosaicoProtocol.wireTitle("REPLAY · Alerta extremo · Defesa Civil",false,true,official));
+  assertEquals("Profundidade: 28 km",
+   MosaicoProtocol.wireDetail("M6,5 → M6,8 · Profundidade: 28 km","M6,5 → M6,8",official));
+  // Sem demo/replay, titulo real comecando igual nao e tocado.
+  assertEquals("TESTE · resultado",
+   MosaicoProtocol.wireTitle("TESTE · resultado",false,false,official));
+  assertEquals("M6,8 · Honshu",
+   MosaicoProtocol.wireTitle("M6,8 · Honshu",false,false,official));
+  // Bit da tarja nao libera modo nenhum sozinho.
+  assertFalse(MosaicoProtocol.capabilityAllows(
+   MosaicoProtocol.CAP_OFFICIAL_TARJA,MosaicoProtocol.Mode.L));
+  assertFalse(MosaicoProtocol.capabilityAllows(
+   MosaicoProtocol.CAP_OFFICIAL_TARJA,MosaicoProtocol.Mode.OVERLAY));
  }
 }

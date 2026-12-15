@@ -55,20 +55,20 @@ public class RegionalLowerThirdTest {
  }
  @Test public void regionalOnlyAppliesToExplicitRegionalFlow(){
   Alert a=regional();
-  NewsBannerView ordinary=new NewsBannerView(context,a,false,false);
-  NewsBannerView special=new NewsBannerView(context,a,false,false,true);
+  NewsBannerView ordinary=new NewsBannerView(context,a,false,false,TvBannerHost.config(context,a));
+  NewsBannerView special=new NewsBannerView(context,a,false,false,true,TvBannerHost.config(context,a));
   assertEquals("AO VIVO",ordinary.badgeLabel());
   assertEquals("AO VIVO",special.badgeLabel());
   assertTrue(special.getContentDescription().toString().contains("AVISO REGIONAL"));
   assertTrue(special.getContentDescription().toString().contains("Tóquio"));
   assertTrue(special.getContentDescription().toString().contains("USGS"));
-  assertEquals("REPLAY",new NewsBannerView(context,a,false,true,true).badgeLabel());
-  assertEquals("TESTE",new NewsBannerView(context,a,true,false,true).badgeLabel());
+  assertEquals("REPLAY",new NewsBannerView(context,a,false,true,true,TvBannerHost.config(context,a)).badgeLabel());
+  assertEquals("TESTE",new NewsBannerView(context,a,true,false,true,TvBannerHost.config(context,a)).badgeLabel());
  }
  @Test public void regionalDoesNotChangeTheDailySummary(){
   Alert a=regional();
   NewsBannerView summary=new NewsBannerView(context,Collections.singletonList(a),
-    "2026-11-16",false,true);
+    "2026-11-16",false,true,TvBannerHost.config(context));
   assertFalse((Boolean)uncheckedField(summary,"regional"));
   assertEquals("AO VIVO",summary.badgeLabel());
   assertTrue(summary.getContentDescription().toString().contains("RESUMO DO DIA"));
@@ -77,7 +77,7 @@ public class RegionalLowerThirdTest {
   try{return field(value,name);}catch(Exception e){throw new AssertionError(e);}
  }
  @Test public void regionalKeepsM6CenterFrameFootersAndOverscan()throws Exception{
-  NewsBannerView regional=new NewsBannerView(context,regional(),false,false,true);
+  NewsBannerView regional=new NewsBannerView(context,regional(),false,false,true,TvBannerHost.config(context,regional()));
   Bitmap b=render(regional);
   try{
    int redLabel=0,redMagnitude=0;
@@ -101,7 +101,7 @@ public class RegionalLowerThirdTest {
   }finally{b.recycle();}
  }
  @Test public void replayIsClearlyHistoricalAndNotASecondLiveAlert(){
-  NewsBannerView view=new NewsBannerView(context,regional(),false,true,true);
+  NewsBannerView view=new NewsBannerView(context,regional(),false,true,true,TvBannerHost.config(context,regional()));
   assertEquals("REPLAY",view.badgeLabel());
   String message=view.getContentDescription().toString();
   assertTrue(message.contains("REGISTRO HISTÓRICO"));
