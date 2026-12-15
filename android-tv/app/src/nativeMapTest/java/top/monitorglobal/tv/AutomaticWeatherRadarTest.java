@@ -32,7 +32,7 @@ public class AutomaticWeatherRadarTest {
    Bitmap b=RadarMapRender.render(c,client,WeatherSatelliteSequence.RADAR_REGION,observed);
    f=WeatherSatelliteClient.Frame.radar(b,observed,WeatherSatelliteSequence.RADAR_REGION);
    assertTrue(f.isRadar());assertTrue(f.credit().contains("Pico do Couto"));assertTrue(f.validAt(now));assertFalse(f.validAt(at+61*60000L));assertFalse(f.validAt(at-1));
-   TvBroadcastInfoView v=TvBroadcastInfoView.satellite(c,f,"");
+   TvBroadcastInfoView v=TvBroadcastInfoView.satellite(c,ArgosMapFrames.from(f),"");
    assertTrue(v.getContentDescription().toString().contains("RADAR OBSERVADO"));assertTrue(v.getContentDescription().toString().contains("dBZ"));assertFalse(v.getContentDescription().toString().contains("GOES-EAST"));
    v.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(306,View.MeasureSpec.EXACTLY));v.layout(0,0,960,306);
    v.startPresentation(Math.max(1,android.os.SystemClock.uptimeMillis()),false);
@@ -63,7 +63,7 @@ public class AutomaticWeatherRadarTest {
   assertEquals(RainViewerTvRadar.MISSING,RainViewerTvRadar.overlayPixel(Color.BLUE,Color.BLACK));
   WeatherSatelliteClient.Frame f=WeatherSatelliteClient.Frame.rainViewer(Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888),stamp.at,WeatherSatelliteSequence.RADAR_REGION);
   try{assertTrue(f.isRadar());assertTrue(f.isRainViewer());assertTrue(f.validAt(now));assertEquals("RAINVIEWER",f.radarSource());assertTrue(f.credit().contains("rainviewer.com"));assertFalse(f.validAt(now+70*60000L));
-   TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),f,"");assertTrue(v.getContentDescription().toString().contains("RainViewer"));assertFalse(v.getContentDescription().toString().contains("INPE"));
+   TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),ArgosMapFrames.from(f),"");assertTrue(v.getContentDescription().toString().contains("RainViewer"));assertFalse(v.getContentDescription().toString().contains("INPE"));
   }finally{f.close();}
  }
  private static byte[] tilePng(int color)throws Exception{
@@ -86,7 +86,7 @@ public class AutomaticWeatherRadarTest {
  @Test public void infraredFallbackRetainsSeparateIdentity(){
   long now=System.currentTimeMillis();Bitmap b=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888);
   WeatherSatelliteClient.Frame f=new WeatherSatelliteClient.Frame(b,null,now-20*60000L,InfraredPlan.SOUTHEAST,Collections.emptyList(),WeatherSatelliteClient.Source.REALEARTH);
-  try{assertFalse(f.isRadar());assertTrue(f.validAt(now));assertTrue(f.credit().contains("NOAA"));TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),f,"");assertTrue(v.getContentDescription().toString().contains("GOES-EAST"));assertFalse(v.getContentDescription().toString().contains("RADAR OBSERVADO"));}finally{f.close();}
+  try{assertFalse(f.isRadar());assertTrue(f.validAt(now));assertTrue(f.credit().contains("NOAA"));TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),ArgosMapFrames.from(f),"");assertTrue(v.getContentDescription().toString().contains("GOES-EAST"));assertFalse(v.getContentDescription().toString().contains("RADAR OBSERVADO"));}finally{f.close();}
  }
  @Test public void forecastInsetUsesRadarOnlyWhenTargetIsCovered()throws Exception{
   Context c=RuntimeEnvironment.getApplication();
@@ -99,8 +99,8 @@ public class AutomaticWeatherRadarTest {
       RainViewerTvRadar unavailable=new RainViewerTvRadar((url,limit,deadline)->url.equals(RainViewerTvRadar.META)?metadata:url.contains("/coverage/")?missing:echo)){
    try(WeatherSatelliteClient.Frame radar=available.local(geography,scope,30000)){
     assertNotNull(radar);assertSame(scope,radar.scope);assertEquals(at*1000,radar.at);
-    TvBroadcastInfoView observed=TvBroadcastInfoView.stormForecast(c,"GRANIZO POSSÍVEL","Previsão ICON",scope,radar);
-    TvBroadcastInfoView forecastOnly=TvBroadcastInfoView.stormForecast(c,"GRANIZO POSSÍVEL","Previsão ICON",scope,null);
+    TvBroadcastInfoView observed=TvBroadcastInfoView.stormForecast(c,"GRANIZO POSSÍVEL","Previsão ICON",scope,ArgosMapFrames.from(radar),ArgosBannerConfig.defaults(c));
+    TvBroadcastInfoView forecastOnly=TvBroadcastInfoView.stormForecast(c,"GRANIZO POSSÍVEL","Previsão ICON",scope,null,ArgosBannerConfig.defaults(c));
     assertEquals(observed.mapSpace,forecastOnly.mapSpace);
     assertTrue(observed.getContentDescription().toString().contains("Radar observado RainViewer"));
     assertTrue(forecastOnly.getContentDescription().toString().contains("Sem imagem recente no ponto"));

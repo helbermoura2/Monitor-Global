@@ -252,7 +252,7 @@ public class TvBroadcastInfoViewTest {
   WeatherForecast.Summary w=new WeatherForecast.Summary("22°C","Nublado","Vento 12 km/h","Umidade 81%","Modelo horário",System.currentTimeMillis()+600000,false,"22°C","23°C","81%","12 km/h","19 km/h","Cloudy");
   Bitmap image=Bitmap.createBitmap(512,300,Bitmap.Config.ARGB_8888);image.eraseColor(Color.MAGENTA);
   WeatherSatelliteClient.Frame frame=new WeatherSatelliteClient.Frame(image,null,System.currentTimeMillis()-300000,InfraredPlan.SOUTHEAST,java.util.Collections.singletonList(System.currentTimeMillis()-300000));
-  TvBroadcastInfoView view=TvBroadcastInfoView.weather(c,null,w,false);view.satelliteSource(()->frame);
+  TvBroadcastInfoView view=TvBroadcastInfoView.weather(c,null,w,false);view.satelliteSource(()->ArgosMapFrames.from(frame));
   Bitmap arrival=render(view,"weather-satellite-arrival");
   try{assertNotEquals("new image begins its fade",Color.MAGENTA,arrival.getPixel(800,80));}finally{arrival.recycle();}
   org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500));
@@ -297,7 +297,7 @@ public class TvBroadcastInfoViewTest {
   Bitmap frame=Bitmap.createBitmap(512,300,Bitmap.Config.ARGB_8888);
   WeatherSatelliteClient.Frame image=new WeatherSatelliteClient.Frame(frame,null,System.currentTimeMillis()-300000,
    InfraredPlan.SOUTHEAST,java.util.Collections.singletonList(System.currentTimeMillis()-300000));
-  TvBroadcastInfoView view=TvBroadcastInfoView.satellite(c,image,"");
+  TvBroadcastInfoView view=TvBroadcastInfoView.satellite(c,ArgosMapFrames.from(image),"");
   assertTrue(view.mapSpace>0);assertTrue(String.valueOf(view.getContentDescription()).contains("GOES-EAST"));
   Bitmap screenshot=render(view,"satellite");
   screenshot.recycle();frame.recycle();
