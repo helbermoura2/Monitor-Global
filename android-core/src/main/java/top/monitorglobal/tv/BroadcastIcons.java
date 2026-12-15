@@ -14,8 +14,10 @@ final class BroadcastIcons {
  private BroadcastIcons(){}
  static int conditionIcon(String key){return conditionIcon(key,System.currentTimeMillis());}
  static int conditionIcon(String key,long at){boolean day=WeatherForecast.isDay(at);switch(key==null?"":key){case "Clear":case "MostlyClear":return day?Icon.SUN:Icon.MOON;case "PartlyCloudy":return day?Icon.SUN_CLOUD:Icon.MOON_CLOUD;case "MostlyCloudy":case "Cloudy":return Icon.CLOUD;case "Drizzle":case "Rain":case "HeavyRain":case "Thunderstorms":case "StrongStorms":case "ScatteredThunderstorms":case "IsolatedThunderstorms":return Icon.RAIN;case "Snow":case "HeavySnow":return Icon.SNOW;case "Foggy":case "Haze":return Icon.FOG;default:return Icon.UNKNOWN;}}
- /** Path and paint are allocated once; no animation, bitmap or draw-time allocation. */
- static final class Icon extends View {
+ /** Path and paint are allocated once; no animation, bitmap or draw-time
+  *  allocation. Not final: WeatherCardView.Icon (Argos TV) extends it to
+  *  keep its existing callers (RainStripView, tests) unchanged. */
+ static class Icon extends View {
   static final int CLOUD=0,RAIN=1,DROP=2,WIND=3,GUST=4,CLOCK=5,HOURGLASS=6,SUN=7,SNOW=8,FOG=9,UNKNOWN=10,SUN_CLOUD=11,MOON=12,MOON_CLOUD=13;
   private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Path path=new Path();
   Icon(Context c,int kind){super(c);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
