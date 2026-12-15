@@ -23,7 +23,7 @@ public final class MonitorService extends Service {
    targetQueue.clear();stopTarget();rain.pauseForCinema();brent.hide();
    queue.removeIf(a->!CinemaMode.allowsEarthquake(a));
    boolean hidden=banner.applyCinemaMode();
-   if(hidden||banner.activeView()==null)TvSounds.stop();
+   if(hidden||!banner.presenting())TvSounds.stop();
    if(draining&&!CinemaMode.allowsEarthquake(activeReal)){
     if(nextReal!=null)main.removeCallbacks(nextReal);
     nextReal=null;activeReal=null;draining=false;activeUntil=0;
@@ -33,9 +33,9 @@ public final class MonitorService extends Service {
    checkDaily();rain.tick();brent.tick();
   }
  }
- private final BroadcastReceiver screenChanges=new BroadcastReceiver(){public void onReceive(Context c,Intent intent){RuntimeDiagnostics.resetFrameClock();if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){cinemaPopup.hide();cancelDemos();TvSounds.stop();stopTarget();banner.clearMapOnly();rain.hide();brent.hide();interruptDaily();}else{tryTarget();checkDaily();rain.tick();brent.tick();}}};
+ private final BroadcastReceiver screenChanges=new BroadcastReceiver(){public void onReceive(Context c,Intent intent){RuntimeDiagnostics.resetFrameClock();if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){cinemaPopup.hide();cancelDemos();TvSounds.stop();stopTarget();banner.clearMapOnly();banner.hideMosaico();rain.hide();brent.hide();interruptDaily();}else{tryTarget();checkDaily();rain.tick();brent.tick();}}};
  private final Runnable dailyTick=new Runnable(){public void run(){if(destroyed)return;checkDaily();rain.tick();brent.tick();long now=System.currentTimeMillis();main.postDelayed(this,Math.min(Math.min(DailySummarySchedule.delay(now),WeatherForecast.delay(now)),BrentQuote.delay(now,Prefs.get(MonitorService.this).getLong("brentLastSlot",0))));}};
- @Override public void onCreate(){super.onCreate();cinemaPopup=new CinemaStatusPopup(this);RuntimeDiagnostics.start(this);banner=new Banner(this);compact=new CompactNotice(this);targetSettingsRevision=Prefs.get(this).getLong("targetSettingsRevision",0);targetsEnabled=Prefs.get(this).getBoolean("targetAlerts",true);tracker=Prefs.tracker(this);feed=new FeedClient();daily=new DailySummarySchedule(Prefs.get(this).getString("dailyDeliveredDay",""));brent=new BrentMonitor(this,()->!destroyed&&!CinemaMode.enabled(this)&&!localBusy()&&!banner.mapOnly()&&!daily.displaying()&&!rain.presentationActive());rain=new RainMonitor(this,()->!destroyed&&!CinemaMode.enabled(this)&&!localBusy()&&!banner.mapOnly()&&!daily.displaying()&&!brent.showing());rain.setManualFinished(this::stopIfIdle);Prefs.get(this).registerOnSharedPreferenceChangeListener(cinemaChanges);IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenChanges,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenChanges,filter);NotificationManager n=getSystemService(NotificationManager.class);NotificationChannel service=new NotificationChannel("monitoring","Monitoramento contínuo",NotificationManager.IMPORTANCE_LOW);service.setSound(null,null);n.createNotificationChannel(service);NotificationChannel alerts=new NotificationChannel("alerts","Terremotos e tsunami",NotificationManager.IMPORTANCE_HIGH);alerts.setSound(null,null);n.createNotificationChannel(alerts);}
+ @Override public void onCreate(){super.onCreate();cinemaPopup=new CinemaStatusPopup(this);RuntimeDiagnostics.start(this);banner=new Banner(this);MosaicoSinkClient.get(this).start();compact=new CompactNotice(this);targetSettingsRevision=Prefs.get(this).getLong("targetSettingsRevision",0);targetsEnabled=Prefs.get(this).getBoolean("targetAlerts",true);tracker=Prefs.tracker(this);feed=new FeedClient();daily=new DailySummarySchedule(Prefs.get(this).getString("dailyDeliveredDay",""));brent=new BrentMonitor(this,()->!destroyed&&!CinemaMode.enabled(this)&&!localBusy()&&!banner.mapOnly()&&!daily.displaying()&&!rain.presentationActive());rain=new RainMonitor(this,()->!destroyed&&!CinemaMode.enabled(this)&&!localBusy()&&!banner.mapOnly()&&!daily.displaying()&&!brent.showing());rain.setManualFinished(this::stopIfIdle);Prefs.get(this).registerOnSharedPreferenceChangeListener(cinemaChanges);IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenChanges,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenChanges,filter);NotificationManager n=getSystemService(NotificationManager.class);NotificationChannel service=new NotificationChannel("monitoring","Monitoramento contínuo",NotificationManager.IMPORTANCE_LOW);service.setSound(null,null);n.createNotificationChannel(service);NotificationChannel alerts=new NotificationChannel("alerts","Terremotos e tsunami",NotificationManager.IMPORTANCE_HIGH);alerts.setSound(null,null);n.createNotificationChannel(alerts);}
  @Override public int onStartCommand(Intent intent,int flags,int startId){String action=intent==null?START:intent.getAction();if(STOP.equals(action)){Prefs.get(this).edit().putBoolean("enabled",false).apply();stopSelf();return START_NOT_STICKY;}
   Notification notification=new Notification.Builder(this,"monitoring").setSmallIcon(top.monitorglobal.tv.R.drawable.ic_monitor).setContentTitle("Argos Orbis TV").setContentText("Acompanhando M6+, sismos no Brasil e tsunami").setContentIntent(open()).setOngoing(true).addAction(new Notification.Action.Builder(null,"Parar",PendingIntent.getService(this,2,new Intent(this,MonitorService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE)).build()).build();
   try{if(Build.VERSION.SDK_INT>=34)startForeground(1,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(1,notification);}catch(RuntimeException e){Prefs.status(this,"O sistema impediu o monitoramento. Abra o aplicativo para iniciar.");stopSelf();return START_NOT_STICKY;}
@@ -67,7 +67,7 @@ public final class MonitorService extends Service {
     stopIfIdle();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
    }
    if(!android.provider.Settings.canDrawOverlays(this)||destroyed||!screenReady()||localBusy()||targetBannerActive||
-      daily.displaying()||banner.activeView()!=null||rain.presentationActive()||brent.showing()){
+      daily.displaying()||banner.presenting()||rain.presentationActive()||brent.showing()){
     Prefs.status(this,"Replay da Defesa Civil indisponível: verifique a sobreposição ou aguarde o aviso em andamento.");
     stopIfIdle();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
    }
@@ -75,7 +75,7 @@ public final class MonitorService extends Service {
    Runnable play=new Runnable(){public void run(){
     demoTasks.remove(this);civilReplayPending=false;
     if(destroyed||!screenReady()||localBusy()||targetBannerActive||daily.displaying()||
-       banner.activeView()!=null||rain.presentationActive()||brent.showing()){
+       banner.presenting()||rain.presentationActive()||brent.showing()){
      Prefs.status(MonitorService.this,"Replay da Defesa Civil cancelado: aviso prioritário ou tela indisponível.");stopIfIdle();return;
     }
     long duration=20_000L;
@@ -98,7 +98,7 @@ public final class MonitorService extends Service {
     stopIfIdle();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
    }
    if(destroyed||draining||!queue.isEmpty()||localBusy()||compactBusy||targetBannerActive||
-      daily.displaying()||banner.activeView()!=null||rain.presentationActive()||brent.showing()){
+      daily.displaying()||banner.presenting()||rain.presentationActive()||brent.showing()){
     Prefs.status(this,"Teste da Defesa Civil adiado: já existe uma apresentação ou alerta real.");
     stopIfIdle();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
    }
@@ -107,7 +107,7 @@ public final class MonitorService extends Service {
    Runnable play=new Runnable(){public void run(){
     demoTasks.remove(this);
     if(destroyed||!screenReady()||draining||!queue.isEmpty()||localBusy()||compactBusy||targetBannerActive||
-       daily.displaying()||banner.activeView()!=null||rain.presentationActive()||brent.showing()){
+       daily.displaying()||banner.presenting()||rain.presentationActive()||brent.showing()){
      Prefs.status(MonitorService.this,"Simulação da Defesa Civil cancelada: TV indisponível ou alerta prioritário.");
      stopIfIdle();return;
     }
@@ -332,7 +332,7 @@ public final class MonitorService extends Service {
    main.post(()->{
     DailyWeatherBrief.Slot current=DailyWeatherBrief.due(System.currentTimeMillis());
     if(destroyed||current==null||!current.key().equals(slot.key())||!screenReady()||localBusy()||
-       banner.activeView()!=null||daily.displaying()||rain.presentationActive()||brent.showing())return;
+       banner.presenting()||daily.displaying()||rain.presentationActive()||brent.showing())return;
     if(banner.showDailyWeather(slot.title(),message,15000,()->{activeUntil=0;drain();})){
      activeUntil=android.os.SystemClock.uptimeMillis()+16000;
      prefs.edit().putString("dailyWeatherDisplayed",slot.key()).apply();
@@ -445,7 +445,7 @@ public final class MonitorService extends Service {
    else{Prefs.status(this,"Histórico indisponível. Tente novamente com internet.");stopIfIdle();}
   });}});
  }
- private void stopIfIdle(){if(!Prefs.get(this).getBoolean("enabled",false)&&!draining&&!compactBusy&&!civilReplayActive&&!civilDemoActive&&demoTasks.isEmpty()&&!rain.manualPending()&&!banner.mapOnly())stopSelf();}
+ private void stopIfIdle(){if(!Prefs.get(this).getBoolean("enabled",false)&&!draining&&!compactBusy&&!civilReplayActive&&!civilDemoActive&&demoTasks.isEmpty()&&!rain.manualPending()&&!banner.mapOnly()&&!banner.mosaicoActive())stopSelf();}
  private void scheduleSummary(FeedClient.Snapshot snapshot,boolean replay){
   if(CinemaMode.enabled(this))return;
   cancelDemos();final int generation=localGeneration;long delay=Math.max(10000,activeUntil-android.os.SystemClock.uptimeMillis()+500);
@@ -461,7 +461,7 @@ public final class MonitorService extends Service {
  }
  private boolean dailyEnabled(){return !CinemaMode.enabled(this)&&Prefs.get(this).getBoolean("enabled",false)&&Prefs.get(this).getBoolean("dailyAuto",true);}
  private boolean screenReady(){PowerManager power=getSystemService(PowerManager.class);return power==null||power.isInteractive();}
- private boolean localBusy(){return compactBusy||draining||!queue.isEmpty()||!demoTasks.isEmpty()||historyBusy||android.os.SystemClock.uptimeMillis()<activeUntil;}
+ private boolean localBusy(){return compactBusy||draining||!queue.isEmpty()||!demoTasks.isEmpty()||historyBusy||banner!=null&&banner.mosaicoActive()||android.os.SystemClock.uptimeMillis()<activeUntil;}
  private void checkDaily(){
   if(destroyed)return;if(!dailyEnabled()){interruptDaily();pendingDaily=null;return;}if(!screenReady()){interruptDaily();return;}
   String day=daily.due(System.currentTimeMillis());if(day.isEmpty()||daily.displaying()||dailyBusy||android.os.SystemClock.elapsedRealtime()<dailyRetryAt)return;
@@ -558,7 +558,7 @@ public final class MonitorService extends Service {
    android.content.SharedPreferences prefs=Prefs.get(this);
    java.util.Set<String> seen=new java.util.HashSet<>(prefs.getStringSet("civilPhoneShown",java.util.Collections.emptySet()));
    if(!localBusy()&&banner.mapOnly())for(TvCivilPhoneRelay.Event e:events)if(!e.test&&e.expiresAt>now+5000&&now-e.receivedAt<=5*60000&&!seen.contains(e.id)){banner.clearMapOnly();break;}
-   if(localBusy()||banner.activeView()!=null||daily.displaying()||rain.presentationActive()||brent.showing())return;
+   if(localBusy()||banner.presenting()||daily.displaying()||rain.presentationActive()||brent.showing())return;
    for(TvCivilPhoneRelay.Event e:events){
     if((e.test&&CinemaMode.enabled(this))||e.expiresAt<=now+5000||now-e.receivedAt>5*60000||seen.contains(e.id))continue;
     long duration=Math.min(20000,e.expiresAt-now-1000);
@@ -668,7 +668,7 @@ public final class MonitorService extends Service {
    if(!eligibleCivil(notice,now,seen,fromNational))return;
    if(civilReplayPending||civilReplayActive)cancelDemos();
    if(!localBusy()&&banner.mapOnly())banner.clearMapOnly();
-   if(localBusy()||banner.activeView()!=null||daily.displaying())return;
+   if(localBusy()||banner.presenting()||daily.displaying())return;
    rain.hide();
    brent.hide();
    long duration=Math.min(30_000,notice.expires-now);
@@ -721,7 +721,7 @@ public final class MonitorService extends Service {
   rain.hide();brent.hide();stopTarget();boolean overlay=banner.show(a,demo,replay);if(!overlay)try{getSystemService(NotificationManager.class).notify(100+Math.floorMod(a.id.hashCode(),1000000),new Notification.Builder(this,"alerts").setSmallIcon(R.drawable.ic_monitor).setContentTitle((demo?"DEMONSTRAÇÃO · ":replay?"REPLAY · ":!a.revision.isEmpty()?"ATUALIZAÇÃO · ":"")+a.title).setContentText(a.detail).setStyle(new Notification.BigTextStyle().bigText((a.revision.isEmpty()?"":a.revision+" · ")+a.detail)).setContentIntent(open()).setAutoCancel(true).build());}catch(SecurityException e){Prefs.status(this,"Notificações bloqueadas pelo sistema. Confira a permissão de sobreposição.");}
   TvSounds.play(this,TvSoundPattern.alert(a,replay));
  }
- @Override public void onDestroy(){destroyed=true;cinemaPopup.hide();Prefs.get(this).unregisterOnSharedPreferenceChangeListener(cinemaChanges);RuntimeDiagnostics.stop();brent.close();rain.close();try{unregisterReceiver(screenChanges);}catch(IllegalArgumentException ignored){}if(daily!=null)daily.interrupt();if(executor!=null)executor.shutdownNow();if(alexaExecutor!=null)alexaExecutor.shutdownNow();if(civilPhoneExecutor!=null)civilPhoneExecutor.shutdownNow();if(historyExecutor!=null)historyExecutor.shutdownNow();main.removeCallbacksAndMessages(null);banner.hide();compact.hide();targetQueue.clear();queue.clear();TvSounds.stop();super.onDestroy();}
+ @Override public void onDestroy(){destroyed=true;cinemaPopup.hide();Prefs.get(this).unregisterOnSharedPreferenceChangeListener(cinemaChanges);RuntimeDiagnostics.stop();brent.close();rain.close();try{unregisterReceiver(screenChanges);}catch(IllegalArgumentException ignored){}if(daily!=null)daily.interrupt();if(executor!=null)executor.shutdownNow();if(alexaExecutor!=null)alexaExecutor.shutdownNow();if(civilPhoneExecutor!=null)civilPhoneExecutor.shutdownNow();if(historyExecutor!=null)historyExecutor.shutdownNow();main.removeCallbacksAndMessages(null);banner.hide();MosaicoSinkClient.get(this).shutdown();compact.hide();targetQueue.clear();queue.clear();TvSounds.stop();super.onDestroy();}
  @Override public IBinder onBind(Intent intent){return null;}
 }
 
