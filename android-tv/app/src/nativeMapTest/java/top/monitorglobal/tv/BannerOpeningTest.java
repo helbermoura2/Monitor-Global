@@ -46,7 +46,7 @@ public class BannerOpeningTest {
    int left=960,right=-1;
    for(int y=36;y<90;y++)for(int x=100;x<800;x++){
     int pixel=image.getPixel(x,y);
-    if(Color.red(pixel)>220&&Color.green(pixel)>220&&Color.blue(pixel)>220){
+    if(Math.max(Color.red(pixel),Math.max(Color.green(pixel),Color.blue(pixel)))>220){
      left=Math.min(left,x);right=Math.max(right,x);
     }
    }
@@ -115,6 +115,72 @@ public class BannerOpeningTest {
     View row=TvEffectsDemo.create(c,category);Bitmap b=scene(c,row,frame*100L);
     try(FileOutputStream out=new FileOutputStream(String.format(java.util.Locale.ROOT,"/tmp/monitor-tv-banner-opening-%s-%03d.png",category,frame))){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}finally{b.recycle();}
    }
+  }
+ }
+
+ @Test public void everyEventHasItsOwnEntranceVariant(){
+  assertEquals(BannerOpening.Variant.BREAKING,BannerOpening.variant(TvEffectsController.EffectsCategory.GLOBAL_M6,"BREAKING NEWS"));
+  assertEquals(BannerOpening.Variant.BRAZIL,BannerOpening.variant(TvEffectsController.EffectsCategory.BRAZIL,"SISMO NO BRASIL"));
+  assertEquals(BannerOpening.Variant.REGIONAL,BannerOpening.variant(TvEffectsController.EffectsCategory.REGIONAL,"SISMO REGIONAL"));
+  assertEquals(BannerOpening.Variant.TSUNAMI,BannerOpening.variant(TvEffectsController.EffectsCategory.TSUNAMI,"TSUNAMI"));
+  assertEquals(BannerOpening.Variant.WEATHER,BannerOpening.variant(TvEffectsController.EffectsCategory.WEATHER,"TEMPERATURA"));
+  assertEquals(BannerOpening.Variant.RAIN,BannerOpening.variant(TvEffectsController.EffectsCategory.RAIN,"CHUVA"));
+  assertEquals(BannerOpening.Variant.MARKET,BannerOpening.variant(TvEffectsController.EffectsCategory.MARKET,"COTAÇÕES"));
+  assertEquals(BannerOpening.Variant.SUMMARY,BannerOpening.variant(TvEffectsController.EffectsCategory.SUMMARY,"RESUMO DIÁRIO"));
+  assertEquals(BannerOpening.Variant.SATELLITE,BannerOpening.variant(TvEffectsController.EffectsCategory.SATELLITE,"SATÉLITE"));
+  assertEquals(BannerOpening.Variant.VOICE,BannerOpening.variant(TvEffectsController.EffectsCategory.VOICE,"CONSULTA POR VOZ"));
+  assertEquals(BannerOpening.Variant.HAIL,BannerOpening.variant(TvEffectsController.EffectsCategory.VOICE,"POSSIBILIDADE DE GRANIZO"));
+  assertEquals(BannerOpening.Variant.SEVERE_POTENTIAL,BannerOpening.variant(TvEffectsController.EffectsCategory.VOICE,"POTENCIAL SEVERO"));
+  assertEquals(BannerOpening.Variant.BULLETIN,BannerOpening.variant(TvEffectsController.EffectsCategory.VOICE,"BOLETIM DO TEMPO"));
+  assertEquals(BannerOpening.Variant.SEVERE,BannerOpening.variant(TvEffectsController.EffectsCategory.CIVIL,"ALERTA SEVERO"));
+  assertEquals(BannerOpening.Variant.EXTREME,BannerOpening.variant(TvEffectsController.EffectsCategory.CIVIL,"ALERTA EXTREMO"));
+ }
+ @Test public void extremeIsMuchStrongerThanSevere(){
+  assertTrue(BannerOpening.intensity(BannerOpening.Variant.EXTREME)>
+   BannerOpening.intensity(BannerOpening.Variant.SEVERE));
+  assertNotEquals(BannerOpening.accent(BannerOpening.Variant.EXTREME),
+   BannerOpening.accent(BannerOpening.Variant.SEVERE));
+  // The extreme body is visibly darker red than the severe body during the hold.
+  int severeBody=bodyRedness("ALERTA SEVERO"),extremeBody=bodyRedness("ALERTA EXTREMO");
+  assertTrue("extreme body redder: "+extremeBody+" vs "+severeBody,extremeBody>severeBody+20);
+ }
+ private int bodyRedness(String headline){
+  BannerOpening opening=new BannerOpening(new TvEffectsController(c,TvEffectsController.EffectsCategory.CIVIL,false),
+   15000,headline,"AO VIVO");
+  Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
+  try{
+   opening.draw(new Canvas(image),1800,126);
+   int pixel=image.getPixel(120,40); // inside the body, away from title and motif center
+   return Color.red(pixel)-Color.green(pixel);
+  }finally{opening.stop();image.recycle();}
+ }
+ @Test public void entranceNeverDrawsOutsideTheStrip(){
+  for(String headline:new String[]{"ALERTA EXTREMO","TSUNAMI","POSSIBILIDADE DE GRANIZO"}){
+   TvEffectsController.EffectsCategory category=headline.startsWith("ALERTA")?TvEffectsController.EffectsCategory.CIVIL
+    :headline.equals("TSUNAMI")?TvEffectsController.EffectsCategory.TSUNAMI:TvEffectsController.EffectsCategory.VOICE;
+   BannerOpening opening=new BannerOpening(new TvEffectsController(c,category,false),15000,headline,"AO VIVO");
+   Bitmap image=Bitmap.createBitmap(960,220,Bitmap.Config.ARGB_8888);
+   try{
+    for(long elapsed:new long[]{350,900,1800,3000}){
+     image.eraseColor(Color.TRANSPARENT);
+     opening.draw(new Canvas(image),elapsed,126);
+     for(int y=0;y<220;y++)for(int x=0;x<960;x++){
+      if(x>=8&&x<925&&y<126)continue;
+      assertEquals(headline+" drew outside the strip at "+x+","+y,Color.TRANSPARENT,image.getPixel(x,y));
+     }
+    }
+   }finally{opening.stop();image.recycle();}
+  }
+ }
+ @Test public void entranceTimingIsUnchangedForEveryEvent(){
+  for(TvEffectsController.EffectsCategory category:TvEffectsController.EffectsCategory.values()){
+   TvEffectsController.select(c,TvEffectsController.EffectsMode.FULL);
+   BannerOpening full=new BannerOpening(new TvEffectsController(c,category,false),20000);
+   assertEquals(category+" FULL duration",3350,full.duration());
+   assertEquals(category+" FULL seam start",2600,full.transitionStart());
+   TvEffectsController.select(c,TvEffectsController.EffectsMode.SOFT);
+   BannerOpening soft=new BannerOpening(new TvEffectsController(c,category,false),20000);
+   assertEquals(category+" SOFT duration",750,soft.duration());
   }
  }
 }
