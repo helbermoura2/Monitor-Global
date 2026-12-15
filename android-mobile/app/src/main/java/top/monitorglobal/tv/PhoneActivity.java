@@ -1352,6 +1352,10 @@ public class PhoneActivity extends Activity {
    if(cinemaControl!=null)cinemaControl.close();
    cinemaControl=new PhoneCinemaControl(this);cinemaControl.show();
   }),0);
+  space(page,button("Tarjas da TV (só no Mosaico)",()->{
+   if(cinemaControl!=null)cinemaControl.close();
+   cinemaControl=new PhoneCinemaControl(this,PhoneCinemaControl.Scope.OVERLAY);cinemaControl.show();
+  }),8);
   Button alerts=button("Notificações",()->openSettings("more"));alerts.setTag("open-settings");space(page,alerts,8);
   Button update=button("Atualização do aplicativo",()->go("update"));update.setTag("open-update");space(page,update,8);
   space(page,button("Sobre e diagnóstico",()->openAdvanced("more")),8);

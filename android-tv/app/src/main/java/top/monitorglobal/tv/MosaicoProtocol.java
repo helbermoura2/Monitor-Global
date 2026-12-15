@@ -50,6 +50,19 @@ final class MosaicoProtocol {
  private static boolean isTsunamiL(String kind,String state){
   return "tsunami".equals(kind)&&("warning".equals(state)||"threat".equals(state));
  }
+ /**
+  * Critico de verdade (Fase 2): mesmo sem confirmacao do Mosaico e com as
+  * tarjas da TV desligadas pelo celular, ainda cai para o overlay.
+  * Tsunami warning/threat, Defesa Civil EXTREMO e Breaking News M6+
+  * (categoria breaking_news so nasce de sismo M6+ ou tsunami L).
+  */
+ static boolean isCritical(String category,String severity){
+  if("tsunami".equals(category))
+   return "warning".equals(severity)||"threat".equals(severity);
+  if("breaking_news".equals(category))return true;
+  return category!=null&&category.startsWith("civil")
+   &&"Extreme".equalsIgnoreCase(severity==null?"":severity);
+ }
  static boolean isBrazil(String countryCode,String catalog){
   return "BR".equalsIgnoreCase(countryCode)||"USGS_BR".equalsIgnoreCase(catalog)
    ||"USP".equalsIgnoreCase(catalog);

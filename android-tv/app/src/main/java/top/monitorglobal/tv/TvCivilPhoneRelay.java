@@ -74,22 +74,26 @@ final class TvCivilPhoneRelay {
  }
  static void code(Activity a,Consumer<String> callback){code(a,false,callback);}
  static void cinemaCode(Activity a,Consumer<String> callback){code(a,true,callback);}
- private static void code(Activity a,boolean cinema,Consumer<String> callback){
+ static void overlayCode(Activity a,Consumer<String> callback){code(a,2,callback);}
+ private static void code(Activity a,boolean cinema,Consumer<String> callback){code(a,cinema?1:0,callback);}
+ private static void code(Activity a,int scope,Consumer<String> callback){
+  boolean cinema=scope==1,overlay=scope==2;
   new Thread(()->{
    String result;
    try{
     String existing=token(a);
     JSONObject r;
     if(existing.matches("[0-9a-f]{64}")){
-     try{r=request(cinema?"tv/cinema-code":"tv/code","POST",existing,new JSONObject());}
+     try{r=request(overlay?"tv/overlay-code":cinema?"tv/cinema-code":"tv/code","POST",existing,new JSONObject());}
      catch(IOException auth){
-      if(cinema&&!"Ponte HTTP 401".equals(auth.getMessage()))throw auth;
+      if((cinema||overlay)&&!"Ponte HTTP 401".equals(auth.getMessage()))throw auth;
       // A revoked/expired pairing can be replaced from this TV, never silently reused.
       r=request("tv/register","POST","",new JSONObject());
       String fresh=r.getString("tvToken");
       if(!fresh.matches("[0-9a-f]{64}"))throw new IOException("Registro inválido");
       Prefs.get(a).edit().putString(TOKEN_KEY,fresh).remove("civilPhoneShown").apply();
       if(cinema)r=request("tv/cinema-code","POST",fresh,new JSONObject());
+      if(overlay)r=request("tv/overlay-code","POST",fresh,new JSONObject());
      }
     }else{
      r=request("tv/register","POST","",new JSONObject());
@@ -97,10 +101,12 @@ final class TvCivilPhoneRelay {
      if(!fresh.matches("[0-9a-f]{64}"))throw new IOException("Registro inválido");
      Prefs.get(a).edit().putString(TOKEN_KEY,fresh).remove("civilPhoneShown").apply();
      if(cinema)r=request("tv/cinema-code","POST",fresh,new JSONObject());
+     if(overlay)r=request("tv/overlay-code","POST",fresh,new JSONObject());
     }
     String pin=r.getString("code");
     if(!pin.matches("[0-9]{8}"))throw new IOException("Código inválido");
-    result=cinema?"CÓDIGO DA TV: "+pin+"\n\nNo celular, abra Mais → Controlar Modo Cinema da TV e digite os 8 dígitos. O código expira em 10 minutos.":
+    result=overlay?"CÓDIGO DA TV: "+pin+"\n\nNo celular, abra Mais → Tarjas da TV e digite os 8 dígitos. O código expira em 10 minutos.":
+     cinema?"CÓDIGO DA TV: "+pin+"\n\nNo celular, abra Mais → Controlar Modo Cinema da TV e digite os 8 dígitos. O código expira em 10 minutos.":
      "CÓDIGO DA TV: "+pin+"\n\nNo Argos Orbis do celular abra Mais → Informações técnicas → Teste de alertas Severos/Extremos → Vincular à TV.\n\nDigite estes 8 dígitos, ative o envio e toque Enviar TESTE para a TV.\n\nO código expira em 10 minutos. Você pode gerar outro para o segundo celular. O monitoramento da TV precisa estar ativado.";
    }catch(Exception e){result="Não foi possível gerar um código. Verifique a conexão e se a ponte do Cloudflare já está publicada. ("+e.getClass().getSimpleName()+")";}
    final String text=result;
@@ -112,6 +118,13 @@ final class TvCivilPhoneRelay {
   JSONObject state=new JSONObject().put("allowed",allowed).put("enabled",enabled);
   if(!applied.isEmpty())state.put("applied",applied);
   return request("tv/cinema","POST",credential,state).optJSONObject("command");
+ }
+ static JSONObject syncOverlay(String credential,boolean allowed,boolean enabled,
+                               String applied,long appliedVersion)throws Exception{
+  if(!credential.matches("[0-9a-f]{64}"))return null;
+  JSONObject state=new JSONObject().put("allowed",allowed).put("enabled",enabled);
+  if(!applied.isEmpty()){state.put("applied",applied);state.put("appliedVersion",appliedVersion);}
+  return request("tv/overlay","POST",credential,state).optJSONObject("command");
  }
  static List<Event> poll(Context c)throws Exception{
   String credential=token(c);

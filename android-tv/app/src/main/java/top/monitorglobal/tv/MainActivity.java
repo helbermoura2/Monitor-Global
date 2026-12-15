@@ -114,6 +114,32 @@ public final class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("Modo Cinema · Vincular celular").setMessage(message).setPositiveButton("Entendi",null).show();
    });
   });
+  Switch overlayToggle=new Switch(this);
+  overlayToggle.setText("Tarjas do Argos nesta TV (desligado: só dentro do Mosaico)");
+  overlayToggle.setTextColor(Color.WHITE);overlayToggle.setTextSize(17);overlayToggle.setPadding(12,10,12,10);
+  overlayToggle.setChecked(OverlayMode.enabled(this));
+  overlayToggle.setOnCheckedChangeListener((v,checked)->{
+   if(OverlayMode.enabled(this)==checked)return;
+   Prefs.get(this).edit().putBoolean(OverlayMode.PREF,checked).apply();
+   Toast.makeText(this,checked?"Tarjas da TV ligadas."
+    :"Tarjas da TV desligadas: só no Mosaico, exceto alerta crítico (tsunami, EXTREMO, M6+).",
+    Toast.LENGTH_LONG).show();
+  });
+  addSwitch(overlayToggle);
+  Switch remoteOverlay=new Switch(this);
+  remoteOverlay.setText("Permitir que celulares vinculados controlem as tarjas da TV");
+  remoteOverlay.setTextColor(Color.WHITE);remoteOverlay.setTextSize(17);remoteOverlay.setPadding(12,10,12,10);
+  remoteOverlay.setChecked(Prefs.get(this).getBoolean(OverlayMode.REMOTE,false));
+  remoteOverlay.setOnCheckedChangeListener((v,checked)->Prefs.get(this).edit()
+   .putBoolean(OverlayMode.REMOTE,checked).putBoolean(OverlayMode.SYNC,true).apply());
+  addSwitch(remoteOverlay);
+  button("Vincular celular às tarjas da TV",v->{
+   if(!remoteOverlay.isChecked()){new AlertDialog.Builder(this).setMessage("Ative o controle pelo celular para gerar um código.").setPositiveButton("Entendi",null).show();return;}
+   TvCivilPhoneRelay.overlayCode(this,message->{
+    if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
+    new AlertDialog.Builder(this).setTitle("Tarjas da TV · Vincular celular").setMessage(message).setPositiveButton("Entendi",null).show();
+   });
+  });
 
   section("ESTADO DO SISTEMA E DAS FONTES");
   addStatusPanel();

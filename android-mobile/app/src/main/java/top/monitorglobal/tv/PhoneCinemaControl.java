@@ -24,7 +24,32 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
+/**
+ * Controle remoto da TV pelo celular, um escopo do relay por instancia:
+ * Modo Cinema e, desde a Fase 2 do Argos no Mosaico, as tarjas da TV
+ * (escopo overlay, estado versionado). Pareamento separado por escopo.
+ */
 final class PhoneCinemaControl implements AutoCloseable {
+ enum Scope {
+  CINEMA("cinema","argos-tv-cinema","Modo Cinema da TV","Modo Cinema",
+   "Na TV, abra Início rápido → Vincular celular ao Modo Cinema.",
+   "Ligar Modo Cinema","Desligar Modo Cinema",""),
+  OVERLAY("overlay","argos-tv-overlay","Tarjas da TV","Tarjas da TV",
+   "Na TV, abra Início rápido → Vincular celular às tarjas da TV.",
+   "Ligar tarjas da TV","Desligar tarjas da TV (só no Mosaico)",
+   "Desligado, as tarjas só aparecem dentro do Mosaico TV. "
+   +"Alerta crítico de verdade (tsunami, Defesa Civil EXTREMO, sismo M6+) "
+   +"ainda aparece na TV se o Mosaico não confirmar a exibição, "
+   +"para nunca perder o alerta.");
+  final String route,prefsName,title,label,pairHint,onLabel,offLabel,note;
+  Scope(String route,String prefsName,String title,String label,String pairHint,
+        String onLabel,String offLabel,String note){
+   this.route=route;this.prefsName=prefsName;this.title=title;this.label=label;
+   this.pairHint=pairHint;this.onLabel=onLabel;this.offLabel=offLabel;this.note=note;
+  }
+ }
+ private final Scope scope;
+ private long knownVersion=-1;
  private static final String BASE="https://black-sky-9ba0.terrestre.workers.dev/civil-relay/v1/phone/";
  private static final String TOKEN="token",PENDING="command";
  private final Activity activity;
@@ -38,26 +63,30 @@ final class PhoneCinemaControl implements AutoCloseable {
  private boolean closed,busy,canControl;
  private final Runnable refreshPending=this::refresh;
 
- PhoneCinemaControl(Activity activity){
-  this.activity=activity;
-  prefs=activity.getSharedPreferences("argos-tv-cinema",Context.MODE_PRIVATE);
+ PhoneCinemaControl(Activity activity){this(activity,Scope.CINEMA);}
+ PhoneCinemaControl(Activity activity,Scope scope){
+  this.activity=activity;this.scope=scope;
+  prefs=activity.getSharedPreferences(scope.prefsName,Context.MODE_PRIVATE);
   LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
   int padding=Math.round(20*activity.getResources().getDisplayMetrics().density);
   body.setPadding(padding,padding/2,padding,0);
   status=new TextView(activity);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
   body.addView(status);
+  if(!scope.note.isEmpty()){
+   TextView note=new TextView(activity);note.setText(scope.note);body.addView(note);
+  }
   pin=new EditText(activity);pin.setSingleLine(true);pin.setInputType(InputType.TYPE_CLASS_NUMBER);
   pin.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});pin.setHint("Código de 8 dígitos da TV");
   body.addView(pin);
   pair=button(body,"Vincular à TV",this::pair);
-  on=button(body,"Ligar Modo Cinema",()->send(true));
-  off=button(body,"Desligar Modo Cinema",()->send(false));
+  on=button(body,scope.onLabel,()->send(true));
+  off=button(body,scope.offLabel,()->send(false));
   refresh=button(body,"Consultar estado da TV",this::refresh);
   forget=button(body,"Remover vínculo deste celular",()->{
    prefs.edit().remove(TOKEN).remove(PENDING).apply();
    main.removeCallbacks(refreshPending);showPairing();
   });
-  dialog=new AlertDialog.Builder(activity).setTitle("Modo Cinema da TV").setView(body)
+  dialog=new AlertDialog.Builder(activity).setTitle(scope.title).setView(body)
    .setNegativeButton("Fechar",null).create();
   dialog.setOnDismissListener(d->close());
   showPairing();
@@ -70,7 +99,7 @@ final class PhoneCinemaControl implements AutoCloseable {
  private boolean paired(){return prefs.getString(TOKEN,"").matches("[a-f0-9]{64}");}
  private void showPairing(){
   canControl=false;
-  status.setText(paired()?"Consultando a TV…":"Na TV, abra Início rápido → Vincular celular ao Modo Cinema.");
+  status.setText(paired()?"Consultando a TV…":scope.pairHint);
   controls();
  }
  private void controls(){
@@ -84,7 +113,7 @@ final class PhoneCinemaControl implements AutoCloseable {
  private void pair(){
   String code=pin.getText().toString().trim();
   if(!code.matches("[0-9]{8}")){status.setText("Digite os 8 dígitos exibidos na TV.");return;}
-  submit(()->request("cinema-pair","",new JSONObject().put("code",code)),data->{
+  submit(()->request(scope.route+"-pair","",new JSONObject().put("code",code)),data->{
    String token=data.optString("phoneToken");
    if(!token.matches("[a-f0-9]{64}")){status.setText("A TV não confirmou o vínculo.");return;}
    prefs.edit().putString(TOKEN,token).remove(PENDING).apply();
@@ -94,7 +123,11 @@ final class PhoneCinemaControl implements AutoCloseable {
  private void send(boolean enabled){
   if(!canControl)return;
   String token=prefs.getString(TOKEN,"");
-  submit(()->request("cinema",token,new JSONObject().put("enabled",enabled)),data->{
+  submit(()->{
+   JSONObject command=new JSONObject().put("enabled",enabled);
+   if(scope==Scope.OVERLAY&&knownVersion>=0)command.put("baseVersion",knownVersion);
+   return request(scope.route,token,command);
+  },data->{
    String id=data.optString("commandId");
    if(!id.matches("[a-f0-9-]{36}")){status.setText("Não foi possível confirmar o envio.");return;}
    prefs.edit().putString(PENDING,id).apply();
@@ -106,9 +139,10 @@ final class PhoneCinemaControl implements AutoCloseable {
  private void refresh(){
   if(!paired())return;
   String token=prefs.getString(TOKEN,"");
-  submit(()->request("cinema",token,null),this::updateStatus);
+  submit(()->request(scope.route,token,null),this::updateStatus);
  }
  private void updateStatus(JSONObject data){
+  if(scope==Scope.OVERLAY)knownVersion=data.optLong("version",knownVersion);
   boolean available=data.optBoolean("online")&&data.optBoolean("allowed");
   JSONObject command=data.optJSONObject("command");
   String pending=prefs.getString(PENDING,"");
@@ -119,12 +153,12 @@ final class PhoneCinemaControl implements AutoCloseable {
    status.setText("Comando enviado. Aguardando confirmação da TV…");scheduleRefresh();
   }else{
    prefs.edit().remove(PENDING).apply();
-   String mode=data.optBoolean("enabled")?"Ativo":"Desligado";
+   String mode=data.optBoolean("enabled")?(scope==Scope.OVERLAY?"Ligadas":"Ativo"):(scope==Scope.OVERLAY?"Desligadas (só no Mosaico)":"Desligado");
    if(!data.optBoolean("online"))status.setText("TV sem contato recente. Verifique se está ligada e monitorando.");
    else if(!available)status.setText("O controle pelo celular está desativado na TV.");
-   else if(!pending.isEmpty()&&same&&"applied".equals(state))status.setText("Confirmado pela TV · Modo Cinema "+mode);
+   else if(!pending.isEmpty()&&same&&"applied".equals(state))status.setText("Confirmado pela TV · "+scope.label+" · "+mode);
    else if(!pending.isEmpty())status.setText("Comando sem confirmação · estado informado pela TV: "+mode);
-   else status.setText("Modo Cinema na TV · "+mode);
+   else status.setText(scope.label+" · "+mode);
   }
   controls();
  }
