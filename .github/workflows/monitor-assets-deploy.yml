@@ -1,0 +1,53 @@
+name: Deploy monitor static assets
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - android-tv/distribution/stable.json
+      - downloads/**
+      - wrangler-monitor.toml
+      - .assetsignore
+      - .github/workflows/monitor-assets-deploy.yml
+permissions:
+  contents: read
+concurrency:
+  group: monitor-assets-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy static assets to the monitor Worker
+        run: npx --yes wrangler@4.45.0 deploy --config wrangler-monitor.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify the official TV channel on the public domain
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected_version="$(python3 -c "import json; print(json.load(open('android-tv/distribution/stable.json'))['release']['versionName'])")"
+          expected_sha="$(python3 -c "import json; print(json.load(open('android-tv/distribution/stable.json'))['release']['sha256'])")"
+          apk_url="$(python3 -c "import json; print(json.load(open('android-tv/distribution/stable.json'))['release']['url'])")"
+          for attempt in $(seq 1 18); do
+            live_version="$(curl --fail --silent -H 'Cache-Control: no-cache' "https://monitorglobal.top/android-tv/distribution/stable.json?cb=$attempt-$(date +%s)" | python3 -c "import json,sys; print(json.load(sys.stdin)['release']['versionName'])" || true)"
+            echo "tentativa $attempt: dominio em ${live_version:-?}, esperado $expected_version"
+            if [ "$live_version" = "$expected_version" ]; then
+              curl --fail --silent --show-error "$apk_url" -o "$RUNNER_TEMP/tv.apk"
+              actual_sha="$(sha256sum "$RUNNER_TEMP/tv.apk" | cut -d' ' -f1)"
+              echo "APK sha256: $actual_sha"
+              [ "$actual_sha" = "$expected_sha" ] || { echo "::error::sha256 do APK diverge do manifesto"; exit 1; }
+              echo "Canal oficial da TV verificado: $expected_version"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Dominio nao publicou o manifesto esperado apos o deploy dos assets"
+          exit 1
