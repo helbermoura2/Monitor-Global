@@ -109,7 +109,7 @@ public class MapResourcesTest {
    Alert a=new Alert("USGS:us7000ttlm",mode==3?"tsunami":"earthquake","v","M6,0 · 214 km a noroeste de Port-Olry, nas ilhas ao norte do arquipélago de Vanuatu","Profundidade: 10 km · USGS",mode==3?"warning":"earthquake",1800000000000L,1800000000000L,true);a.magnitude=6;a.depth=10;a.countryCode="VU";
    if(mode==1){a.magnitude=6.1;a=a.revised(6);}
    if(mode==3){a=new Alert(a.id,"tsunami","v","Costas citadas no boletim oficial · Região costeira das ilhas ao norte do arquipélago de Vanuatu","PTWC","warning",a.issuedAt,a.eventTime,true);a.countryCode="VU";}
-   NewsBannerView view=mode==2?new NewsBannerView(context,List.of(a),"2026-10-27",true,true):new NewsBannerView(context,a,false,false);
+   NewsBannerView view=mode==2?new NewsBannerView(context,List.of(a),"2026-10-27",true,true,TvBannerHost.config(context)):new NewsBannerView(context,a,false,false,TvBannerHost.config(context,a));
    int mapSpace=(Integer)value(view,"mapSpace"),height=126+mapSpace;view.layout(0,0,960,height);
    Object page=((Object[])value(view,"pages"))[0];String headline=(String)value(page,"headline");assertTrue(headline.endsWith("Vanuatu"));
    float size=mode==1?26:31;Paint expectedPaint=new Paint(Paint.ANTI_ALIAS_FLAG);expectedPaint.setTypeface((Typeface)value(view,"brand"));expectedPaint.setTextSize(size);expectedPaint.setColor(Color.WHITE);

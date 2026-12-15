@@ -9,13 +9,13 @@ public class BroadcastBannerTest {
  private void export(Bitmap b,String name)throws Exception{try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(System.getProperty("java.io.tmpdir"),"monitor-tv-banner-1044-"+name+".png"))){b.compress(Bitmap.CompressFormat.PNG,100,out);}}
  @Before public void setup(){c=RuntimeEnvironment.getApplication();Prefs.get(c).edit().clear().commit();}
  @Test public void badgesDistinguishLiveHistoryAndFiction(){
-  assertEquals("AO VIVO",new NewsBannerView(c,alert(),false,false).badgeLabel());assertEquals("REPLAY",new NewsBannerView(c,alert(),false,true).badgeLabel());assertEquals("TESTE",new NewsBannerView(c,alert(),true,false).badgeLabel());assertEquals("AO VIVO",new NewsBannerView(c,List.of(alert()),"2026-10-30",false,true).badgeLabel());
-  assertEquals("REPLAY",new NewsBannerView(c,List.of(alert()),"2026-10-30",true,true).badgeLabel());
-  assertEquals("REPLAY",new NewsBannerView(c,List.of(alert()),"2026-10-30",true,false).badgeLabel());
+  assertEquals("AO VIVO",new NewsBannerView(c,alert(),false,false,TvBannerHost.config(c,alert())).badgeLabel());assertEquals("REPLAY",new NewsBannerView(c,alert(),false,true,TvBannerHost.config(c,alert())).badgeLabel());assertEquals("TESTE",new NewsBannerView(c,alert(),true,false,TvBannerHost.config(c,alert())).badgeLabel());assertEquals("AO VIVO",new NewsBannerView(c,List.of(alert()),"2026-10-30",false,true,TvBannerHost.config(c)).badgeLabel());
+  assertEquals("REPLAY",new NewsBannerView(c,List.of(alert()),"2026-10-30",true,true,TvBannerHost.config(c)).badgeLabel());
+  assertEquals("REPLAY",new NewsBannerView(c,List.of(alert()),"2026-10-30",true,false,TvBannerHost.config(c)).badgeLabel());
  }
  @Test public void clockUsesBrasiliaAcrossMidnightRegardlessOfDeviceZone(){TimeZone previous=TimeZone.getDefault();try{TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Honolulu"));assertEquals("00:05",NewsBannerView.formatClock(Instant.parse("2026-11-02T03:05:00Z").toEpochMilli()));assertEquals("23:59",NewsBannerView.formatClock(Instant.parse("2026-11-02T02:59:00Z").toEpochMilli()));}finally{TimeZone.setDefault(previous);}}
  @Test public void joinedStripsHaveNoTransparentSeamAndBadgesFitTheirLabels()throws Exception{
-  NewsBannerView view=new NewsBannerView(c,alert(),true,false);Bitmap b=render(view,1000);
+  NewsBannerView view=new NewsBannerView(c,alert(),true,false,TvBannerHost.config(c,alert()));Bitmap b=render(view,1000);
   try{for(int y=31;y<126;y++)assertEquals("continuous OLED body and ticker",255,Color.alpha(b.getPixel(500,y)));assertEquals("pure OLED black",Color.BLACK,b.getPixel(805,60));
    assertTrue("status panel is wide enough for broadcast framing",(Float)field(view,"badgeWidth")>=BroadcastVisuals.STATUS_MIN_WIDTH);assertEquals("gap before expanded status",0,Color.alpha(b.getPixel(780,10)));assertTrue("approved left red news panel",Color.red(b.getPixel(36,10))>Color.green(b.getPixel(36,10))*2);assertEquals("top labels stay separate",0,Color.alpha(b.getPixel(300,10)));
    assertEquals(NewsBannerView.formatClock(System.currentTimeMillis()),field(view,"clockText"));
@@ -24,12 +24,12 @@ public class BroadcastBannerTest {
  }
  private double coloredCenter(Bitmap b,int top,int bottom){int left=105,right=0,count=0;for(int y=top;y<bottom;y++)for(int x=18;x<118;x++){int p=b.getPixel(x,y);if(Color.red(p)>220&&Color.green(p)>60&&Color.blue(p)>60){left=Math.min(left,x);right=Math.max(right,x);count++;}}assertTrue("text must be visible",count>20);return(left+right)/2.0;}
  @Test public void tsunamiAndBulletinShareTheSameCenter()throws Exception{
-  Alert a=new Alert("test","tsunami","v","Costas citadas no boletim oficial","PTWC","warning",1600000000000L,1600000000000L,true);Bitmap b=render(new NewsBannerView(c,a,true,false),1000);
+  Alert a=new Alert("test","tsunami","v","Costas citadas no boletim oficial","PTWC","warning",1600000000000L,1600000000000L,true);Bitmap b=render(new NewsBannerView(c,a,true,false,TvBannerHost.config(c,a)),1000);
   try{assertEquals(68,coloredCenter(b,43,63),3);assertEquals("tsunami caption stays aligned within optical tolerance",68.0,coloredCenter(b,68,82),6);export(b,"tsunami");}finally{b.recycle();}
  }
  @Test public void radarIsLargeAndAnimatedWhileReducedMotionStopsTheSweep()throws Exception{
   java.lang.reflect.Method scale=android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale",float.class);scale.setAccessible(true);
-  try{for(boolean motion:new boolean[]{true,false}){scale.invoke(null,motion?1f:0f);NewsBannerView view=new NewsBannerView(c,alert(),false,true);long phase=android.os.SystemClock.uptimeMillis()%396000;
+  try{for(boolean motion:new boolean[]{true,false}){scale.invoke(null,motion?1f:0f);NewsBannerView view=new NewsBannerView(c,alert(),false,true,TvBannerHost.config(c,alert()));long phase=android.os.SystemClock.uptimeMillis()%396000;
    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(397000-phase));
    Bitmap a=render(view,1000);
    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(600));
@@ -38,11 +38,11 @@ public class BroadcastBannerTest {
   }}finally{scale.invoke(null,1f);}
  }
  @Test public void siteAndTelegramShareTheRightEdge()throws Exception{
-  NewsBannerView view=new NewsBannerView(c,alert(),false,true);
+  NewsBannerView view=new NewsBannerView(c,alert(),false,true,TvBannerHost.config(c,alert()));
   for(long elapsed:new long[]{1000,5100}){Bitmap b=render(view,elapsed);try{int left=960,right=0,count=0;for(int y=103;y<124;y++)for(int x=(int)OledNewsChrome.BRAND_PLATE_LEFT+2;x<(int)OledNewsChrome.RIGHT-2;x++){int p=b.getPixel(x,y);if(Color.red(p)>200&&Color.green(p)>200&&Color.blue(p)>200){left=Math.min(left,x);right=Math.max(right,x);count++;}}assertTrue(count>30);assertTrue("address ink remains inside grey footer",left>=OledNewsChrome.BRAND_PLATE_LEFT+3);assertTrue("site and Telegram inset by 35 coordinate units",right>=875&&right<=925);export(b,elapsed==1000?"site":"telegram");}finally{b.recycle();}}
  }
  @Test public void oledBackgroundPreservesEarthquakeMagnitudeWithoutOldNavyPanel()throws Exception{
-  NewsBannerView normal=new NewsBannerView(c,alert(),true,false);Bitmap b=render(normal,1000);
+  NewsBannerView normal=new NewsBannerView(c,alert(),true,false,TvBannerHost.config(c,alert()));Bitmap b=render(normal,1000);
   try{
    assertEquals("pure black main strip",Color.BLACK,b.getPixel(805,60));
    assertEquals("no floating upper boxes",0,Color.alpha(b.getPixel(500,12)));
@@ -57,12 +57,12 @@ public class BroadcastBannerTest {
    assertEquals("right overscan remains free",0,Color.alpha(b.getPixel(947,100)));
    export(b,"refined-oled");
   }finally{b.recycle();}
-  NewsBannerView summary=new NewsBannerView(c,List.of(alert(),alert()),"2026-10-30",true,true);
+  NewsBannerView summary=new NewsBannerView(c,List.of(alert(),alert()),"2026-10-30",true,true,TvBannerHost.config(c));
   Bitmap frame=render(summary,BannerTimeline.SUMMARY_PAGE_MS+500);
   try{assertEquals(Color.BLACK,frame.getPixel(805,60));}finally{frame.recycle();}
  }
  @Test public void compactFooterKeepsTickerAndRotatingSiteTelegram()throws Exception{
-  NewsBannerView view=new NewsBannerView(c,alert(),false,true);
+  NewsBannerView view=new NewsBannerView(c,alert(),false,true,TvBannerHost.config(c,alert()));
   Bitmap site=render(view,1000),telegram=render(view,5100);
   try{
    int letters=0,changed=0;
@@ -81,7 +81,7 @@ public class BroadcastBannerTest {
  }
  @Test public void dailyFooterDisplaysTelegramMagnitudeTotalsAndKeepsBrandMargin()throws Exception{
   DailySeismicTotals totals=new DailySeismicTotals("2026-11-14",190,0,2,15,173,false);
-  NewsBannerView view=new NewsBannerView(c,List.of(alert()),"2026-11-14",false,true,totals);
+  NewsBannerView view=new NewsBannerView(c,List.of(alert()),"2026-11-14",false,true,totals,TvBannerHost.config(c));
   assertTrue(view.getContentDescription().toString().contains("190 eventos no dia"));
   Bitmap image=render(view,1000);
   try{
@@ -103,7 +103,7 @@ public class BroadcastBannerTest {
    assertEquals("No bright text enters TV right overscan margin",0,safe);
    export(image,"summary-totals");
   }finally{image.recycle();}
-  NewsBannerView unavailable=new NewsBannerView(c,List.of(alert()),"2026-11-14",false,true);
+  NewsBannerView unavailable=new NewsBannerView(c,List.of(alert()),"2026-11-14",false,true,TvBannerHost.config(c));
   assertNull("Absent totals must preserve scrolling ticker",field(unavailable,"summaryTotals"));
  }
 }

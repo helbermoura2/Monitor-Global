@@ -222,7 +222,7 @@ public class OledNewsChromeTest {
   Context c=RuntimeEnvironment.getApplication();
   long now=System.currentTimeMillis();
   Alert event=new Alert("real","earthquake","v","M6,2 · Japão","Profundidade: 24 km · USGS","earthquake",now,now,true);
-  NewsBannerView seismic=new NewsBannerView(c,event,false,false);
+  NewsBannerView seismic=new NewsBannerView(c,event,false,false,TvBannerHost.config(c,event));
   assertEquals("AO VIVO",seismic.badgeLabel());
   assertTrue(seismic.getContentDescription().toString().contains("Profundidade: 24 km"));
   WeatherForecast.Summary weather=new WeatherForecast.Summary("23°C","Nublado","Vento 18 km/h",

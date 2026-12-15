@@ -47,7 +47,7 @@ public class UnifiedBroadcastChromeTest {
   java.lang.reflect.Method durationScale=android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale",float.class);
   durationScale.setAccessible(true);durationScale.invoke(null,0f);
   try{
-  NewsBannerView seismic=new NewsBannerView(context,regional(),false,true);
+  NewsBannerView seismic=new NewsBannerView(context,regional(),false,true,TvBannerHost.config(context,regional()));
   BrentQuote brent=new BrentQuote(78.45,77.50,.95,1.22,System.currentTimeMillis()-180000,"Yahoo Finance");
   DollarQuote dollar=new DollarQuote(5.35,.04,.76,System.currentTimeMillis()-180000,"Yahoo Finance");
   TvBroadcastInfoView market=TvBroadcastInfoView.market(context,brent,dollar,false);
@@ -81,7 +81,7 @@ public class UnifiedBroadcastChromeTest {
   }finally{durationScale.invoke(null,1f);}
  }
  @Test public void newsroomHeaderAndFooterMatchAcrossSeismicAndMarkets()throws Exception{
-  NewsBannerView quake=new NewsBannerView(context,regional(),false,true);
+  NewsBannerView quake=new NewsBannerView(context,regional(),false,true,TvBannerHost.config(context,regional()));
   BrentQuote quote=new BrentQuote(78.45,77.50,.95,1.22,System.currentTimeMillis()-180000,"Yahoo Finance");
   TvBroadcastInfoView market=TvBroadcastInfoView.market(context,quote,null,false);
   Bitmap a=frame(quake,960,126+Banner.insetDp(context),1100);
@@ -139,7 +139,7 @@ public class UnifiedBroadcastChromeTest {
   }
  }
  @Test public void seismicAndWeatherHaveIdenticalBreakingAndLiveLettering(){
-  NewsBannerView quake=new NewsBannerView(context,regional(),false,false);
+  NewsBannerView quake=new NewsBannerView(context,regional(),false,false,TvBannerHost.config(context,regional()));
   WeatherForecast.Summary summary=new WeatherForecast.Summary(
     "22°C","Nublado","10 km/h","70%","Modelo horário",System.currentTimeMillis()+600000,false,
     "22°C","22°C","70%","10 km/h","15 km/h","Cloudy");

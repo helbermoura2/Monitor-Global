@@ -43,7 +43,7 @@ public class SeismicFooterTest {
    "Sem ameaça segundo o boletim · PTWC","noThreat",
    1800000000000L,1800000000000L,true);
   notice.source="PTWC";notice.targetArea="Costas de Vanuatu";
-  NewsBannerView view=new NewsBannerView(c,notice,false,false);
+  NewsBannerView view=new NewsBannerView(c,notice,false,false,TvBannerHost.config(c,notice));
   Object page=((Object[])field(view,"pages"))[0];
   assertEquals("SEM AMEAÇA · COSTAS CITADAS",field(page,"first"));
   assertFalse(String.valueOf(field(page,"caption")).contains("SEM AMEAÇA"));
@@ -56,7 +56,7 @@ public class SeismicFooterTest {
  @Test public void realWarningIsStillExplicitOnMainStrip()throws Exception{
   Alert notice=new Alert("PTWC:brief2","tsunami","v","Costas de Fiji",
    "Aviso oficial · PTWC","warning",1800000000000L,1800000000000L,true);
-  NewsBannerView view=new NewsBannerView(RuntimeEnvironment.getApplication(),notice,false,false);
+  NewsBannerView view=new NewsBannerView(RuntimeEnvironment.getApplication(),notice,false,false,TvBannerHost.config(RuntimeEnvironment.getApplication(),notice));
   Object page=((Object[])field(view,"pages"))[0];
   assertEquals("AVISO DE TSUNAMI",field(page,"first"));
   assertTrue(String.valueOf(field(view,"ticker")).contains("AUTORIDADE EMISSORA"));
@@ -69,7 +69,7 @@ public class SeismicFooterTest {
   Alert tsunami=new Alert("PTWC:brief","tsunami","v","Costas de Vanuatu",
    "Aviso oficial · PTWC","warning",1800000000000L,1800000000000L,true);
   tsunami.source="PTWC";tsunami.relatedQuakeId=quake.id;quake.companion=tsunami;
-  NewsBannerView view=new NewsBannerView(c,quake,false,false);
+  NewsBannerView view=new NewsBannerView(c,quake,false,false,TvBannerHost.config(c,quake));
   String[] footers=(String[])field(view,"pageTickerDisplays");
   assertEquals(2,footers.length);
   assertNotEquals(footers[0],footers[1]);
