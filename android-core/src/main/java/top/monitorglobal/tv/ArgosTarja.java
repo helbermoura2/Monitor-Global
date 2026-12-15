@@ -1,6 +1,7 @@
 package top.monitorglobal.tv;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.view.View;
 import android.widget.FrameLayout;
 import java.util.List;
@@ -126,6 +127,33 @@ public final class ArgosTarja {
  /** Loads the official golden logo artwork shipped in this library. */
  public static void prepareLogo(Context context){OfficialArgosLogo.prepare(context);}
  public static boolean logoAvailable(){return OfficialArgosLogo.available();}
+
+ /**
+  * Draws the OFFICIAL animated Argos Orbis brand — the same
+  * {@link OfficialArgosLogo} the overlay strip draws: stationary frame
+  * and four symbols, eye blinking every 11 s, radar pointer sweeping
+  * in 7.2 s — at its official place on the strip (right end,
+  * x=830..925, y=31..93 of the 960x126 virtual canvas).
+  *
+  * For hosts whose strip content is still their own (civil/rain/storm
+  * entrance over host content): scale the canvas to virtual strip
+  * coordinates, call this, and keep invalidating the content view
+  * (~30 fps is plenty for the sweep/blink) while it is shown. Never
+  * redraw an invented approximation of the mark.
+  *
+  * @param elapsedMs presentation elapsed time driving blink/sweep
+  * @param animate false freezes the eye open and the pointer
+  * @param alpha 0..255, for hosts fading the strip in/out
+  * @return false when the official artwork is unavailable (call
+  *         {@link #prepareLogo(Context)} first); nothing is drawn
+  */
+ public static boolean drawOfficialBrand(Canvas canvas,long elapsedMs,
+                                         boolean animate,int alpha){
+  if(canvas==null||!OfficialArgosLogo.available())return false;
+  OfficialArgosLogo.draw(canvas,elapsedMs,animate,
+   Math.max(0,Math.min(255,alpha)));
+  return true;
+ }
 
  /** One presented strip: add {@link #view()}, then start it on first frame. */
  public static final class Handle {
