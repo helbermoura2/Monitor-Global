@@ -35,7 +35,7 @@ public class CivilPhoneAttributionTest {
    "01234567-89ab-cdef-0123-456789abcdef","Celular, não CAP",
    "Alerta severo Defesa Civil: chuva intensa nas regiões da capital de São Paulo.",
    "Severe",now,now+300000);
-  TvBroadcastInfoView v=TvBroadcastInfoView.civilPhone(c,notice,false,"Nothing Phone 1");
+  TvBroadcastInfoView v=TvBroadcastInfoView.civilPhone(c,notice,false,"Nothing Phone 1",ArgosBannerConfig.defaults(c));
   String label=String.valueOf(v.getContentDescription());
   assertFalse(label,label.contains("Nothing Phone 1"));
   assertTrue(label,label.contains("NÃO VERIFICADA VIA CAP"));

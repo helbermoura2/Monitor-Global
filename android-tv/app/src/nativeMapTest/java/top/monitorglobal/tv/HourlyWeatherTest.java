@@ -77,7 +77,7 @@ public class HourlyWeatherTest {
    assertNull(sequence.currentFrame());assertNull(field(sequence,"current"));
    release.countDown();for(int i=0;i<300&&sequence.currentFrame()==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
    assertSame(image,sequence.currentFrame());assertSame(host,field(field(m,"overlay"),"current"));
-   java.util.function.Supplier<?> supplier=(java.util.function.Supplier<?>)field(host.getChildAt(0),"weatherSatellite");assertSame(image,supplier.get());
+   java.util.function.Supplier<?> supplier=(java.util.function.Supplier<?>)field(host.getChildAt(0),"weatherSatellite");ArgosMapFrame supplied=(ArgosMapFrame)supplier.get();assertSame(image.image,supplied.image);assertEquals(image.at,supplied.at);
    assertEquals(1,loads.get());assertNull(field(sequence,"current"));
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(RainOverlay.WEATHER_DURATION+1000));
    assertNull(field(field(m,"overlay"),"current"));assertTrue(image.image.isRecycled());assertFalse(m.manualPending());
