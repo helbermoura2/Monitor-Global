@@ -3,24 +3,56 @@ import android.content.*;import android.graphics.PixelFormat;import android.os.*
 final class Banner {
  private static final int TRAVEL_DP=12;
  private static final long EXIT_MS=250;
- private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private View current;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private java.util.List<String> narrationSummary=java.util.Collections.emptyList();private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss;
+ private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private View current;
+ // Fase 0 Argos no Mosaico: evento redirecionado desta instancia do Banner.
+ // Sem view local (current==null), mas apresentando no Mosaico: presenting()
+ // conta como tela ocupada e hide()/showView() preemptam com HIDE_EVENT.
+ private static final java.util.concurrent.atomic.AtomicLong MOSAICO_SEQUENCE=new java.util.concurrent.atomic.AtomicLong();
+ private String mosaicoEventId;private boolean mosaicoCinemaAllowed;private Runnable mosaicoCleanup;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private java.util.List<String> narrationSummary=java.util.Collections.emptyList();private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss;
  Banner(Context c){context=c;}
  static int insetDp(Context c){return MapInset.insetDp(c);}
  private int dp(int n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
  boolean show(Alert a,boolean demo,boolean replay){
   long duration=BannerTimeline.durationMillis(a,Prefs.get(context).getInt("seconds",20));
-  // Real Brazil earthquakes (any magnitude) use the approved editorial strip.
-  // Paired tsunami reports retain the existing multi-page seismic bulletin.
-  View row=BrazilNationalBannerView.isBrazilAlert(context,a)&&!AlertPairing.isPair(a,a.companion)
-   ?new BrazilNationalBannerView(context,a,demo,replay):new NewsBannerView(context,a,demo,replay);
   String phrase=TvNarration.seismic(a,demo,replay,false);
-  return narrated(showSeismic(row,a,duration,!demo&&!replay&&CinemaMode.allowsEarthquake(a)),phrase,TvNarration.seismicSummary(context,a,demo,phrase));
+  java.util.List<String> summary=TvNarration.seismicSummary(context,a,demo,phrase);
+  boolean cinemaAllowed=!demo&&!replay&&CinemaMode.allowsEarthquake(a);
+  java.util.function.BooleanSupplier overlay=()->{
+   // Real Brazil earthquakes (any magnitude) use the approved editorial strip.
+   // Paired tsunami reports retain the existing multi-page seismic bulletin.
+   View row=BrazilNationalBannerView.isBrazilAlert(context,a)&&!AlertPairing.isPair(a,a.companion)
+    ?new BrazilNationalBannerView(context,a,demo,replay):new NewsBannerView(context,a,demo,replay);
+   return narrated(showSeismic(row,a,duration,cinemaAllowed),phrase,summary);
+  };
+  boolean brazil=MosaicoProtocol.isBrazil(a.countryCode,a.catalog);
+  MosaicoProtocol.Mode mode=MosaicoProtocol.alertMode(a.kind,a.state,a.magnitude,brazil,false,
+   a.companion==null?null:a.companion.kind,a.companion==null?null:a.companion.state);
+  String category="tsunami".equals(a.kind)||a.companion!=null&&"tsunami".equals(a.companion.kind)
+   ?"tsunami":mode==MosaicoProtocol.Mode.L?"breaking_news":brazil?"brazil_earthquake":"earthquake";
+  String severity="tsunami".equals(a.kind)?a.state
+   :a.companion!=null&&"tsunami".equals(a.companion.kind)?a.companion.state
+   :Double.isFinite(a.magnitude)?"M"+a.magnitude:"";
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId(category,a.id),
+   (demo?"TESTE · ":replay?"REPLAY · ":"")+a.title,
+   (a.revision==null||a.revision.isEmpty()?"":a.revision+" · ")+a.detail,
+   severity,category,mode,duration,System.currentTimeMillis()+duration);
+  return redirect(event,mode,phrase,summary,null,null,cinemaAllowed,overlay);
  }
  /** Regionally monitored M5.0–5.9 uses the genuine seismic bulletin and epicenter
   * map, preserving the original 15s regional slot and seismic 700ms wipe. */
  boolean showRegional(Alert alert,boolean demo,boolean replay){
   String phrase=TvNarration.seismic(alert,demo,replay,true);
-  return narrated(showSeismic(new NewsBannerView(context,alert,demo,replay,true),alert,CompactNotice.DURATION_MS,false),phrase,TvNarration.seismicSummary(context,alert,demo,phrase));
+  java.util.List<String> summary=TvNarration.seismicSummary(context,alert,demo,phrase);
+  java.util.function.BooleanSupplier overlay=()->
+   narrated(showSeismic(new NewsBannerView(context,alert,demo,replay,true),alert,CompactNotice.DURATION_MS,false),phrase,summary);
+  MosaicoProtocol.Mode mode=MosaicoProtocol.alertMode(alert.kind,alert.state,alert.magnitude,
+   MosaicoProtocol.isBrazil(alert.countryCode,alert.catalog),true,
+   alert.companion==null?null:alert.companion.kind,alert.companion==null?null:alert.companion.state);
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("regional_earthquake",alert.id),
+   (demo?"TESTE · ":replay?"REPLAY · ":"")+alert.title,alert.detail,
+   Double.isFinite(alert.magnitude)?"M"+alert.magnitude:"","regional_earthquake",mode,
+   CompactNotice.DURATION_MS,System.currentTimeMillis()+CompactNotice.DURATION_MS);
+  return redirect(event,mode,phrase,summary,null,null,false,overlay);
  }
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete){return showSummary(alerts,day,replay,complete,null);}
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,Runnable finished){return showSummary(alerts,day,replay,complete,null,finished);}
@@ -28,7 +60,23 @@ final class Banner {
  boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
   String phrase=TvNarration.category("Temperatura.",demo,false);return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo),duration,0,finished),phrase,TvNarration.weatherSummary(weather,demo,phrase));
  }
- boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){String phrase=TvNarration.category("Chuva.",demo,false);return narrated(showView(TvBroadcastInfoView.rain(context,rain,weather,demo),duration,0,finished),phrase,TvNarration.rainSummary(rain,demo,phrase));}
+ boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
+  String phrase=TvNarration.category("Chuva.",demo,false);
+  java.util.List<String> summary=TvNarration.rainSummary(rain,demo,phrase);
+  java.util.function.BooleanSupplier overlay=()->
+   narrated(showView(TvBroadcastInfoView.rain(context,rain,weather,demo),duration,0,finished),phrase,summary);
+  // So chuva forte redireciona (OVERLAY); chuva fraca/moderada e o boletim
+  // de tempo (showWeather) seguem no overlay atual nesta fase.
+  MosaicoProtocol.Mode mode=rain==null?MosaicoProtocol.Mode.NONE
+   :MosaicoProtocol.rainMode(rain.level,rain.rate);
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(
+   eventId("rain",rain==null?"":rain.key()+"-"+rain.at),
+   (demo?"TESTE · ":"")+(rain==null?"Chuva":rain.title),
+   rain==null?"":rain.rateText+" · "+rain.amountText+" · "+rain.stopText,
+   rain==null?"":rain.level,"rain",mode,duration,
+   rain==null?System.currentTimeMillis()+duration:rain.expiresAt);
+  return redirect(event,mode,phrase,summary,finished,null,false,overlay);
+ }
  boolean showBrent(BrentQuote quote,DollarQuote dollar,boolean demo,long duration,Runnable finished){
   String phrase=TvNarration.category("Cotações.",demo,false);return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,demo),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));
  }
@@ -46,9 +94,18 @@ final class Banner {
  }
  private WeatherSatelliteClient.Frame ownedCivilRadar;
  boolean showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
-  boolean shown=showView(TvBroadcastInfoView.civilAlert(context,notice,false,false,radar),duration,0,finished);
-  if(shown)ownedCivilRadar=radar;
-  String phrase=TvNarration.civil(notice,false,false);return narrated(shown,phrase,TvNarration.civilSummary(notice,false,phrase));
+  String phrase=TvNarration.civil(notice,false,false);
+  java.util.List<String> summary=TvNarration.civilSummary(notice,false,phrase);
+  java.util.function.BooleanSupplier overlay=()->{
+   boolean shown=showView(TvBroadcastInfoView.civilAlert(context,notice,false,false,radar),duration,0,finished);
+   if(shown)ownedCivilRadar=radar;
+   return narrated(shown,phrase,summary);
+  };
+  // Se redirecionar, o radar nao vai para o Mosaico na Fase 0: fecha no
+  // fim/dispensa. No fallback, a posse passa ao overlay como hoje.
+  Runnable cleanup=radar==null?null:radar::close;
+  return redirect(civilEvent(notice,"civil_defense",false,false,duration),
+   MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,cleanup,false,overlay);
  }
  private void releaseCivilRadar(){
   if(ownedCivilRadar!=null){ownedCivilRadar.close();ownedCivilRadar=null;}
@@ -57,42 +114,172 @@ final class Banner {
   return showCivilAlert(notice,duration,finished,false);
  }
  boolean showCivilAlert(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean demo){
-  String phrase=TvNarration.civil(notice,demo,false);return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished),phrase,TvNarration.civilSummary(notice,demo,phrase));
+  String phrase=TvNarration.civil(notice,demo,false);
+  java.util.List<String> summary=TvNarration.civilSummary(notice,demo,phrase);
+  java.util.function.BooleanSupplier overlay=()->
+   narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished),phrase,summary);
+  // Teste ficticio da Defesa Civil segue o mesmo caminho, marcado TESTE.
+  return redirect(civilEvent(notice,"civil_defense",demo,false,duration),
+   MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,false,overlay);
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated,String sender){
-  String phrase=TvNarration.civil(notice,simulated,false);return narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished,!simulated),phrase,TvNarration.civilSummary(notice,simulated,phrase));
+  String phrase=TvNarration.civil(notice,simulated,false);
+  java.util.List<String> summary=TvNarration.civilSummary(notice,simulated,phrase);
+  java.util.function.BooleanSupplier overlay=()->
+   narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished,!simulated),phrase,summary);
+  return redirect(civilEvent(notice,"civil_phone",simulated,false,duration),
+   MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,!simulated,overlay);
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated){
   return showCivilPhone(notice,duration,finished,simulated,"Celular sem identificação");
  }
  boolean showCivilReplay(DefesaCivilSp.Notice notice,long duration,Runnable finished){
-  String phrase=TvNarration.civil(notice,false,true);return narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,false,true),duration,0,finished),phrase,TvNarration.civilSummary(notice,false,phrase));
+  String phrase=TvNarration.civil(notice,false,true);
+  java.util.List<String> summary=TvNarration.civilSummary(notice,false,phrase);
+  java.util.function.BooleanSupplier overlay=()->
+   narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,false,true),duration,0,finished),phrase,summary);
+  return redirect(civilEvent(notice,"civil_replay",false,true,duration),
+   MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,false,overlay);
  }
  boolean showCivilPhoneReplay(DefesaCivilSp.Notice notice,long duration,Runnable finished){
-  String phrase=TvNarration.civil(notice,false,true);return narrated(showView(TvBroadcastInfoView.civilPhoneReplay(context,notice),duration,0,finished),phrase,TvNarration.civilSummary(notice,false,phrase));
+  String phrase=TvNarration.civil(notice,false,true);
+  java.util.List<String> summary=TvNarration.civilSummary(notice,false,phrase);
+  java.util.function.BooleanSupplier overlay=()->
+   narrated(showView(TvBroadcastInfoView.civilPhoneReplay(context,notice),duration,0,finished),phrase,summary);
+  return redirect(civilEvent(notice,"civil_phone_replay",false,true,duration),
+   MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,false,overlay);
  }
  boolean showSatellite(WeatherSatelliteClient.Frame frame,String status,long duration,Runnable finished){
   return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
  }
  boolean showHailForecast(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
-  String phrase=TvNarration.category("Possibilidade de granizo.",false,false);return narrated(showView(TvBroadcastInfoView.hailForecast(context,risk,state,scope,radar),duration,0,finished),phrase,TvNarration.stormPointSummary(context,"frag_civil_granizo",state,risk.lat,risk.lon,phrase));
+  String phrase=TvNarration.category("Possibilidade de granizo.",false,false);
+  java.util.List<String> summary=TvNarration.stormPointSummary(context,"frag_civil_granizo",state,risk.lat,risk.lon,phrase);
+  java.util.function.BooleanSupplier overlay=()->
+   narrated(showView(TvBroadcastInfoView.hailForecast(context,risk,state,scope,radar),duration,0,finished),phrase,summary);
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("storm_hail",state.uf+"-"+risk.at),
+   "Possibilidade de granizo",state.name+"/"+state.uf+" · modelo "+risk.models+" · "+BrDates.time(risk.at),
+   "hail","storm_hail",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration);
+  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay);
  }
  boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
-  String phrase=TvNarration.category("Storm Tracker.",false,false);return narrated(showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished),phrase,TvNarration.stormPointSummary(context,"frag_potencial_severo",state,point.lat,point.lon,phrase));
+  String phrase=TvNarration.category("Storm Tracker.",false,false);
+  java.util.List<String> summary=TvNarration.stormPointSummary(context,"frag_potencial_severo",state,point.lat,point.lon,phrase);
+  java.util.function.BooleanSupplier overlay=()->
+   narrated(showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished),phrase,summary);
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("storm_potential",state.uf+"-"+point.at),
+   "Storm Tracker · potencial severo",state.name+"/"+state.uf+" · "+point.label(),
+   "severe_potential","storm_potential",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration);
+  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay);
  }
  boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
-  TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,frame,"");
-  view.showPotential(potential);
-  String phrase=TvNarration.category("Storm Tracker.",false,false);return narrated(showView(view,duration,0,finished),phrase,frame!=null&&frame.storm!=null?TvNarration.stormTrackSummary(context,frame.storm,phrase):TvNarration.stormSummary("frag_nucleo_tempestade",null,phrase));
+  String phrase=TvNarration.category("Storm Tracker.",false,false);
+  java.util.List<String> summary=frame!=null&&frame.storm!=null?TvNarration.stormTrackSummary(context,frame.storm,phrase):TvNarration.stormSummary("frag_nucleo_tempestade",null,phrase);
+  java.util.function.BooleanSupplier overlay=()->{
+   TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,frame,"");
+   view.showPotential(potential);
+   return narrated(showView(view,duration,0,finished),phrase,summary);
+  };
+  boolean hail=frame!=null&&frame.storm!=null&&frame.storm.hailPossible();
+  String detail=frame==null?"":(frame.stormPlace==null?"":frame.stormPlace)
+   +(frame.storm==null?"":" · "+frame.storm.movement());
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(
+   eventId("storm_observation",String.valueOf(frame==null?0:frame.at)),
+   hail?"Storm Tracker · possibilidade de granizo":"Storm Tracker · núcleo de tempestade",
+   detail,hail?"hail":"storm","storm_observation",MosaicoProtocol.stormMode(),duration,
+   System.currentTimeMillis()+duration);
+  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay);
  }
  boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished){
-  TvBroadcastInfoView view=TvBroadcastInfoView.weatherObservation(context,point,scope,radar);
-  view.showPotential(potential);
-  String phrase=TvNarration.category("Storm Tracker.",false,false);return narrated(showView(view,duration,0,finished),phrase,TvNarration.observationSummary(context,point,phrase));
+  String phrase=TvNarration.category("Storm Tracker.",false,false);
+  java.util.List<String> summary=TvNarration.observationSummary(context,point,phrase);
+  java.util.function.BooleanSupplier overlay=()->{
+   TvBroadcastInfoView view=TvBroadcastInfoView.weatherObservation(context,point,scope,radar);
+   view.showPotential(potential);
+   return narrated(showView(view,duration,0,finished),phrase,summary);
+  };
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(
+   eventId("storm_observation",point.state.uf+"-"+point.end),
+   point.title(),point.state.name+"/"+point.state.uf,
+   point.kind==null?"storm":point.kind.name().toLowerCase(java.util.Locale.ROOT),
+   "storm_observation",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration);
+  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay);
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){return showView(TvEffectsDemo.create(context,category),TvEffectsDemo.duration(category),category==TvEffectsController.EffectsCategory.SUMMARY?2:0,null);}
- boolean applyCinemaMode(){if(current==null||cinemaAllowed)return false;hide();return true;}
+ boolean applyCinemaMode(){
+  if(mosaicoEventId!=null&&!mosaicoCinemaAllowed){hideMosaico();return true;}
+  if(current==null||cinemaAllowed)return false;hide();return true;
+ }
  View activeView(){return current;}
+ /** Tela ocupada: overlay local ou evento redirecionado ao Mosaico. */
+ boolean presenting(){return current!=null||mosaicoEventId!=null;}
+ boolean mosaicoActive(){return mosaicoEventId!=null;}
+ private static String eventId(String category,String sourceId){
+  return category+"-"+(sourceId==null?"":sourceId)+"-"+MOSAICO_SEQUENCE.incrementAndGet();
+ }
+ private MosaicoProtocol.Event civilEvent(DefesaCivilSp.Notice notice,String category,
+                                         boolean demo,boolean replay,long duration){
+  String detail=notice.message+(notice.area==null||notice.area.isEmpty()?"":" · "+notice.area)
+   +" · "+notice.issuer;
+  return new MosaicoProtocol.Event(eventId(category,notice.id+"-"+notice.sent),
+   (demo?"TESTE · ":replay?"REPLAY · ":"")+notice.level()+" · Defesa Civil",detail,
+   notice.severity,category,MosaicoProtocol.civilMode(notice.severity),duration,
+   notice.expires>0?notice.expires:System.currentTimeMillis()+duration);
+ }
+ /**
+  * Ponto unico de redirecionamento. Canal morto/nao assistindo/sem
+  * capacidade: overlay atual na hora, como hoje. Canal vivo: SHOW_EVENT e
+  * nenhum overlay local (anti-dupla); sem ack em 1500 ms ou
+  * not_watching/error, o fallback desenha o overlay original. Dismissed/
+  * finished encerram sem overlay e rodam o finished do chamador; replaced
+  * nao roda finished (a apresentacao continua no evento novo, como na
+  * substituicao de view do overlay). Narracao continua no Argos e so comeca
+  * no ACK_SHOWING; dispensado no Mosaico, ela para e nao recomeca.
+  */
+ private boolean redirect(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,String phrase,
+                         java.util.List<String> summary,Runnable finished,Runnable cleanup,
+                         boolean cinemaAllowed,java.util.function.BooleanSupplier overlay){
+  if(mode==MosaicoProtocol.Mode.NONE||CinemaMode.enabled(context)&&!cinemaAllowed)
+   return overlay.getAsBoolean();
+  // Evento novo desta instancia substitui o anterior no Mosaico
+  // (ACK_DONE replaced do antigo), sem HIDE no meio para o L nao expandir.
+  mosaicoEventId=event.eventId;
+  mosaicoCinemaAllowed=cinemaAllowed;
+  mosaicoCleanup=cleanup;
+  boolean sent=MosaicoSinkClient.get(context).tryShow(event,mode,new MosaicoSinkClient.Callback(){
+   @Override public void onShowing(){
+    if(event.eventId.equals(mosaicoEventId))
+     TvNarration.announce(context,Banner.this,phrase,false,summary);
+   }
+   @Override public void onFallback(String reason){
+    if(!event.eventId.equals(mosaicoEventId)){if(cleanup!=null)cleanup.run();return;}
+    mosaicoEventId=null;mosaicoCleanup=null;
+    TvNarration.cancel(Banner.this);
+    // Fallback: overlay original, com a mesma narracao do caminho atual.
+    if(!overlay.getAsBoolean()&&finished!=null)finished.run();
+   }
+   @Override public void onDone(String reason){
+    if(!event.eventId.equals(mosaicoEventId)){if(cleanup!=null)cleanup.run();return;}
+    mosaicoEventId=null;mosaicoCleanup=null;
+    TvNarration.cancel(Banner.this);
+    if(cleanup!=null)cleanup.run();
+    if(!"replaced".equals(reason)&&finished!=null)finished.run();
+   }
+  });
+  if(sent)return true;
+  mosaicoEventId=null;mosaicoCleanup=null;
+  return overlay.getAsBoolean();
+ }
+ /** Preempcao explicita: HIDE_EVENT, sem finished (semantica do hide atual). */
+ void hideMosaico(){
+  String eventId=mosaicoEventId;
+  if(eventId==null)return;
+  mosaicoEventId=null;
+  Runnable cleanup=mosaicoCleanup;mosaicoCleanup=null;
+  TvNarration.cancel(this);
+  MosaicoSinkClient.get(context).hide(eventId);
+  if(cleanup!=null)cleanup.run();
+ }
  boolean mapOnly(){return mapOnly;}
  void clearMapOnly(){if(mapOnly)hide();}
  private boolean showSeismic(View row,Alert a,long duration,boolean allowedInCinema){
@@ -112,6 +299,9 @@ final class Banner {
  }
  private boolean showView(View row,long duration,int summaryCount,Runnable finished,boolean allowedInCinema){
   if(CinemaMode.enabled(context)&&!allowedInCinema)return false;
+  // Overlay local assumindo a tela (resumo, cotacoes, boletim, fallback de
+  // outro evento): preempta o evento redirecionado desta instancia.
+  hideMosaico();
   cinemaAllowed=allowedInCinema;
   narration="";narrationSummary=java.util.Collections.emptyList();
   clearMapOnly();seismicTail=0;
@@ -170,6 +360,6 @@ final class Banner {
   host.exiting();
   clearExit();exitDeadline=()->finish(host,row);main.postDelayed(exitDeadline,EXIT_MS);animateWipe(host,1,0);
  }
- void hide(){TvNarration.cancel(this);narration="";narrationSummary=java.util.Collections.emptyList();mapOnly=false;seismicTail=0;if(activeEffects!=null)activeEffects.stop();main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;if(current!=null){try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(current);}catch(RuntimeException ignored){}current=null;}releaseCivilRadar();}
+ void hide(){hideMosaico();TvNarration.cancel(this);narration="";narrationSummary=java.util.Collections.emptyList();mapOnly=false;seismicTail=0;if(activeEffects!=null)activeEffects.stop();main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;if(current!=null){try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(current);}catch(RuntimeException ignored){}current=null;}releaseCivilRadar();}
 }
 

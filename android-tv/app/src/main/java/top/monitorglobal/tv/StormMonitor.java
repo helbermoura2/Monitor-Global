@@ -17,7 +17,7 @@ final class StormMonitor implements AutoCloseable {
  private ExecutorService worker;private NationalStormClient client;private RainViewerTvRadar localRadar,trackingRadar;private WeatherSatelliteClient.Frame frame;private boolean closed,started,busy;private int generation;private final Runnable pulse=()->tick();
  StormMonitor(Context c,BooleanSupplier allowed){this.c=c;this.allowed=allowed;banner=new Banner(c);}
  private boolean enabled(){PowerManager p=c.getSystemService(PowerManager.class);return !CinemaMode.enabled(c)&&Prefs.get(c).getBoolean("enabled",false)&&Prefs.get(c).getBoolean("weatherSatellite",true)&&(p==null||p.isInteractive())&&Settings.canDrawOverlays(c);}
- boolean showing(){return banner.activeView()!=null;}
+ boolean showing(){return banner.presenting();}
  void tick(){
   if(closed)return;started=true;main.removeCallbacks(pulse);main.postDelayed(pulse,60000);
   if(!enabled()){hide();return;}
@@ -192,7 +192,7 @@ final class StormMonitor implements AutoCloseable {
     WeatherSatelliteClient.Frame radar=ready;
     if(radar!=null&&(!radar.validAt(now+DURATION)||now-radar.at>30*60000L)){radar.close();radar=null;}
     show.accept(radar,now);
-    if(frame!=null||banner.activeView()!=null)main.postDelayed(()->{if(ticket==generation)hide();},DURATION+3000);
+    if(frame!=null||banner.presenting())main.postDelayed(()->{if(ticket==generation)hide();},DURATION+3000);
    });
   });
  }

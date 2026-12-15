@@ -12,6 +12,9 @@
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
  <queries>
+  <!-- Fase 0 Argos no Mosaico: bind explicito + conferencia de pacote/assinatura. -->
+  <package android:name="br.com.mosaicotv"/>
+  <intent><action android:name="br.com.mosaicotv.action.ARGOS_EVENT_SINK"/></intent>
   <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
   <intent><action android:name="android.speech.RecognitionService"/></intent>
   <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>

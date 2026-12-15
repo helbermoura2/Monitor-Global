@@ -1,0 +1,370 @@
+package top.monitorglobal.tv;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.Message;
+import android.os.Messenger;
+import android.os.RemoteException;
+import android.os.SystemClock;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+/**
+ * Cliente do bound service do Mosaico (Fase 0, protocolo v1).
+ *
+ * O Argos continua decidindo fila, elegibilidade, anti-repeticao e narracao;
+ * aqui so transportamos o evento ja decidido e devolvemos os acks. Sem
+ * ACK_RECEIVED em 1500 ms, ou com ACK_DONE not_watching/error, o chamador
+ * exibe no overlay atual (fallback) e o evento nao se perde -- ele ja foi
+ * marcado como visto antes de exibir. ACK_DONE dismissed/finished/replaced
+ * encerra sem overlay depois (anti-dupla-tarja).
+ *
+ * Singleton porque MonitorService, RainOverlay e StormMonitor tem Banner
+ * proprios, mas o canal com o Mosaico e um so. Todo o estado vive na thread
+ * principal: bind, heartbeat, acks e callbacks.
+ */
+final class MosaicoSinkClient {
+ interface Callback {
+  /** Primeiro frame no Mosaico: sincroniza a narracao do Argos. */
+  void onShowing();
+  /** Nao exibiu no Mosaico: chamador mostra o overlay atual agora. */
+  void onFallback(String reason);
+  /** Encerrou no Mosaico (finished/dismissed/replaced/hidden): sem overlay. */
+  void onDone(String reason);
+ }
+ // TODO(fase0): fixar o fingerprint SHA-256 do certificado de assinatura do
+ // APK oficial da release mosaico-v2.2.0-beta87 (apksigner verify
+ // --print-certs no APK da release; campo "SHA-256 digest" do signer).
+ // Nao foi obtido com confianca nesta PR, entao nao inventamos valor: com a
+ // constante vazia vale a verificacao de pacote (br.com.mosaicotv) e o bind
+ // explicito; ao preencher, a conferencia passa a ser pacote + fingerprint.
+ static final String MOSAICO_SIGNER_SHA256="";
+
+ private static MosaicoSinkClient instance;
+ static synchronized MosaicoSinkClient get(Context context){
+  if(instance==null)instance=new MosaicoSinkClient(context.getApplicationContext());
+  return instance;
+ }
+
+ private final Context context;
+ private final Handler main=new Handler(Looper.getMainLooper());
+ private final Messenger replyTo=new Messenger(new Handler(Looper.getMainLooper(),this::onMessage));
+ private final Map<String,Pending> pending=new HashMap<>();
+ private Messenger remote;
+ private IBinder binder;
+ private boolean binding,bound,helloAck,watching,shutdown;
+ private int capabilities;
+ private long lastHeartbeatAckUptime,nextBindUptime;
+ private IBinder.DeathRecipient deathRecipient;
+
+ private static final class Pending {
+  final MosaicoProtocol.Event event;
+  final Callback callback;
+  boolean received,showing,terminal,fallbackSent;
+  Runnable timeout;
+  Pending(MosaicoProtocol.Event event,Callback callback){this.event=event;this.callback=callback;}
+ }
+
+ private MosaicoSinkClient(Context context){this.context=context;}
+
+ private final ServiceConnection connection=new ServiceConnection(){
+  @Override public void onServiceConnected(ComponentName name,IBinder service){
+   main.post(()->connected(name,service));
+  }
+  @Override public void onServiceDisconnected(ComponentName name){
+   main.post(()->disconnected("service_disconnected"));
+  }
+  @Override public void onBindingDied(ComponentName name){
+   main.post(()->disconnected("binding_died"));
+  }
+  @Override public void onNullBinding(ComponentName name){
+   main.post(()->disconnected("null_binding"));
+  }
+ };
+ private final Runnable heartbeat=new Runnable(){
+  @Override public void run(){
+   if(shutdown)return;
+   long now=SystemClock.uptimeMillis();
+   if(!bound){
+    if(now>=nextBindUptime)bind();
+   }else{
+    // TTL: sem ack de heartbeat por 12 s o canal esta morto para
+    // redirecionar (watching=false), mesmo com o binder ainda de pe.
+    if(lastHeartbeatAckUptime>0&&now-lastHeartbeatAckUptime>MosaicoProtocol.TTL_MS)watching=false;
+    send(MosaicoProtocol.HEARTBEAT,0,0,null);
+   }
+   main.postDelayed(this,MosaicoProtocol.HEARTBEAT_MS);
+  }
+ };
+
+ /** Liga o canal (bind + HELLO + heartbeat). Idempotente. */
+ void start(){
+  if(shutdown)shutdown=false;
+  main.removeCallbacks(heartbeat);
+  main.post(heartbeat);
+ }
+ /** BYE + unbind limpo; pendentes caem para fallback. */
+ void shutdown(){
+  shutdown=true;
+  main.removeCallbacks(heartbeat);
+  if(bound)send(MosaicoProtocol.BYE,0,0,null);
+  failAllPending("shutdown");
+  teardownBinding();
+ }
+ boolean aliveWatching(MosaicoProtocol.Mode mode){
+  return MosaicoProtocol.capabilityAllows(capabilities,mode)
+   &&MosaicoProtocol.channelAliveWatching(bound,helloAck,watching,
+     lastHeartbeatAckUptime,SystemClock.uptimeMillis());
+ }
+ /**
+  * Tenta redirecionar. Retorna false sem tocar em nada quando o canal nao
+  * esta vivo/assistindo ou nao tem a capacidade do modo: o chamador segue
+  * no overlay atual, como hoje. Retorna true quando o SHOW_EVENT saiu; dai
+  * em diante vale o ack (fallback em 1500 ms sem ACK_RECEIVED).
+  */
+ boolean tryShow(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,Callback callback){
+  start();
+  if(event==null||callback==null||!aliveWatching(mode))return false;
+  Pending entry=new Pending(event,callback);
+  pending.put(event.eventId,entry);
+  Bundle data=new Bundle();
+  data.putString("eventId",event.eventId);
+  data.putString("title",event.title);
+  data.putString("detail",event.detail);
+  data.putString("severity",event.severity);
+  data.putString("category",event.category);
+  data.putString("displayMode",event.displayMode);
+  data.putLong("durationMs",event.durationMs);
+  data.putLong("expiresAtEpochMs",event.expiresAtEpochMs);
+  long sentUptime=SystemClock.uptimeMillis();
+  if(!send(MosaicoProtocol.SHOW_EVENT,0,0,data)){
+   pending.remove(event.eventId);
+   return false;
+  }
+  entry.timeout=()->{
+   if(entry.terminal||entry.fallbackSent)return;
+   if(MosaicoProtocol.ackTimedOut(sentUptime,SystemClock.uptimeMillis(),entry.received))
+    fallback(entry,"ack_timeout");
+  };
+  main.postDelayed(entry.timeout,MosaicoProtocol.ACK_TIMEOUT_MS);
+  return true;
+ }
+ /** HIDE_EVENT ao preemptar/substituir por apresentacao que nao redireciona. */
+ void hide(String eventId){
+  if(eventId==null||eventId.isEmpty())return;
+  Pending entry=pending.get(eventId);
+  if(entry!=null&&!entry.terminal){
+   // O ACK_DONE hidden/replaced ainda pode chegar; o callback ja foi
+   // encerrado pelo chamador, entao marcamos terminal para nao reabrir.
+   entry.terminal=true;
+   if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
+   pending.remove(eventId);
+  }
+  Bundle data=new Bundle();
+  data.putString("eventId",eventId);
+  send(MosaicoProtocol.HIDE_EVENT,0,0,data);
+ }
+
+ private void bind(){
+  if(binding||bound||shutdown)return;
+  nextBindUptime=SystemClock.uptimeMillis()+15000L;
+  if(!verifyMosaicoPackage())return;
+  Intent intent=new Intent(MosaicoProtocol.ACTION).setPackage(MosaicoProtocol.MOSAICO_PACKAGE);
+  try{
+   binding=context.bindService(intent,connection,Context.BIND_AUTO_CREATE);
+  }catch(RuntimeException unavailable){
+   binding=false;
+  }
+ }
+ private void connected(ComponentName name,IBinder service){
+  binding=false;
+  if(shutdown||service==null
+   ||!MosaicoProtocol.MOSAICO_PACKAGE.equals(name.getPackageName())
+   ||!verifyMosaicoPackage()){
+   teardownBinding();
+   return;
+  }
+  binder=service;
+  remote=new Messenger(service);
+  bound=true;
+  helloAck=false;
+  watching=false;
+  capabilities=0;
+  lastHeartbeatAckUptime=0;
+  deathRecipient=()->main.post(()->disconnected("binder_died"));
+  try{binder.linkToDeath(deathRecipient,0);}catch(RemoteException dead){
+   disconnected("binder_died");
+   return;
+  }
+  send(MosaicoProtocol.HELLO,MosaicoProtocol.VERSION,0,null);
+  send(MosaicoProtocol.HEARTBEAT,0,0,null);
+ }
+ private void disconnected(String reason){
+  boolean wasBound=bound||binding;
+  teardownBinding();
+  if(wasBound)failAllPending(reason);
+  nextBindUptime=SystemClock.uptimeMillis()+5000L;
+ }
+ private void teardownBinding(){
+  if(binder!=null&&deathRecipient!=null){
+   try{binder.unlinkToDeath(deathRecipient,0);}catch(RuntimeException ignored){}
+  }
+  binder=null;
+  deathRecipient=null;
+  remote=null;
+  bound=false;
+  binding=false;
+  helloAck=false;
+  watching=false;
+  capabilities=0;
+  lastHeartbeatAckUptime=0;
+  try{context.unbindService(connection);}catch(RuntimeException ignored){}
+ }
+ private void failAllPending(String reason){
+  if(pending.isEmpty())return;
+  List<Pending> entries=new ArrayList<>(pending.values());
+  pending.clear();
+  for(Pending entry:entries){
+   if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
+   if(!entry.terminal&&!entry.fallbackSent){
+    entry.terminal=true;
+    entry.callback.onFallback(reason);
+   }
+  }
+ }
+ private boolean send(int what,int arg1,int arg2,Bundle data){
+  Messenger target=remote;
+  if(!bound||target==null)return false;
+  Message message=Message.obtain(null,what,arg1,arg2);
+  message.replyTo=replyTo;
+  if(data!=null)message.setData(data);
+  try{
+   target.send(message);
+   return true;
+  }catch(RemoteException|RuntimeException dead){
+   main.post(()->disconnected("send_failed"));
+   return false;
+  }
+ }
+ private boolean onMessage(Message message){
+  switch(message.what){
+   case MosaicoProtocol.HELLO_ACK:
+    if(message.arg1!=MosaicoProtocol.VERSION){
+     // Protocolo incompativel: nao redireciona nada, overlay assume.
+     disconnected("protocol_version");
+     return true;
+    }
+    helloAck=true;
+    capabilities=message.arg2;
+    return true;
+   case MosaicoProtocol.HEARTBEAT_ACK:
+    watching=message.arg1==1;
+    lastHeartbeatAckUptime=SystemClock.uptimeMillis();
+    return true;
+   case MosaicoProtocol.ACK_RECEIVED:{
+    Pending entry=entryFor(message);
+    if(entry==null)return true;
+    if(entry.fallbackSent){
+     // Ack tardio depois do fallback: esconde no Mosaico para nao duplicar
+     // a tarja que o overlay ja esta mostrando.
+     hide(entry.event.eventId);
+     return true;
+    }
+    entry.received=true;
+    if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
+    return true;
+   }
+   case MosaicoProtocol.ACK_SHOWING:{
+    Pending entry=entryFor(message);
+    if(entry==null)return true;
+    if(entry.fallbackSent){
+     hide(entry.event.eventId);
+     return true;
+    }
+    entry.received=true;
+    if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
+    if(!entry.showing&&!entry.terminal){
+     entry.showing=true;
+     entry.callback.onShowing();
+    }
+    return true;
+   }
+   case MosaicoProtocol.ACK_DONE:{
+    Pending entry=entryFor(message);
+    if(entry==null)return true;
+    Bundle data=message.getData();
+    String reason=data==null?"":data.getString("reason","");
+    if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
+    pending.remove(entry.event.eventId);
+    if(entry.terminal||entry.fallbackSent)return true;
+    entry.terminal=true;
+    if(MosaicoProtocol.doneNeedsFallback(reason))entry.callback.onFallback(reason);
+    else entry.callback.onDone(reason==null||reason.isEmpty()?"finished":reason);
+    return true;
+   }
+   default:
+    return false;
+  }
+ }
+ private Pending entryFor(Message message){
+  Bundle data=message.getData();
+  if(data==null)return null;
+  String eventId=data.getString("eventId","");
+  return eventId==null?null:pending.get(eventId);
+ }
+ private void fallback(Pending entry,String reason){
+  if(entry.terminal||entry.fallbackSent)return;
+  entry.fallbackSent=true;
+  // Mantem o pendente: um ACK_RECEIVED/SHOWING tardio dispara HIDE_EVENT
+  // (anti-dupla) e o ACK_DONE limpa o registro. Sem ack nenhum, o registro
+  // expira junto da duracao do evento para nao vazar.
+  long keepMs=Math.max(MosaicoProtocol.ACK_TIMEOUT_MS,entry.event.durationMs)+5000L;
+  main.postDelayed(()->pending.remove(entry.event.eventId,entry),keepMs);
+  entry.callback.onFallback(reason);
+ }
+ /**
+  * Pacote + fingerprint do Mosaico instalado. Com a constante TODO vazia,
+  * vale so o pacote; preenchida, o certificado tem que conferir.
+  */
+ private boolean verifyMosaicoPackage(){
+  try{
+   PackageInfo info=context.getPackageManager().getPackageInfo(
+    MosaicoProtocol.MOSAICO_PACKAGE,PackageManager.GET_SIGNING_CERTIFICATES);
+   if(info==null||!MosaicoProtocol.MOSAICO_PACKAGE.equals(info.packageName))return false;
+   if(MosaicoProtocol.normalizeFingerprint(MOSAICO_SIGNER_SHA256).isEmpty())return true;
+   List<String> actual=new ArrayList<>();
+   if(info.signingInfo!=null){
+    Signature[] signatures=info.signingInfo.hasMultipleSigners()
+     ?info.signingInfo.getApkContentsSigners()
+     :info.signingInfo.getSigningCertificateHistory();
+    if(signatures!=null)for(Signature signature:signatures){
+     String digest=sha256Hex(signature.toByteArray());
+     if(!digest.isEmpty())actual.add(digest);
+    }
+   }
+   return MosaicoProtocol.fingerprintMatches(MOSAICO_SIGNER_SHA256,actual);
+  }catch(PackageManager.NameNotFoundException|RuntimeException unavailable){
+   return false;
+  }
+ }
+ private static String sha256Hex(byte[] bytes){
+  try{
+   byte[] digest=MessageDigest.getInstance("SHA-256").digest(bytes);
+   StringBuilder out=new StringBuilder(digest.length*2);
+   for(byte value:digest)out.append(String.format(java.util.Locale.ROOT,"%02x",value&0xff));
+   return out.toString();
+  }catch(Exception unavailable){
+   return "";
+  }
+ }
+}
