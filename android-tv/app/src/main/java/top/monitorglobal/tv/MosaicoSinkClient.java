@@ -42,13 +42,11 @@ final class MosaicoSinkClient {
   /** Encerrou no Mosaico (finished/dismissed/replaced/hidden): sem overlay. */
   void onDone(String reason);
  }
- // TODO(fase0): fixar o fingerprint SHA-256 do certificado de assinatura do
- // APK oficial da release mosaico-v2.2.0-beta87 (apksigner verify
- // --print-certs no APK da release; campo "SHA-256 digest" do signer).
- // Nao foi obtido com confianca nesta PR, entao nao inventamos valor: com a
- // constante vazia vale a verificacao de pacote (br.com.mosaicotv) e o bind
- // explicito; ao preencher, a conferencia passa a ser pacote + fingerprint.
- static final String MOSAICO_SIGNER_SHA256="";
+ // Fingerprint SHA-256 do certificado de assinatura do APK oficial da
+ // release mosaico-v2.2.0-beta87, extraido do bloco de assinatura v2/v3 e
+ // do META-INF/ANDROIDD.RSA (mesmo certificado nos dois). A conferencia e
+ // pacote (br.com.mosaicotv) + fingerprint, alem do bind explicito.
+ static final String MOSAICO_SIGNER_SHA256="639bb993a68abf90d15f4dbada25427473435a3cd98576089ed66b4a2ead8edb";
 
  private static MosaicoSinkClient instance;
  static synchronized MosaicoSinkClient get(Context context){
@@ -333,8 +331,8 @@ final class MosaicoSinkClient {
   entry.callback.onFallback(reason);
  }
  /**
-  * Pacote + fingerprint do Mosaico instalado. Com a constante TODO vazia,
-  * vale so o pacote; preenchida, o certificado tem que conferir.
+  * Pacote + fingerprint do Mosaico instalado: o certificado instalado tem
+  * que conferir com MOSAICO_SIGNER_SHA256.
   */
  private boolean verifyMosaicoPackage(){
   try{

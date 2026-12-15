@@ -81,8 +81,7 @@ final class MosaicoProtocol {
  }
  /**
   * Fingerprint SHA-256 do certificado, normalizado (sem dois-pontos/espacos,
-  * minusculo). Esperado vazio = TODO conhecido: vale so a verificacao de
-  * pacote, nunca um fingerprint inventado.
+  * minusculo). Esperado vazio = sem conferencia de fingerprint (so pacote).
   */
  static boolean fingerprintMatches(String expected,Iterable<String> actual){
   String wanted=normalizeFingerprint(expected);

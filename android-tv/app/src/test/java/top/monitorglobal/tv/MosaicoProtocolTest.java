@@ -92,8 +92,8 @@ public class MosaicoProtocolTest {
   assertFalse(MosaicoProtocol.capabilityAllows(0,MosaicoProtocol.Mode.OVERLAY));
   assertFalse(MosaicoProtocol.capabilityAllows(3,MosaicoProtocol.Mode.NONE));
  }
- @Test public void fingerprintNormalizationAndTodoFallback(){
-  // Constante TODO vazia: vale a verificacao de pacote, sem inventar hash.
+ @Test public void fingerprintNormalizationAndEmptyFallback(){
+  // Esperado vazio: sem conferencia de fingerprint (so o pacote).
   assertTrue(MosaicoProtocol.fingerprintMatches("",Collections.emptyList()));
   assertTrue(MosaicoProtocol.fingerprintMatches(null,null));
   assertTrue(MosaicoProtocol.fingerprintMatches("AA:BB:cc",
