@@ -15,8 +15,9 @@ android {
   // Câmbio internacional e Brent possuem consultas/sessões independentes.
   // Fim de semana no Brasil não é confundido com abertura da referência global.
   // Fase 0 Argos no Mosaico: cliente do bound service + redirecionamento com ack/fallback.
-  versionCode 10215
-  versionName '1.0.215'
+  // Correcao do OOM da 1.0.215: teardown do cliente Mosaico idempotente (unbind so se registrado).
+  versionCode 10216
+  versionName '1.0.216'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
