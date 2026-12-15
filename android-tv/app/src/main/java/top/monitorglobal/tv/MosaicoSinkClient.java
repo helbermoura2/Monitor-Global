@@ -60,7 +60,7 @@ final class MosaicoSinkClient {
  private final Map<String,Pending> pending=new HashMap<>();
  private Messenger remote;
  private IBinder binder;
- private boolean binding,bound,helloAck,watching,shutdown;
+ private boolean binding,bound,registered,helloAck,watching,shutdown;
  private int capabilities;
  private long lastHeartbeatAckUptime,nextBindUptime;
  private IBinder.DeathRecipient deathRecipient;
@@ -180,8 +180,10 @@ final class MosaicoSinkClient {
   Intent intent=new Intent(MosaicoProtocol.ACTION).setPackage(MosaicoProtocol.MOSAICO_PACKAGE);
   try{
    binding=context.bindService(intent,connection,Context.BIND_AUTO_CREATE);
+   registered=binding;
   }catch(RuntimeException unavailable){
    binding=false;
+   registered=false;
   }
  }
  private void connected(ComponentName name,IBinder service){
@@ -226,7 +228,16 @@ final class MosaicoSinkClient {
   watching=false;
   capabilities=0;
   lastHeartbeatAckUptime=0;
-  try{context.unbindService(connection);}catch(RuntimeException ignored){}
+  // Idempotente: so desregistra quem foi registrado. unbindService sem
+  // bind (ou repetido) lanca no Android e, no Robolectric, dispara
+  // onServiceDisconnected -> disconnected -> teardown de novo, em loop
+  // pela fila do Handler ate estourar a heap (OOM da 1.0.215). Limpar a
+  // flag antes do unbind tambem corta a reentrancia sincrona.
+  boolean wasRegistered=registered;
+  registered=false;
+  if(wasRegistered){
+   try{context.unbindService(connection);}catch(RuntimeException ignored){}
+  }
  }
  private void failAllPending(String reason){
   if(pending.isEmpty())return;
