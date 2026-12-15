@@ -1,6 +1,7 @@
 package top.monitorglobal.tv;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.view.View;
 import android.widget.FrameLayout;
 import java.util.List;
@@ -18,11 +19,11 @@ import java.util.List;
  * seam 2600-3350ms; SOFT 750ms; OFF none. The host drives the wipe with
  * {@link Handle#setReveal(float)} over {@link Handle#entranceMs()}.
  *
- * What is here now: the seismic/tsunami/regional/summary strip content and
- * the entrance host for every category. What is NOT here yet: the civil /
- * rain / weather / market content view and the rich map drawing, which stay
- * in the Argos TV app for the next phase; {@link #entrance} already plays
- * the official civil severe/extreme entrance over host content.
+ * What is here now: the seismic/tsunami/regional/summary strip content,
+ * the civil/rain/storm content view (TvBroadcastInfoView, promoted whole
+ * so Mosaico draws the same information as the Argos overlay) and the
+ * entrance host for every category. What is NOT here yet: the Brazil
+ * strip and the rich seismic map drawing, which stay in the Argos TV app.
  */
 public final class ArgosTarja {
  public static final float VIRTUAL_WIDTH=960f;
@@ -86,6 +87,162 @@ public final class ArgosTarja {
   return wrap(context,row,row.effects,durationMs,cfg,true);
  }
 
+
+ /** Pure civil-defense notice data for {@link #civil}. Absent values stay
+  *  absent: sent/expires 0 = not informed, never invented. */
+ public static final class CivilData {
+  public final String issuer,message,severity,area;
+  public final long sentEpochMs,expiresEpochMs;
+  public CivilData(String issuer,String message,String severity,String area,
+                   long sentEpochMs,long expiresEpochMs){
+   this.issuer=issuer==null?"":issuer;this.message=message==null?"":message;
+   this.severity=severity==null?"":severity;this.area=area==null?"":area;
+   this.sentEpochMs=sentEpochMs;this.expiresEpochMs=expiresEpochMs;
+  }
+ }
+
+ /** Pure rain-forecast data for {@link #rain}, mirroring the facts the
+  *  Argos rain strip draws (topic/headline/metrics derive in the core
+  *  from these, exactly as in the overlay). NaN/-1 = unknown. */
+ public static final class RainData {
+  public final String state,level,title,stopText,durationText;
+  public final double rateMmH,amountMm,forecastRateMmH;
+  public final long atEpochMs,expiresEpochMs;
+  public final int arrivalMinutes,endMinutes,durationMinutes;
+  public final boolean rain;
+  public RainData(String state,String level,String title,String stopText,
+                  String durationText,double rateMmH,double amountMm,
+                  double forecastRateMmH,long atEpochMs,long expiresEpochMs,
+                  int arrivalMinutes,int endMinutes,int durationMinutes,boolean rain){
+   this.state=state==null?"":state;this.level=level==null?"":level;
+   this.title=title==null?"":title;this.stopText=stopText==null?"":stopText;
+   this.durationText=durationText==null?"Duração ainda indefinida":durationText;
+   this.rateMmH=rateMmH;this.amountMm=amountMm;this.forecastRateMmH=forecastRateMmH;
+   this.atEpochMs=atEpochMs;this.expiresEpochMs=expiresEpochMs;
+   this.arrivalMinutes=arrivalMinutes;this.endMinutes=endMinutes;
+   this.durationMinutes=durationMinutes;this.rain=rain;
+  }
+ }
+
+ /** Pure storm data for {@link #storm}: observed core, localized
+  *  hail/severe-potential forecast, or METAR/lightning observation —
+  *  the three storm shapes the Argos strip draws. */
+ public static final class StormData {
+  public enum Mode { OBSERVED, FORECAST, OBSERVATION }
+  public final Mode mode;
+  /** FORECAST: "POSSIBILIDADE DE GRANIZO"/"POTENCIAL SEVERO" (or the
+   *  forecast title); OBSERVATION: phenomenon title; OBSERVED: unused. */
+  public final String title;
+  public final String stateUf,station,models,severePotentialLabel;
+  public final double latitude,longitude,peakDbz;
+  public final long atEpochMs,previousAtEpochMs,startEpochMs,endEpochMs;
+  public final int count;
+  public final boolean lightning,hailSignal,radarPresent;
+  public final String place,movementText,radarSource;
+  private StormData(Mode mode,String title,String stateUf,String station,String models,
+                    String severePotentialLabel,double latitude,double longitude,double peakDbz,
+                    long at,long previousAt,long start,long end,int count,
+                    boolean lightning,boolean hailSignal,boolean radarPresent,
+                    String place,String movementText,String radarSource){
+   this.mode=mode;this.title=title==null?"":title;this.stateUf=stateUf==null?"":stateUf;
+   this.station=station==null?"":station;this.models=models==null?"":models;
+   this.severePotentialLabel=severePotentialLabel==null?"":severePotentialLabel;
+   this.latitude=latitude;this.longitude=longitude;this.peakDbz=peakDbz;
+   this.atEpochMs=at;this.previousAtEpochMs=previousAt;this.startEpochMs=start;
+   this.endEpochMs=end;this.count=count;this.lightning=lightning;
+   this.hailSignal=hailSignal;this.radarPresent=radarPresent;
+   this.place=place==null?"":place;this.movementText=movementText==null?"":movementText;
+   this.radarSource=radarSource==null?"":radarSource;
+  }
+  public static StormData observed(String place,double peakDbz,String movementText,
+                                   boolean hailSignal,long previousAtEpochMs,long atEpochMs,
+                                   String radarSource,String severePotentialLabel){
+   return new StormData(Mode.OBSERVED,"","","","",severePotentialLabel,
+    Double.NaN,Double.NaN,peakDbz,atEpochMs,previousAtEpochMs,0,0,0,
+    false,hailSignal,true,place,movementText,radarSource);
+  }
+  public static StormData forecast(String title,double latitude,double longitude,
+                                   String models,long atEpochMs,boolean radarPresent){
+   return new StormData(Mode.FORECAST,title,"","",models,"",
+    latitude,longitude,Double.NaN,atEpochMs,0,0,0,0,
+    false,false,radarPresent,"","","");
+  }
+  public static StormData observation(boolean lightning,String title,String stateUf,
+                                      String station,long startEpochMs,long endEpochMs,int count){
+   return new StormData(Mode.OBSERVATION,title,stateUf,station,"","",
+    Double.NaN,Double.NaN,Double.NaN,endEpochMs,0,startEpochMs,endEpochMs,count,
+    lightning,false,false,"","","");
+  }
+ }
+
+ /** Civil-defense strip: the exact Argos content (source plate, location,
+  *  two-line/scrolling message, provenance ticker), no host redraw. */
+ public static Handle civil(Context context,CivilData data,boolean demo,boolean replay,
+                            boolean fromPhone,long durationMs,ArgosBannerConfig config){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("",data.issuer,data.message,
+   data.severity,data.sentEpochMs,data.expiresEpochMs,data.area);
+  TvBroadcastInfoView row=fromPhone
+   ?(replay?TvBroadcastInfoView.civilPhoneReplay(context,notice,cfg)
+           :TvBroadcastInfoView.civilPhone(context,notice,demo,cfg))
+   :TvBroadcastInfoView.civilAlert(context,notice,demo,replay,null,cfg);
+  return wrapInfo(context,row,durationMs,cfg);
+ }
+
+ /** Heavy-rain strip: the exact Argos content (topic, headline, amount/
+  *  intensity/duration metrics, briefing ticker without the AI cache of
+  *  the Argos app — absent analysis stays absent, never invented). */
+ public static Handle rain(Context context,RainData data,long durationMs,
+                           ArgosBannerConfig config){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  RainForecast.Summary summary=new RainForecast.Summary(data.state,data.level,data.title,
+   data.rateMmH,data.amountMm,data.stopText,data.atEpochMs,data.expiresEpochMs,data.rain,
+   data.arrivalMinutes,data.endMinutes,data.durationMinutes,data.forecastRateMmH,
+   data.durationText);
+  TvBroadcastInfoView row=TvBroadcastInfoView.rain(context,summary,null,false,cfg);
+  return wrapInfo(context,row,durationMs,cfg);
+ }
+
+ /** Storm strip (observed core / hail & severe-potential forecast /
+  *  METAR & lightning observation): the exact Argos content. Without a
+  *  map frame the inset stays empty, as in the overlay without radar. */
+ public static Handle storm(Context context,StormData data,long durationMs,
+                            ArgosBannerConfig config){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  TvBroadcastInfoView row;
+  switch(data.mode){
+   case OBSERVED:{
+    ArgosMapFrame frame=new ArgosMapFrame(null,null,data.atEpochMs,
+     InfraredPlan.SOUTHEAST,ArgosMapFrame.Source.STORM,"",false,null,0,0);
+    frame.stormPeakDbz=data.peakDbz;frame.stormPreviousAt=data.previousAtEpochMs;
+    frame.stormMovementText=data.movementText;frame.stormHailSignal=data.hailSignal;
+    frame.stormPlace=data.place;
+    row=TvBroadcastInfoView.satellite(context,frame,"",cfg);
+    break;
+   }
+   case FORECAST:
+    row=TvBroadcastInfoView.localizedForecastPublic(context,data.title,data.latitude,
+     data.longitude,data.models,data.atEpochMs,data.radarPresent,cfg);
+    break;
+   default:
+    row=TvBroadcastInfoView.weatherObservation(context,data.lightning,data.title,
+     data.stateUf,data.station,data.startEpochMs,data.endEpochMs,data.count,
+     null,null,cfg);
+    break;
+  }
+  if(!data.severePotentialLabel.isEmpty())row.showPotential(data.severePotentialLabel);
+  return wrapInfo(context,row,durationMs,cfg);
+ }
+
+ private static Handle wrapInfo(Context context,TvBroadcastInfoView row,long durationMs,
+                                ArgosBannerConfig cfg){
+  BannerRevealLayout host=new BannerRevealLayout(context,cfg);
+  host.addView(row,new FrameLayout.LayoutParams(-1,-1));
+  host.reveal(row.effects.animated()?0:1);
+  host.configure(row.effects,durationMs);
+  return new Handle(host,row,row.effects,cfg,true);
+ }
+
  /**
   * Official entrance for any category over host content sized to the strip
   * (126 virtual units tall, plus config.mapSpace() when a map area is
@@ -127,23 +284,52 @@ public final class ArgosTarja {
  public static void prepareLogo(Context context){OfficialArgosLogo.prepare(context);}
  public static boolean logoAvailable(){return OfficialArgosLogo.available();}
 
+ /**
+  * Draws the OFFICIAL animated Argos Orbis brand — the same
+  * {@link OfficialArgosLogo} the overlay strip draws: stationary frame
+  * and four symbols, eye blinking every 11 s, radar pointer sweeping
+  * in 7.2 s — at its official place on the strip (right end,
+  * x=830..925, y=31..93 of the 960x126 virtual canvas).
+  *
+  * For hosts whose strip content is still their own (civil/rain/storm
+  * entrance over host content): scale the canvas to virtual strip
+  * coordinates, call this, and keep invalidating the content view
+  * (~30 fps is plenty for the sweep/blink) while it is shown. Never
+  * redraw an invented approximation of the mark.
+  *
+  * @param elapsedMs presentation elapsed time driving blink/sweep
+  * @param animate false freezes the eye open and the pointer
+  * @param alpha 0..255, for hosts fading the strip in/out
+  * @return false when the official artwork is unavailable (call
+  *         {@link #prepareLogo(Context)} first); nothing is drawn
+  */
+ public static boolean drawOfficialBrand(Canvas canvas,long elapsedMs,
+                                         boolean animate,int alpha){
+  if(canvas==null||!OfficialArgosLogo.available())return false;
+  OfficialArgosLogo.draw(canvas,elapsedMs,animate,
+   Math.max(0,Math.min(255,alpha)));
+  return true;
+ }
+
  /** One presented strip: add {@link #view()}, then start it on first frame. */
  public static final class Handle {
   private final BannerRevealLayout host;
-  private final NewsBannerView row;
+  private final View row;
   private final TvEffectsController policy;
   private final ArgosBannerConfig config;
   private final boolean summary;
 
-  private Handle(BannerRevealLayout host,NewsBannerView row,TvEffectsController policy,
+  private Handle(BannerRevealLayout host,View row,TvEffectsController policy,
                  ArgosBannerConfig config,boolean summary){
    this.host=host;this.row=row;this.policy=policy;this.config=config;this.summary=summary;
   }
 
   public View view(){return host;}
   /** Virtual height to size the host window: strip plus reserved map area. */
-  public float totalVirtualHeight(){return STRIP_HEIGHT+config.mapSpace();}
-  public int mapSpace(){return config.mapSpace();}
+  public float totalVirtualHeight(){return STRIP_HEIGHT+mapSpace();}
+  public int mapSpace(){
+   return row instanceof BannerScene?((BannerScene)row).mapSpace():config.mapSpace();
+  }
   public boolean mapBelow(){return config.mapBelow();}
   public boolean animated(){return policy.animated();}
   /** Wipe-in duration the host should animate setReveal(0..1) over. */
@@ -158,7 +344,10 @@ public final class ArgosTarja {
    */
   public void startPresentation(long whenUptimeMs,boolean animated){
    host.startPresentation(whenUptimeMs);
-   if(row!=null)row.startPresentation(whenUptimeMs+(summary?host.openingLead():0),animated);
+   if(row instanceof NewsBannerView)
+    ((NewsBannerView)row).startPresentation(whenUptimeMs+(summary?host.openingLead():0),animated);
+   else if(row instanceof TvBroadcastInfoView)
+    ((TvBroadcastInfoView)row).startPresentation(whenUptimeMs+host.openingLead(),animated);
   }
 
   /** Wipe progress: 0 hidden, 1 fully revealed. */
@@ -169,8 +358,10 @@ public final class ArgosTarja {
 
   /** Seismic map-only tail, as in Argos TV; no-op without a map host. */
   public void configureSeismicTail(long stripMs,long tailMs){
-   if(row!=null)row.configureSeismic(stripMs,tailMs);
+   if(row instanceof NewsBannerView)((NewsBannerView)row).configureSeismic(stripMs,tailMs);
   }
-  public boolean enterSeismicMapOnly(){return row!=null&&row.enterSeismicMapOnly();}
+  public boolean enterSeismicMapOnly(){
+   return row instanceof NewsBannerView&&((NewsBannerView)row).enterSeismicMapOnly();
+  }
  }
 }

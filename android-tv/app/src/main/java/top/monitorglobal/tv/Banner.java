@@ -60,13 +60,13 @@ final class Banner {
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,Runnable finished){return showSummary(alerts,day,replay,complete,null,finished);}
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,DailySeismicTotals totals,Runnable finished){String phrase=TvNarration.category("Resumo diário.",false,replay);return narrated(showView(new NewsBannerView(context,alerts,day,replay,complete,totals,TvBannerHost.config(context)),0,alerts.size(),finished),phrase,TvNarration.dailySummary(alerts,totals,phrase));}
  boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
-  String phrase=TvNarration.category("Temperatura.",demo,false);return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo),duration,0,finished),phrase,TvNarration.weatherSummary(weather,demo,phrase));
+  String phrase=TvNarration.category("Temperatura.",demo,false);return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.weatherSummary(weather,demo,phrase));
  }
  boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
   String phrase=TvNarration.category("Chuva.",demo,false);
   java.util.List<String> summary=TvNarration.rainSummary(rain,demo,phrase);
   java.util.function.BooleanSupplier overlay=()->
-   narrated(showView(TvBroadcastInfoView.rain(context,rain,weather,demo),duration,0,finished),phrase,summary);
+   narrated(showView(TvBroadcastInfoView.rain(context,rain,weather,demo,TvBannerHost.config(context)),duration,0,finished),phrase,summary);
   // So chuva forte redireciona (OVERLAY); chuva fraca/moderada e o boletim
   // de tempo (showWeather) seguem no overlay atual nesta fase.
   MosaicoProtocol.Mode mode=rain==null?MosaicoProtocol.Mode.NONE
@@ -81,26 +81,26 @@ final class Banner {
   return redirect(event,mode,phrase,summary,finished,null,false,overlay);
  }
  boolean showBrent(BrentQuote quote,DollarQuote dollar,boolean demo,long duration,Runnable finished){
-  String phrase=TvNarration.category("Cotações.",demo,false);return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,demo),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));
+  String phrase=TvNarration.category("Cotações.",demo,false);return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));
  }
- boolean showMarket(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){String phrase=quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"";return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));}
+ boolean showMarket(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){String phrase=quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"";return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));}
  /** On-demand Alexa Brent opens the SAME hourly strip immediately, never a second corner window. */
  boolean showMarketPending(long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.marketPending(context),duration,0,finished);
+  return showView(TvBroadcastInfoView.marketPending(context,TvBannerHost.config(context)),duration,0,finished);
  }
  /** Generic voice responses also use the broadcast lower-third instead of VoiceStatusOverlay. */
  boolean showDailyWeather(String title,String detail,long duration,Runnable finished){
-  return narrated(showView(TvBroadcastInfoView.dailyWeather(context,title,detail),duration,0,finished),"Previsão do tempo.",TvNarration.forecastSummary(title,detail,"Previsão do tempo."));
+  return narrated(showView(TvBroadcastInfoView.dailyWeather(context,title,detail,TvBannerHost.config(context)),duration,0,finished),"Previsão do tempo.",TvNarration.forecastSummary(title,detail,"Previsão do tempo."));
  }
  boolean showVoiceStatus(String title,String detail,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.voiceStatus(context,title,detail),duration,0,finished);
+  return showView(TvBroadcastInfoView.voiceStatus(context,title,detail,TvBannerHost.config(context)),duration,0,finished);
  }
  private WeatherSatelliteClient.Frame ownedCivilRadar;
  boolean showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
   String phrase=TvNarration.civil(notice,false,false);
   java.util.List<String> summary=TvNarration.civilSummary(notice,false,phrase);
   java.util.function.BooleanSupplier overlay=()->{
-   boolean shown=showView(TvBroadcastInfoView.civilAlert(context,notice,false,false,radar),duration,0,finished);
+   boolean shown=showView(TvBroadcastInfoView.civilAlert(context,notice,false,false,ArgosMapFrames.from(radar),TvBannerHost.config(context)),duration,0,finished);
    if(shown)ownedCivilRadar=radar;
    return narrated(shown,phrase,summary);
   };
@@ -120,7 +120,7 @@ final class Banner {
   String phrase=TvNarration.civil(notice,demo,false);
   java.util.List<String> summary=TvNarration.civilSummary(notice,demo,phrase);
   java.util.function.BooleanSupplier overlay=()->
-   narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo),duration,0,finished),phrase,summary);
+   narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,demo,TvBannerHost.config(context)),duration,0,finished),phrase,summary);
   // Teste ficticio da Defesa Civil segue o mesmo caminho, marcado TESTE.
   return redirect(civilEvent(notice,"civil_defense",demo,false,false,duration),
    MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,false,overlay);
@@ -129,7 +129,7 @@ final class Banner {
   String phrase=TvNarration.civil(notice,simulated,false);
   java.util.List<String> summary=TvNarration.civilSummary(notice,simulated,phrase);
   java.util.function.BooleanSupplier overlay=()->
-   narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender),duration,0,finished,!simulated),phrase,summary);
+   narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender,TvBannerHost.config(context)),duration,0,finished,!simulated),phrase,summary);
   return redirect(civilEvent(notice,"civil_phone",simulated,false,true,duration),
    MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,!simulated,overlay);
  }
@@ -140,7 +140,7 @@ final class Banner {
   String phrase=TvNarration.civil(notice,false,true);
   java.util.List<String> summary=TvNarration.civilSummary(notice,false,phrase);
   java.util.function.BooleanSupplier overlay=()->
-   narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,false,true),duration,0,finished),phrase,summary);
+   narrated(showView(TvBroadcastInfoView.civilAlert(context,notice,false,true,TvBannerHost.config(context)),duration,0,finished),phrase,summary);
   return redirect(civilEvent(notice,"civil_replay",false,true,false,duration),
    MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,false,overlay);
  }
@@ -148,18 +148,21 @@ final class Banner {
   String phrase=TvNarration.civil(notice,false,true);
   java.util.List<String> summary=TvNarration.civilSummary(notice,false,phrase);
   java.util.function.BooleanSupplier overlay=()->
-   narrated(showView(TvBroadcastInfoView.civilPhoneReplay(context,notice),duration,0,finished),phrase,summary);
+   narrated(showView(TvBroadcastInfoView.civilPhoneReplay(context,notice,TvBannerHost.config(context)),duration,0,finished),phrase,summary);
   return redirect(civilEvent(notice,"civil_phone_replay",false,true,true,duration),
    MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,false,overlay);
  }
  boolean showSatellite(WeatherSatelliteClient.Frame frame,String status,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.satellite(context,frame,status),duration,0,finished);
+  return showView(TvBroadcastInfoView.satellite(context,ArgosMapFrames.from(frame),status,TvBannerHost.config(context)),duration,0,finished);
  }
  boolean showHailForecast(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
   String phrase=TvNarration.category("Possibilidade de granizo.",false,false);
   java.util.List<String> summary=TvNarration.stormPointSummary(context,"frag_civil_granizo",state,risk.lat,risk.lon,phrase);
-  java.util.function.BooleanSupplier overlay=()->
-   narrated(showView(TvBroadcastInfoView.hailForecast(context,risk,state,scope,radar),duration,0,finished),phrase,summary);
+  java.util.function.BooleanSupplier overlay=()->{
+   TvBroadcastInfoView view=TvBroadcastInfoView.hailForecast(context,risk.lat,risk.lon,risk.models,risk.at,scope,ArgosMapFrames.from(radar),TvBannerHost.config(context));
+   view.forecastStateLines(WeatherBroadcastCartography.stateLines(context,scope));
+   return narrated(showView(view,duration,0,finished),phrase,summary);
+  };
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("storm_hail",state.uf+"-"+risk.at),
    "Possibilidade de granizo",state.name+"/"+state.uf+" · modelo "+risk.models+" · "+BrDates.time(risk.at),
    "hail","storm_hail",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
@@ -169,8 +172,11 @@ final class Banner {
  boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
   String phrase=TvNarration.category("Storm Tracker.",false,false);
   java.util.List<String> summary=TvNarration.stormPointSummary(context,"frag_potencial_severo",state,point.lat,point.lon,phrase);
-  java.util.function.BooleanSupplier overlay=()->
-   narrated(showView(TvBroadcastInfoView.potentialForecast(context,point,state,scope,radar),duration,0,finished),phrase,summary);
+  java.util.function.BooleanSupplier overlay=()->{
+   TvBroadcastInfoView view=TvBroadcastInfoView.potentialForecast(context,point.lat,point.lon,point.models,point.at,scope,ArgosMapFrames.from(radar),TvBannerHost.config(context));
+   view.forecastStateLines(WeatherBroadcastCartography.stateLines(context,scope));
+   return narrated(showView(view,duration,0,finished),phrase,summary);
+  };
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("storm_potential",state.uf+"-"+point.at),
    "Storm Tracker · potencial severo",state.name+"/"+state.uf+" · "+point.label(),
    "severe_potential","storm_potential",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
@@ -181,8 +187,8 @@ final class Banner {
   String phrase=TvNarration.category("Storm Tracker.",false,false);
   java.util.List<String> summary=frame!=null&&frame.storm!=null?TvNarration.stormTrackSummary(context,frame.storm,phrase):TvNarration.stormSummary("frag_nucleo_tempestade",null,phrase);
   java.util.function.BooleanSupplier overlay=()->{
-   TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,frame,"");
-   view.showPotential(potential);
+   TvBroadcastInfoView view=TvBroadcastInfoView.satellite(context,ArgosMapFrames.from(frame),"",TvBannerHost.config(context));
+   view.showPotential(potential==null?null:potential.label());
    return narrated(showView(view,duration,0,finished),phrase,summary);
   };
   boolean hail=frame!=null&&frame.storm!=null&&frame.storm.hailPossible();
@@ -200,8 +206,9 @@ final class Banner {
   String phrase=TvNarration.category("Storm Tracker.",false,false);
   java.util.List<String> summary=TvNarration.observationSummary(context,point,phrase);
   java.util.function.BooleanSupplier overlay=()->{
-   TvBroadcastInfoView view=TvBroadcastInfoView.weatherObservation(context,point,scope,radar);
-   view.showPotential(potential);
+   TvBroadcastInfoView view=TvBroadcastInfoView.weatherObservation(context,point.kind==NationalStormClient.Phenomenon.LIGHTNING,point.title(),point.state.uf,point.station,point.start,point.end,point.count,scope,ArgosMapFrames.from(radar),TvBannerHost.config(context));
+   view.forecastStateLines(WeatherBroadcastCartography.stateLines(context,scope));
+   view.showPotential(potential==null?null:potential.label());
    return narrated(showView(view,duration,0,finished),phrase,summary);
   };
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(

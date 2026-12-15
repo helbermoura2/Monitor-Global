@@ -33,11 +33,17 @@ The official golden logo artwork ships as library assets
 (`argos-official-logo.b64`, `argos-official-logo-base.b64`) and merges into
 every consuming app; it is no longer duplicated in the TV/mobile assets.
 
-Still in the Argos TV app, for the next phase: the civil/rain/weather/market
-content view (`TvBroadcastInfoView`), the Brazil strip
-(`BrazilNationalBannerView`) and the rich map drawing (`MapInset`, injected
-into the core strip through `ArgosBannerMapHost`). Country flags also stay
-in the TV/mobile assets; without them the strip simply draws no flag.
+The civil/rain/storm content view (`TvBroadcastInfoView`) also lives here,
+promoted whole with its pure dependencies (`RainBannerContent`,
+`CivilSourceContext`, `WeatherTicker`, `InfraredPlan`, market quotes,
+`BroadcastIcons`, the pure `ArgosMapFrame` model): Argos TV overlay and
+Mosaico TV draw the exact same strip, host decisions injected through
+`ArgosBannerConfig`, map frames converted by the app (`ArgosMapFrames`).
+Public factories: `ArgosTarja.civil/rain/storm` over pure
+`CivilData`/`RainData`/`StormData`. Still in the Argos TV app: the Brazil
+strip (`BrazilNationalBannerView`) and the rich seismic map drawing
+(`MapInset`, injected through `ArgosBannerMapHost`). Country flags also
+stay in the TV/mobile assets; without them the strip simply draws no flag.
 
 minSdk is 24 (Mosaico TV). `java.time` use in this module is covered by core
 library desugaring, which consuming apps must also enable.

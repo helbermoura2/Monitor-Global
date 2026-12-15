@@ -7,8 +7,8 @@ import pathlib
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "app" / "src" / "main" / "java" / "top" / "monitorglobal" / "tv"
-WEATHER = (ROOT / "TvBroadcastInfoView.java").read_text(encoding="utf-8")
 CORE = pathlib.Path(__file__).resolve().parents[3] / "android-core" / "src" / "main" / "java" / "top" / "monitorglobal" / "tv"
+WEATHER = (CORE / "TvBroadcastInfoView.java").read_text(encoding="utf-8")
 SEISMIC = (CORE / "NewsBannerView.java").read_text(encoding="utf-8")
 CHROME = (CORE / "BroadcastVisuals.java").read_text(encoding="utf-8")
 BANNER = (ROOT / "Banner.java").read_text(encoding="utf-8")

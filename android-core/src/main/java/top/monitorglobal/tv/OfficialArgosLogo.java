@@ -57,27 +57,30 @@ final class OfficialArgosLogo {
   return phase>.81f&&phase<.89f
     ?Math.max(.015f,Math.abs(2f*(phase-.81f)/.08f-1f)):1f;
  }
- static void draw(Canvas c,long elapsed,boolean animate){
+ static void draw(Canvas c,long elapsed,boolean animate){draw(c,elapsed,animate,255);}
+ static void draw(Canvas c,long elapsed,boolean animate,int alpha){
   Bitmap artwork=base!=null?base:still;
   if(artwork==null)return;
-  Paint p=BRUSH.get();p.reset();p.setAntiAlias(true);p.setFilterBitmap(true);
+  Paint p=BRUSH.get();p.reset();p.setAntiAlias(true);p.setFilterBitmap(true);p.setAlpha(alpha);
   c.save();c.clipRect(X,Y,X+W,Y+H);
   c.drawBitmap(artwork,null,DESTINATION,p);
   c.save();c.translate(X,Y);c.scale(W/ART_W,H/ART_H);
-  p.setColor(Color.BLACK);p.setStyle(Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(13f);
+  p.setColor(Color.BLACK);p.setAlpha(alpha);p.setStyle(Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(13f);
   c.drawPath(OPEN_EYE,p);
   float open=eyeOpenness(elapsed,animate);
   Path eye=open==1f?OPEN_EYE:eye(open,EYE.get());
   c.save();c.clipPath(eye);
+  int eyeLayer=alpha<255?c.saveLayerAlpha(0,0,ART_W,ART_H,alpha):-1;
   c.clipRect(0,84,ART_W,ART_H-84);
   c.translate(CX,CY);c.scale(3.74f,3.74f);c.translate(-64,-64);
   float sweep=animate?Math.floorMod(elapsed,BroadcastVisuals.RADAR_PERIOD_MS)*360f/BroadcastVisuals.RADAR_PERIOD_MS:225f;
   RadarLogoView.drawRadar(c,p,sweep,animate?trail:null);
+  if(eyeLayer>=0)c.restoreToCount(eyeLayer);
   c.restore();
-  p.setColor(0xffc4a16a);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(7f);
+  p.setColor(0xffc4a16a);p.setAlpha(alpha);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(7f);
   c.drawPath(eye,p);
   c.restore();
-  drawInscriptions(c,p);
+  drawInscriptions(c,p,alpha);
   c.restore();
  }
  private static Path eye(float open,Path path){
@@ -86,12 +89,12 @@ final class OfficialArgosLogo {
   path.quadTo(CX,CY+266*open,59,CY);path.close();
   return path;
  }
- private static void drawInscriptions(Canvas c,Paint p){
+ private static void drawInscriptions(Canvas c,Paint p,int alpha){
   // The faithful 664px official image is 95px wide on TV. Repaint its
   // inscriptions using broadcast-sized letters instead of illegible 3px pixels.
   p.reset();p.setAntiAlias(true);p.setShader(null);
   p.setTypeface(INSCRIPTION);
-  p.setTextAlign(Paint.Align.CENTER);p.setColor(0xffc4a16a);p.setStyle(Paint.Style.FILL);
+  p.setTextAlign(Paint.Align.CENTER);p.setColor(0xffc4a16a);p.setAlpha(alpha);p.setStyle(Paint.Style.FILL);
   p.setTextSize(7.5f);c.drawText("ΠΑΝΟΠΤΗΣ",878f,42f,p);
   p.setTextSize(7.2f);c.drawText("CUSTOS ORBIS",878f,89.5f,p);
   p.setTextAlign(Paint.Align.LEFT);

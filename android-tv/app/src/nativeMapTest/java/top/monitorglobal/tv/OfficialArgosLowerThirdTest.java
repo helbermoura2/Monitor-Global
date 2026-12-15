@@ -51,10 +51,10 @@ public class OfficialArgosLowerThirdTest {
    "Modelo horário",System.currentTimeMillis()+600000,false,
    "29°C","28°C","48%","18 km/h","27 km/h","PartlyCloudy");
   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);
-  TvBroadcastInfoView weather=TvBroadcastInfoView.weather(c,null,summary,false);
+  TvBroadcastInfoView weather=TvBroadcastInfoView.weather(c,null,summary,false,TvBannerHost.config(c));
   BrentQuote oil=new BrentQuote(78.45,77.5,.95,1.22,System.currentTimeMillis()-60000,"Yahoo Finance");
   DollarQuote usd=new DollarQuote(5.35,.04,.76,System.currentTimeMillis()-60000,"Yahoo Finance");
-  TvBroadcastInfoView market=TvBroadcastInfoView.market(c,oil,usd,false);
+  TvBroadcastInfoView market=TvBroadcastInfoView.market(c,oil,usd,false,TvBannerHost.config(c));
   Bitmap a=render(weather,1000),b=render(market,1000);
   try{
    assertEquals(35f,BroadcastVisuals.BRAND_RIGHT_INSET,0.001f);

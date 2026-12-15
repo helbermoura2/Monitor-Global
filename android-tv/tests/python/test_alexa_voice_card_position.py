@@ -34,7 +34,7 @@ class AlexaVoiceBannerPlacementTest(unittest.TestCase):
         view=source("TvBroadcastInfoView.java")
         self.assertIn("overlay.showPending()",market)
         self.assertIn("banner.showMarketPending(65000L",overlay)
-        self.assertIn("TvBroadcastInfoView.marketPending(context)",banner)
+        self.assertIn("TvBroadcastInfoView.marketPending(context,TvBannerHost.config(context))",banner)
         self.assertIn("marketPending=true",view)
         self.assertIn("if(marketPending)",view)
         self.assertIn('OledNewsChrome.tab(c,p,bannerHeadline(),true)',view)

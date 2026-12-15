@@ -82,7 +82,7 @@ public class TvEffectsControllerTest {
  @Test public void noFabricatedWeatherAndNoNewPriceCounters(){
   assertFalse(TvEffectsController.wet(null));assertFalse(TvEffectsController.storm(null,null));
   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);
-  TvBroadcastInfoView missing=TvBroadcastInfoView.market(c,null,null,false);
+  TvBroadcastInfoView missing=TvBroadcastInfoView.market(c,null,null,false,TvBannerHost.config(c));
   assertTrue(missing.getContentDescription().toString().contains("sem cotação confirmada"));
   assertEquals(255,missing.effects.imageOpacity(0));assertEquals(15000,TvEffectsDemo.duration(TvEffectsController.EffectsCategory.REGIONAL));assertEquals(6000,BannerTimeline.SUMMARY_PAGE_MS);
  }

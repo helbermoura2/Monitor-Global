@@ -49,7 +49,7 @@ public class NationalStormTest {
    assertTrue(frame.isStorm());
    assertFalse(frame.hasHailSignal());
    assertEquals("RAINVIEWER",frame.radarSource());
-   assertEquals("19:40 → 19:50 BRT",TvBroadcastInfoView.stormTime(frame));
+   assertEquals("19:40 → 19:50 BRT",TvBroadcastInfoView.stormTime(ArgosMapFrames.from(frame)));
   }
  }
  @Test public void catalogueOnlyNeverBecomesAnAlertAndAssetsAreStrict()throws Exception{
@@ -63,6 +63,6 @@ public class NationalStormTest {
  @Test public void observedStormKeepsExistingPortraitFrame()throws Exception{
   StormTrack t=StormTrack.match(grid(0,false,false),grid(5,false,false),A,B,NOW).get(0);
   Bitmap image=Bitmap.createBitmap(100,120,Bitmap.Config.ARGB_8888);WeatherSatelliteClient.Frame f=WeatherSatelliteClient.Frame.storm(image,t,new InfraredPlan.Scope("PR",-56,-26,-51,-21),"decea","teste","Paraná");
-  try{assertTrue(f.isStorm());assertTrue(f.isRadar());assertTrue(f.validAt(NOW));assertFalse(f.validAt(NOW+StormTrack.MAX_AGE));TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),f,"");assertTrue(v.mapSpace>0);assertTrue(v.getContentDescription().toString().contains("NÚCLEO INTENSO OBSERVADO"));assertTrue(v.getContentDescription().toString().contains("Paraná"));}finally{f.close();}
+  try{assertTrue(f.isStorm());assertTrue(f.isRadar());assertTrue(f.validAt(NOW));assertFalse(f.validAt(NOW+StormTrack.MAX_AGE));TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),ArgosMapFrames.from(f),"");assertTrue(v.mapSpace>0);assertTrue(v.getContentDescription().toString().contains("NÚCLEO INTENSO OBSERVADO"));assertTrue(v.getContentDescription().toString().contains("Paraná"));}finally{f.close();}
  }
 }

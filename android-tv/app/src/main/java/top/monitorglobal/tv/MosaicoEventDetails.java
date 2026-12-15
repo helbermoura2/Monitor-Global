@@ -31,10 +31,20 @@ final class MosaicoEventDetails {
  double originLatitude=Double.NaN,originLongitude=Double.NaN;
  // Defesa Civil.
  String issuer="",message="",area="";
+ long civilExpiresEpochMs;
  // Chuva forte.
- String rainState="",rainLevel="",stopText="";
+ String rainState="",rainLevel="",stopText="",rainTitle="",rainDurationText="";
+ long rainExpiresEpochMs;boolean rainLiquid;
  double rainRateMmH=Double.NaN,rainAmountMm=Double.NaN,rainForecastRateMmH=Double.NaN;
  int rainArrivalMinutes=-1,rainEndMinutes=-1,rainDurationMinutes=-1;
+ // Storm (nucleo observado / granizo / potencial / observacao): campos
+ // estruturados que a tarja do core desenha, sem parsear texto composto.
+ String stormMode="",stormTitle="",stormStateUf="",stormStation="",stormModels="";
+ String stormSeverePotential="",stormPlace="",stormMovement="",stormRadarSource="";
+ double stormPeakDbz=Double.NaN;
+ long stormPreviousAtEpochMs,stormStartEpochMs,stormEndEpochMs;
+ int stormCount=-1;
+ boolean stormLightning,stormHailSignal,stormRadarPresent;
 
  /** Copia saneada para o Bundle; o original nao e alterado. */
  MosaicoEventDetails sanitized(){
@@ -57,6 +67,7 @@ final class MosaicoEventDetails {
    out.originLatitude=originLatitude;out.originLongitude=originLongitude;
   }
   out.issuer=str(issuer);out.message=str(message);out.area=str(area);
+  out.civilExpiresEpochMs=epoch(civilExpiresEpochMs);
   out.rainState=str(rainState);out.rainLevel=str(rainLevel);out.stopText=str(stopText);
   out.rainRateMmH=range(rainRateMmH,0,1000);
   out.rainAmountMm=range(rainAmountMm,0,1000);
@@ -64,6 +75,21 @@ final class MosaicoEventDetails {
   out.rainArrivalMinutes=minutes(rainArrivalMinutes);
   out.rainEndMinutes=minutes(rainEndMinutes);
   out.rainDurationMinutes=minutes(rainDurationMinutes);
+  out.rainTitle=str(rainTitle);out.rainDurationText=str(rainDurationText);
+  out.rainExpiresEpochMs=epoch(rainExpiresEpochMs);out.rainLiquid=rainLiquid;
+  out.stormMode="observed".equals(stormMode)||"forecast".equals(stormMode)
+   ||"observation".equals(stormMode)?stormMode:"";
+  out.stormTitle=str(stormTitle);out.stormStateUf=str(stormStateUf);
+  out.stormStation=str(stormStation);out.stormModels=str(stormModels);
+  out.stormSeverePotential=str(stormSeverePotential);out.stormPlace=str(stormPlace);
+  out.stormMovement=str(stormMovement);out.stormRadarSource=str(stormRadarSource);
+  out.stormPeakDbz=range(stormPeakDbz,0,100);
+  out.stormPreviousAtEpochMs=epoch(stormPreviousAtEpochMs);
+  out.stormStartEpochMs=epoch(stormStartEpochMs);
+  out.stormEndEpochMs=epoch(stormEndEpochMs);
+  out.stormCount=stormCount>=0&&stormCount<=100000?stormCount:-1;
+  out.stormLightning=stormLightning;out.stormHailSignal=stormHailSignal;
+  out.stormRadarPresent=stormRadarPresent;
   return out;
  }
  private static String str(String value){return value==null?"":value;}
@@ -121,7 +147,8 @@ final class MosaicoEventDetails {
   * (o telefone de emergencia mora no fim; a tarja rola). source vazio:
   * quem assina e issuer, e fromPhone distingue o relay de celular do CAP
   * oficial. ticker espelha o da TvBroadcastInfoView (mesma concatenacao,
-  * mesmo CivilSourceContext) enquanto o conteudo civil nao mora no core.
+  * mesmo CivilSourceContext); o conteudo civil mora no core e o Mosaico
+ * desenha a tarja pronta a partir de issuer/message/area/sent/expires.
   */
  static MosaicoEventDetails civil(DefesaCivilSp.Notice notice,boolean demo,
                                   boolean replay,boolean fromPhone,long now){
@@ -129,7 +156,7 @@ final class MosaicoEventDetails {
   out.demo=demo;out.replay=replay;out.fromPhone=fromPhone;
   if(notice==null)return out;
   out.issuer=notice.issuer;out.message=notice.message;out.area=notice.area;
-  out.issuedAtEpochMs=notice.sent;
+  out.issuedAtEpochMs=notice.sent;out.civilExpiresEpochMs=notice.expires;
   String context=CivilSourceContext.describe(notice,now,fromPhone,replay,demo);
   out.ticker=fromPhone?context+" · "+notice.message
    :context+" · "+(notice.area==null||notice.area.isEmpty()
@@ -154,6 +181,8 @@ final class MosaicoEventDetails {
   out.rainArrivalMinutes=rain.arrivalMinutes;
   out.rainEndMinutes=rain.endMinutes;
   out.rainDurationMinutes=rain.durationMinutes;
+  out.rainTitle=rain.title;out.rainDurationText=rain.durationText;
+  out.rainExpiresEpochMs=rain.expiresAt;out.rainLiquid=rain.rain;
   out.originLatitude=RainForecast.LATITUDE;
   out.originLongitude=RainForecast.LONGITUDE;
   out.ticker=(demo?"SIMULAÇÃO FICTÍCIA · ":"")+new RainBannerContent(rain).accessible;
@@ -166,6 +195,8 @@ final class MosaicoEventDetails {
   if(risk==null)return out;
   out.issuedAtEpochMs=risk.at;out.source=risk.models;
   out.originLatitude=risk.lat;out.originLongitude=risk.lon;
+  out.stormMode="forecast";out.stormTitle="POSSIBILIDADE DE GRANIZO";
+  out.stormModels=risk.models;out.stormRadarPresent=radarPresent;
   out.ticker=localizedForecastTicker("POSSIBILIDADE DE GRANIZO",
    risk.lat,risk.lon,risk.models,risk.at,radarPresent);
   return out;
@@ -177,6 +208,8 @@ final class MosaicoEventDetails {
   if(point==null)return out;
   out.issuedAtEpochMs=point.at;out.source=point.models;
   out.originLatitude=point.lat;out.originLongitude=point.lon;
+  out.stormMode="forecast";out.stormTitle="POTENCIAL SEVERO";
+  out.stormModels=point.models;out.stormRadarPresent=radarPresent;
   out.ticker=localizedForecastTicker("POTENCIAL SEVERO",
    point.lat,point.lon,point.models,point.at,radarPresent);
   return out;
@@ -199,6 +232,7 @@ final class MosaicoEventDetails {
                                              NationalStormClient.Potential potential,long now){
   MosaicoEventDetails out=new MosaicoEventDetails();
   String severePotential=potential==null?"":potential.label();
+  out.stormSeverePotential=severePotential;
   if(frame==null){
    out.ticker=(severePotential.isEmpty()?"":severePotential+" · ")
     +"MAPA METEOROLÓGICO · CONSULTANDO FONTES";
@@ -211,6 +245,11 @@ final class MosaicoEventDetails {
    out.eventTimeEpochMs=storm.at;
    out.originLatitude=storm.lat;out.originLongitude=storm.lon;
    String movement=storm.projection!=null?storm.projection.bannerText():storm.movement();
+   out.stormMode="observed";out.stormPlace=frame.stormPlace;
+   out.stormPeakDbz=storm.peak;out.stormMovement=movement;
+   out.stormHailSignal=frame.hasHailSignal();
+   out.stormPreviousAtEpochMs=storm.previousAt;
+   out.stormRadarSource=frame.radarSource();out.stormRadarPresent=true;
    ticker=(storm.peak>=StormTrack.NOTICE_PEAK
      ?"NÚCLEO INTENSO OBSERVADO":"NÚCLEO DE CHUVA OBSERVADO")
     +" · "+frame.stormPlace+" · "+movement+" · "+stormTime(frame)
@@ -243,6 +282,10 @@ final class MosaicoEventDetails {
   boolean lightning=point.kind==NationalStormClient.Phenomenon.LIGHTNING;
   out.issuedAtEpochMs=point.end;out.eventTimeEpochMs=point.start;
   out.source=lightning?"NOAA GOES-19":point.station;
+  out.stormMode="observation";out.stormLightning=lightning;
+  out.stormTitle=point.title();out.stormStateUf=point.state.uf;
+  out.stormStation=point.station;out.stormCount=point.count;
+  out.stormStartEpochMs=point.start;out.stormEndEpochMs=point.end;
   out.originLatitude=point.lat;out.originLongitude=point.lon;
   String title=point.title()+" · "+point.state.uf;
   String detail=lightning

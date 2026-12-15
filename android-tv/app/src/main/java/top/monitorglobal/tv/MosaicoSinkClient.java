@@ -192,6 +192,28 @@ final class MosaicoSinkClient {
   data.putInt("rainArrivalMinutes",details.rainArrivalMinutes);
   data.putInt("rainEndMinutes",details.rainEndMinutes);
   data.putInt("rainDurationMinutes",details.rainDurationMinutes);
+  data.putString("rainTitle",details.rainTitle);
+  data.putString("rainDurationText",details.rainDurationText);
+  data.putLong("rainExpiresEpochMs",details.rainExpiresEpochMs);
+  data.putBoolean("rainLiquid",details.rainLiquid);
+  data.putLong("civilExpiresEpochMs",details.civilExpiresEpochMs);
+  data.putString("stormMode",details.stormMode);
+  data.putString("stormTitle",details.stormTitle);
+  data.putString("stormStateUf",details.stormStateUf);
+  data.putString("stormStation",details.stormStation);
+  data.putString("stormModels",details.stormModels);
+  data.putString("stormSeverePotential",details.stormSeverePotential);
+  data.putString("stormPlace",details.stormPlace);
+  data.putString("stormMovement",details.stormMovement);
+  data.putString("stormRadarSource",details.stormRadarSource);
+  data.putDouble("stormPeakDbz",details.stormPeakDbz);
+  data.putLong("stormPreviousAtEpochMs",details.stormPreviousAtEpochMs);
+  data.putLong("stormStartEpochMs",details.stormStartEpochMs);
+  data.putLong("stormEndEpochMs",details.stormEndEpochMs);
+  data.putInt("stormCount",details.stormCount);
+  data.putBoolean("stormLightning",details.stormLightning);
+  data.putBoolean("stormHailSignal",details.stormHailSignal);
+  data.putBoolean("stormRadarPresent",details.stormRadarPresent);
   long sentUptime=SystemClock.uptimeMillis();
   if(!send(MosaicoProtocol.SHOW_EVENT,0,0,data)){
    pending.remove(event.eventId);

@@ -25,16 +25,16 @@ final class TvEffectsDemo {
    case BRAZIL:return new BrazilNationalBannerView(c,quake(true,false),true,false);
    case REGIONAL:return new NewsBannerView(c,quake(false,true),true,false,true,TvBannerHost.config(c));
    case TSUNAMI:return new NewsBannerView(c,DemoAlerts.create("tsunami",now).get(0),true,false,TvBannerHost.config(c));
-   case WEATHER:return TvBroadcastInfoView.weather(c,null,weather,true);
-   case RAIN:return TvBroadcastInfoView.rain(c,rain,weather,true);
-   case MARKET:return TvBroadcastInfoView.market(c,new BrentQuote(78.35,77.5,.85,1.1,now,"SIMULAÇÃO"),new DollarQuote(5.32,.02,.38,now,"SIMULAÇÃO"),true);
+   case WEATHER:return TvBroadcastInfoView.weather(c,null,weather,true,TvBannerHost.config(c));
+   case RAIN:return TvBroadcastInfoView.rain(c,rain,weather,true,TvBannerHost.config(c));
+   case MARKET:return TvBroadcastInfoView.market(c,new BrentQuote(78.35,77.5,.85,1.1,now,"SIMULAÇÃO"),new DollarQuote(5.32,.02,.38,now,"SIMULAÇÃO"),true,TvBannerHost.config(c));
    case SUMMARY:return NewsBannerView.simulationSummary(c,Arrays.asList(quake(false,false),quake(true,false)),TvBannerHost.config(c));
-   case SATELLITE:return TvBroadcastInfoView.satelliteDemo(c);
+   case SATELLITE:return TvBroadcastInfoView.satelliteDemo(c,TvBannerHost.config(c));
    case CIVIL:return TvBroadcastInfoView.civilAlert(c,
      new DefesaCivilSp.Notice("EFFECTS-CIVIL-DEMO","ARGOS ORBIS · TESTE FICTÍCIO",
        "SIMULAÇÃO DE ALERTA SEVERO da Defesa Civil. Não é uma emergência real.",
-       "Severe",now,now+20000),true);
-   default:return TvBroadcastInfoView.voiceStatus(c,"SIMULAÇÃO · CONSULTA POR VOZ","Teste visual sem consulta nem alerta real");
+       "Severe",now,now+20000),true,TvBannerHost.config(c));
+   default:return TvBroadcastInfoView.voiceStatus(c,"SIMULAÇÃO · CONSULTA POR VOZ","Teste visual sem consulta nem alerta real",TvBannerHost.config(c));
   }
  }
  static long duration(TvEffectsController.EffectsCategory category){

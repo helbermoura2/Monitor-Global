@@ -9,6 +9,13 @@ import java.util.Locale;
 /** The SAME broadcast geometry as seismic Breaking News, but no fake seismic Alert.
  * Weather / satellite map above AO VIVO, Brent + USD/BRL in the lower-third.
  * Informational banners stay silent and preserve the existing timers.
+ *
+ * Promoted to the shared android-core (civil/rain/storm content phase):
+ * the Argos TV overlay and Mosaico TV draw this exact view, so the strip
+ * inside Mosaico carries the same information as the Argos tarja. Host
+ * decisions arrive through ArgosBannerConfig (effects, map placement and
+ * size, weather-map toggle, frame diagnostics); map frames arrive as the
+ * pure ArgosMapFrame model. The core reads no host preferences.
  */
 final class TvBroadcastInfoView extends View implements BannerScene {
  static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6,STORM_FORECAST=7,WEATHER_OBSERVATION=8,POTENTIAL_FORECAST=9;
@@ -33,19 +40,17 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private final LinearGradient civilFadeLeading=new LinearGradient(190f,0f,209f,0f,new int[]{0x00ffffff,0xffffffff},null,Shader.TileMode.CLAMP);
  private final LinearGradient civilFadeTrailing=new LinearGradient(793f,0f,812f,0f,new int[]{0xffffffff,0x00ffffff},null,Shader.TileMode.CLAMP);
  private boolean marketPending;private String voiceTitle="",voiceDetail="";
- private final WeatherSatelliteClient.Frame satellite;
- private java.util.function.Supplier<WeatherSatelliteClient.Frame> weatherSatellite;
- private final WeatherCardView.Icon[] weatherIcons=new WeatherCardView.Icon[4];
+ private final ArgosMapFrame satellite;
+ private java.util.function.Supplier<ArgosMapFrame> weatherSatellite;
+ private final BroadcastIcons.Icon[] weatherIcons=new BroadcastIcons.Icon[4];
  private java.util.function.BooleanSupplier weatherMapLoading=()->false;
- private WeatherSatelliteClient.Frame mapFrameRoot;private long mapFrameStart;
- void satelliteSource(java.util.function.Supplier<WeatherSatelliteClient.Frame> source){satelliteSource(source,()->false);}
- void satelliteSource(java.util.function.Supplier<WeatherSatelliteClient.Frame> source,java.util.function.BooleanSupplier loading){weatherSatellite=source;weatherMapLoading=loading;invalidate();}
+ private ArgosMapFrame mapFrameRoot;private long mapFrameStart;
+ void satelliteSource(java.util.function.Supplier<ArgosMapFrame> source){satelliteSource(source,()->false);}
+ void satelliteSource(java.util.function.Supplier<ArgosMapFrame> source,java.util.function.BooleanSupplier loading){weatherSatellite=source;weatherMapLoading=loading;invalidate();}
  private final String satelliteStatus;
  private final boolean demo,mapBelow;
  final int mapSpace;
- private final Alert locator;
- private MapInset mapInset;
- private long marketSecond=Long.MIN_VALUE;private long started,clockMinute=Long.MIN_VALUE;private String clockText="--:--";
+   private long marketSecond=Long.MIN_VALUE;private long started,clockMinute=Long.MIN_VALUE;private String clockText="--:--";
  private float mapReveal=1;
  private long iconOpeningDelay;
  private String ticker,tickerDisplay="",tickerSource="";private final String baseTicker;
@@ -55,21 +60,23 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private final boolean animate;
  private boolean motionEnabled(){return animate&&effects.animated();}
  final TvEffectsController effects;
- private WeatherSatelliteClient.Frame fadingFrame;private long imageReadyAt=-1;
+ private ArgosMapFrame fadingFrame;private long imageReadyAt=-1;
 
+ private final ArgosBannerConfig config;
  private TvBroadcastInfoView(Context c,int kind,RainForecast.Summary rain,WeatherForecast.Summary weather,
-                             BrentQuote brent,DollarQuote dollar,WeatherSatelliteClient.Frame satellite,
-                             String status,boolean demo){
+                             BrentQuote brent,DollarQuote dollar,ArgosMapFrame satellite,
+                             String status,boolean demo,ArgosBannerConfig config){
   super(c);OfficialArgosLogo.prepare(c);
-  effects=new TvEffectsController(kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:TvEffectsController.EffectsCategory.VOICE,false,demo,TvEffectsPrefs.selected(c));
+  this.config=config==null?ArgosBannerConfig.defaults(c):config;
+  effects=new TvEffectsController(kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:TvEffectsController.EffectsCategory.VOICE,false,demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener());
   animate=effects.animated();this.kind=kind;this.rain=rain;this.rainFacts=kind==RAIN?new RainBannerContent(rain):null;this.weather=weather;this.brent=brent;this.dollar=dollar;
   brentSession=brent==null?closedBrentOrUnknown():brent.session;dollarSession=dollar==null?MarketState.unknown():dollar.session;
   this.satellite=satellite;this.satelliteStatus=status==null?"":status;this.demo=demo;
-  this.mapBelow=Prefs.get(c).getBoolean("themeTop",false);
-  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||(kind==CIVIL_ALERT&&satellite==null)||((kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)&&satellite==null)||(kind==WEATHER||kind==RAIN)&&!Prefs.get(c).getBoolean("weatherSatellite",true)?0:weatherInsetDp(c);
+  this.mapBelow=this.config.mapBelow();
+  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||(kind==CIVIL_ALERT&&satellite==null)||((kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)&&satellite==null)||(kind==WEATHER||kind==RAIN)&&!this.config.weatherMapEnabled()?0:this.config.mapSpace();
   brand=OledNewsChrome.titleFont(null);
   data=OledNewsChrome.regularFont();
-  accent=Color.parseColor(Prefs.get(c).getInt("themeVersion",0)<2?"#38bdf8":Prefs.get(c).getString("themeAccent","#38bdf8"));
+  accent=this.config.accentColor();
   foreground=OledNewsChrome.INK;
   background=OledNewsChrome.OLED;
   outline.addRoundRect(0,24,960,126,new float[]{0,0,0,0,8,8,8,8},Path.Direction.CW);
@@ -82,10 +89,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   telegramPlane.moveTo(-5.5f,-.5f);telegramPlane.lineTo(5,-4.5f);
   telegramPlane.lineTo(3,5);telegramPlane.lineTo(-.5f,2);
   telegramPlane.lineTo(2.5f,-1.5f);telegramPlane.lineTo(-2,1);telegramPlane.close();
-  if(kind==RAIN){locator=null;ticker=(demo?"SIMULAÇÃO FICTÍCIA · ":"")+rainFacts.accessible;
+  if(kind==RAIN){ticker=(demo?"SIMULAÇÃO FICTÍCIA · ":"")+rainFacts.accessible;
   }else if(kind==WEATHER){
-   locator=new Alert("weather-liberdade","weather","","","","",0,0,false);
-   locator.originLongitude=RainForecast.LONGITUDE;locator.originLatitude=RainForecast.LATITUDE;
    StringBuilder t=new StringBuilder(demo?"SIMULAÇÃO FICTÍCIA · ":"");
    t.append("CONDIÇÃO ESTIMADA: ").append(WeatherConditionDisplay.headline(weather,rain));
    if(weather!=null)t.append(" · MODELO HORÁRIO: ").append(weather.condition).append(" · ").append(weather.temperature)
@@ -95,7 +100,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    t.append(" · ").append(WeatherConditionDisplay.sourceNote(weather,rain));
    t.append(" · Modelos meteorológicos; não representam observação direta do céu");
    ticker=t.toString();
-  }else{locator=null;
+  }else{
    if(kind==BRENT){
     String v=brent==null?"indisponível":"US$ "+amount(brent.price);
     String usd=dollar==null?"indisponível":"R$ "+fxAmount(dollar.price);
@@ -104,25 +109,66 @@ final class TvBroadcastInfoView extends View implements BannerScene {
       (dollar!=null?" · "+(dollar.percent==null?"Variação indisponível":(dollar.percent>=0?"+":"")+amount(dollar.percent)+"%")+" · ref. "+BrentQuote.clock(dollar.at):"")+
       "     •     Variação sobre o fechamento anterior · Fonte: Yahoo Finance · dados podem sofrer atraso";
    }else{
-    ticker=(satellite!=null?(satellite.isStorm()?stormHeadline(satellite)+" · "+satellite.stormPlace+" · "+satellite.storm.movement()+" · ":satellite.isRadar()?"RADAR OBSERVADO · ":"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
+    ticker=(satellite!=null?(satellite.isStorm()?stormHeadline(satellite)+" · "+satellite.stormPlace+" · "+satellite.stormMovementText+" · ":satellite.isRadar()?"RADAR OBSERVADO · ":"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
       (satellite.isRadar()?" · "+satellite.radarUnits():" · Infravermelho não mede intensidade da chuva"):"MAPA METEOROLÓGICO · "+this.satelliteStatus);
    }
   }
-  if(kind==WEATHER||kind==RAIN){int[] icons=kind==RAIN?new int[]{WeatherCardView.Icon.RAIN,WeatherCardView.Icon.DROP,WeatherCardView.Icon.RAIN,WeatherCardView.Icon.HOURGLASS}:new int[]{WeatherCardView.conditionIcon(weather==null?"":weather.conditionKey),WeatherCardView.Icon.DROP,WeatherCardView.Icon.WIND,WeatherCardView.Icon.GUST};for(int i=0;i<4;i++){weatherIcons[i]=new WeatherCardView.Icon(c,icons[i]);weatherIcons[i].layout(0,0,24,24);}}
+  if(kind==WEATHER||kind==RAIN){int[] icons=kind==RAIN?new int[]{BroadcastIcons.Icon.RAIN,BroadcastIcons.Icon.DROP,BroadcastIcons.Icon.RAIN,BroadcastIcons.Icon.HOURGLASS}:new int[]{BroadcastIcons.conditionIcon(weather==null?"":weather.conditionKey),BroadcastIcons.Icon.DROP,BroadcastIcons.Icon.WIND,BroadcastIcons.Icon.GUST};for(int i=0;i<4;i++){weatherIcons[i]=new BroadcastIcons.Icon(c,icons[i]);weatherIcons[i].layout(0,0,24,24);}}
   baseTicker=ticker;
   if(kind==WEATHER||kind==RAIN)refreshBriefing();
   setContentDescription((demo?"Teste fictício. ":"")+baseTicker+" · "+ticker);
   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
  }
+ // Compatibility factories without explicit config (tests/fixtures):
+ // strip defaults, as ArgosBannerConfig.defaults. Production hosts pass
+ // their config so effects/map placement match the overlay exactly.
  static TvBroadcastInfoView weather(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo){
-  return new TvBroadcastInfoView(c,WEATHER,rain,weather,null,null,null,null,demo);
+  return weather(c,rain,weather,demo,ArgosBannerConfig.defaults(c));
  }
- static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo){return new TvBroadcastInfoView(c,RAIN,rain,weather,null,null,null,null,demo);}
+ static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo){
+  return rain(c,rain,weather,demo,ArgosBannerConfig.defaults(c));
+ }
  static TvBroadcastInfoView market(Context c,BrentQuote brent,DollarQuote dollar,boolean demo){
-  TvBroadcastInfoView v=new TvBroadcastInfoView(c,BRENT,null,null,brent,dollar,null,null,demo);v.refreshMarket();return v;
+  return market(c,brent,dollar,demo,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView market(Context c,BrentQuote b,DollarQuote d,MarketState bs,MarketState ds,boolean demo){
+  return market(c,b,d,bs,ds,demo,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView marketPending(Context c){return marketPending(c,ArgosBannerConfig.defaults(c));}
+ static TvBroadcastInfoView dailyWeather(Context c,String title,String detail){
+  return dailyWeather(c,title,detail,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView voiceStatus(Context c,String title,String detail){
+  return voiceStatus(c,title,detail,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice){
+  return civilAlert(c,notice,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo){
+  return civilAlert(c,notice,demo,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,boolean replay){
+  return civilAlert(c,notice,demo,replay,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated){
+  return civilPhone(c,notice,simulated,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilPhoneReplay(Context c,DefesaCivilSp.Notice notice){
+  return civilPhoneReplay(c,notice,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView satelliteDemo(Context c){return satelliteDemo(c,ArgosBannerConfig.defaults(c));}
+ static TvBroadcastInfoView satellite(Context c,ArgosMapFrame frame,String message){
+  return satellite(c,frame,message,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView weather(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){
+  return new TvBroadcastInfoView(c,WEATHER,rain,weather,null,null,null,null,demo,config);
+ }
+ static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){return new TvBroadcastInfoView(c,RAIN,rain,weather,null,null,null,null,demo,config);}
+ static TvBroadcastInfoView market(Context c,BrentQuote brent,DollarQuote dollar,boolean demo,ArgosBannerConfig config){
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,BRENT,null,null,brent,dollar,null,null,demo,config);v.refreshMarket();return v;
  }
  private static MarketState closedBrentOrUnknown(){MarketState state=MarketState.brentRegular(System.currentTimeMillis());return state.closed()?state:MarketState.unknown();}
- static TvBroadcastInfoView market(Context c,BrentQuote b,DollarQuote d,MarketState bs,MarketState ds,boolean demo){TvBroadcastInfoView v=market(c,b,d,demo);if(bs!=null)v.brentSession=bs;if(ds!=null)v.dollarSession=ds;v.marketSecond=Long.MIN_VALUE;v.refreshMarket();return v;}
+ static TvBroadcastInfoView market(Context c,BrentQuote b,DollarQuote d,MarketState bs,MarketState ds,boolean demo,ArgosBannerConfig config){TvBroadcastInfoView v=market(c,b,d,demo,config);if(bs!=null)v.brentSession=bs;if(ds!=null)v.dollarSession=ds;v.marketSecond=Long.MIN_VALUE;v.refreshMarket();return v;}
  private String variationText(Double value){return value==null?"Variação indisponível":(value>=0?"+":"")+amount(value)+"%";}
  private void refreshMarket(){
   if(kind!=BRENT)return;
@@ -140,55 +186,74 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private InfraredPlan.Scope forecastScope;
  private boolean satelliteLightning;
  private String severePotential="";
- void showPotential(NationalStormClient.Potential potential){
-  if(potential==null)return;
-  severePotential=potential.label();
+ void showPotential(String potentialLabel){
+  if(potentialLabel==null||potentialLabel.isEmpty())return;
+  severePotential=potentialLabel;
   setContentDescription(getContentDescription()+" · "+severePotential);
  }
  private Path forecastStateLines;
- static TvBroadcastInfoView dailyWeather(Context c,String title,String detail){
-  return weatherText(voiceStatus(c,title,detail),title,detail);
+ /** Host-supplied state outline for the forecast point (Argos TV
+  *  cartography); null draws only the point circle. */
+ void forecastStateLines(Path lines){forecastStateLines=lines;}
+ static TvBroadcastInfoView dailyWeather(Context c,String title,String detail,ArgosBannerConfig config){
+  return weatherText(voiceStatus(c,title,detail,config),title,detail);
  }
  static TvBroadcastInfoView stormForecast(Context c,String title,String detail,
-                                         InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar){
-  TvBroadcastInfoView view=new TvBroadcastInfoView(c,STORM_FORECAST,null,null,null,null,radar,null,false);
+                                         InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  TvBroadcastInfoView view=new TvBroadcastInfoView(c,STORM_FORECAST,null,null,null,null,radar,null,false,config);
   view.forecastScope=scope;
   weatherText(view,title,detail);
   view.setContentDescription(view.ticker+(radar==null?" · Sem imagem recente no ponto":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
   return view;
  }
- static TvBroadcastInfoView hailForecast(Context c,NationalStormClient.Risk risk,BrazilGeoStates.State state,
-                                         InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar){
-  return localizedForecast(c,"POSSIBILIDADE DE GRANIZO",state,risk.lat,risk.lon,risk.models,risk.at,scope,radar);
+ static TvBroadcastInfoView hailForecast(Context c,double lat,double lon,String models,long at,
+                                         InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  return localizedForecast(c,"POSSIBILIDADE DE GRANIZO",lat,lon,models,at,scope,radar,config);
  }
- static TvBroadcastInfoView potentialForecast(Context c,NationalStormClient.Potential point,BrazilGeoStates.State state,
-                                              InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar){
-  return localizedForecast(c,"POTENCIAL SEVERO",state,point.lat,point.lon,point.models,point.at,scope,radar);
+ static TvBroadcastInfoView potentialForecast(Context c,double lat,double lon,String models,long at,
+                                              InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  return localizedForecast(c,"POTENCIAL SEVERO",lat,lon,models,at,scope,radar,config);
  }
- private static TvBroadcastInfoView localizedForecast(Context c,String title,BrazilGeoStates.State state,
+ static TvBroadcastInfoView localizedForecastPublic(Context c,String title,double lat,double lon,
+                                                       String models,long at,boolean radarPresent,
+                                                       ArgosBannerConfig config){
+  // No map frame crosses to the host: radarPresent only keeps the
+  // "Sem radar recente" wording honest, as in the overlay.
+  TvBroadcastInfoView view=localizedForecast(c,title,lat,lon,models,at,null,null,config);
+  if(radarPresent){
+   String detail="Liberdade · São Paulo – SP · ponto do modelo "
+    +String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon)
+    +"\n"+models+" · "+BrDates.time(at);
+   weatherText(view,title+" · Liberdade",detail);
+   view.setContentDescription(view.ticker);
+  }
+  return view;
+ }
+ private static TvBroadcastInfoView localizedForecast(Context c,String title,
                                                        double lat,double lon,String models,long at,
-                                                       InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar){
+                                                       InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
   String coordinates=String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon);
   String detail="Liberdade · São Paulo – SP · ponto do modelo "+coordinates
    +"\n"+models+" · "+BrDates.time(at)+(radar==null?" · Sem radar recente":"");
-  TvBroadcastInfoView view=new TvBroadcastInfoView(c,POTENTIAL_FORECAST,null,null,null,null,radar,null,false);
+  TvBroadcastInfoView view=new TvBroadcastInfoView(c,POTENTIAL_FORECAST,null,null,null,null,radar,null,false,config);
   if(radar!=null)view.forecastScope=scope;
   weatherText(view,title+" · Liberdade",detail);
   view.setContentDescription(view.ticker+(radar==null?" · Sem radar recente na área":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
   return view;
  }
- static TvBroadcastInfoView weatherObservation(Context c,NationalStormClient.Observation point,
-                                            InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar){
-  TvBroadcastInfoView view=new TvBroadcastInfoView(c,WEATHER_OBSERVATION,null,null,null,null,radar,null,false);
+ static TvBroadcastInfoView weatherObservation(Context c,boolean lightning,String title,String stateUf,
+                                            String station,long start,long end,int count,
+                                            InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  TvBroadcastInfoView view=new TvBroadcastInfoView(c,WEATHER_OBSERVATION,null,null,null,null,radar,null,false,config);
   view.forecastScope=scope;
-  view.satelliteLightning=point.kind==NationalStormClient.Phenomenon.LIGHTNING;
-  String title=point.title()+" · "+point.state.uf;
+  view.satelliteLightning=lightning;
+  String headline=title+" · "+stateUf;
   String detail=view.satelliteLightning
-   ?"Liberdade · São Paulo – SP · "+BrDates.time(point.start)+" a "+BrDates.time(point.end)
-    +"\n"+point.count+(point.count==1?" detecção":" detecções")+" na área · NOAA GOES-19"
-   :"Liberdade · São Paulo – SP · "+point.station+" · "+BrDates.time(point.end)+"\nBoletim de observação METAR";
-  weatherText(view,title,detail);
-  view.ticker=title+" · "+detail.replace('\n',' ');
+   ?"Liberdade · São Paulo – SP · "+BrDates.time(start)+" a "+BrDates.time(end)
+    +"\n"+count+(count==1?" detecção":" detecções")+" na área · NOAA GOES-19"
+   :"Liberdade · São Paulo – SP · "+station+" · "+BrDates.time(end)+"\nBoletim de observação METAR";
+  weatherText(view,headline,detail);
+  view.ticker=headline+" · "+detail.replace('\n',' ');
   view.setContentDescription(view.ticker);
   return view;
  }
@@ -202,22 +267,22 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   view.setContentDescription(view.ticker);
   return view;
  }
- static TvBroadcastInfoView voiceStatus(Context c,String title,String detail){
-  TvBroadcastInfoView v=new TvBroadcastInfoView(c,VOICE_STATUS,null,null,null,null,null,null,false);
+ static TvBroadcastInfoView voiceStatus(Context c,String title,String detail,ArgosBannerConfig config){
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,VOICE_STATUS,null,null,null,null,null,null,false,config);
   v.voiceTitle=title==null?"CONSULTA POR VOZ":title;
   v.voiceDetail=detail==null?"":detail;
   v.ticker="ARGOS ORBIS · CONSULTA POR VOZ · "+v.voiceTitle+" · "+v.voiceDetail;
   v.setContentDescription(v.ticker);return v;
  }
- static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice){return civilAlert(c,notice,false);}
- static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo){
-  return civilAlert(c,notice,demo,false);
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,ArgosBannerConfig config){return civilAlert(c,notice,false,config);}
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,ArgosBannerConfig config){
+  return civilAlert(c,notice,demo,false,config);
  }
- static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,boolean replay){
-  return civilAlert(c,notice,demo,replay,null);
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,boolean replay,ArgosBannerConfig config){
+  return civilAlert(c,notice,demo,replay,null,config);
  }
- static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,boolean replay,WeatherSatelliteClient.Frame radar){
-  TvBroadcastInfoView v=new TvBroadcastInfoView(c,CIVIL_ALERT,null,null,null,null,radar,null,demo);
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,boolean replay,ArgosMapFrame radar,ArgosBannerConfig config){
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,CIVIL_ALERT,null,null,null,null,radar,null,demo,config);
   v.civilNotice=notice;v.civilReplay=replay;
   android.text.TextPaint paint=new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
   paint.setColor(v.foreground);paint.setTypeface(v.data);paint.setTextSize(15);
@@ -235,33 +300,33 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  boolean civilIsReplay(){return kind==CIVIL_ALERT&&civilReplay;}
  boolean civilIsSimulation(){return kind==CIVIL_ALERT&&demo;}
  /** Opt-in phone relay is NOT official CAP verification. Even live captures are labelled. */
- static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated){
-  return civilPhone(c,notice,simulated,"Celular sem identificação");
+ static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated,ArgosBannerConfig config){
+  return civilPhone(c,notice,simulated,"Celular sem identificação",config);
  }
- static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated,String sender){
-  TvBroadcastInfoView v=civilAlert(c,notice,simulated,false);
+ static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated,String sender,ArgosBannerConfig config){
+  TvBroadcastInfoView v=civilAlert(c,notice,simulated,false,config);
   v.civilFromPhone=true;
   v.ticker=CivilSourceContext.describe(notice,System.currentTimeMillis(),true,false,simulated)+" · "+notice.message;
   v.setContentDescription(notice.level()+" · "+v.ticker);
   return v;
  }
  /** Replay retains the phone origin and never impersonates an official CAP record. */
- static TvBroadcastInfoView civilPhoneReplay(Context c,DefesaCivilSp.Notice notice){
-  TvBroadcastInfoView v=civilPhone(c,notice,false);
+ static TvBroadcastInfoView civilPhoneReplay(Context c,DefesaCivilSp.Notice notice,ArgosBannerConfig config){
+  TvBroadcastInfoView v=civilPhone(c,notice,false,config);
   v.civilReplay=true;
   v.ticker=CivilSourceContext.describe(notice,System.currentTimeMillis(),true,true,false)+" · "+notice.message;
   v.setContentDescription(notice.level()+" · "+v.ticker);
   return v;
  }
  /** The voice request immediately enters the hourly Brent/Dollar banner. */
- static TvBroadcastInfoView marketPending(Context c){
-  TvBroadcastInfoView v=market(c,null,null,MarketState.unknown(),MarketState.unknown(),false);
+ static TvBroadcastInfoView marketPending(Context c,ArgosBannerConfig config){
+  TvBroadcastInfoView v=market(c,null,null,MarketState.unknown(),MarketState.unknown(),false,config);
   v.marketPending=true;v.marketSecond=Long.MIN_VALUE;v.refreshMarket();
   return v;
  }
- static TvBroadcastInfoView satelliteDemo(Context c){return new TvBroadcastInfoView(c,SATELLITE,null,null,null,null,null,"SIMULAÇÃO · sem imagem real carregada",true);}
- static TvBroadcastInfoView satellite(Context c,WeatherSatelliteClient.Frame frame,String message){
-  return new TvBroadcastInfoView(c,SATELLITE,null,null,null,null,frame,message,false);
+ static TvBroadcastInfoView satelliteDemo(Context c,ArgosBannerConfig config){return new TvBroadcastInfoView(c,SATELLITE,null,null,null,null,null,"SIMULAÇÃO · sem imagem real carregada",true,config);}
+ static TvBroadcastInfoView satellite(Context c,ArgosMapFrame frame,String message,ArgosBannerConfig config){
+  return new TvBroadcastInfoView(c,SATELLITE,null,null,null,null,frame,message,false,config);
  }
  void comparePrevious(TvBroadcastInfoView previous){
   if(previous.kind!=kind||previous.demo!=demo)return;
@@ -350,19 +415,19 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    width=Math.max(identityWidths[0],identityWidths[1]);
   return OledNewsChrome.BRAND_PLATE_LEFT;
  }
- private String satelliteMotionTicker(WeatherSatelliteClient.Frame frame){
+ private String satelliteMotionTicker(ArgosMapFrame frame){
   if(frame==null)return "";
-  if(frame.isStorm())return " · "+frame.stormPlace+" · "+stormMovement(frame)+" · "+stormTime(frame)+" · Pico "+Math.round(frame.storm.peak)+" dBZ · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · Deslocamento entre quadros; não é previsão ou alerta oficial";
+  if(frame.isStorm())return " · "+frame.stormPlace+" · "+stormMovement(frame)+" · "+stormTime(frame)+" · Pico "+Math.round(frame.stormPeakDbz)+" dBZ · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · Deslocamento entre quadros; não é previsão ou alerta oficial";
   if(frame.isRadar())return " · RADAR OBSERVADO · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+frame.radarUnits()+" · cinza: sem dado confirmado";
-  String motion=frame.motion==null
+  String motion=frame.motionText==null
     ?"MOVIMENTO DAS NUVENS: SEM ESTIMATIVA CONFIÁVEL"
-    :frame.motion.description()+" · "+frame.motion.coherence()+" · COMPARAÇÃO "+
-      Math.max(1,(frame.motion.newerAt-frame.motion.olderAt)/60000)+" MIN";
+    :frame.motionText+" · COMPARAÇÃO "+
+      Math.max(1,(frame.motionNewerAt-frame.motionOlderAt)/60000)+" MIN";
   return " · "+motion+" · DESLOCAMENTO VISUAL DAS NUVENS; NÃO É PREVISÃO DE CHUVA · "+
     frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis());
  }
  static void drawClockPlate(Canvas c,Paint p,String clock){OledNewsChrome.clockPlate(c,p,clock);}
- private void drawIdentity(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame){
+ private void drawIdentity(Canvas c,long elapsed,ArgosMapFrame frame){
   // Same one-at-a-time site/Telegram fade used by seismic and daily summary banners.
   long now=System.currentTimeMillis(),minute=now/60000;
   if(minute!=clockMinute){clockMinute=minute;clockText=NewsBannerView.formatClock(now);}
@@ -395,7 +460,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return BannerOpening.title(effects.category);
  }
  String bannerStatus(){return demo?"TESTE FICTÍCIO":civilReplay?"REPLAY":civilFromPhone?"CELULAR":"AO VIVO";}
- private void drawHeader(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame){
+ private void drawHeader(Canvas c,long elapsed,ArgosMapFrame frame){
   OledNewsChrome.base(c,p);
   OledNewsChrome.tab(c,p,bannerHeadline(),true);
   OledNewsChrome.tab(c,p,bannerStatus(),false);
@@ -576,24 +641,24 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return reference+BrentQuote.reference(at)+" · "+source;
  }
  private boolean mapLoading(){return weatherMapLoading.getAsBoolean()||kind==SATELLITE&&satelliteStatus.startsWith("Consultando");}
- private static String stormMovement(WeatherSatelliteClient.Frame frame){
-  return frame.storm.projection!=null?frame.storm.projection.bannerText():frame.storm.movement();
+ private static String stormMovement(ArgosMapFrame frame){
+  return frame.stormMovementText;
  }
- private static String stormHeadline(WeatherSatelliteClient.Frame frame){
-  return frame.storm.peak>=StormTrack.NOTICE_PEAK?"NÚCLEO INTENSO OBSERVADO":"NÚCLEO DE CHUVA OBSERVADO";
+ private static String stormHeadline(ArgosMapFrame frame){
+  return frame.stormPeakDbz>=50?"NÚCLEO INTENSO OBSERVADO":"NÚCLEO DE CHUVA OBSERVADO";
  }
- static String stormTime(WeatherSatelliteClient.Frame frame){
+ static String stormTime(ArgosMapFrame frame){
   java.time.format.DateTimeFormatter time=java.time.format.DateTimeFormatter.ofPattern("HH:mm")
    .withZone(java.time.ZoneId.of("America/Sao_Paulo"));
-  return time.format(java.time.Instant.ofEpochMilli(frame.storm.previousAt))+" → "+
+  return time.format(java.time.Instant.ofEpochMilli(frame.stormPreviousAt))+" → "+
    time.format(java.time.Instant.ofEpochMilli(frame.at))+" BRT";
  }
- private void drawSatelliteNews(Canvas c,WeatherSatelliteClient.Frame frame){
+ private void drawSatelliteNews(Canvas c,ArgosMapFrame frame){
   if(frame!=null&&frame.isStorm()){
    eventCategory(c,"OBSERVADO",frame.radarSource());
    fitted(c,stormHeadline(frame)+" · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),
     170f,52f,24f,18f,foreground,brand,650f);
-   String evidence="Pico "+Math.round(frame.storm.peak)+" dBZ · "+stormMovement(frame);
+   String evidence="Pico "+Math.round(frame.stormPeakDbz)+" dBZ · "+stormMovement(frame);
    if(frame.hasHailSignal())evidence+=" · Granizo possível";
 
    label(c,evidence,170,74,15,0xffb8d2df,data,650);
@@ -607,20 +672,20 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   label(c,frame==null?(satellite==null?satelliteStatus:"Imagem indisponível"):InfraredPlan.timing(frame.at,System.currentTimeMillis())+
     " · IMAGEM INFRAVERMELHA · NÃO É RADAR DE CHUVA",142,88,16,0xffb8d2df,data,705);
  }
- static int weatherInsetDp(Context c){return MapInset.insetDp(c);}
- static float portraitWidth(float physicalHeight,float xScale){return MapInset.portraitWidth(physicalHeight,xScale);}
- private WeatherSatelliteClient.Frame currentFrame(){
-  WeatherSatelliteClient.Frame frame=kind==WEATHER||kind==RAIN
+ static int weatherInsetDp(Context c){return BannerMapPlacement.insetDp(c);}
+ static float portraitWidth(float physicalHeight,float xScale){return BannerMapPlacement.portraitWidth(physicalHeight,xScale);}
+ private ArgosMapFrame currentFrame(){
+  ArgosMapFrame frame=kind==WEATHER||kind==RAIN
       ?(weatherSatellite==null?null:weatherSatellite.get()):satellite;
   long now=android.os.SystemClock.uptimeMillis();
   if(mapFrameRoot!=frame){if(mapFrameRoot==null||frame==null)mapFrameStart=now;mapFrameRoot=frame;}
-  return WeatherSatelliteSequence.displayFrame(frame,Math.max(0,now-mapFrameStart),System.currentTimeMillis());
+  return ArgosMapFrame.displayFrame(frame,Math.max(0,now-mapFrameStart),System.currentTimeMillis());
  }
- private void drawMap(Canvas c,WeatherSatelliteClient.Frame displayed,long now){
+ private void drawMap(Canvas c,ArgosMapFrame displayed,long now){
   if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST))return;
   if((kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST)&&displayed==null)return;
   float sx=getWidth()/960f,sy=getHeight()/(126f+mapSpace);if(sx<=0||sy<=0)return;
-  int placement=MapInset.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full());
+  int placement=BannerMapPlacement.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full());
   int save=mapReveal<1?c.saveLayerAlpha(0,0,200,250,Math.round(255*mapReveal)):c.save();
   rounded(c,0,0,200,250,Color.BLACK,5);
   boolean radar=displayed!=null&&displayed.isRadar();
@@ -635,7 +700,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   label(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
-   label(c,stormMovement(displayed)+" · "+Math.round(displayed.storm.peak)+" dBZ",8,217,10,Color.WHITE,data,184);
+   label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,217,10,Color.WHITE,data,184);
    label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL · CINZA: SEM DADOS":"CINZA: SEM DADOS DE RADAR",8,232,8,0xffd3d7da,data,184);
   }else if(forecastScope!=null){
    label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
@@ -661,19 +726,19 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     c.drawBitmap(displayed.legend,null,new RectF(49,205,49+w,205+h),p);
    }
    label(c,"IR · °C",8,218,9,Color.WHITE,data,40);
-   label(c,displayed.source==WeatherSatelliteClient.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,232,10,0xffd3d7da,data,184);
+   label(c,displayed.source==ArgosMapFrame.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,232,10,0xffd3d7da,data,184);
   }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"CAPPI recente indisponível":"Dados indisponíveis",8,232,11,Color.WHITE,data,184);
   if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,245,10,0xffd3d7da,brand,184);
   p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,200,250,5,5,p);p.setStyle(Paint.Style.FILL);
   c.restoreToCount(save);c.restoreToCount(placement);
  }
- private void drawForecastPoint(Canvas c,WeatherSatelliteClient.Frame displayed){
+ private void drawForecastPoint(Canvas c,ArgosMapFrame displayed){
   InfraredPlan.Scope scope=forecastScope;
   float ratio=Math.min(196f/InfraredPlan.WIDTH,180f/scope.height);
   float left=(200-InfraredPlan.WIDTH*ratio)/2,top=24+(180-scope.height*ratio)/2;
   float y=top+scope.y((scope.south+scope.north)/2)*ratio;
   if(displayed==null){
-   if(forecastStateLines==null)forecastStateLines=WeatherBroadcastCartography.stateLines(getContext(),scope);
+   if(forecastStateLines==null)forecastStateLines=new Path();
    c.save();c.clipRect(left,top,left+InfraredPlan.WIDTH*ratio,top+scope.height*ratio);
    c.translate(left,top);c.scale(ratio,ratio);
    p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setColor(0xffa6b8c3);
@@ -689,10 +754,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   long now=SystemClock.uptimeMillis(),elapsed=now-started;
   canvas.save();canvas.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
   canvas.save();canvas.translate(0,mapBelow?0:mapSpace);
-  WeatherSatelliteClient.Frame frame=currentFrame();
+  ArgosMapFrame frame=currentFrame();
   drawHeader(canvas,elapsed,frame);canvas.restore();
   drawMap(canvas,frame,now);canvas.restore();
-  RuntimeDiagnostics.frame(drawStarted,SystemClock.elapsedRealtimeNanos()-drawStarted,motionEnabled());
+  if(config.frameListener()!=null)config.frameListener().frame(drawStarted,SystemClock.elapsedRealtimeNanos()-drawStarted,motionEnabled());
   if(running&&isShown()){
    if(motionEnabled())postInvalidateOnAnimation();
    else if(kind==SATELLITE||kind==WEATHER||kind==RAIN)postInvalidateDelayed(500);
@@ -703,6 +768,6 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   super.onAttachedToWindow();running=true;
 
  }
- @Override protected void onDetachedFromWindow(){running=false;effects.stop();fadingFrame=null;imageReadyAt=-1;if(mapInset!=null){mapInset.close();mapInset=null;}super.onDetachedFromWindow();}
+ @Override protected void onDetachedFromWindow(){running=false;effects.stop();fadingFrame=null;imageReadyAt=-1;super.onDetachedFromWindow();}
 }
 
