@@ -25,7 +25,7 @@ public class NewsroomDividersTest {
  @Before public void setup(){
   context=RuntimeEnvironment.getApplication();
   Prefs.get(context).edit().clear().commit();
-  TvEffectsController.select(context,TvEffectsController.EffectsMode.OFF);
+  TvEffectsPrefs.select(context,TvEffectsController.EffectsMode.OFF);
  }
 
  private Bitmap render(View view){
