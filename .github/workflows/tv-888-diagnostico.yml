@@ -1,0 +1,36 @@
+name: Diagnóstico temporário das tarjas da TV
+on:
+  push:
+    branches: [codex/tv-888-diagnostico]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '13114758'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run native TV checks
+        working-directory: android-tv
+        run: ./gradlew --no-daemon -PnativeMapChecks -Pandroid.useAndroidX=true :app:testReleaseUnitTest
+      - name: Report failures in GitHub annotations
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          for report in Path('android-tv/app/build/test-results/testReleaseUnitTest').glob('TEST-*.xml'):
+              for case in ET.parse(report).getroot().findall('testcase'):
+                  failure = case.find('failure')
+                  if failure is not None:
+                      message = f"{case.get('classname')}.{case.get('name')}: {failure.get('message')}"
+                      print('::error::' + message.replace('%','%25').replace('\n','%0A').replace('\r','%0D'))
+          PY
