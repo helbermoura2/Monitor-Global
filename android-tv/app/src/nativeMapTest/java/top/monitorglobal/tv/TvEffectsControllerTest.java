@@ -122,7 +122,7 @@ public class TvEffectsControllerTest {
  @Test public void newPresentationDoesNotCountItsIdleGapAsJank(){
   RuntimeDiagnostics.resetFrameClock();long before=RuntimeDiagnostics.frameSnapshot().optLong("gapsOver100ms");
   RuntimeDiagnostics.frame(1000000000L,1000000,true);
-  TvEffectsController policy=new TvEffectsController(TvEffectsController.EffectsCategory.WEATHER,false,TvEffectsPrefs.selected(c));policy.start(2000);
+  TvEffectsController policy=new TvEffectsController(TvEffectsController.EffectsCategory.WEATHER,false,false,TvEffectsPrefs.selected(c),TvBannerHost.config(c).frameListener());policy.start(2000);
   RuntimeDiagnostics.frame(3600000000000L,1000000,true);
   assertEquals(before,RuntimeDiagnostics.frameSnapshot().optLong("gapsOver100ms"));policy.stop();
  }
