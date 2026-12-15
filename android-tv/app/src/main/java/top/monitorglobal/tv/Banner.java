@@ -21,7 +21,7 @@ final class Banner {
    // Real Brazil earthquakes (any magnitude) use the approved editorial strip.
    // Paired tsunami reports retain the existing multi-page seismic bulletin.
    View row=BrazilNationalBannerView.isBrazilAlert(context,a)&&!AlertPairing.isPair(a,a.companion)
-    ?new BrazilNationalBannerView(context,a,demo,replay):new NewsBannerView(context,a,demo,replay);
+    ?new BrazilNationalBannerView(context,a,demo,replay):new NewsBannerView(context,a,demo,replay,TvBannerHost.config(context,a));
    return narrated(showSeismic(row,a,duration,cinemaAllowed),phrase,summary);
   };
   boolean brazil=MosaicoProtocol.isBrazil(a.countryCode,a.catalog);
@@ -44,7 +44,7 @@ final class Banner {
   String phrase=TvNarration.seismic(alert,demo,replay,true);
   java.util.List<String> summary=TvNarration.seismicSummary(context,alert,demo,phrase);
   java.util.function.BooleanSupplier overlay=()->
-   narrated(showSeismic(new NewsBannerView(context,alert,demo,replay,true),alert,CompactNotice.DURATION_MS,false),phrase,summary);
+   narrated(showSeismic(new NewsBannerView(context,alert,demo,replay,true,TvBannerHost.config(context,alert)),alert,CompactNotice.DURATION_MS,false),phrase,summary);
   MosaicoProtocol.Mode mode=MosaicoProtocol.alertMode(alert.kind,alert.state,alert.magnitude,
    MosaicoProtocol.isBrazil(alert.countryCode,alert.catalog),true,
    alert.companion==null?null:alert.companion.kind,alert.companion==null?null:alert.companion.state);
@@ -56,7 +56,7 @@ final class Banner {
  }
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete){return showSummary(alerts,day,replay,complete,null);}
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,Runnable finished){return showSummary(alerts,day,replay,complete,null,finished);}
- boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,DailySeismicTotals totals,Runnable finished){String phrase=TvNarration.category("Resumo diário.",false,replay);return narrated(showView(new NewsBannerView(context,alerts,day,replay,complete,totals),0,alerts.size(),finished),phrase,TvNarration.dailySummary(alerts,totals,phrase));}
+ boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,DailySeismicTotals totals,Runnable finished){String phrase=TvNarration.category("Resumo diário.",false,replay);return narrated(showView(new NewsBannerView(context,alerts,day,replay,complete,totals,TvBannerHost.config(context)),0,alerts.size(),finished),phrase,TvNarration.dailySummary(alerts,totals,phrase));}
  boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
   String phrase=TvNarration.category("Temperatura.",demo,false);return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo),duration,0,finished),phrase,TvNarration.weatherSummary(weather,demo,phrase));
  }
@@ -320,8 +320,8 @@ final class Banner {
   int contentHeight=row instanceof BrazilNationalBannerView?(int)BrazilNationalBannerView.HEIGHT+((BrazilNationalBannerView)row).mapSpace:126+(row instanceof TvBroadcastInfoView?((TvBroadcastInfoView)row).mapSpace:insetDp(context));
   WindowManager wm=(WindowManager)context.getSystemService(Context.WINDOW_SERVICE);WindowManager.LayoutParams p=new WindowManager.LayoutParams(context.getResources().getDisplayMetrics().widthPixels*bannerWidthPercent/100,dp(contentHeight)+2*dp(TRAVEL_DP),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);p.gravity=(Prefs.get(context).getBoolean("themeTop",false)?Gravity.TOP:Gravity.BOTTOM)|Gravity.CENTER_HORIZONTAL;p.y=dp(32)-dp(TRAVEL_DP);
   try{
-   BannerRevealLayout host;if(current instanceof BannerRevealLayout){host=(BannerRevealLayout)current;host.reveal(activeEffects.animated()?0:1);host.removeAllViews();host.addView(row,new FrameLayout.LayoutParams(-1,-1));wm.updateViewLayout(host,p);}
-   else{host=new BannerRevealLayout(context);host.setPadding(0,dp(TRAVEL_DP),0,dp(TRAVEL_DP));host.setClipToPadding(false);host.reveal(activeEffects.animated()?0:1);host.addView(row,new FrameLayout.LayoutParams(-1,-1));wm.addView(host,p);current=host;}
+   BannerRevealLayout host;if(current instanceof BannerRevealLayout){host=(BannerRevealLayout)current;host.setConfig(TvBannerHost.config(context));host.reveal(activeEffects.animated()?0:1);host.removeAllViews();host.addView(row,new FrameLayout.LayoutParams(-1,-1));wm.updateViewLayout(host,p);}
+   else{host=new BannerRevealLayout(context,TvBannerHost.config(context));host.setPadding(0,dp(TRAVEL_DP),0,dp(TRAVEL_DP));host.setClipToPadding(false);host.reveal(activeEffects.animated()?0:1);host.addView(row,new FrameLayout.LayoutParams(-1,-1));wm.addView(host,p);current=host;}
    releaseCivilRadar();
    host.configure(activeEffects,summaryCount>0?BannerTimeline.summaryContentDuration(summaryCount,animated):duration);onFinished=finished;awaiting=row;
    starter=new ViewTreeObserver.OnPreDrawListener(){public boolean onPreDraw(){

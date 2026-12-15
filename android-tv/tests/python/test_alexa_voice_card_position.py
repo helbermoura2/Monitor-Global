@@ -7,10 +7,14 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[3]
 JAVA=ROOT/"android-tv/app/src/main/java/top/monitorglobal/tv"
+CORE=ROOT/"android-core/src/main/java/top/monitorglobal/tv"
 
 
 def source(name):
-    return (JAVA/name).read_text(encoding="utf-8")
+    path=JAVA/name
+    if not path.exists():
+        path=CORE/name
+    return path.read_text(encoding="utf-8")
 
 
 class AlexaVoiceBannerPlacementTest(unittest.TestCase):

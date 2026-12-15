@@ -36,7 +36,7 @@ public final class RadarLogoView extends View {
   float scale=Math.min(getWidth(),getHeight())/128f;
   if(scale<=0f){c.restoreToCount(save);return;}
   c.translate((getWidth()-128*scale)/2f,(getHeight()-128*scale)/2f);c.scale(scale,scale);
-  float open=OfficialArgosLogo.eyeOpenness(SystemClock.uptimeMillis(),ValueAnimator.areAnimatorsEnabled());
+  float open=OfficialArgosLogo.eyeOpenness(SystemClock.uptimeMillis(),BannerAnimators.enabled());
   drawArtwork(c,paint,sweep,open);
   c.restoreToCount(save);
  }
@@ -129,7 +129,7 @@ public final class RadarLogoView extends View {
  }
  private void start(){
   if(animator!=null)return;
-  if(!ValueAnimator.areAnimatorsEnabled()||getWindowVisibility()!=VISIBLE)return;
+  if(!BannerAnimators.enabled()||getWindowVisibility()!=VISIBLE)return;
   animator=ValueAnimator.ofFloat(0,360);animator.setDuration(BroadcastVisuals.RADAR_PERIOD_MS);
   animator.setRepeatCount(ValueAnimator.INFINITE);
   animator.setInterpolator(new android.view.animation.LinearInterpolator());

@@ -29,14 +29,17 @@ class DistributionGuards(unittest.TestCase):
   self.assertIn("id 'com.android.library' version '8.7.3' apply false",(ROOT/'android-tv/build.gradle').read_text())
   self.assertIn("id 'com.android.library' version '8.7.3' apply false",(ROOT/'android-mobile/build.gradle').read_text())
   self.assertIn("rootProject.name = 'ArgosOrbisMobile'",mobile_settings)
-  self.assertIn("include 'argos-official-logo-base.b64'",mobile_build)
-  self.assertIn("include 'argos-official-logo.b64'",mobile_build)
+  # Official logo artwork ships once, as android-core library assets.
+  self.assertTrue((core/'src/main/assets/argos-official-logo-base.b64').is_file())
+  self.assertTrue((core/'src/main/assets/argos-official-logo.b64').is_file())
+  self.assertFalse((ROOT/'android-tv/app/src/main/assets/argos-official-logo.b64').exists())
+  self.assertNotIn("argos-official-logo",mobile_build)
   self.assertIn("project(':core').projectDir = file('../android-core')",tv_settings)
   self.assertIn("project(':core').projectDir = file('../android-core')",mobile_settings)
   self.assertIn("implementation project(':core')",tv_build)
   self.assertIn("implementation project(':core')",mobile_build)
   self.assertNotIn('preparePhoneModels',mobile_build)
-  for name in ['Alert','AlertCodec','AlertPairing','MapFrame','BrDates','CountryFlag','RainForecast','WeatherForecast','WeatherBriefing','WeatherBriefingClient','DailyWeatherBrief','DefesaCivilSp','RadarLogoView','OfficialArgosLogo','BroadcastVisuals','OledNewsChrome']:
+  for name in ['Alert','AlertCodec','AlertPairing','MapFrame','BrDates','CountryFlag','RainForecast','WeatherForecast','WeatherBriefing','WeatherBriefingClient','DailyWeatherBrief','DefesaCivilSp','RadarLogoView','OfficialArgosLogo','BroadcastVisuals','OledNewsChrome','NewsBannerView','BannerOpening','BannerRevealLayout','TvEffectsController','BannerTimeline','GlobalM6Intro','HeadlineMotion','SeismicFooter','SeismicInsetModel','DailySeismicTotals','ArgosTarja','ArgosBannerConfig','ArgosBannerMapHost']:
    self.assertTrue((core/'src/main/java/top/monitorglobal/tv'/f'{name}.java').is_file(),name)
    self.assertFalse((ROOT/'android-tv/app/src/main/java/top/monitorglobal/tv'/f'{name}.java').exists(),name)
  def test_rejects_foreign_host(self):

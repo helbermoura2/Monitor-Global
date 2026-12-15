@@ -17,7 +17,7 @@ android {
   versionCode 152
   versionName '0.1.109'
  }
- compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11; coreLibraryDesugaringEnabled true }
  buildFeatures { buildConfig true }
  buildTypes {
   // Keep the preview package and visible version suffix distinct, but show a clean
@@ -52,7 +52,8 @@ tasks.register('prepareCappiReader', Exec) {
 tasks.register('preparePhoneAssets', Sync) {
  dependsOn 'prepareCappiReader'
  from(layout.buildDirectory.dir('generated/cappiVendor')) { into 'vendor/cappi' }
- from('../../android-tv/app/src/main/assets') { include 'fonts/**'; include 'flags/**'; include 'argos-official-logo-base.b64'; include 'argos-official-logo.b64' }
+ // Official logo artwork ships in android-core assets and merges from the library.
+ from('../../android-tv/app/src/main/assets') { include 'fonts/**'; include 'flags/**' }
  from('../../js') { include 'brazil-satellite-model.js'; include 'brazil-satellite.js' }
  from('../../css') { include 'brazil-satellite.css' }
  from('../../data') { include 'brazil-satellite-border.json'; into 'data' }
@@ -74,6 +75,7 @@ tasks.register('preparePhoneAssets', Sync) {
 }
 tasks.named('preBuild').configure { dependsOn 'preparePhoneAssets' }
 dependencies {
+ coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
  implementation project(':core')
  implementation 'androidx.core:core:1.15.0'
  implementation 'androidx.webkit:webkit:1.12.1'

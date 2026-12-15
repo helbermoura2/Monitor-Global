@@ -21,14 +21,14 @@ final class TvEffectsDemo {
   RainForecast.Summary rain=new RainForecast.Summary("now","fraca","Chuva estimada · SIMULAÇÃO",1.2,3.2,"Término estimado em ~35 min",now,now+600000,true,0,35,35,4.5,"Duração estimada: ~35 min");
   WeatherForecast.Summary weather=new WeatherForecast.Summary("22°C","Nublado · SIMULAÇÃO","Vento 12 km/h","Umidade 81%","SIMULAÇÃO",now+600000,false,"22°C","23°C","81%","12 km/h","19 km/h","Cloudy");
   switch(category){
-   case GLOBAL_M6:return new NewsBannerView(c,quake(false,false),true,false);
+   case GLOBAL_M6:return new NewsBannerView(c,quake(false,false),true,false,TvBannerHost.config(c));
    case BRAZIL:return new BrazilNationalBannerView(c,quake(true,false),true,false);
-   case REGIONAL:return new NewsBannerView(c,quake(false,true),true,false,true);
-   case TSUNAMI:return new NewsBannerView(c,DemoAlerts.create("tsunami",now).get(0),true,false);
+   case REGIONAL:return new NewsBannerView(c,quake(false,true),true,false,true,TvBannerHost.config(c));
+   case TSUNAMI:return new NewsBannerView(c,DemoAlerts.create("tsunami",now).get(0),true,false,TvBannerHost.config(c));
    case WEATHER:return TvBroadcastInfoView.weather(c,null,weather,true);
    case RAIN:return TvBroadcastInfoView.rain(c,rain,weather,true);
    case MARKET:return TvBroadcastInfoView.market(c,new BrentQuote(78.35,77.5,.85,1.1,now,"SIMULAÇÃO"),new DollarQuote(5.32,.02,.38,now,"SIMULAÇÃO"),true);
-   case SUMMARY:return NewsBannerView.simulationSummary(c,Arrays.asList(quake(false,false),quake(true,false)));
+   case SUMMARY:return NewsBannerView.simulationSummary(c,Arrays.asList(quake(false,false),quake(true,false)),TvBannerHost.config(c));
    case SATELLITE:return TvBroadcastInfoView.satelliteDemo(c);
    case CIVIL:return TvBroadcastInfoView.civilAlert(c,
      new DefesaCivilSp.Notice("EFFECTS-CIVIL-DEMO","ARGOS ORBIS · TESTE FICTÍCIO",

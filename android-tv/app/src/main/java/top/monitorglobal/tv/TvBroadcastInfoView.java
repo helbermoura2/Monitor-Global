@@ -10,7 +10,7 @@ import java.util.Locale;
  * Weather / satellite map above AO VIVO, Brent + USD/BRL in the lower-third.
  * Informational banners stay silent and preserve the existing timers.
  */
-final class TvBroadcastInfoView extends View {
+final class TvBroadcastInfoView extends View implements BannerScene {
  static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6,STORM_FORECAST=7,WEATHER_OBSERVATION=8,POTENTIAL_FORECAST=9;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Typeface brand,data;
@@ -61,7 +61,7 @@ final class TvBroadcastInfoView extends View {
                              BrentQuote brent,DollarQuote dollar,WeatherSatelliteClient.Frame satellite,
                              String status,boolean demo){
   super(c);OfficialArgosLogo.prepare(c);
-  effects=new TvEffectsController(c,kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:TvEffectsController.EffectsCategory.VOICE,false,demo);
+  effects=new TvEffectsController(kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:TvEffectsController.EffectsCategory.VOICE,false,demo,TvEffectsPrefs.selected(c));
   animate=effects.animated();this.kind=kind;this.rain=rain;this.rainFacts=kind==RAIN?new RainBannerContent(rain):null;this.weather=weather;this.brent=brent;this.dollar=dollar;
   brentSession=brent==null?closedBrentOrUnknown():brent.session;dollarSession=dollar==null?MarketState.unknown():dollar.session;
   this.satellite=satellite;this.satelliteStatus=status==null?"":status;this.demo=demo;
@@ -282,9 +282,12 @@ final class TvBroadcastInfoView extends View {
   // Reuse the active strip position for incoming readings and voice results.
   effects.disableOpening();
  }
- void iconOpeningDelay(long delay){iconOpeningDelay=delay;}
+ @Override public void iconOpeningDelay(long delay){iconOpeningDelay=delay;}
+ @Override public int mapSpace(){return mapSpace;}
+ @Override public String openingHeadline(){return bannerHeadline();}
+ @Override public String openingStatus(){return bannerStatus();}
  void startPresentation(long when,boolean animated){started=when;effects.start(when);invalidate();}
- void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
+ @Override public void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
  void refreshBriefing(){
   if(kind==RAIN){
    String ai=demo?"":WeatherBriefingClient.text(getContext(),"rain",weather,rain);
@@ -358,12 +361,7 @@ final class TvBroadcastInfoView extends View {
   return " · "+motion+" · DESLOCAMENTO VISUAL DAS NUVENS; NÃO É PREVISÃO DE CHUVA · "+
     frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis());
  }
- static void drawClockPlate(Canvas c,Paint p,String clock){
-  p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(OledNewsChrome.RED_DARK);
-  c.drawRect(OledNewsChrome.LEFT,BroadcastVisuals.FOOTER_TOP,106,BroadcastVisuals.FOOTER_TOP+BroadcastVisuals.FOOTER_HEIGHT,p);
-  p.setTypeface(OledNewsChrome.clockFont());p.setTextAlign(Paint.Align.LEFT);p.setTextScaleX(1f);p.setTextSize(18f);p.setColor(Color.WHITE);
-  c.drawText(clock,58-p.measureText(clock)/2f,118,p);
- }
+ static void drawClockPlate(Canvas c,Paint p,String clock){OledNewsChrome.clockPlate(c,p,clock);}
  private void drawIdentity(Canvas c,long elapsed,WeatherSatelliteClient.Frame frame){
   // Same one-at-a-time site/Telegram fade used by seismic and daily summary banners.
   long now=System.currentTimeMillis(),minute=now/60000;

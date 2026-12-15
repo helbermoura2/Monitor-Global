@@ -203,10 +203,10 @@ public final class MainActivity extends Activity {
   button("Testar aviso EXTREMO · fictício (em 10 s)",v->launch(MonitorService.TEST_CIVIL_EXTREME));
   label("Simulações locais de 20 segundos: volte ao vídeo após apertar OK. A faixa mostra SIMULAÇÃO e TESTE FICTÍCIO, sem som, sem notificação e sem enviar dados. Não é aviso oficial. Alertas reais têm prioridade.",14,false);
   section("EFEITOS VISUAIS DAS TARJAS");
-  button("Efeitos das tarjas: "+TvEffectsController.label(this),v->{
+  button("Efeitos das tarjas: "+TvEffectsPrefs.label(this),v->{
    TvEffectsController.EffectsMode[] modes=TvEffectsController.EffectsMode.values();
-   TvEffectsController.select(this,modes[(TvEffectsController.selected(this).ordinal()+1)%modes.length]);
-   ((Button)v).setText("Efeitos das tarjas: "+TvEffectsController.label(this));
+   TvEffectsPrefs.select(this,modes[(TvEffectsPrefs.selected(this).ordinal()+1)%modes.length]);
+   ((Button)v).setText("Efeitos das tarjas: "+TvEffectsPrefs.label(this));
   });
   label("Completo, Suave ou Sem efeitos. A redução de movimento do Android/Fire TV tem prioridade. Alertas, sons e duração permanecem iguais.",14,false);
   section("TESTES · EFEITOS DAS TARJAS");
@@ -216,9 +216,9 @@ public final class MainActivity extends Activity {
   button("Replay · Último aviso real de tsunami",v->{if(Prefs.lastTsunamiReplay(this)==null){new AlertDialog.Builder(this).setTitle("Replay tsunami indisponível").setMessage("Nenhum aviso real de tsunami salvo nesta TV. Simulações não são utilizadas.").setPositiveButton("OK",null).show();return;}launch(MonitorService.REPLAY_TSUNAMI);Toast.makeText(this,"Replay histórico em 10 segundos. Volte ao vídeo.",Toast.LENGTH_LONG).show();});
   label("Replay histórico do último alerta oficial salvo, sem nova sirene.",14,false);
   button("Replay · Último sismo M6+ mundial (72 h)",v->launch(MonitorService.REPLAY_M6));
-   button("Abertura animada M6+: "+(Prefs.get(this).getBoolean(GlobalM6Intro.PREF_ENABLED,true)?"ativada (vídeo 2)":"desativada · tarja clássica"),v->{
-    boolean next=!Prefs.get(this).getBoolean(GlobalM6Intro.PREF_ENABLED,true);
-    Prefs.get(this).edit().putBoolean(GlobalM6Intro.PREF_ENABLED,next).apply();
+   button("Abertura animada M6+: "+(Prefs.get(this).getBoolean(TvBannerHost.GLOBAL_M6_INTRO_PREF,true)?"ativada (vídeo 2)":"desativada · tarja clássica"),v->{
+    boolean next=!Prefs.get(this).getBoolean(TvBannerHost.GLOBAL_M6_INTRO_PREF,true);
+    Prefs.get(this).edit().putBoolean(TvBannerHost.GLOBAL_M6_INTRO_PREF,next).apply();
     ((Button)v).setText("Abertura animada M6+: "+(next?"ativada (vídeo 2)":"desativada · tarja clássica"));
    });
    section("TESTES · SISMO E TSUNAMI");
