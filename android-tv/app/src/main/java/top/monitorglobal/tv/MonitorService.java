@@ -621,10 +621,10 @@ public final class MonitorService extends Service {
   InfraredPlan.Scope scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
   if(scope==null)scope=StormLocation.civilScope(this,notice.area);
   if(scope==null)return null;
-  final long deadline=SystemClock.elapsedRealtime()+8000;
+  final long deadline=SystemClock.elapsedRealtime()+10000;
   try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this)){
    try(RadarMapClient cappi=new RadarMapClient()){
-    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,System.currentTimeMillis(),4000);
+    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,System.currentTimeMillis(),6500);
     if(image!=null)return image;
    }catch(Exception|OutOfMemoryError unavailable){}
    long remaining=deadline-SystemClock.elapsedRealtime();
@@ -672,7 +672,7 @@ public final class MonitorService extends Service {
    rain.hide();
    brent.hide();
    long duration=Math.min(30_000,notice.expires-now);
-   if(radar!=null&&(!radar.validAt(now+duration)||now-radar.at>30*60_000L)){radar.close();radar=null;}
+   if(radar!=null&&(!radar.validAt(now+duration)||radar.isRainViewer()&&now-radar.at>30*60_000L)){radar.close();radar=null;}
    if(banner.showCivilAlert(notice,radar,duration,()->{activeUntil=0;drain();})){
     radar=null; // Banner now owns the snapshot.
     TvSounds.play(this,TvSoundPattern.civil(notice.severity,false,false));

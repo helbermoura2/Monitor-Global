@@ -38,6 +38,19 @@ public class RegionalCappiTest {
   assertEquals(15,RadarMapClient.regionalCoverage(PORTO_ALEGRE,(lat,lon)->lon>=-51?25:Float.NaN));
  }
 
+ @Test public void acceptsPartialPicoDoCoutoCoverageForItauna()throws Exception{
+  InfraredPlan.Scope itauna=new InfraredPlan.Scope("MG",-45.22,-20.66,-43.92,-19.49);
+  long at=Instant.parse("2026-12-14T23:04:00Z").toEpochMilli();
+  JSONArray frames=new JSONArray().put(item("decea","picocouto","2026-12-14T22:40:00Z","202612142240",
+   new double[]{-45.7681642,-24.6830012,-40.8459284,-20.1923006}));
+  assertEquals(1,RadarMapClient.regionalItems(new JSONObject().put("type","FeatureCollection")
+   .put("features",frames).toString(),itauna,at).size());
+  RadarCappi grid=RadarCappi.sampledGrid(new double[]{-20.9,-20.3},new double[]{-44.8,-43.5},
+   new float[]{30,35,25,Float.NaN});
+  assertTrue(grid.hasLocalReturns(itauna));
+  assertFalse(grid.hasLocalReturns(new InfraredPlan.Scope("MG",-45.22,-20.1,-43.92,-19.49)));
+ }
+
  private static JSONObject item(String owner,String radar,String time,String stamp,double[] bounds)throws Exception{
   String href="https://data.inpe.br/bdc/data/br-weather-radar-cappi/"+owner+"/"+radar+
    "/cappi/cappi3km_nc/2026/12/cappi3km_"+stamp+".nc";

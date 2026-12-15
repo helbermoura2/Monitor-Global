@@ -644,6 +644,7 @@ final class TvBroadcastInfoView extends View {
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
   }else if(radar&&kind==CIVIL_ALERT){
    if(displayed.isRainViewer()){
+    label(c,"CAPPI SEM IMAGEM NA ÁREA",8,217,8,Color.WHITE,data,184);
     label(c,"RADAR REGIONAL · RainViewer",8,232,9,0xffd3d7da,data,184);
    }else{
     label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL · CINZA: SEM DADO":"REFLETIVIDADE · dBZ",8,217,8,Color.WHITE,data,184);
