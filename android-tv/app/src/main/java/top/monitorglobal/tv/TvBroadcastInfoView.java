@@ -338,7 +338,7 @@ final class TvBroadcastInfoView extends View {
   drawRadar(c,elapsed);
  }
  private void drawRadar(Canvas c,long elapsed){
-  BroadcastVisuals.radar(c,p,elapsed,motionEnabled());
+  BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled());
  }
  private float identityLeft(long elapsed){
   int current=BannerTimeline.page(elapsed,2),within=(int)(elapsed%BannerTimeline.PAGE_MS);
@@ -403,7 +403,8 @@ final class TvBroadcastInfoView extends View {
   OledNewsChrome.tab(c,p,bannerStatus(),false);
   // Retain every event-specific native metric, status, timestamp and dynamic value.
   c.save();c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP);
-  int effectLayer=c.saveLayerAlpha(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP,effects.opacity(elapsed));
+  int alpha=effects.opacity(elapsed);
+  int effectLayer=alpha==255?c.save():c.saveLayerAlpha(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP,alpha);
   effects.behindContent(c,elapsed);
   if(kind==RAIN)drawRain(c,elapsed);
   else if(kind==WEATHER)drawWeather(c,elapsed);
@@ -643,6 +644,7 @@ final class TvBroadcastInfoView extends View {
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
   }else if(radar&&kind==CIVIL_ALERT){
    if(displayed.isRainViewer()){
+    label(c,"CAPPI SEM IMAGEM NA ÁREA",8,217,8,Color.WHITE,data,184);
     label(c,"RADAR REGIONAL · RainViewer",8,232,9,0xffd3d7da,data,184);
    }else{
     label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL · CINZA: SEM DADO":"REFLETIVIDADE · dBZ",8,217,8,Color.WHITE,data,184);

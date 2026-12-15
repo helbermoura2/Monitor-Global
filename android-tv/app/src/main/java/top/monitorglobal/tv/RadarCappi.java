@@ -27,6 +27,16 @@ final class RadarCappi {
   int y=nearest(lat,latitude),x=nearest(lon,longitude);
   return x<0||y<0?Float.NaN:at(y,x);
  }
+ /** Checks the actual raster, including bands of echoes that sparse sampling can miss. */
+ boolean hasLocalReturns(InfraredPlan.Scope scope){
+  for(int y=0;y<lat.length;y++){
+   if(lat[y]<scope.south||lat[y]>scope.north)continue;
+   for(int x=0;x<lon.length;x++){
+    if(lon[x]>=scope.west&&lon[x]<=scope.east&&Float.isFinite(at(y,x)))return true;
+   }
+  }
+  return false;
+ }
  static int nearest(double[] a,double v){
   if(!Double.isFinite(v)||v<Math.min(a[0],a[a.length-1])||v>Math.max(a[0],a[a.length-1]))return -1;
   boolean ascending=a[0]<a[a.length-1];int lo=0,hi=a.length-1;

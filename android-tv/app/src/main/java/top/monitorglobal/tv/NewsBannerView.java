@@ -141,13 +141,14 @@ final class NewsBannerView extends View {
   OledNewsChrome.base(c,paint);
   breaking(c,elapsed);
   OledNewsChrome.tab(c,paint,badgeLabel(),false);
-  BroadcastVisuals.radar(c,paint,elapsed,motionEnabled());
+  BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled());
   drawClock(c);
   drawIdentity(c,elapsed);
   long contentElapsed=summary?BannerTimeline.summaryElapsed(elapsed,presentationAnimated):elapsed;
   int index=summary?BannerTimeline.summaryPage(contentElapsed,pages.length,presentationAnimated):BannerTimeline.page(elapsed,pages.length);long within=elapsed%pageMillis;
   long fadeElapsed=summary?BannerTimeline.summaryFadeElapsed(contentElapsed,index):within;
-  int effectLayer=c.saveLayerAlpha(8,31,829,94,effects.opacity(elapsed));
+  int alpha=effects.opacity(elapsed);
+  int effectLayer=alpha==255?c.save():c.saveLayerAlpha(8,31,829,94,alpha);
   if(root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS){
    float t=effects.pageProgress(fadeElapsed);drawPage(c,pages[(index+pages.length-1)%pages.length],elapsed,(int)(255*(1-t)),-18*t);drawPage(c,pages[index],elapsed,(int)(255*t),18*(1-t));
   }else drawPage(c,pages[index],elapsed,255,0);

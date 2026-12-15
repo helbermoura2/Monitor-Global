@@ -18,8 +18,8 @@ class UnifiedChrome(unittest.TestCase):
         quake = source("NewsBannerView.java")
         other = source("TvBroadcastInfoView.java")
         shared = source("BroadcastVisuals.java")
-        self.assertIn("BroadcastVisuals.radar(c,paint,elapsed,motionEnabled())", quake)
-        self.assertIn("BroadcastVisuals.radar(c,p,elapsed,motionEnabled())", other)
+        self.assertIn("BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled())", quake)
+        self.assertIn("BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled())", other)
         self.assertIn("BroadcastVisuals.tickerOffset(elapsed,length,motionEnabled())", quake)
         # Civil Defense holds its ticker still for 3.5 s after the introduction.
         # Weather/satellite tickers may use a faster dedicated rate; all other banners keep the shared default.

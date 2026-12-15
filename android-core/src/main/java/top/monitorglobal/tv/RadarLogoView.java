@@ -85,16 +85,28 @@ public final class RadarLogoView extends View {
   for(int i=0;i<TRAIL.length;i++)
    TRAIL[i]=android.graphics.Color.rgb(4+2*i,29+8*i,37+8*i);
  }
- static void drawRadar(Canvas c,Paint paint,float sweep){
-  paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0xff041d25);
-  c.drawCircle(64,64,39,paint);
-  c.save();c.rotate(sweep,64,64);
+ static android.graphics.Bitmap prepareTrail(){
+  android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(256,256,android.graphics.Bitmap.Config.ARGB_8888);
+  Canvas canvas=new Canvas(bitmap);canvas.scale(2,2);
+  drawTrail(canvas,new Paint(Paint.ANTI_ALIAS_FLAG));
+  return bitmap;
+ }
+ private static void drawTrail(Canvas c,Paint paint){
   for(int i=0;i<TRAIL.length;i++){
    paint.setColor(TRAIL[i]);
    c.drawArc(25,25,103,103,-162+6*i,6.2f,true,paint);
   }
   paint.setColor(0xff92ffeb);paint.setStrokeWidth(1.2f);
   c.drawLine(64,64,64,25,paint);
+ }
+ static void drawRadar(Canvas c,Paint paint,float sweep){drawRadar(c,paint,sweep,null);}
+ private static final android.graphics.RectF TRAIL_AREA=new android.graphics.RectF(0,0,128,128);
+ static void drawRadar(Canvas c,Paint paint,float sweep,android.graphics.Bitmap trail){
+  paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0xff041d25);
+  c.drawCircle(64,64,39,paint);
+  c.save();c.rotate(sweep,64,64);
+  if(trail==null)drawTrail(c,paint);
+  else{paint.setColor(android.graphics.Color.WHITE);c.drawBitmap(trail,null,TRAIL_AREA,paint);}
   c.restore();
   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.8f);paint.setColor(0xff297c7d);
   c.drawCircle(64,64,38,paint);c.drawCircle(64,64,32,paint);

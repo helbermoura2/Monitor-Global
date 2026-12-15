@@ -86,9 +86,8 @@ final class RadarMapClient implements AutoCloseable {
    if(!COLLECTION.equals(item.optString("collection")))continue;
    JSONArray bounds=item.getJSONArray("bbox");
    if(bounds.length()!=4)continue;
-   double lon=(scope.west+scope.east)/2,lat=(scope.south+scope.north)/2;
-   if(!(bounds.getDouble(0)<=lon&&lon<=bounds.getDouble(2)&&
-        bounds.getDouble(1)<=lat&&lat<=bounds.getDouble(3)))continue;
+   if(!(bounds.getDouble(0)<scope.east&&bounds.getDouble(2)>scope.west&&
+        bounds.getDouble(1)<scope.north&&bounds.getDouble(3)>scope.south))continue;
    long at=Instant.parse(properties.getString("datetime")).toEpochMilli();
    if(at<=0||at>now||now-at>REGIONAL_MAX_AGE)continue;
    String owner=properties.getString("owner"),radar=properties.getString("radar");
@@ -132,8 +131,12 @@ final class RadarMapClient implements AutoCloseable {
    if(!tried.add(item.href))continue;
    try{
     RadarCappi grid=RadarCappi.decode(read(item.href,12*1024*1024,deadline));
+    if(requireLocalReturns){
+     if(!grid.hasLocalReturns(scope))continue;
+    }else if(RadarCappi.nearest(grid.lat,(scope.south+scope.north)/2)<0||
+             RadarCappi.nearest(grid.lon,(scope.west+scope.east)/2)<0)continue;
     int coverage=regionalCoverage(scope,grid::sample);
-    if(requireLocalReturns&&coverage<10||SystemClock.elapsedRealtime()>=deadline)continue;
+    if(SystemClock.elapsedRealtime()>=deadline)continue;
     android.graphics.Bitmap image=RadarMapRender.render(geography,scope,grid::sample);
     if(SystemClock.elapsedRealtime()>=deadline){
      image.recycle();

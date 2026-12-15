@@ -35,7 +35,7 @@ class AlexaVoiceBannerPlacementTest(unittest.TestCase):
         self.assertIn("if(marketPending)",view)
         self.assertIn('OledNewsChrome.tab(c,p,bannerHeadline(),true)',view)
         self.assertIn('case MARKET:return "COTAÇÕES";',source("BannerOpening.java"))
-        self.assertIn("BroadcastVisuals.radar(c,p,elapsed,motionEnabled())",view)
+        self.assertIn("BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled())",view)
         self.assertIn("BrentQuote.DISPLAY",overlay)
         self.assertNotIn('new VoiceStatusOverlay',overlay)
 

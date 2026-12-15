@@ -189,7 +189,7 @@ final class BrazilNationalBannerView extends View {
   drawBody(canvas,elapsed);
   // The state map begins at x124, safely after the shared source divider.
   BroadcastVisuals.newsroomDividers(canvas,p,BroadcastVisuals.SOURCE_DIVIDER_X);
-  BroadcastVisuals.radar(canvas,p,elapsed,animated);
+  BroadcastVisuals.radar(canvas,p,SystemClock.uptimeMillis(),animated);
   drawFooter(canvas,elapsed);
   canvas.restore();drawDetailMap(canvas);
   canvas.restore();
@@ -216,7 +216,7 @@ final class BrazilNationalBannerView extends View {
   }
   float textX=mapArtwork==null?124:mapRight+12;
   int alpha=animated?effects.opacity(elapsed):255;
-  int layer=c.saveLayerAlpha(20,31,829,94,alpha);
+  int layer=alpha==255?c.save():c.saveLayerAlpha(20,31,829,94,alpha);
   centered(c,"MAGNITUDE",68,50,13,0xffecb8bf,bold,99);
   centered(c,magnitude.equals("—")?magnitude:"M"+magnitude,68,76,32,0xffff7687,bold,99);
   // Reserve a few pixels for the permanent red rule before the official logo.
