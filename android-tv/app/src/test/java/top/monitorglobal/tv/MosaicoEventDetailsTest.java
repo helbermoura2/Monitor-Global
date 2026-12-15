@@ -1,0 +1,190 @@
+package top.monitorglobal.tv;
+import org.junit.Test;
+import static org.junit.Assert.*;
+/**
+ * Fase 1 Argos no Mosaico: empacotamento/saneamento dos campos opcionais
+ * do SHOW_EVENT a partir dos objetos reais. Ausencia e ausencia (vazio/
+ * NaN/0/-1/false), nada de zero inventado; campo fora da faixa vira
+ * ausencia sem derrubar o evento.
+ */
+public class MosaicoEventDetailsTest {
+ @Test public void emptyDetailsAreAbsenceNotInventedZero(){
+  MosaicoEventDetails details=new MosaicoEventDetails().sanitized();
+  assertFalse(details.demo);assertFalse(details.replay);assertFalse(details.fromPhone);
+  assertEquals("",details.ticker);assertEquals("",details.source);
+  assertEquals(0,details.issuedAtEpochMs);assertEquals(0,details.eventTimeEpochMs);
+  assertEquals("",details.kind);assertEquals("",details.state);
+  assertTrue(Double.isNaN(details.magnitude));
+  assertTrue(Double.isNaN(details.previousMagnitude));
+  assertTrue(Double.isNaN(details.depthKm));
+  assertTrue(Double.isNaN(details.originLatitude));
+  assertTrue(Double.isNaN(details.originLongitude));
+  assertEquals("",details.issuer);assertEquals("",details.message);assertEquals("",details.area);
+  assertTrue(Double.isNaN(details.rainRateMmH));
+  assertTrue(Double.isNaN(details.rainAmountMm));
+  assertTrue(Double.isNaN(details.rainForecastRateMmH));
+  assertEquals(-1,details.rainArrivalMinutes);
+  assertEquals(-1,details.rainEndMinutes);
+  assertEquals(-1,details.rainDurationMinutes);
+ }
+ @Test public void sanitizedDropsOutOfRangeAndKeepsValid(){
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  raw.kind="weather";raw.state="warning!";raw.countryCode=" jp ";
+  raw.magnitude=13;raw.previousMagnitude=6.1;raw.depthKm=900;
+  raw.originLatitude=-23.5;raw.originLongitude=181;
+  raw.rainRateMmH=-1;raw.rainAmountMm=12.5;raw.rainForecastRateMmH=1001;
+  raw.rainArrivalMinutes=-5;raw.rainEndMinutes=45;raw.rainDurationMinutes=2000;
+  raw.issuedAtEpochMs=-1;raw.eventTimeEpochMs=1700000000000L;
+  raw.companionKind="tsunami";raw.companionState="noThreat";
+  MosaicoEventDetails details=raw.sanitized();
+  assertEquals("",details.kind);
+  assertEquals("",details.state);
+  assertEquals("JP",details.countryCode);
+  assertTrue(Double.isNaN(details.magnitude));
+  assertEquals(6.1,details.previousMagnitude,0.001);
+  assertTrue(Double.isNaN(details.depthKm));
+  // Coordenada e par: longitude invalida derruba as duas.
+  assertTrue(Double.isNaN(details.originLatitude));
+  assertTrue(Double.isNaN(details.originLongitude));
+  assertTrue(Double.isNaN(details.rainRateMmH));
+  assertEquals(12.5,details.rainAmountMm,0.001);
+  assertTrue(Double.isNaN(details.rainForecastRateMmH));
+  assertEquals(-1,details.rainArrivalMinutes);
+  assertEquals(45,details.rainEndMinutes);
+  assertEquals(-1,details.rainDurationMinutes);
+  assertEquals(0,details.issuedAtEpochMs);
+  assertEquals(1700000000000L,details.eventTimeEpochMs);
+  assertEquals("tsunami",details.companionKind);
+  assertEquals("noThreat",details.companionState);
+  // O original nao e alterado pelo saneamento.
+  assertEquals(13,raw.magnitude,0.001);
+ }
+ @Test public void seismicPacksAlertAndCompanion(){
+  Alert alert=new Alert("id-1","earthquake","1","M6,8 · Honshu, Japão",
+   "Profundidade: 28 km · USGS","earthquake",1700000001000L,1700000000000L,true);
+  alert.magnitude=6.8;alert.previousMagnitude=6.5;alert.depth=28;
+  alert.revision="M6,5 → M6,8";alert.source="USGS";alert.countryCode="JP";
+  alert.targetArea="Honshu";alert.originLatitude=38.3;alert.originLongitude=141.7;
+  Alert companion=new Alert("id-2","tsunami","1","Tsunami · Honshu",
+   "Aviso de tsunami","warning",1700000002000L,1700000000000L,true);
+  companion.source="PTWC";companion.tsunamiSummary="Ondas de 1 a 3 m";
+  alert.companion=companion;
+  MosaicoEventDetails details=MosaicoEventDetails.seismic(alert,false,true).sanitized();
+  assertFalse(details.demo);assertTrue(details.replay);assertFalse(details.fromPhone);
+  // Ticker sismico vazio: quem monta o rodape e o core (SeismicFooter).
+  assertEquals("",details.ticker);
+  assertEquals("USGS",details.source);
+  assertEquals(1700000001000L,details.issuedAtEpochMs);
+  assertEquals(1700000000000L,details.eventTimeEpochMs);
+  assertEquals("earthquake",details.kind);
+  assertEquals(6.8,details.magnitude,0.001);
+  assertEquals(6.5,details.previousMagnitude,0.001);
+  assertEquals(28,details.depthKm,0.001);
+  assertEquals("M6,5 → M6,8",details.revision);
+  assertEquals("JP",details.countryCode);
+  assertEquals("Honshu",details.targetArea);
+  assertEquals(38.3,details.originLatitude,0.001);
+  assertEquals(141.7,details.originLongitude,0.001);
+  assertEquals("tsunami",details.companionKind);
+  assertEquals("warning",details.companionState);
+  assertEquals("Tsunami · Honshu",details.companionTitle);
+  assertEquals("Aviso de tsunami",details.companionDetail);
+  assertEquals("PTWC",details.companionSource);
+ }
+ @Test public void civilPacksNoticeWholeMessageAndPhoneFlag(){
+  long now=1700003600000L;
+  String message="Chuva forte com risco de alagamento. Emergência: 193.";
+  DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("cap-1",
+   "Defesa Civil de São Paulo (SP)",message,"Extreme",now-600000,now+3600000,"Zona Sul");
+  MosaicoEventDetails details=MosaicoEventDetails.civil(notice,false,false,false,now).sanitized();
+  assertFalse(details.fromPhone);
+  assertEquals("Defesa Civil de São Paulo (SP)",details.issuer);
+  // Mensagem inteira, sem truncar: o telefone mora no fim.
+  assertEquals(message,details.message);
+  assertEquals("Zona Sul",details.area);
+  assertEquals(now-600000,details.issuedAtEpochMs);
+  assertEquals(0,details.eventTimeEpochMs);
+  assertTrue(details.ticker.contains("CAP OFICIAL"));
+  assertTrue(details.ticker.contains("Zona Sul"));
+  assertTrue(details.ticker.endsWith(message));
+  // Sem coordenada no Notice: NaN, sem inventar coordenada de Sao Paulo.
+  assertTrue(Double.isNaN(details.originLatitude));
+  assertTrue(Double.isNaN(details.originLongitude));
+  MosaicoEventDetails phone=MosaicoEventDetails.civil(notice,true,false,true,now).sanitized();
+  assertTrue(phone.demo);assertTrue(phone.fromPhone);
+  assertTrue(phone.ticker.contains("ORIGEM CELULAR"));
+  assertTrue(phone.ticker.endsWith(message));
+ }
+ @Test public void rainPacksSummaryWithUnknownAsAbsence(){
+  RainForecast.Summary rain=new RainForecast.Summary("now","forte",
+   "Chuva forte estimada agora",12.0,8.5,"Pode terminar em ~40 min a partir de agora",
+   1700000000000L,1700000600000L,true,0,40,40,12.0,"Duração restante estimada: ~40 min");
+  MosaicoEventDetails details=MosaicoEventDetails.rain(rain,false).sanitized();
+  assertEquals("now",details.rainState);
+  assertEquals("forte",details.rainLevel);
+  assertEquals("Pode terminar em ~40 min a partir de agora",details.stopText);
+  assertEquals(12.0,details.rainRateMmH,0.001);
+  assertEquals(8.5,details.rainAmountMm,0.001);
+  assertEquals(12.0,details.rainForecastRateMmH,0.001);
+  assertEquals(0,details.rainArrivalMinutes);
+  assertEquals(40,details.rainEndMinutes);
+  assertEquals(40,details.rainDurationMinutes);
+  assertEquals(1700000000000L,details.issuedAtEpochMs);
+  assertEquals(RainForecast.LATITUDE,details.originLatitude,0.001);
+  assertEquals(RainForecast.LONGITUDE,details.originLongitude,0.001);
+  assertTrue(details.ticker.contains("Chuva forte estimada agora"));
+  // Evidencia sem taxa medida: NaN/-1, nunca zero inventado.
+  RainForecast.Summary evidence=new RainForecast.Summary("evidence","gauge",
+   "Chuva medida nas proximidades",Double.NaN,Double.NaN,
+   "Cemaden · Liberdade · 1,0 km · 5,0 mm medidos",
+   1700000000000L,1700000600000L,false);
+  MosaicoEventDetails packed=MosaicoEventDetails.rain(evidence,true).sanitized();
+  assertTrue(packed.demo);
+  assertTrue(Double.isNaN(packed.rainRateMmH));
+  assertTrue(Double.isNaN(packed.rainAmountMm));
+  assertTrue(Double.isNaN(packed.rainForecastRateMmH));
+  assertEquals(-1,packed.rainArrivalMinutes);
+  assertTrue(packed.ticker.startsWith("SIMULAÇÃO FICTÍCIA · "));
+ }
+ @Test public void stormPacksCoordinatesSourceAndTicker(){
+  BrazilGeoStates.State sp=new BrazilGeoStates.State("SP","São Paulo");
+  NationalStormClient.Risk risk=new NationalStormClient.Risk(
+   -23.55,-46.63,80,true,1700000000000L,"ICON+ECMWF");
+  MosaicoEventDetails hail=MosaicoEventDetails.stormHail(risk,false).sanitized();
+  assertEquals(1700000000000L,hail.issuedAtEpochMs);
+  assertEquals("ICON+ECMWF",hail.source);
+  assertEquals(-23.55,hail.originLatitude,0.001);
+  assertEquals(-46.63,hail.originLongitude,0.001);
+  assertTrue(hail.ticker.contains("POSSIBILIDADE DE GRANIZO"));
+  assertTrue(hail.ticker.contains("Sem radar recente"));
+  NationalStormClient.Potential point=new NationalStormClient.Potential(
+   -23.6,-46.7,1700000000000L,"ICON");
+  MosaicoEventDetails potential=MosaicoEventDetails.stormPotential(point,true).sanitized();
+  assertTrue(potential.ticker.contains("POTENCIAL SEVERO"));
+  assertFalse(potential.ticker.contains("Sem radar recente"));
+  NationalStormClient.Observation observation=new NationalStormClient.Observation(
+   -46.63,-23.55,1700000000000L,1700000600000L,7,sp,
+   NationalStormClient.Phenomenon.LIGHTNING,"");
+  MosaicoEventDetails observed=MosaicoEventDetails.weatherObservation(observation).sanitized();
+  assertEquals(1700000600000L,observed.issuedAtEpochMs);
+  assertEquals(1700000000000L,observed.eventTimeEpochMs);
+  assertEquals("NOAA GOES-19",observed.source);
+  assertEquals(-23.55,observed.originLatitude,0.001);
+  assertTrue(observed.ticker.contains("RAIOS DETECTADOS · SP"));
+  assertTrue(observed.ticker.contains("7 detecções"));
+  // Frame ausente: ticker de consulta, sem coordenada inventada.
+  MosaicoEventDetails noFrame=MosaicoEventDetails.stormObservation(null,null,1700000000000L).sanitized();
+  assertTrue(noFrame.ticker.contains("CONSULTANDO FONTES"));
+  assertTrue(Double.isNaN(noFrame.originLatitude));
+  assertEquals(0,noFrame.issuedAtEpochMs);
+ }
+ @Test public void nullObjectsPackAbsence(){
+  assertEquals("",MosaicoEventDetails.seismic(null,true,false).sanitized().kind);
+  assertTrue(MosaicoEventDetails.seismic(null,true,false).demo);
+  assertEquals("",MosaicoEventDetails.civil(null,false,true,true,0).sanitized().message);
+  assertTrue(MosaicoEventDetails.civil(null,false,true,true,0).fromPhone);
+  assertEquals(-1,MosaicoEventDetails.rain(null,false).sanitized().rainEndMinutes);
+  assertEquals("",MosaicoEventDetails.stormHail(null,false).sanitized().ticker);
+  assertEquals("",MosaicoEventDetails.weatherObservation(null).sanitized().ticker);
+ }
+}

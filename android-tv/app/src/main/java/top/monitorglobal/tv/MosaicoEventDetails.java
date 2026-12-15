@@ -1,0 +1,256 @@
+package top.monitorglobal.tv;
+import java.util.Locale;
+/**
+ * Fase 1 do Argos no Mosaico: campos opcionais do SHOW_EVENT que a tarja
+ * oficial desenha (fase1-protocolo.md do estudo), preenchidos a partir dos
+ * objetos reais no ponto de exibicao (Banner) e sempre enviados pelo
+ * MosaicoSinkClient. Mosaico antigo (beta88) ignora campo extra; tarja
+ * oficial sem um campo desenha com o que houver.
+ *
+ * Ausencia e ausencia: string vazia, double NaN, epoch 0, minutos -1,
+ * boolean false. Nada de zero inventado para a tarja desenhar como dado
+ * real. sanitized() aplica tipos/faixas antes do empacotamento; campo
+ * fora da faixa vira ausencia, nunca derruba o evento.
+ *
+ * Coordenadas (originLatitude/originLongitude): o protocolo original
+ * adiou para a fase do mapa, mas a tarja/mapa futuro usa epicentro/ponto;
+ * entram ja, opcionais e saneadas em par (invalida uma, somem as duas),
+ * so onde o objeto real tem coordenada (sismo, chuva da Liberdade,
+ * storm). Defesa Civil nao tem coordenada no Notice: vai NaN, sem
+ * inventar coordenada de Sao Paulo.
+ */
+final class MosaicoEventDetails {
+ // Comuns.
+ boolean demo,replay,fromPhone;
+ String ticker="",source="";
+ long issuedAtEpochMs,eventTimeEpochMs;
+ // Sismo/tsunami/regional/Brasil.
+ String kind="",state="",revision="",countryCode="",targetArea="",tsunamiSummary="";
+ String companionKind="",companionState="",companionTitle="",companionDetail="",companionSource="";
+ double magnitude=Double.NaN,previousMagnitude=Double.NaN,depthKm=Double.NaN;
+ double originLatitude=Double.NaN,originLongitude=Double.NaN;
+ // Defesa Civil.
+ String issuer="",message="",area="";
+ // Chuva forte.
+ String rainState="",rainLevel="",stopText="";
+ double rainRateMmH=Double.NaN,rainAmountMm=Double.NaN,rainForecastRateMmH=Double.NaN;
+ int rainArrivalMinutes=-1,rainEndMinutes=-1,rainDurationMinutes=-1;
+
+ /** Copia saneada para o Bundle; o original nao e alterado. */
+ MosaicoEventDetails sanitized(){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  out.demo=demo;out.replay=replay;out.fromPhone=fromPhone;
+  out.ticker=str(ticker);out.source=str(source);
+  out.issuedAtEpochMs=epoch(issuedAtEpochMs);
+  out.eventTimeEpochMs=epoch(eventTimeEpochMs);
+  out.kind=kind(kind);out.state=token(state);out.revision=str(revision);
+  out.countryCode=country(countryCode);out.targetArea=str(targetArea);
+  out.tsunamiSummary=str(tsunamiSummary);
+  out.companionKind=kind(companionKind);out.companionState=token(companionState);
+  out.companionTitle=str(companionTitle);out.companionDetail=str(companionDetail);
+  out.companionSource=str(companionSource);
+  out.magnitude=range(magnitude,-2,12);
+  out.previousMagnitude=range(previousMagnitude,-2,12);
+  out.depthKm=range(depthKm,-10,800);
+  if(Double.isFinite(originLatitude)&&Double.isFinite(originLongitude)
+   &&Math.abs(originLatitude)<=90&&Math.abs(originLongitude)<=180){
+   out.originLatitude=originLatitude;out.originLongitude=originLongitude;
+  }
+  out.issuer=str(issuer);out.message=str(message);out.area=str(area);
+  out.rainState=str(rainState);out.rainLevel=str(rainLevel);out.stopText=str(stopText);
+  out.rainRateMmH=range(rainRateMmH,0,1000);
+  out.rainAmountMm=range(rainAmountMm,0,1000);
+  out.rainForecastRateMmH=range(rainForecastRateMmH,0,1000);
+  out.rainArrivalMinutes=minutes(rainArrivalMinutes);
+  out.rainEndMinutes=minutes(rainEndMinutes);
+  out.rainDurationMinutes=minutes(rainDurationMinutes);
+  return out;
+ }
+ private static String str(String value){return value==null?"":value;}
+ private static String kind(String value){
+  return "earthquake".equals(value)||"tsunami".equals(value)?value:"";
+ }
+ /** Estado de tsunami (warning/watch/advisory/ended/noThreat/...): token curto. */
+ private static String token(String value){
+  if(value==null)return "";
+  String trimmed=value.trim();
+  return trimmed.matches("[A-Za-z]{1,32}")?trimmed:"";
+ }
+ private static String country(String value){
+  if(value==null)return "";
+  String trimmed=value.trim().toUpperCase(Locale.ROOT);
+  return trimmed.matches("[A-Z]{2,3}")?trimmed:"";
+ }
+ private static double range(double value,double min,double max){
+  return Double.isFinite(value)&&value>=min&&value<=max?value:Double.NaN;
+ }
+ private static int minutes(int value){return value>=0&&value<=1440?value:-1;}
+ /** Epoch plausivel (ate 2100); 0/negativo/futuro absurdo vira ausencia. */
+ private static long epoch(long value){
+  return value>0&&value<=4102444800000L?value:0;
+ }
+
+ /**
+  * Sismo/tsunami/regional/Brasil a partir do Alert real. ticker vazio de
+  * proposito: o rodape sismico quem monta e o core (SeismicFooter).
+  */
+ static MosaicoEventDetails seismic(Alert alert,boolean demo,boolean replay){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  out.demo=demo;out.replay=replay;
+  if(alert==null)return out;
+  out.source=alert.source;
+  out.issuedAtEpochMs=alert.issuedAt;
+  out.eventTimeEpochMs=alert.eventTime>0?alert.eventTime:alert.originTime;
+  out.kind=alert.kind;out.state=alert.state;
+  out.magnitude=alert.magnitude;out.previousMagnitude=alert.previousMagnitude;
+  out.depthKm=alert.depth;out.revision=alert.revision;
+  out.countryCode=alert.countryCode;out.targetArea=alert.targetArea;
+  out.tsunamiSummary=alert.tsunamiSummary;
+  out.originLatitude=alert.originLatitude;out.originLongitude=alert.originLongitude;
+  Alert companion=alert.companion;
+  if(companion!=null){
+   out.companionKind=companion.kind;out.companionState=companion.state;
+   out.companionTitle=companion.title;out.companionDetail=companion.detail;
+   out.companionSource=companion.source;
+  }
+  return out;
+ }
+
+ /**
+  * Defesa Civil a partir do Notice real. message vai inteira, sem truncar
+  * (o telefone de emergencia mora no fim; a tarja rola). source vazio:
+  * quem assina e issuer, e fromPhone distingue o relay de celular do CAP
+  * oficial. ticker espelha o da TvBroadcastInfoView (mesma concatenacao,
+  * mesmo CivilSourceContext) enquanto o conteudo civil nao mora no core.
+  */
+ static MosaicoEventDetails civil(DefesaCivilSp.Notice notice,boolean demo,
+                                  boolean replay,boolean fromPhone,long now){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  out.demo=demo;out.replay=replay;out.fromPhone=fromPhone;
+  if(notice==null)return out;
+  out.issuer=notice.issuer;out.message=notice.message;out.area=notice.area;
+  out.issuedAtEpochMs=notice.sent;
+  String context=CivilSourceContext.describe(notice,now,fromPhone,replay,demo);
+  out.ticker=fromPhone?context+" · "+notice.message
+   :context+" · "+(notice.area==null||notice.area.isEmpty()
+     ?"São Paulo, capital":notice.area)+" · "+notice.message;
+  return out;
+ }
+
+ /**
+  * Chuva forte a partir do Summary real. source vazio: o Summary nao
+  * carrega fonte (na evidencia ela ja vem no stopText, Cemaden/modelos).
+  * Coordenada e a do ponto monitorado (Liberdade), a mesma do locator da
+  * view de tempo. ticker espelha o da TvBroadcastInfoView.rain.
+  */
+ static MosaicoEventDetails rain(RainForecast.Summary rain,boolean demo){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  out.demo=demo;
+  if(rain==null)return out;
+  out.issuedAtEpochMs=rain.at;
+  out.rainState=rain.state;out.rainLevel=rain.level;out.stopText=rain.stopText;
+  out.rainRateMmH=rain.rate;out.rainAmountMm=rain.amount;
+  out.rainForecastRateMmH=rain.forecastRate;
+  out.rainArrivalMinutes=rain.arrivalMinutes;
+  out.rainEndMinutes=rain.endMinutes;
+  out.rainDurationMinutes=rain.durationMinutes;
+  out.originLatitude=RainForecast.LATITUDE;
+  out.originLongitude=RainForecast.LONGITUDE;
+  out.ticker=(demo?"SIMULAÇÃO FICTÍCIA · ":"")+new RainBannerContent(rain).accessible;
+  return out;
+ }
+
+ /** Granizo (modelo) a partir do Risk real; ticker espelha hailForecast. */
+ static MosaicoEventDetails stormHail(NationalStormClient.Risk risk,boolean radarPresent){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  if(risk==null)return out;
+  out.issuedAtEpochMs=risk.at;out.source=risk.models;
+  out.originLatitude=risk.lat;out.originLongitude=risk.lon;
+  out.ticker=localizedForecastTicker("POSSIBILIDADE DE GRANIZO",
+   risk.lat,risk.lon,risk.models,risk.at,radarPresent);
+  return out;
+ }
+
+ /** Potencial severo (modelo) a partir do Potential real. */
+ static MosaicoEventDetails stormPotential(NationalStormClient.Potential point,boolean radarPresent){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  if(point==null)return out;
+  out.issuedAtEpochMs=point.at;out.source=point.models;
+  out.originLatitude=point.lat;out.originLongitude=point.lon;
+  out.ticker=localizedForecastTicker("POTENCIAL SEVERO",
+   point.lat,point.lon,point.models,point.at,radarPresent);
+  return out;
+ }
+ /** Mesmo titulo/detalhe/ticker de TvBroadcastInfoView.localizedForecast. */
+ private static String localizedForecastTicker(String title,double lat,double lon,
+                                               String models,long at,boolean radarPresent){
+  String coordinates=String.format(Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon);
+  String detail="Liberdade · São Paulo – SP · ponto do modelo "+coordinates
+   +"\n"+models+" · "+BrDates.time(at)+(radarPresent?"":" · Sem radar recente");
+  return title+" · Liberdade · "+detail+" · Previsão Open-Meteo";
+ }
+
+ /**
+  * Nucleo de tempestade observado (frame de radar/storm). ticker espelha
+  * o ramo storm do ticker visivel da TvBroadcastInfoView, com o rotulo de
+  * potencial severo na frente quando houver, como na view.
+  */
+ static MosaicoEventDetails stormObservation(WeatherSatelliteClient.Frame frame,
+                                             NationalStormClient.Potential potential,long now){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  String severePotential=potential==null?"":potential.label();
+  if(frame==null){
+   out.ticker=(severePotential.isEmpty()?"":severePotential+" · ")
+    +"MAPA METEOROLÓGICO · CONSULTANDO FONTES";
+   return out;
+  }
+  out.issuedAtEpochMs=frame.at;out.source=frame.credit();
+  String ticker;
+  if(frame.isStorm()){
+   StormTrack storm=frame.storm;
+   out.eventTimeEpochMs=storm.at;
+   out.originLatitude=storm.lat;out.originLongitude=storm.lon;
+   String movement=storm.projection!=null?storm.projection.bannerText():storm.movement();
+   ticker=(storm.peak>=StormTrack.NOTICE_PEAK
+     ?"NÚCLEO INTENSO OBSERVADO":"NÚCLEO DE CHUVA OBSERVADO")
+    +" · "+frame.stormPlace+" · "+movement+" · "+stormTime(frame)
+    +" · Pico "+Math.round(storm.peak)+" dBZ · "+frame.credit()
+    +" · "+InfraredPlan.timing(frame.at,now)
+    +" · Deslocamento entre quadros; não é previsão ou alerta oficial";
+  }else if(frame.isRadar()){
+   ticker="RADAR OBSERVADO · RADAR OBSERVADO · "+frame.credit()
+    +" · "+InfraredPlan.timing(frame.at,now)+" · "+frame.radarUnits()
+    +" · cinza: sem dado confirmado";
+  }else{
+   ticker="SATÉLITE GOES-EAST · "+frame.credit()
+    +" · "+InfraredPlan.timing(frame.at,now);
+  }
+  out.ticker=severePotential.isEmpty()?ticker:severePotential+" · "+ticker;
+  return out;
+ }
+ /** Mesmo intervalo de quadros de TvBroadcastInfoView.stormTime. */
+ private static String stormTime(WeatherSatelliteClient.Frame frame){
+  java.time.format.DateTimeFormatter time=java.time.format.DateTimeFormatter
+   .ofPattern("HH:mm").withZone(java.time.ZoneId.of("America/Sao_Paulo"));
+  return time.format(java.time.Instant.ofEpochMilli(frame.storm.previousAt))+" → "
+   +time.format(java.time.Instant.ofEpochMilli(frame.at))+" BRT";
+ }
+
+ /** Observacao METAR/raios a partir do Observation real. */
+ static MosaicoEventDetails weatherObservation(NationalStormClient.Observation point){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  if(point==null)return out;
+  boolean lightning=point.kind==NationalStormClient.Phenomenon.LIGHTNING;
+  out.issuedAtEpochMs=point.end;out.eventTimeEpochMs=point.start;
+  out.source=lightning?"NOAA GOES-19":point.station;
+  out.originLatitude=point.lat;out.originLongitude=point.lon;
+  String title=point.title()+" · "+point.state.uf;
+  String detail=lightning
+   ?"Liberdade · São Paulo – SP · "+BrDates.time(point.start)+" a "+BrDates.time(point.end)
+    +"\n"+point.count+(point.count==1?" detecção":" detecções")+" na área · NOAA GOES-19"
+   :"Liberdade · São Paulo – SP · "+point.station+" · "+BrDates.time(point.end)
+    +"\nBoletim de observação METAR";
+  out.ticker=title+" · "+detail.replace('\n',' ');
+  return out;
+ }
+}
