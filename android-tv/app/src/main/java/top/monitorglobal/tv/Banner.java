@@ -36,7 +36,9 @@ final class Banner {
    (demo?"TESTE · ":replay?"REPLAY · ":"")+a.title,
    (a.revision==null||a.revision.isEmpty()?"":a.revision+" · ")+a.detail,
    severity,category,mode,duration,System.currentTimeMillis()+duration,
-   MosaicoEventDetails.seismic(a,demo,replay));
+   MosaicoEventDetails.seismic(a,demo,replay),
+   MosaicoProtocol.alertCritical(a.kind,a.state,a.magnitude,
+    a.companion==null?null:a.companion.kind,a.companion==null?null:a.companion.state));
   return redirect(event,mode,phrase,summary,null,null,cinemaAllowed,overlay);
  }
  /** Regionally monitored M5.0–5.9 uses the genuine seismic bulletin and epicenter
@@ -53,7 +55,8 @@ final class Banner {
    (demo?"TESTE · ":replay?"REPLAY · ":"")+alert.title,alert.detail,
    Double.isFinite(alert.magnitude)?"M"+alert.magnitude:"","regional_earthquake",mode,
    CompactNotice.DURATION_MS,System.currentTimeMillis()+CompactNotice.DURATION_MS,
-   MosaicoEventDetails.seismic(alert,demo,replay));
+   MosaicoEventDetails.seismic(alert,demo,replay),
+   MosaicoProtocol.alertCritical(alert.kind,alert.state,alert.magnitude,null,null));
   return redirect(event,mode,phrase,summary,null,null,false,overlay);
  }
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete){return showSummary(alerts,day,replay,complete,null);}
@@ -259,7 +262,7 @@ final class Banner {
  private boolean redirect(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,String phrase,
                          java.util.List<String> summary,Runnable finished,Runnable cleanup,
                          boolean cinemaAllowed,java.util.function.BooleanSupplier overlay){
-  boolean critical=MosaicoProtocol.isCritical(event.category,event.severity);
+  boolean critical=event.critical;
   if(mode==MosaicoProtocol.Mode.NONE){
    // Nao redireciona nesta fase: overlay so se ligado ou critico; senao
    // suprime sem narrar, encerrando como exibido para a fila avancar.

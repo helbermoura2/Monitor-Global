@@ -166,5 +166,10 @@ public class MosaicoProtocolTest {
   assertFalse(MosaicoProtocol.isCritical("rain","forte"));
   assertFalse(MosaicoProtocol.isCritical("storm_hail","hail"));
   assertFalse(MosaicoProtocol.isCritical(null,null));
+  // M6+ com companion tsunami watch continua critico (categoria dobrada).
+  assertTrue(MosaicoProtocol.alertCritical("earthquake","earthquake",6.8,"tsunami","watch"));
+  assertTrue(MosaicoProtocol.alertCritical("earthquake","earthquake",6.0,null,null));
+  assertFalse(MosaicoProtocol.alertCritical("earthquake","earthquake",5.9,"tsunami","watch"));
+  assertTrue(MosaicoProtocol.alertCritical("tsunami","warning",Double.NaN,null,null));
  }
 }

@@ -63,6 +63,13 @@ final class MosaicoProtocol {
   return category!=null&&category.startsWith("civil")
    &&"Extreme".equalsIgnoreCase(severity==null?"":severity);
  }
+ /** Critico a partir do alerta real: tsunami warning/threat (proprio ou
+  * companion) ou sismo M6+ (mesmo com companion tsunami watch). */
+ static boolean alertCritical(String kind,String state,double magnitude,
+                              String companionKind,String companionState){
+  return isTsunamiL(kind,state)||isTsunamiL(companionKind,companionState)
+   ||"earthquake".equals(kind)&&Double.isFinite(magnitude)&&magnitude>=6.0;
+ }
  static boolean isBrazil(String countryCode,String catalog){
   return "BR".equalsIgnoreCase(countryCode)||"USGS_BR".equalsIgnoreCase(catalog)
    ||"USP".equalsIgnoreCase(catalog);
@@ -142,6 +149,8 @@ final class MosaicoProtocol {
  /** Evento redirecionado; os campos sao exatamente os do Bundle SHOW_EVENT. */
  static final class Event {
   final String eventId,title,detail,severity,category,displayMode;
+  /** Critico calculado do objeto real no chamador (nao parsear categoria). */
+  final boolean critical;
   final long durationMs,expiresAtEpochMs;
   /** Campos opcionais da tarja oficial (Fase 1); nunca null. */
   final MosaicoEventDetails details;
@@ -151,6 +160,12 @@ final class MosaicoProtocol {
   }
   Event(String eventId,String title,String detail,String severity,String category,
         Mode mode,long durationMs,long expiresAtEpochMs,MosaicoEventDetails details){
+   this(eventId,title,detail,severity,category,mode,durationMs,expiresAtEpochMs,details,
+    isCritical(category,severity));
+  }
+  Event(String eventId,String title,String detail,String severity,String category,
+        Mode mode,long durationMs,long expiresAtEpochMs,MosaicoEventDetails details,
+        boolean critical){
    this.eventId=eventId==null?"":eventId;
    this.title=title==null?"":title;
    this.detail=detail==null?"":detail;
@@ -160,6 +175,7 @@ final class MosaicoProtocol {
    this.durationMs=Math.max(0,durationMs);
    this.expiresAtEpochMs=expiresAtEpochMs;
    this.details=details==null?new MosaicoEventDetails():details;
+   this.critical=critical;
   }
  }
 }
