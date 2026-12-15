@@ -23,6 +23,7 @@ final class TvBannerHost {
      ?"#38bdf8":Prefs.get(context).getString("themeAccent","#38bdf8")))
    .mapBelow(Prefs.get(context).getBoolean("themeTop",false))
    .mapSpace(Banner.insetDp(context))
+   .weatherMapEnabled(Prefs.get(context).getBoolean("weatherSatellite",true))
    .mapHostFactory((ctx,invalidate)->new MapInsetHost(new MapInset(ctx,invalidate)))
    .globalM6IntroEnabled(Prefs.get(context).getBoolean(GLOBAL_M6_INTRO_PREF,true))
    .cinemaModeEnabled(CinemaMode.enabled(context))

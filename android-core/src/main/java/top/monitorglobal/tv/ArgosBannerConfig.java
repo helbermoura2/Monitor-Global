@@ -34,6 +34,7 @@ public final class ArgosBannerConfig {
  private final boolean globalM6IntroEnabled;
  private final boolean cinemaModeEnabled;
  private final boolean brazilAlert;
+ private final boolean weatherMapEnabled;
  private final FrameListener frameListener;
 
  private ArgosBannerConfig(Builder b){
@@ -45,6 +46,7 @@ public final class ArgosBannerConfig {
   globalM6IntroEnabled=b.globalM6IntroEnabled;
   cinemaModeEnabled=b.cinemaModeEnabled;
   brazilAlert=b.brazilAlert;
+  weatherMapEnabled=b.weatherMapEnabled;
   frameListener=b.frameListener;
  }
 
@@ -58,6 +60,9 @@ public final class ArgosBannerConfig {
  public boolean globalM6IntroEnabled(){return globalM6IntroEnabled;}
  public boolean cinemaModeEnabled(){return cinemaModeEnabled;}
  public boolean brazilAlert(){return brazilAlert;}
+ /** Weather/rain strips reserve the satellite map inset (Argos TV
+  *  "weatherSatellite" preference). Default true, as in Argos TV. */
+ public boolean weatherMapEnabled(){return weatherMapEnabled;}
  public FrameListener frameListener(){return frameListener;}
 
  /** Strip-only defaults: no map area, full effects, original accent. */
@@ -80,6 +85,7 @@ public final class ArgosBannerConfig {
   private boolean globalM6IntroEnabled=true;
   private boolean cinemaModeEnabled;
   private boolean brazilAlert;
+  private boolean weatherMapEnabled=true;
   private FrameListener frameListener;
 
   public Builder effectsMode(EffectsMode mode){effectsMode=mode;return this;}
@@ -90,6 +96,7 @@ public final class ArgosBannerConfig {
   public Builder globalM6IntroEnabled(boolean enabled){globalM6IntroEnabled=enabled;return this;}
   public Builder cinemaModeEnabled(boolean enabled){cinemaModeEnabled=enabled;return this;}
   public Builder brazilAlert(boolean brazil){brazilAlert=brazil;return this;}
+  public Builder weatherMapEnabled(boolean enabled){weatherMapEnabled=enabled;return this;}
   public Builder frameListener(FrameListener listener){frameListener=listener;return this;}
   public ArgosBannerConfig build(){return new ArgosBannerConfig(this);}
  }

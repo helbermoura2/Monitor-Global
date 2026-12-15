@@ -1,0 +1,773 @@
+package top.monitorglobal.tv;
+
+import android.content.Context;
+import android.graphics.*;
+import android.os.SystemClock;
+import android.view.View;
+import java.util.Locale;
+
+/** The SAME broadcast geometry as seismic Breaking News, but no fake seismic Alert.
+ * Weather / satellite map above AO VIVO, Brent + USD/BRL in the lower-third.
+ * Informational banners stay silent and preserve the existing timers.
+ *
+ * Promoted to the shared android-core (civil/rain/storm content phase):
+ * the Argos TV overlay and Mosaico TV draw this exact view, so the strip
+ * inside Mosaico carries the same information as the Argos tarja. Host
+ * decisions arrive through ArgosBannerConfig (effects, map placement and
+ * size, weather-map toggle, frame diagnostics); map frames arrive as the
+ * pure ArgosMapFrame model. The core reads no host preferences.
+ */
+final class TvBroadcastInfoView extends View implements BannerScene {
+ static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6,STORM_FORECAST=7,WEATHER_OBSERVATION=8,POTENTIAL_FORECAST=9;
+ private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+ private final Typeface brand,data;
+ private final int kind,accent,foreground,background;
+ private final RainForecast.Summary rain;
+ private final RainBannerContent rainFacts;
+ private final WeatherForecast.Summary weather;
+ private final BrentQuote brent;
+ private final DollarQuote dollar;private MarketState brentSession,dollarSession;
+ private boolean brentChanged=true,dollarChanged=true,temperatureChanged=true,rainStateChanged;
+ private String weatherTrend="";
+ private boolean brentStateChanged,dollarStateChanged,voiceChanged;
+ private DefesaCivilSp.Notice civilNotice;
+ private boolean civilReplay,civilFromPhone;
+ private android.text.StaticLayout civilMessage;
+ private boolean civilMessageScrolls;
+ // Edge fade for the scrolling civil message, same DST_IN technique as the footer ticker.
+ private final Paint civilFadePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+ private final PorterDuffXfermode civilFadeMask=new PorterDuffXfermode(PorterDuff.Mode.DST_IN);
+ private final LinearGradient civilFadeLeading=new LinearGradient(190f,0f,209f,0f,new int[]{0x00ffffff,0xffffffff},null,Shader.TileMode.CLAMP);
+ private final LinearGradient civilFadeTrailing=new LinearGradient(793f,0f,812f,0f,new int[]{0xffffffff,0x00ffffff},null,Shader.TileMode.CLAMP);
+ private boolean marketPending;private String voiceTitle="",voiceDetail="";
+ private final ArgosMapFrame satellite;
+ private java.util.function.Supplier<ArgosMapFrame> weatherSatellite;
+ private final BroadcastIcons.Icon[] weatherIcons=new BroadcastIcons.Icon[4];
+ private java.util.function.BooleanSupplier weatherMapLoading=()->false;
+ private ArgosMapFrame mapFrameRoot;private long mapFrameStart;
+ void satelliteSource(java.util.function.Supplier<ArgosMapFrame> source){satelliteSource(source,()->false);}
+ void satelliteSource(java.util.function.Supplier<ArgosMapFrame> source,java.util.function.BooleanSupplier loading){weatherSatellite=source;weatherMapLoading=loading;invalidate();}
+ private final String satelliteStatus;
+ private final boolean demo,mapBelow;
+ final int mapSpace;
+   private long marketSecond=Long.MIN_VALUE;private long started,clockMinute=Long.MIN_VALUE;private String clockText="--:--";
+ private float mapReveal=1;
+ private long iconOpeningDelay;
+ private String ticker,tickerDisplay="",tickerSource="";private final String baseTicker;
+ private final Path outline=new Path(),telegramPlane=new Path();
+ private final float[] identityWidths=new float[2],identityTextWidths=new float[2];
+ private boolean running;
+ private final boolean animate;
+ private boolean motionEnabled(){return animate&&effects.animated();}
+ final TvEffectsController effects;
+ private ArgosMapFrame fadingFrame;private long imageReadyAt=-1;
+
+ private final ArgosBannerConfig config;
+ private TvBroadcastInfoView(Context c,int kind,RainForecast.Summary rain,WeatherForecast.Summary weather,
+                             BrentQuote brent,DollarQuote dollar,ArgosMapFrame satellite,
+                             String status,boolean demo,ArgosBannerConfig config){
+  super(c);OfficialArgosLogo.prepare(c);
+  this.config=config==null?ArgosBannerConfig.defaults(c):config;
+  effects=new TvEffectsController(kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:TvEffectsController.EffectsCategory.VOICE,false,demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener());
+  animate=effects.animated();this.kind=kind;this.rain=rain;this.rainFacts=kind==RAIN?new RainBannerContent(rain):null;this.weather=weather;this.brent=brent;this.dollar=dollar;
+  brentSession=brent==null?closedBrentOrUnknown():brent.session;dollarSession=dollar==null?MarketState.unknown():dollar.session;
+  this.satellite=satellite;this.satelliteStatus=status==null?"":status;this.demo=demo;
+  this.mapBelow=this.config.mapBelow();
+  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||(kind==CIVIL_ALERT&&satellite==null)||((kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)&&satellite==null)||(kind==WEATHER||kind==RAIN)&&!this.config.weatherMapEnabled()?0:this.config.mapSpace();
+  brand=OledNewsChrome.titleFont(null);
+  data=OledNewsChrome.regularFont();
+  accent=this.config.accentColor();
+  foreground=OledNewsChrome.INK;
+  background=OledNewsChrome.OLED;
+  outline.addRoundRect(0,24,960,126,new float[]{0,0,0,0,8,8,8,8},Path.Direction.CW);
+  // Match NewsBannerView's alternating site/Telegram footer exactly.
+  p.setTypeface(brand);p.setTextSize(15);
+  identityTextWidths[0]=p.measureText("argosorbis.com.br");
+  identityTextWidths[1]=p.measureText("@argosorbis");
+  identityWidths[0]=(float)Math.ceil(identityTextWidths[0])+12;
+  identityWidths[1]=(float)Math.ceil(identityTextWidths[1])+34;
+  telegramPlane.moveTo(-5.5f,-.5f);telegramPlane.lineTo(5,-4.5f);
+  telegramPlane.lineTo(3,5);telegramPlane.lineTo(-.5f,2);
+  telegramPlane.lineTo(2.5f,-1.5f);telegramPlane.lineTo(-2,1);telegramPlane.close();
+  if(kind==RAIN){ticker=(demo?"SIMULAÇÃO FICTÍCIA · ":"")+rainFacts.accessible;
+  }else if(kind==WEATHER){
+   StringBuilder t=new StringBuilder(demo?"SIMULAÇÃO FICTÍCIA · ":"");
+   t.append("CONDIÇÃO ESTIMADA: ").append(WeatherConditionDisplay.headline(weather,rain));
+   if(weather!=null)t.append(" · MODELO HORÁRIO: ").append(weather.condition).append(" · ").append(weather.temperature)
+      .append(" · ").append(weather.humidity).append(" · ").append(weather.wind).append(" · Rajadas ").append(weather.gustValue);
+   if(rain!=null&&rain.state.equals("evidence"))t.append(" · ").append(rain.title).append(" · ").append(rain.stopText);
+   else if(rain!=null)t.append(" · CHUVA POR MINUTO: ").append(rain.title).append(" · ").append(rain.amountText);
+   t.append(" · ").append(WeatherConditionDisplay.sourceNote(weather,rain));
+   t.append(" · Modelos meteorológicos; não representam observação direta do céu");
+   ticker=t.toString();
+  }else{
+   if(kind==BRENT){
+    String v=brent==null?"indisponível":"US$ "+amount(brent.price);
+    String usd=dollar==null?"indisponível":"R$ "+fxAmount(dollar.price);
+    ticker=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")+"BRENT: "+v+
+      (brent!=null?" · ref. "+BrentQuote.clock(brent.at):"")+"     •     DÓLAR USD/BRL: "+usd+
+      (dollar!=null?" · "+(dollar.percent==null?"Variação indisponível":(dollar.percent>=0?"+":"")+amount(dollar.percent)+"%")+" · ref. "+BrentQuote.clock(dollar.at):"")+
+      "     •     Variação sobre o fechamento anterior · Fonte: Yahoo Finance · dados podem sofrer atraso";
+   }else{
+    ticker=(satellite!=null?(satellite.isStorm()?stormHeadline(satellite)+" · "+satellite.stormPlace+" · "+satellite.stormMovementText+" · ":satellite.isRadar()?"RADAR OBSERVADO · ":"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
+      (satellite.isRadar()?" · "+satellite.radarUnits():" · Infravermelho não mede intensidade da chuva"):"MAPA METEOROLÓGICO · "+this.satelliteStatus);
+   }
+  }
+  if(kind==WEATHER||kind==RAIN){int[] icons=kind==RAIN?new int[]{BroadcastIcons.Icon.RAIN,BroadcastIcons.Icon.DROP,BroadcastIcons.Icon.RAIN,BroadcastIcons.Icon.HOURGLASS}:new int[]{BroadcastIcons.conditionIcon(weather==null?"":weather.conditionKey),BroadcastIcons.Icon.DROP,BroadcastIcons.Icon.WIND,BroadcastIcons.Icon.GUST};for(int i=0;i<4;i++){weatherIcons[i]=new BroadcastIcons.Icon(c,icons[i]);weatherIcons[i].layout(0,0,24,24);}}
+  baseTicker=ticker;
+  if(kind==WEATHER||kind==RAIN)refreshBriefing();
+  setContentDescription((demo?"Teste fictício. ":"")+baseTicker+" · "+ticker);
+  setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+ }
+ // Compatibility factories without explicit config (tests/fixtures):
+ // strip defaults, as ArgosBannerConfig.defaults. Production hosts pass
+ // their config so effects/map placement match the overlay exactly.
+ static TvBroadcastInfoView weather(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo){
+  return weather(c,rain,weather,demo,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo){
+  return rain(c,rain,weather,demo,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView market(Context c,BrentQuote brent,DollarQuote dollar,boolean demo){
+  return market(c,brent,dollar,demo,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView market(Context c,BrentQuote b,DollarQuote d,MarketState bs,MarketState ds,boolean demo){
+  return market(c,b,d,bs,ds,demo,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView marketPending(Context c){return marketPending(c,ArgosBannerConfig.defaults(c));}
+ static TvBroadcastInfoView dailyWeather(Context c,String title,String detail){
+  return dailyWeather(c,title,detail,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView voiceStatus(Context c,String title,String detail){
+  return voiceStatus(c,title,detail,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice){
+  return civilAlert(c,notice,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo){
+  return civilAlert(c,notice,demo,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,boolean replay){
+  return civilAlert(c,notice,demo,replay,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated){
+  return civilPhone(c,notice,simulated,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView civilPhoneReplay(Context c,DefesaCivilSp.Notice notice){
+  return civilPhoneReplay(c,notice,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView satelliteDemo(Context c){return satelliteDemo(c,ArgosBannerConfig.defaults(c));}
+ static TvBroadcastInfoView satellite(Context c,ArgosMapFrame frame,String message){
+  return satellite(c,frame,message,ArgosBannerConfig.defaults(c));
+ }
+ static TvBroadcastInfoView weather(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){
+  return new TvBroadcastInfoView(c,WEATHER,rain,weather,null,null,null,null,demo,config);
+ }
+ static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){return new TvBroadcastInfoView(c,RAIN,rain,weather,null,null,null,null,demo,config);}
+ static TvBroadcastInfoView market(Context c,BrentQuote brent,DollarQuote dollar,boolean demo,ArgosBannerConfig config){
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,BRENT,null,null,brent,dollar,null,null,demo,config);v.refreshMarket();return v;
+ }
+ private static MarketState closedBrentOrUnknown(){MarketState state=MarketState.brentRegular(System.currentTimeMillis());return state.closed()?state:MarketState.unknown();}
+ static TvBroadcastInfoView market(Context c,BrentQuote b,DollarQuote d,MarketState bs,MarketState ds,boolean demo,ArgosBannerConfig config){TvBroadcastInfoView v=market(c,b,d,demo,config);if(bs!=null)v.brentSession=bs;if(ds!=null)v.dollarSession=ds;v.marketSecond=Long.MIN_VALUE;v.refreshMarket();return v;}
+ private String variationText(Double value){return value==null?"Variação indisponível":(value>=0?"+":"")+amount(value)+"%";}
+ private void refreshMarket(){
+  if(kind!=BRENT)return;
+  if(marketPending){
+   ticker="BRENT · CONSULTANDO COTAÇÃO REAL · Verificando fontes do mercado · DÓLAR USD/BRL aguardando resultado · Sem valores fictícios";
+   setContentDescription(ticker);return;
+  }
+  long now=System.currentTimeMillis(),sec=now/1000;if(marketSecond==sec)return;marketSecond=sec;brentSession=brentSession.current(now,true);dollarSession=MarketState.forexRegular(now).closed()?MarketState.forexRegular(now):dollarSession.current(now,false);
+  String marketDetails=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")+"BRENT · NYMEX · "+brentSession.label()+": "+(brent==null?"sem cotação confirmada":"US$ "+amount(brent.price)+" · "+variationText(brent.percent)+" · "+(brentSession.value==MarketState.OPEN?"ref. ":"última conhecida ")+BrentQuote.reference(brent.at))+"     •     DÓLAR USD/BRL · YAHOO · "+dollarSession.label()+": "+(dollar==null?"sem cotação confirmada":"R$ "+fxAmount(dollar.price)+" · "+variationText(dollar.percent)+" · "+(dollarSession.value==MarketState.OPEN?"ref. ":"última conhecida ")+BrentQuote.reference(dollar.at));
+  ticker=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")+"Valores indicativos sujeitos a atraso · Variação sobre o fechamento anterior · "+MarketState.brazilDollarContext(now)+" · "+brentSession.basis+" · "+dollarSession.basis+" · Yahoo Finance";
+  setContentDescription(marketDetails+" · "+ticker);
+ }
+ /** All voice status results reuse the SAME official seismic broadcast geometry. */
+ private android.text.StaticLayout dailyWeatherText;
+ private InfraredPlan.Scope forecastScope;
+ private boolean satelliteLightning;
+ private String severePotential="";
+ void showPotential(String potentialLabel){
+  if(potentialLabel==null||potentialLabel.isEmpty())return;
+  severePotential=potentialLabel;
+  setContentDescription(getContentDescription()+" · "+severePotential);
+ }
+ private Path forecastStateLines;
+ /** Host-supplied state outline for the forecast point (Argos TV
+  *  cartography); null draws only the point circle. */
+ void forecastStateLines(Path lines){forecastStateLines=lines;}
+ static TvBroadcastInfoView dailyWeather(Context c,String title,String detail,ArgosBannerConfig config){
+  return weatherText(voiceStatus(c,title,detail,config),title,detail);
+ }
+ static TvBroadcastInfoView stormForecast(Context c,String title,String detail,
+                                         InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  TvBroadcastInfoView view=new TvBroadcastInfoView(c,STORM_FORECAST,null,null,null,null,radar,null,false,config);
+  view.forecastScope=scope;
+  weatherText(view,title,detail);
+  view.setContentDescription(view.ticker+(radar==null?" · Sem imagem recente no ponto":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
+  return view;
+ }
+ static TvBroadcastInfoView hailForecast(Context c,double lat,double lon,String models,long at,
+                                         InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  return localizedForecast(c,"POSSIBILIDADE DE GRANIZO",lat,lon,models,at,scope,radar,config);
+ }
+ static TvBroadcastInfoView potentialForecast(Context c,double lat,double lon,String models,long at,
+                                              InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  return localizedForecast(c,"POTENCIAL SEVERO",lat,lon,models,at,scope,radar,config);
+ }
+ static TvBroadcastInfoView localizedForecastPublic(Context c,String title,double lat,double lon,
+                                                       String models,long at,boolean radarPresent,
+                                                       ArgosBannerConfig config){
+  // No map frame crosses to the host: radarPresent only keeps the
+  // "Sem radar recente" wording honest, as in the overlay.
+  TvBroadcastInfoView view=localizedForecast(c,title,lat,lon,models,at,null,null,config);
+  if(radarPresent){
+   String detail="Liberdade · São Paulo – SP · ponto do modelo "
+    +String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon)
+    +"\n"+models+" · "+BrDates.time(at);
+   weatherText(view,title+" · Liberdade",detail);
+   view.setContentDescription(view.ticker);
+  }
+  return view;
+ }
+ private static TvBroadcastInfoView localizedForecast(Context c,String title,
+                                                       double lat,double lon,String models,long at,
+                                                       InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  String coordinates=String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon);
+  String detail="Liberdade · São Paulo – SP · ponto do modelo "+coordinates
+   +"\n"+models+" · "+BrDates.time(at)+(radar==null?" · Sem radar recente":"");
+  TvBroadcastInfoView view=new TvBroadcastInfoView(c,POTENTIAL_FORECAST,null,null,null,null,radar,null,false,config);
+  if(radar!=null)view.forecastScope=scope;
+  weatherText(view,title+" · Liberdade",detail);
+  view.setContentDescription(view.ticker+(radar==null?" · Sem radar recente na área":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
+  return view;
+ }
+ static TvBroadcastInfoView weatherObservation(Context c,boolean lightning,String title,String stateUf,
+                                            String station,long start,long end,int count,
+                                            InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
+  TvBroadcastInfoView view=new TvBroadcastInfoView(c,WEATHER_OBSERVATION,null,null,null,null,radar,null,false,config);
+  view.forecastScope=scope;
+  view.satelliteLightning=lightning;
+  String headline=title+" · "+stateUf;
+  String detail=view.satelliteLightning
+   ?"Liberdade · São Paulo – SP · "+BrDates.time(start)+" a "+BrDates.time(end)
+    +"\n"+count+(count==1?" detecção":" detecções")+" na área · NOAA GOES-19"
+   :"Liberdade · São Paulo – SP · "+station+" · "+BrDates.time(end)+"\nBoletim de observação METAR";
+  weatherText(view,headline,detail);
+  view.ticker=headline+" · "+detail.replace('\n',' ');
+  view.setContentDescription(view.ticker);
+  return view;
+ }
+ private static TvBroadcastInfoView weatherText(TvBroadcastInfoView view,String title,String detail){
+  view.voiceTitle=title;
+  android.text.TextPaint text=new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+  text.setColor(0xffbdcfdd);text.setTypeface(view.data);text.setTextSize(15);
+  view.dailyWeatherText=android.text.StaticLayout.Builder.obtain(detail,0,detail.length(),text,650)
+   .setIncludePad(false).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+  view.ticker=title+" · "+detail+" · Previsão Open-Meteo";
+  view.setContentDescription(view.ticker);
+  return view;
+ }
+ static TvBroadcastInfoView voiceStatus(Context c,String title,String detail,ArgosBannerConfig config){
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,VOICE_STATUS,null,null,null,null,null,null,false,config);
+  v.voiceTitle=title==null?"CONSULTA POR VOZ":title;
+  v.voiceDetail=detail==null?"":detail;
+  v.ticker="ARGOS ORBIS · CONSULTA POR VOZ · "+v.voiceTitle+" · "+v.voiceDetail;
+  v.setContentDescription(v.ticker);return v;
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,ArgosBannerConfig config){return civilAlert(c,notice,false,config);}
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,ArgosBannerConfig config){
+  return civilAlert(c,notice,demo,false,config);
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,boolean replay,ArgosBannerConfig config){
+  return civilAlert(c,notice,demo,replay,null,config);
+ }
+ static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,boolean replay,ArgosMapFrame radar,ArgosBannerConfig config){
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,CIVIL_ALERT,null,null,null,null,radar,null,demo,config);
+  v.civilNotice=notice;v.civilReplay=replay;
+  android.text.TextPaint paint=new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+  paint.setColor(v.foreground);paint.setTypeface(v.data);paint.setTextSize(15);
+  v.civilMessage=android.text.StaticLayout.Builder.obtain(notice.message,0,notice.message.length(),paint,622)
+   .setIncludePad(false).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+  // A message that needs a third line would lose its tail to the ellipsis —
+  // often the emergency phone number — so it scrolls instead (see drawCivilAlert).
+  v.civilMessageScrolls=android.text.StaticLayout.Builder.obtain(notice.message,0,notice.message.length(),paint,622)
+   .setIncludePad(false).build().getLineCount()>2;
+  v.ticker=CivilSourceContext.describe(notice,System.currentTimeMillis(),false,replay,demo)+" · "+(notice.area.isEmpty()?"São Paulo, capital":notice.area)+" · "+notice.message;
+  v.setContentDescription(notice.level()+" · "+v.ticker);
+  return v;
+ }
+ boolean civilIsExtreme(){return kind==CIVIL_ALERT&&civilNotice!=null&&"Extreme".equals(civilNotice.severity);}
+ boolean civilIsReplay(){return kind==CIVIL_ALERT&&civilReplay;}
+ boolean civilIsSimulation(){return kind==CIVIL_ALERT&&demo;}
+ /** Opt-in phone relay is NOT official CAP verification. Even live captures are labelled. */
+ static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated,ArgosBannerConfig config){
+  return civilPhone(c,notice,simulated,"Celular sem identificação",config);
+ }
+ static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated,String sender,ArgosBannerConfig config){
+  TvBroadcastInfoView v=civilAlert(c,notice,simulated,false,config);
+  v.civilFromPhone=true;
+  v.ticker=CivilSourceContext.describe(notice,System.currentTimeMillis(),true,false,simulated)+" · "+notice.message;
+  v.setContentDescription(notice.level()+" · "+v.ticker);
+  return v;
+ }
+ /** Replay retains the phone origin and never impersonates an official CAP record. */
+ static TvBroadcastInfoView civilPhoneReplay(Context c,DefesaCivilSp.Notice notice,ArgosBannerConfig config){
+  TvBroadcastInfoView v=civilPhone(c,notice,false,config);
+  v.civilReplay=true;
+  v.ticker=CivilSourceContext.describe(notice,System.currentTimeMillis(),true,true,false)+" · "+notice.message;
+  v.setContentDescription(notice.level()+" · "+v.ticker);
+  return v;
+ }
+ /** The voice request immediately enters the hourly Brent/Dollar banner. */
+ static TvBroadcastInfoView marketPending(Context c,ArgosBannerConfig config){
+  TvBroadcastInfoView v=market(c,null,null,MarketState.unknown(),MarketState.unknown(),false,config);
+  v.marketPending=true;v.marketSecond=Long.MIN_VALUE;v.refreshMarket();
+  return v;
+ }
+ static TvBroadcastInfoView satelliteDemo(Context c,ArgosBannerConfig config){return new TvBroadcastInfoView(c,SATELLITE,null,null,null,null,null,"SIMULAÇÃO · sem imagem real carregada",true,config);}
+ static TvBroadcastInfoView satellite(Context c,ArgosMapFrame frame,String message,ArgosBannerConfig config){
+  return new TvBroadcastInfoView(c,SATELLITE,null,null,null,null,frame,message,false,config);
+ }
+ void comparePrevious(TvBroadcastInfoView previous){
+  if(previous.kind!=kind||previous.demo!=demo)return;
+  if(kind==BRENT){
+   brentChanged=brent!=null&&(previous.brent==null||Double.compare(brent.price,previous.brent.price)!=0);
+   dollarChanged=dollar!=null&&(previous.dollar==null||Double.compare(dollar.price,previous.dollar.price)!=0);
+   brentStateChanged=previous.marketPending!=marketPending||brentSession.value!=previous.brentSession.value;
+   dollarStateChanged=previous.marketPending!=marketPending||dollarSession.value!=previous.dollarSession.value;
+  }else if(kind==WEATHER){
+   temperatureChanged=weather!=null&&(previous.weather==null||!weather.temperatureValue.equals(previous.weather.temperatureValue));
+   weatherTrend=WeatherTicker.trend(previous.weather,weather);
+   if(!weatherTrend.isEmpty())refreshBriefing();
+  }else if(kind==RAIN){
+   rainStateChanged=rain!=null&&(previous.rain==null||!rain.state.equals(previous.rain.state));
+  }else if(kind==VOICE_STATUS){
+   voiceChanged=!voiceTitle.equals(previous.voiceTitle)||!voiceDetail.equals(previous.voiceDetail);
+  }
+  // Reuse the active strip position for incoming readings and voice results.
+  effects.disableOpening();
+ }
+ @Override public void iconOpeningDelay(long delay){iconOpeningDelay=delay;}
+ @Override public int mapSpace(){return mapSpace;}
+ @Override public String openingHeadline(){return bannerHeadline();}
+ @Override public String openingStatus(){return bannerStatus();}
+ void startPresentation(long when,boolean animated){started=when;effects.start(when);invalidate();}
+ @Override public void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
+ void refreshBriefing(){
+  if(kind==RAIN){
+   String ai=demo?"":WeatherBriefingClient.text(getContext(),"rain",weather,rain);
+   String analysis=ai.isEmpty()?"":WeatherTicker.composeRain(ai);
+   ticker="LIBERDADE / SP";
+   if(weather!=null&&weather.expiresAt>System.currentTimeMillis()&&!weather.temperatureValue.equals("—"))ticker+=" · "+weather.temperatureValue+" · sensação "+weather.feelsValue;
+   if(!weatherTrend.isEmpty())ticker+=" · "+weatherTrend;
+   ticker+=" · "+WeatherTicker.sourceContext(weather,rain,System.currentTimeMillis());
+   if(!analysis.isEmpty()&&!analysis.startsWith("Sem análise complementar"))ticker+="     •     IA · "+analysis;
+   ticker+="     •     Previsão por minuto · sujeita a mudanças · efeitos visuais, quando ativos, são ilustrativos";
+   setContentDescription(baseTicker+" · "+ticker);invalidate();return;
+  }
+  if(kind!=WEATHER)return;
+  String outlook=WeatherBriefingClient.outlookText(getContext(),rain);
+  String ai=WeatherBriefingClient.text(getContext(),"hourly",weather,rain);
+  ticker="ANÁLISE · "+WeatherTicker.compose(ai,outlook)+" · "+(weatherTrend.isEmpty()?"Tendência: aguardando nova atualização horária":weatherTrend)+" · "+WeatherTicker.sourceContext(weather,rain,System.currentTimeMillis());
+  setContentDescription(baseTicker+" · "+ticker);invalidate();
+ }
+ private static String amount(double n){return String.format(Locale.forLanguageTag("pt-BR"),"%.2f",n);}
+ private void fill(Canvas c,float x,float y,float w,float h,int color){p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRect(x,y,x+w,y+h,p);}
+ private void rounded(Canvas c,float x,float y,float w,float h,int color,float radius){
+  p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRoundRect(x,y,x+w,y+h,radius,radius,p);
+ }
+ private void label(Canvas c,String raw,float x,float y,float size,int color,Typeface font,float max){
+  String s=raw==null?"":raw;p.setTypeface(font);p.setTextSize(size);
+  if(p.measureText(s)>max){while(!s.isEmpty()&&p.measureText(s+"…")>max)s=s.substring(0,s.offsetByCodePoints(s.length(),-1));s+="…";}
+  p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(s,x,y,p);
+ }
+   // Scale text before considering an ellipsis; the distance to the TV makes
+ // clipped words (e.g. INDISPONÍ...) materially harder to understand.
+ private void fitted(Canvas c,String value,float x,float y,float size,float minimum,int color,Typeface font,float width){
+  String raw=value==null?"":value;p.setTypeface(font);p.setTextScaleX(1f);p.setTextSize(size);
+  while(size>minimum&&p.measureText(raw)>width){size-=.5f;p.setTextSize(size);}
+  label(c,raw,x,y,size,color,font,width);
+ }
+ // Align category names and the large value on one optical center. Font sizes
+ // can differ while their painted bounding boxes keep the same vertical center.
+ private void primary(Canvas c,String text,float x,float size,int tint,float maxWidth){
+  String value=text==null?"":text;
+  float chosen=size;
+  p.setTypeface(brand);p.setTextSize(chosen);
+  while(chosen>16f&&p.measureText(value)>maxWidth){chosen-=.5f;p.setTextSize(chosen);}
+  float baseline=BroadcastVisuals.centeredBodyBaseline(p,brand,chosen);
+  label(c,value,x,baseline,chosen,tint,brand,maxWidth);
+ }
+ private void eventCategory(Canvas c,String title,String caption){
+  BroadcastVisuals.eventCategory(c,p,brand,title,caption,0xffff6d7f);
+ }
+ private void drawOfficialMarketLogo(Canvas c,long elapsed){
+  // Kept for existing render tests; it delegates to the shared logo.
+  drawRadar(c,elapsed);
+ }
+ private void drawRadar(Canvas c,long elapsed){
+  BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled());
+ }
+ private float identityLeft(long elapsed){
+  int current=BannerTimeline.page(elapsed,2),within=(int)(elapsed%BannerTimeline.PAGE_MS);
+  float width=identityWidths[current];
+  if(motionEnabled()&&elapsed>=BannerTimeline.PAGE_MS&&within<BannerTimeline.FADE_MS)
+   width=Math.max(identityWidths[0],identityWidths[1]);
+  return OledNewsChrome.BRAND_PLATE_LEFT;
+ }
+ private String satelliteMotionTicker(ArgosMapFrame frame){
+  if(frame==null)return "";
+  if(frame.isStorm())return " · "+frame.stormPlace+" · "+stormMovement(frame)+" · "+stormTime(frame)+" · Pico "+Math.round(frame.stormPeakDbz)+" dBZ · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · Deslocamento entre quadros; não é previsão ou alerta oficial";
+  if(frame.isRadar())return " · RADAR OBSERVADO · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+frame.radarUnits()+" · cinza: sem dado confirmado";
+  String motion=frame.motionText==null
+    ?"MOVIMENTO DAS NUVENS: SEM ESTIMATIVA CONFIÁVEL"
+    :frame.motionText+" · COMPARAÇÃO "+
+      Math.max(1,(frame.motionNewerAt-frame.motionOlderAt)/60000)+" MIN";
+  return " · "+motion+" · DESLOCAMENTO VISUAL DAS NUVENS; NÃO É PREVISÃO DE CHUVA · "+
+    frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis());
+ }
+ static void drawClockPlate(Canvas c,Paint p,String clock){OledNewsChrome.clockPlate(c,p,clock);}
+ private void drawIdentity(Canvas c,long elapsed,ArgosMapFrame frame){
+  // Same one-at-a-time site/Telegram fade used by seismic and daily summary banners.
+  long now=System.currentTimeMillis(),minute=now/60000;
+  if(minute!=clockMinute){clockMinute=minute;clockText=NewsBannerView.formatClock(now);}
+  drawClockPlate(c,p,clockText);
+  OledNewsChrome.brandFooter(c,p,elapsed,motionEnabled());
+  float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
+  c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
+  int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
+  String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?stormHeadline(frame):frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
+  if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
+  if(!severePotential.isEmpty())visibleTicker=severePotential+" · "+visibleTicker;
+  if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
+  String display=tickerDisplay;
+  Typeface tickerFace=OledNewsChrome.tickerFont();
+  p.setTypeface(tickerFace);p.setTextSize(14);float length=p.measureText(display)+104;
+  // Let viewers read the beginning of emergency notices before the ticker starts moving.
+  // Other event tickers keep their established cadence.
+  long tickerTime=kind==CIVIL_ALERT?Math.max(0L,elapsed-3500L):elapsed;
+  float tickerSpeed=(kind==SATELLITE||frame!=null&&(kind==WEATHER||kind==RAIN))?65f:BroadcastVisuals.TICKER_PX_PER_SECOND;
+  float offset=BroadcastVisuals.tickerOffset(tickerTime,length,motionEnabled(),tickerSpeed);
+  label(c,display,tickerLeft-offset,118.5f,14,Color.WHITE,tickerFace,Float.MAX_VALUE);
+  label(c,display,tickerLeft-offset+length,118.5f,14,Color.WHITE,tickerFace,Float.MAX_VALUE);
+  OledNewsChrome.fadeTickerEdges(c,tickerLeft,tickerRight);
+  c.restoreToCount(tickerLayer);c.restore();
+ }
+ String bannerHeadline(){
+  if(kind==CIVIL_ALERT)return civilNotice.level().toUpperCase(java.util.Locale.ROOT);
+  if(dailyWeatherText!=null)return "BOLETIM DO TEMPO";
+  if(kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)return voiceTitle;
+  return BannerOpening.title(effects.category);
+ }
+ String bannerStatus(){return demo?"TESTE FICTÍCIO":civilReplay?"REPLAY":civilFromPhone?"CELULAR":"AO VIVO";}
+ private void drawHeader(Canvas c,long elapsed,ArgosMapFrame frame){
+  OledNewsChrome.base(c,p);
+  OledNewsChrome.tab(c,p,bannerHeadline(),true);
+  OledNewsChrome.tab(c,p,bannerStatus(),false);
+  // Retain every event-specific native metric, status, timestamp and dynamic value.
+  c.save();c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP);
+  int alpha=effects.opacity(elapsed);
+  int effectLayer=alpha==255?c.save():c.saveLayerAlpha(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP,alpha);
+  effects.behindContent(c,elapsed);
+  if(kind==RAIN)drawRain(c,elapsed);
+  else if(kind==WEATHER)drawWeather(c,elapsed);
+  else if(kind==BRENT)drawBrent(c,elapsed);
+  else if(kind==VOICE_STATUS||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)drawVoiceStatus(c,elapsed);
+  else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed);
+  else drawSatelliteNews(c,frame);
+  c.restoreToCount(effectLayer);effects.draw(c,elapsed,TvEffectsController.wet(rain),TvEffectsController.storm(rain,weather));
+  // Shared source / content / logo divisions in every information banner.
+  BroadcastVisuals.newsroomDividers(c,p,kind==CIVIL_ALERT
+    ?BroadcastVisuals.CIVIL_SOURCE_DIVIDER_X:BroadcastVisuals.SOURCE_DIVIDER_X);
+  // Brent and USD/BRL have two distinct market columns within the content.
+  if(kind==BRENT)BroadcastVisuals.sectionDivider(c,p,BroadcastVisuals.MARKET_DIVIDER_X);
+  c.restore();
+  drawRadar(c,elapsed); // One official eye in every informational strip.
+  drawIdentity(c,elapsed,frame);
+ }
+ private void icon(Canvas c,int index,float x,float y,float size){c.save();c.translate(x,y);c.scale(size/24,size/24);weatherIcons[index].draw(c);c.restore();}
+ private void categoryIcon(Canvas c,int index,float x,float y,float size,long elapsed){
+  long visibleElapsed=elapsed-iconOpeningDelay;
+  long duration=effects.full()?900:500;
+  if(!motionEnabled()||visibleElapsed<0||visibleElapsed>=duration){
+   icon(c,index,x,y,size);return;
+  }
+  float progress=TvEffectsController.phase(visibleElapsed,duration);
+  float lift=(float)Math.sin(Math.PI*progress);
+  float scale=1f+(effects.full()?.16f:.09f)*lift;
+  c.save();c.translate(x+size/2f,y+size/2f-5f*lift);
+  c.scale(scale,scale);
+  icon(c,index,-size/2f,-size/2f,size);c.restore();
+ }
+ private void metric(Canvas c,int index,String value,String caption,float x,long elapsed){
+  // Every value/icon shares the same center as TEMPO, CHUVA and BRENT.
+  icon(c,index,x,51,20);
+  primary(c,value,x+27,19,effects.valueInk(foreground,0xff92e4ff,elapsed),Math.min(95,BroadcastVisuals.CONTENT_RIGHT_LIMIT-x-31));
+  fitted(c,caption,x,86,13,10,0xffd8e4ee,brand,Math.min(112,BroadcastVisuals.CONTENT_RIGHT_LIMIT-x-4));
+ }
+ private void drawRain(Canvas c,long elapsed){
+  RainBannerContent facts=rainFacts;
+  eventCategory(c,facts.topic,"LIBERDADE · SP");
+  categoryIcon(c,0,127,41,28,elapsed);label(c,facts.headline,165,60,23,rain==null||!rainStateChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),brand,235);
+  label(c,facts.end,127,86,16,0xffb8d2df,brand,275);
+  metric(c,1,facts.amount,"PRÓXIMOS 60 MIN",430,elapsed);
+  metric(c,2,facts.rate,"INTENSIDADE ESTIMADA",558,elapsed);
+  metric(c,3,facts.duration,facts.durationLabel.contains("JANELA")?"JANELA ESTIMADA":rain!=null&&rain.state.equals("now")?"DURAÇÃO RESTANTE":"DURAÇÃO PREVISTA",704,elapsed);
+ }
+ private void drawWeather(Canvas c,long elapsed){
+  eventCategory(c,"TEMPO","LIBERDADE · SP");
+  primary(c,weather==null?"—":weather.temperatureValue,124,39,weather==null||!temperatureChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),112);
+  categoryIcon(c,0,251,42,30,elapsed);
+  // Do not present an hourly MODEL rain code as rain observed right now.
+  String sky=WeatherConditionDisplay.headline(weather,rain);
+  label(c,sky,290,58,sky.length()>19?18:21,foreground,brand,190);
+  String detail=WeatherConditionDisplay.detail(weather,rain);
+  p.setTypeface(brand);float detailSize=16;p.setTextSize(detailSize);
+  while(detailSize>11&&p.measureText(detail)>190){detailSize-=.5f;p.setTextSize(detailSize);}
+  label(c,detail,290,84,detailSize,0xffb8d2df,brand,190);
+  metric(c,1,weather==null?"—":weather.humidityValue,"UMIDADE",492,elapsed);
+  metric(c,2,weather==null?"—":weather.windValue,weather==null?"VENTO · N/D":"VENTO · "+weather.windDirection,603,elapsed);
+  metric(c,3,weather==null?"—":weather.gustValue,"RAJADAS",712,elapsed);
+ }
+ static String fxAmount(double price){return String.format(Locale.forLanguageTag("pt-BR"),"%.4f",price);}
+ static String brazilFxHint(long now){
+  return "YAHOO · USD/BRL · CÂMBIO";
+ }
+ private int sessionColor(MarketState s){return s.value==MarketState.OPEN?0xff75edb2:s.value==MarketState.CLOSED?0xffff7687:s.value==MarketState.PAUSED?0xffffd17d:0xffb8d2df;}
+ // Compact labels fit next to each market name without truncating PAUSADO.
+ // Full market state remains available in ticker/accessibility information.
+ static String marketHeaderStatus(MarketState session){
+  if(session==null)return "N/D";
+  switch(session.value){
+   case MarketState.OPEN:return "ABERTO";
+   case MarketState.CLOSED:return "FECHADO";
+   case MarketState.PAUSED:return "PAUSADO";
+   default:return "N/D";
+  }
+ }
+
+ // A dedicated, centered source plate for Civil Defense, instead of the tiny
+ // seismic magnitude column. This affects official CAP, replay and phone notices alike.
+ private void civilCentered(Canvas c,String text,float centerX,float centerY,float size,float min,
+                            float width,Typeface face,int color){
+  p.setShader(null);p.setStyle(Paint.Style.FILL);p.setTypeface(face);
+  p.setTextScaleX(1f);p.setTextSize(size);
+  while(size>min&&p.measureText(text)>width){size-=.5f;p.setTextSize(size);}
+  Paint.FontMetrics metrics=p.getFontMetrics();
+  float baseline=centerY-(metrics.ascent+metrics.descent)/2f;
+  p.setColor(color);
+  c.drawText(text,centerX-p.measureText(text)/2f,baseline,p);
+ }
+ private String civilLocation(){
+  String area=civilNotice.area.trim();
+  String capPrefix="Sedes na área CAP: ";
+  if(area.startsWith(capPrefix))area=area.substring(capPrefix.length()).trim();
+  if(!area.isEmpty())return area.replaceAll("\\s*/\\s*", " – ");
+  if(!civilFromPhone)return "São Paulo – SP";
+  return "Localidade não informada";
+ }
+ private void drawCivilAlert(Canvas c,long elapsed){
+  String caption=civilReplay?(civilFromPhone?"REPLAY • CELULAR":"REGISTRO HISTÓRICO"):
+   demo?(civilFromPhone?"TESTE • CELULAR":"TESTE • TV"):
+   civilFromPhone?"CELULAR • NÃO É CAP":civilNotice.area.isEmpty()?"SÃO PAULO • CAPITAL":"CAP • OFICIAL";
+  // Plate x=20..171: source and subtitle share the same optical center.
+  civilCentered(c,"DEFESA CIVIL",97f,54.7f,19.5f,16f,144f,brand,Color.WHITE);
+  fill(c,28f,65.9f,138f,1.2f,0xffc52943);
+  civilCentered(c,caption,97f,77.1f,11.5f,9.5f,144f,data,0xffdae2e8);
+  // The shared renderer paints the exact same Civil Defense source rule.
+  // Location and two-line message use the wider newsroom column, leaving a safe
+  // separation from the official animated eye at the far right.
+  fitted(c,civilLocation(),190f,52f,25f,16f,0xffffb49c,brand,622f);
+  if(civilMessageScrolls&&motionEnabled())drawCivilMessageScroll(c,elapsed);
+  else{c.save();c.translate(190f,56f);civilMessage.draw(c);c.restore();}
+ }
+ // One clean scrolling line for messages that do not fit in two lines.
+ // Same speed and start delay as the footer ticker; without motion the
+ // two-line static text above stays, exactly as before.
+ private void drawCivilMessageScroll(Canvas c,long elapsed){
+  String message=civilNotice.message;
+  p.setTypeface(data);p.setTextScaleX(1f);p.setTextSize(15);
+  float length=p.measureText(message)+104;
+  float offset=BroadcastVisuals.tickerOffset(Math.max(0L,elapsed-3500L),length,motionEnabled(),BroadcastVisuals.TICKER_PX_PER_SECOND);
+  c.save();c.clipRect(190f,56f,812f,94f);
+  int layer=c.saveLayer(190f,56f,812f,94f,null);
+  // Single line centered in the 56..94 message band (15px line height 18, baseline 80).
+  label(c,message,190f-offset,80f,15,foreground,data,Float.MAX_VALUE);
+  label(c,message,190f-offset+length,80f,15,foreground,data,Float.MAX_VALUE);
+  // Fade the edges so the line never hard-cuts a glyph, like the footer ticker.
+  civilFadePaint.setStyle(Paint.Style.FILL);civilFadePaint.setXfermode(civilFadeMask);
+  civilFadePaint.setShader(civilFadeLeading);c.drawRect(190f,56f,209f,94f,civilFadePaint);
+  civilFadePaint.setShader(civilFadeTrailing);c.drawRect(793f,56f,812f,94f,civilFadePaint);
+  civilFadePaint.setShader(null);civilFadePaint.setXfermode(null);
+  c.restoreToCount(layer);c.restore();
+ }
+ private void drawVoiceStatus(Canvas c,long elapsed){
+  if(kind==WEATHER_OBSERVATION)eventCategory(c,"OBSERVADO",satelliteLightning?"GOES-19":"METAR");
+  else eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
+  if(dailyWeatherText!=null){
+   label(c,voiceTitle,170,52,23,foreground,brand,650);
+   c.save();c.translate(170,56);dailyWeatherText.draw(c);c.restore();
+   if(!severePotential.isEmpty())label(c,severePotential,170,95,12,0xffffd778,data,650);
+   return;
+  }
+  primary(c,voiceTitle,170,27,voiceChanged?effects.valueInk(foreground,0xff92e4ff,elapsed):foreground,680);
+  label(c,voiceDetail,170,88,16,0xffbdcfdd,data,680);
+ }
+ // Dedicated, balanced Brent and USD/BRL panels sharing the full OLED band.
+ // Always keep state and variation inside their own columns.
+ static final float MARKET_BRENT_PRICE_X=130f, MARKET_BRENT_STATUS_X=338f;
+ static final float MARKET_DIVIDER_X=485f, MARKET_DOLLAR_X=502f, MARKET_DOLLAR_STATUS_X=711f;
+ private void drawBrent(Canvas c,long elapsed){
+  refreshMarket();
+  final int ink=Color.WHITE, muted=0xffc5d6df;
+  fitted(c,"BRENT",20,71,25,19,0xffff7687,brand,100);
+  fitted(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48,18,15,ink,brand,199);
+  // Red Brent / USD divider is drawn by the shared newsroom template.
+  fitted(c,brent==null?"US$ —":"US$ "+amount(brent.price),MARKET_BRENT_PRICE_X,73,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
+  fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(brentSession),MARKET_BRENT_STATUS_X,48,16,12,demo?muted:brentStateChanged?effects.valueInk(sessionColor(brentSession),Color.WHITE,elapsed):sessionColor(brentSession),brand,135);
+  String oil=brent==null||brent.percent==null?"VAR. —":(brent.percent>=0?"▲ +":"▼ ")+amount(brent.percent)+"%";
+  fitted(c,oil,MARKET_BRENT_STATUS_X,73,25,16,brent==null||brent.percent==null?muted:brent.percent>=0?0xff75edb2:0xffff7687,brand,135);
+  fitted(c,marketReference("NYMEX",brentSession,brent==null?null:brent.at),MARKET_BRENT_PRICE_X,90,14,12,muted,data,340);
+  fitted(c,dollar==null?"R$ —":"R$ "+fxAmount(dollar.price),MARKET_DOLLAR_X,73,32,19,dollar==null||!dollarChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
+  fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(dollarSession),MARKET_DOLLAR_STATUS_X,48,16,12,demo?muted:dollarStateChanged?effects.valueInk(sessionColor(dollarSession),Color.WHITE,elapsed):sessionColor(dollarSession),brand,113);
+  Double change=dollar==null?null:dollar.percent;
+  String fx=change==null?"VAR. —":(change>=0?"▲ +":"▼ ")+amount(change)+"%";
+  fitted(c,fx,MARKET_DOLLAR_STATUS_X,73,25,16,change==null?muted:change>=0?0xff75edb2:0xffff7687,brand,113);
+  fitted(c,marketReference("YAHOO",dollarSession,dollar==null?null:dollar.at),MARKET_DOLLAR_X,90,14,12,muted,data,322);
+ }
+ private String marketReference(String source,MarketState session,Long at){
+  if(at==null)return marketPending?"AGUARDANDO FONTE":"SEM COTAÇÃO CONFIRMADA";
+  String reference=session.value==MarketState.OPEN?"REF. ":"ÚLTIMA COTAÇÃO ";
+  return reference+BrentQuote.reference(at)+" · "+source;
+ }
+ private boolean mapLoading(){return weatherMapLoading.getAsBoolean()||kind==SATELLITE&&satelliteStatus.startsWith("Consultando");}
+ private static String stormMovement(ArgosMapFrame frame){
+  return frame.stormMovementText;
+ }
+ private static String stormHeadline(ArgosMapFrame frame){
+  return frame.stormPeakDbz>=50?"NÚCLEO INTENSO OBSERVADO":"NÚCLEO DE CHUVA OBSERVADO";
+ }
+ static String stormTime(ArgosMapFrame frame){
+  java.time.format.DateTimeFormatter time=java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+   .withZone(java.time.ZoneId.of("America/Sao_Paulo"));
+  return time.format(java.time.Instant.ofEpochMilli(frame.stormPreviousAt))+" → "+
+   time.format(java.time.Instant.ofEpochMilli(frame.at))+" BRT";
+ }
+ private void drawSatelliteNews(Canvas c,ArgosMapFrame frame){
+  if(frame!=null&&frame.isStorm()){
+   eventCategory(c,"OBSERVADO",frame.radarSource());
+   fitted(c,stormHeadline(frame)+" · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),
+    170f,52f,24f,18f,foreground,brand,650f);
+   String evidence="Pico "+Math.round(frame.stormPeakDbz)+" dBZ · "+stormMovement(frame);
+   if(frame.hasHailSignal())evidence+=" · Granizo possível";
+
+   label(c,evidence,170,74,15,0xffb8d2df,data,650);
+   if(severePotential.isEmpty())label(c,stormTime(frame),170,91,13,0xffb8d2df,data,650);
+   else label(c,severePotential,170,91,13,0xffffd778,data,650);
+   return;
+  }
+  if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());primary(c,"RADAR OBSERVADO · "+frame.scope.name,142,28,foreground,705);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
+  eventCategory(c,"SATÉLITE","GOES-EAST");
+  primary(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,28,foreground,705);
+  label(c,frame==null?(satellite==null?satelliteStatus:"Imagem indisponível"):InfraredPlan.timing(frame.at,System.currentTimeMillis())+
+    " · IMAGEM INFRAVERMELHA · NÃO É RADAR DE CHUVA",142,88,16,0xffb8d2df,data,705);
+ }
+ static int weatherInsetDp(Context c){return BannerMapPlacement.insetDp(c);}
+ static float portraitWidth(float physicalHeight,float xScale){return BannerMapPlacement.portraitWidth(physicalHeight,xScale);}
+ private ArgosMapFrame currentFrame(){
+  ArgosMapFrame frame=kind==WEATHER||kind==RAIN
+      ?(weatherSatellite==null?null:weatherSatellite.get()):satellite;
+  long now=android.os.SystemClock.uptimeMillis();
+  if(mapFrameRoot!=frame){if(mapFrameRoot==null||frame==null)mapFrameStart=now;mapFrameRoot=frame;}
+  return ArgosMapFrame.displayFrame(frame,Math.max(0,now-mapFrameStart),System.currentTimeMillis());
+ }
+ private void drawMap(Canvas c,ArgosMapFrame displayed,long now){
+  if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST))return;
+  if((kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST)&&displayed==null)return;
+  float sx=getWidth()/960f,sy=getHeight()/(126f+mapSpace);if(sx<=0||sy<=0)return;
+  int placement=BannerMapPlacement.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full());
+  int save=mapReveal<1?c.saveLayerAlpha(0,0,200,250,Math.round(255*mapReveal)):c.save();
+  rounded(c,0,0,200,250,Color.BLACK,5);
+  boolean radar=displayed!=null&&displayed.isRadar();
+  if(fadingFrame!=displayed){fadingFrame=displayed;imageReadyAt=now;}
+  if(displayed!=null&&displayed.image!=null&&!displayed.image.isRecycled()){
+   p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setShader(null);p.setFilterBitmap(true);p.setAlpha(effects.imageOpacity(now-imageReadyAt));
+   float ratio=Math.min(196f/displayed.image.getWidth(),180f/displayed.image.getHeight());float w=displayed.image.getWidth()*ratio,h=displayed.image.getHeight()*ratio;
+   c.drawBitmap(displayed.image,null,new RectF((200-w)/2,24+(180-h)/2,(200+w)/2,24+(180+h)/2),p);p.setAlpha(255);
+  }
+  if(forecastScope!=null)drawForecastPoint(c,displayed);
+  fill(c,0,0,200,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,200,1,OledNewsChrome.RED_DARK);
+  label(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
+  fill(c,0,204,200,46,Color.BLACK);
+  if(radar&&displayed.isStorm()){
+   label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,217,10,Color.WHITE,data,184);
+   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL · CINZA: SEM DADOS":"CINZA: SEM DADOS DE RADAR",8,232,8,0xffd3d7da,data,184);
+  }else if(forecastScope!=null){
+   label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
+   label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
+  }else if(radar&&kind==CIVIL_ALERT){
+   if(displayed.isRainViewer()){
+    label(c,"CAPPI SEM IMAGEM NA ÁREA",8,217,8,Color.WHITE,data,184);
+    label(c,"RADAR REGIONAL · RainViewer",8,232,9,0xffd3d7da,data,184);
+   }else{
+    label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL · CINZA: SEM DADO":"REFLETIVIDADE · dBZ",8,217,8,Color.WHITE,data,184);
+    label(c,"INPE · CAPPI 3 km · grade de 1 km",8,232,9,0xffd3d7da,data,184);
+   }
+  }else if(radar&&displayed.isRainViewer()){
+   label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
+   label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
+  }else if(radar){
+   for(int i=0;i<RadarIntensity.count();i++){float x=9+i*26;fill(c,x,206,25,5,RadarIntensity.color(i)|0xff000000);label(c,RadarIntensity.label(i).split("–")[0],x,220,9,Color.WHITE,data,25);}
+   label(c,kind==WEATHER?"INPE · cinza: sem valor válido":"INPE/DECEA · dBZ · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
+  }else if(displayed!=null){
+   if(displayed.legend!=null&&!displayed.legend.isRecycled()){
+    p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setAlpha(255);p.setFilterBitmap(true);
+    float r=Math.min(142f/displayed.legend.getWidth(),20f/displayed.legend.getHeight());float w=displayed.legend.getWidth()*r,h=displayed.legend.getHeight()*r;
+    c.drawBitmap(displayed.legend,null,new RectF(49,205,49+w,205+h),p);
+   }
+   label(c,"IR · °C",8,218,9,Color.WHITE,data,40);
+   label(c,displayed.source==ArgosMapFrame.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,232,10,0xffd3d7da,data,184);
+  }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"CAPPI recente indisponível":"Dados indisponíveis",8,232,11,Color.WHITE,data,184);
+  if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,245,10,0xffd3d7da,brand,184);
+  p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,200,250,5,5,p);p.setStyle(Paint.Style.FILL);
+  c.restoreToCount(save);c.restoreToCount(placement);
+ }
+ private void drawForecastPoint(Canvas c,ArgosMapFrame displayed){
+  InfraredPlan.Scope scope=forecastScope;
+  float ratio=Math.min(196f/InfraredPlan.WIDTH,180f/scope.height);
+  float left=(200-InfraredPlan.WIDTH*ratio)/2,top=24+(180-scope.height*ratio)/2;
+  float y=top+scope.y((scope.south+scope.north)/2)*ratio;
+  if(displayed==null){
+   if(forecastStateLines==null)forecastStateLines=new Path();
+   c.save();c.clipRect(left,top,left+InfraredPlan.WIDTH*ratio,top+scope.height*ratio);
+   c.translate(left,top);c.scale(ratio,ratio);
+   p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setColor(0xffa6b8c3);
+   c.drawPath(forecastStateLines,p);c.restore();
+  }
+  p.setShader(null);p.setStyle(Paint.Style.STROKE);
+  p.setColor(Color.BLACK);p.setStrokeWidth(4);c.drawCircle(100,y,8,p);
+  p.setColor(0xffffd778);p.setStrokeWidth(2);c.drawCircle(100,y,8,p);
+  p.setStyle(Paint.Style.FILL);
+ }
+ @Override protected void onDraw(Canvas canvas){
+  super.onDraw(canvas);if(started==0)return;long drawStarted=SystemClock.elapsedRealtimeNanos();
+  long now=SystemClock.uptimeMillis(),elapsed=now-started;
+  canvas.save();canvas.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
+  canvas.save();canvas.translate(0,mapBelow?0:mapSpace);
+  ArgosMapFrame frame=currentFrame();
+  drawHeader(canvas,elapsed,frame);canvas.restore();
+  drawMap(canvas,frame,now);canvas.restore();
+  if(config.frameListener()!=null)config.frameListener().frame(drawStarted,SystemClock.elapsedRealtimeNanos()-drawStarted,motionEnabled());
+  if(running&&isShown()){
+   if(motionEnabled())postInvalidateOnAnimation();
+   else if(kind==SATELLITE||kind==WEATHER||kind==RAIN)postInvalidateDelayed(500);
+   else postInvalidateDelayed(60000-Math.floorMod(System.currentTimeMillis(),60000));
+  }
+ }
+ @Override protected void onAttachedToWindow(){
+  super.onAttachedToWindow();running=true;
+
+ }
+ @Override protected void onDetachedFromWindow(){running=false;effects.stop();fadingFrame=null;imageReadyAt=-1;super.onDetachedFromWindow();}
+}
+
