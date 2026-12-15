@@ -38,11 +38,17 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertNotIn("new MapInset(", card)
         self.assertIn('"INFRAVERMELHO · "+displayed.scope.name', card)
         # Every event uses the same portrait placement and physical ratio.
-        inset = source("MapInset.java")
+        # Placement geometry lives in the shared core since Fase 1; the TV
+        # MapInset only delegates to it, keeping the same portrait frame.
+        inset = source("BannerMapPlacement.java")
         self.assertIn("FRAME_WIDTH=200f, FRAME_HEIGHT=250f", inset)
         self.assertIn("physicalHeight*.8f/xScale", inset)
         self.assertIn("c.translate(OledNewsChrome.RIGHT-width,", inset)
-        for view in ("NewsBannerView.java", "BrazilNationalBannerView.java", "TvBroadcastInfoView.java"):
+        self.assertIn("BannerMapPlacement.begin(", source("MapInset.java"))
+        # Core seismic banner places via BannerMapPlacement directly; the
+        # TV-only views still go through the delegating MapInset.
+        self.assertIn("BannerMapPlacement.begin(", source("NewsBannerView.java"))
+        for view in ("BrazilNationalBannerView.java", "TvBroadcastInfoView.java"):
             self.assertIn("MapInset.begin(", source(view))
         self.assertIn('"RADAR · "+displayed.scope.name', card)
         self.assertNotIn("WEATHER||kind==RAIN?615:649", card)
