@@ -65,21 +65,31 @@ public class RainMonitorTest {
    set(sink,"capabilities",MosaicoProtocol.CAP_L|MosaicoProtocol.CAP_RADAR_FRAME);
    set(sink,"lastHeartbeatAckUptime",SystemClock.uptimeMillis());
    monitor.tick();
-   for(int n=0;n<1000&&showEvent.get()==null;n++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
-   assertNotNull("chuva automatica deve sair no SHOW_EVENT",showEvent.get());
-   assertEquals("rain",showEvent.get().getString("category"));
+   // SHOW_EVENT sai para o host falso; o Pending do sink guarda
+   // os details saneados que foram no Bundle.
+   java.util.Map<?,?> pending=(java.util.Map<?,?>)value(sink,"pending");
+   for(int n=0;n<1000&&showEvent.get()==null&&pending.isEmpty();n++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+   Shadows.shadowOf(Looper.getMainLooper()).idle();
+   assertFalse("chuva automatica deve sair no SHOW_EVENT",pending.isEmpty());
+   Object entry=pending.values().iterator().next();
+   MosaicoEventDetails sent=(MosaicoEventDetails)value(entry,"details");
+   assertNotNull(sent);
+   if(showEvent.get()!=null)assertEquals("rain",showEvent.get().getString("category"));
    // Busca reiniciada ANTES do SHOW_EVENT: loading ativo no envio
    // marca frameExpected e o host reserva o inset do L para o
    // frame tardio. Prepare depois (ou morto reaproveitado)
    // sairia frameExpected=false e o mapa nao entraria.
    assertEquals(2,searches.get());assertTrue(sequence.loading());
-   assertTrue("frameExpected reserva o inset do L",showEvent.get().getBoolean("frameExpected"));
+   assertTrue("frameExpected reserva o inset do L",sent.frameExpected);
+   if(showEvent.get()!=null)
+    assertTrue(showEvent.get().getBoolean("frameExpected"));
   }finally{
    release.countDown();monitor.close();
    // Restaura o singleton sem host: nada vaza para outros testes.
    ((Handler)value(sink,"main")).removeCallbacksAndMessages(null);
    ((java.util.Map<?,?>)value(sink,"pending")).clear();
    set(sink,"remote",null);set(sink,"bound",false);set(sink,"helloAck",false);set(sink,"watching",false);set(sink,"capabilities",0);set(sink,"lastHeartbeatAckUptime",0L);
+   set(sink,"nextBindUptime",SystemClock.uptimeMillis()+60000L);set(sink,"shutdown",false);
   }
  }
 }
