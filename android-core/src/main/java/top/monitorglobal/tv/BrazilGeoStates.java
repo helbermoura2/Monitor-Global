@@ -17,6 +17,8 @@ import java.util.Locale;
 
 /** Offline Brazilian state outlines, shared data simplified from the app's GeoJSON.
  * No guessing a UF from a nearby city or a country flag. All 27 UFs are covered.
+ * Promoted to the android-core with the Brazil strip; the outlines ship as
+ * the library asset maps/br-states-broadcast.json in every consuming app.
  */
 final class BrazilGeoStates {
  static final class State {
