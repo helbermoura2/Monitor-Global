@@ -58,7 +58,7 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("BannerMapPlacement.begin(", brazil)
         self.assertIn("config.mapRightEdge()", brazil)
         self.assertNotIn("Prefs.get(", brazil)
-        self.assertIn("ArgosTarja.brazil", source("ArgosTarja.java"))
+        self.assertIn("public static Handle brazil(", source("ArgosTarja.java"))
         self.assertIn("BannerMapPlacement.begin(", card)
         self.assertIn('"RADAR · "+displayed.scope.name', card)
         self.assertNotIn("WEATHER||kind==RAIN?615:649", card)
