@@ -96,11 +96,18 @@ final class Banner {
   MosaicoProtocol.Mode mode=rain==null?MosaicoProtocol.Mode.NONE
    :MosaicoProtocol.rainMode(rain.level,rain.rate);
   MosaicoEventDetails details=MosaicoEventDetails.rain(rain,demo);
-  boolean expectFrame=!demo&&frameSupplier!=null
+  boolean supplierLive=!demo&&frameSupplier!=null
    &&mode!=MosaicoProtocol.Mode.NONE;
-  details.frameExpected=expectFrame;
-  WeatherSatelliteClient.Frame initial=expectFrame?frameSupplier.get():null;
+  WeatherSatelliteClient.Frame initial=supplierLive?frameSupplier.get():null;
   if(initial!=null&&!initial.validAt(System.currentTimeMillis()))initial=null;
+  // Reserva do inset so com frame na mao ou busca em andamento:
+  // supplier parado/falho sem frame nao abre caixa preta de
+  // "Dados indisponiveis" -- sem imagem, sem inset. O poll tardio
+  // continua: frame que chegar com reserva entra; sem reserva o
+  // host recusa e a tarja segue limpa.
+  boolean expectFrame=supplierLive&&(initial!=null
+   ||frameLoading!=null&&frameLoading.getAsBoolean());
+  details.frameExpected=expectFrame;
   MosaicoFrameCodec.Attachment attachment=initial==null?null
    :attachFrame(details,initial);
   if(attachment==null){
@@ -117,7 +124,7 @@ final class Banner {
    details);
   boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
    attachment,TvSoundPattern.RAIN);
-  if(shown&&expectFrame&&event.eventId.equals(mosaicoEventId))
+  if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId))
    startRainFramePoll(event.eventId,frameSupplier,duration,
     attachment!=null&&initial!=null?initial.at:0,
     attachment!=null&&initial!=null?initial.source.name():"");

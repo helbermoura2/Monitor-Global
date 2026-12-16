@@ -19,13 +19,21 @@ final class DefesaCivilSp {
  private static final String SNAPSHOT="https://raw.githubusercontent.com/helbermoura2/Monitor-Global/main/data/defesa-civil-sp.json";
 
  static final class Notice {
-  final String id,issuer,message,severity,area;
+  final String id,issuer,message,severity,area,safetyInstructions;
+  final List<String> municipalities;
   final long sent,expires;
   Notice(String id,String issuer,String message,String severity,long sent,long expires){
    this(id,issuer,message,severity,sent,expires,"");
   }
   Notice(String id,String issuer,String message,String severity,long sent,long expires,String area){
+   this(id,issuer,message,severity,sent,expires,area,Collections.emptyList(),"");
+  }
+  Notice(String id,String issuer,String message,String severity,long sent,long expires,String area,
+         List<String> municipalities,String safetyInstructions){
    this.id=id;this.issuer=issuer;this.message=message;this.severity=severity;this.sent=sent;this.expires=expires;this.area=area;
+   this.municipalities=municipalities==null?Collections.emptyList()
+    :Collections.unmodifiableList(new ArrayList<>(municipalities));
+   this.safetyInstructions=safetyInstructions==null?"":safetyInstructions;
   }
   String level(){return "Extreme".equals(severity)?"Alerta extremo":"Alerta severo";}
  }
@@ -71,10 +79,37 @@ final class DefesaCivilSp {
    if(sent<=0||sent>now||expires<=now||id.isEmpty()||id.length()>80||message.isEmpty()||message.length()>500||
       !("Severe".equals(severity)||"Extreme".equals(severity))||
       !("Defesa Civil Estadual de São Paulo".equalsIgnoreCase(issuer)||"Defesa Civil de São Paulo (SP)".equalsIgnoreCase(issuer)))continue;
-   notices.add(new Notice(id,issuer,message,severity,sent,expires));
+   notices.add(new Notice(id,issuer,message,severity,sent,expires,
+    item.optString("area",""),municipalities(item),
+    safetyInstructions(item)));
   }
   DefesaCivilSp result=new DefesaCivilSp(notices,checkedAt,data.getLong("updatedAt"));
   if(!result.fresh(now))throw new JSONException("Consulta IDAP defasada");
   return result;
+ }
+
+ /**
+  * Municipios completos do CAP publicados pelo updater (geocodes/
+  * sedes, sem o corte +N da area). Campo opcional: snapshot antigo
+  * sem ele vira lista vazia, nunca dado inventado. Teto 40, nome
+  * curto sem controle, deduplicado.
+  */
+ static List<String> municipalities(JSONObject item){
+  JSONArray list=item.optJSONArray("municipalities");
+  List<String> out=new ArrayList<>();
+  if(list==null)return out;
+  for(int i=0;i<list.length()&&out.size()<40;i++){
+   String name=list.optString(i,"")
+    .replaceAll("\\p{Cntrl}"," ").trim().replaceAll("\\s+"," ");
+   if(name.length()>=2&&name.length()<=80&&!out.contains(name))
+    out.add(name);
+  }
+  return out;
+ }
+ /** Instruction do CAP, opcional, teto 600 sem controle. */
+ static String safetyInstructions(JSONObject item){
+  String text=item.optString("safetyInstructions","")
+   .replaceAll("\\p{Cntrl}"," ").trim().replaceAll("\\s+"," ");
+  return text.length()<=600?text:text.substring(0,600).trim();
  }
 }

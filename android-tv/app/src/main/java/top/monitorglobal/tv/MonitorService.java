@@ -635,7 +635,7 @@ public final class MonitorService extends Service {
   Set<String> nationalKeys=new HashSet<>();
   if(local!=null&&local.fresh(now))for(DefesaCivilSp.Notice n:local.notices)notices.put(civilKey(n),n);
   if(national!=null&&national.fresh(now))for(DefesaCivilBr.Notice n:national.alerts){
-   DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice(n.id,n.issuer,n.message,n.severity,n.sent,n.expires,n.area);
+   DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice(n.id,n.issuer,n.message,n.severity,n.sent,n.expires,n.area,n.municipalities,n.safetyInstructions);
    String key=civilKey(notice);
    notices.put(key,notice);
    nationalKeys.add(key);
@@ -655,17 +655,25 @@ public final class MonitorService extends Service {
   InfraredPlan.Scope scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
   if(scope==null)scope=StormLocation.civilScope(this,notice.area);
   if(scope==null)return null;
-  final long deadline=SystemClock.elapsedRealtime()+10000;
+  final long deadline=SystemClock.elapsedRealtime()+12000;
   try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this)){
    try(RadarMapClient cappi=new RadarMapClient()){
-    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,System.currentTimeMillis(),6500);
+    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,System.currentTimeMillis(),5000);
     if(image!=null)return image;
    }catch(Exception|OutOfMemoryError unavailable){}
    long remaining=deadline-SystemClock.elapsedRealtime();
    if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
    try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
-    return radar.regional(geography,scope,remaining);
-   }
+    WeatherSatelliteClient.Frame image=radar.regional(geography,scope,Math.min(2500,remaining));
+    if(image!=null)return image;
+   }catch(Exception|OutOfMemoryError unavailable){}
+   remaining=deadline-SystemClock.elapsedRealtime();
+   if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
+   // Segunda opcao honesta: satelite GOES/IR do mesmo escopo,
+   // rotulado como satelite pela fonte/meta (NASA/REALEARTH),
+   // nunca caixa preta nem radar fingido. Sem imagem nenhuma,
+   // null: a lateral fica so com texto, sem inset vazio.
+   return geography.latest(scope,System.currentTimeMillis(),remaining);
   }catch(Exception|OutOfMemoryError unavailable){return null;}
  }
  static InfraredPlan.Scope civilRadarScope(BrazilGeoStates states,String area){

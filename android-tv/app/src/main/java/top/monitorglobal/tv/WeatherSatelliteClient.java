@@ -49,7 +49,11 @@ final class WeatherSatelliteClient implements AutoCloseable {
  }
  private long newest(List<Long> list){return list.isEmpty()?Long.MIN_VALUE:list.get(list.size()-1);}
  Frame latest(InfraredPlan.Scope scope,long now)throws Exception{
-  long deadline=SystemClock.elapsedRealtime()+20000;available(now,false);TreeSet<Long> candidates=new TreeSet<>(nasaTimes);candidates.addAll(realTimes);int tried=0;
+  return latest(scope,now,20000);
+ }
+ /** latest com orcamento proprio (fallback civil nao segura o alerta). */
+ Frame latest(InfraredPlan.Scope scope,long now,long budgetMs)throws Exception{
+  long deadline=SystemClock.elapsedRealtime()+Math.max(1000,budgetMs);available(now,false);TreeSet<Long> candidates=new TreeSet<>(nasaTimes);candidates.addAll(realTimes);int tried=0;
   for(Iterator<Long> it=candidates.descendingIterator();it.hasNext()&&!closed&&tried<6&&SystemClock.elapsedRealtime()<deadline;tried++){
    long at=it.next();try{Frame f=frame(scope,at,now,deadline);if(f!=null){int index=f.times.indexOf(f.at);if(index>0&&SystemClock.elapsedRealtime()<deadline){Frame previous=null;try{previous=frame(scope,f.times.get(index-1),now,Math.min(deadline,SystemClock.elapsedRealtime()+4500));if(previous!=null&&previous.source==f.source)f.motion=rawMotion(previous,f,scope,Math.min(deadline,SystemClock.elapsedRealtime()+4500));}catch(Exception ignored){}finally{if(previous!=null)previous.close();}}return f;}}catch(IOException error){if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)break;rejected.add(key(scope,at));}
   }return null;

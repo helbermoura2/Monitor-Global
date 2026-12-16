@@ -77,16 +77,15 @@ def area_catalogue():
         uf, name = (feature["properties"][key] for key in ("uf", "name"))
         labels.update((normalized(label), uf) for label in (uf, name, f"{name}/{uf}"))
     seats = {}
-    for _, name, uf, lon, lat in json.loads((ROOT / "assets/weather/br-municipalities.json").read_text()):
+    codes = {}
+    for code, name, uf, lon, lat in json.loads((ROOT / "assets/weather/br-municipalities.json").read_text()):
         seats.setdefault(uf, []).append((name, lon, lat))
-    return labels, seats
+        codes[str(code)] = name
+    return labels, seats, codes
 
 
-def national_area(area, description):
-    labels, seats = area_catalogue()
-    uf = labels.get(normalized(description))
-    if not uf:
-        return description
+def seat_matches(area, uf):
+    _, seats, _ = area_catalogue()
     matches = set()
     for item in area.findall(CAP + "polygon"):
         try:
@@ -113,11 +112,38 @@ def national_area(area, description):
                            if WGS84.inv(lon, lat, x, y)[2] <= radius_km * 1000)
         except ValueError:
             continue
+    return matches
+
+
+def national_area(area, description):
+    labels, _, _ = area_catalogue()
+    uf = labels.get(normalized(description))
+    if not uf:
+        return description
+    matches = seat_matches(area, uf)
     if not matches:
         return description
     names = ", ".join(f"{name}/{uf}" for name in sorted(matches)[:4])
     extra = f" +{len(matches)-4}" if len(matches) > 4 else ""
     return f"Sedes na área CAP: {names}{extra}"
+
+
+def area_municipalities(area, description):
+    """Complete municipality names for the L side column (the area
+    label truncates to 4 seats +N). Official CAP geocodes (IBGE
+    codes) first, in CAP order; polygon/circle seats fill in when
+    the CAP carries no geocode. Capped at 40, deduplicated."""
+    labels, _, codes = area_catalogue()
+    names = []
+    for item in area.findall(CAP + "geocode"):
+        name = codes.get((item.findtext(CAP + "value") or "").strip())
+        if name and name not in names:
+            names.append(name)
+    if not names:
+        uf = labels.get(normalized(description))
+        if uf:
+            names = sorted(seat_matches(area, uf))
+    return names[:40]
 
 
 def parse(stream, city, now, include_national=False):
@@ -163,17 +189,30 @@ def parse(stream, city, now, include_national=False):
                         areas = info.findall(CAP + "area")
                         descriptions = [national_area(a, desc) for a in areas
                                         if include_national and (desc := a.findtext(CAP + "areaDesc", "").strip()[:180])]
+                        # Complete municipality list + safety instruction
+                        # for the L side column; absence stays absence.
+                        municipalities = []
+                        for a in areas:
+                            desc = a.findtext(CAP + "areaDesc", "").strip()[:180]
+                            for name in area_municipalities(a, desc):
+                                if name not in municipalities and len(municipalities) < 40:
+                                    municipalities.append(name)
+                        instruction = " ".join(get("instruction").split())[:600]
                         # CAP notices need an explicit named area for national display.
                         if include_national and descriptions:
                             national[(read("sender"), identifier)] = dict(
                                 id=identifier, sent=sent, expires=expires, issuer=issuer[:120],
                                 severity=severity, message=message,
-                                area="; ".join(descriptions[:3])[:350])
+                                area="; ".join(descriptions[:3])[:350],
+                                municipalities=municipalities,
+                                safetyInstructions=instruction)
                         # Only SP official issuers and geographic overlap can trigger TV.
                         if (issuer.casefold() in {"defesa civil estadual de são paulo", "defesa civil de são paulo (sp)"}
                                 and any(applies(a, city) for a in areas)):
                             alerts[identifier] = dict(id=identifier, sent=sent, expires=expires,
-                                issuer=issuer, severity=severity, message=message)
+                                issuer=issuer, severity=severity, message=message,
+                                municipalities=municipalities,
+                                safetyInstructions=instruction)
                         break
         root.remove(element)
     if not updated or updated > now + 60_000:

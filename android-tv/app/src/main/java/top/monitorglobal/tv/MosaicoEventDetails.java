@@ -59,8 +59,11 @@ final class MosaicoEventDetails {
  java.util.List<String> companionAliases=new java.util.ArrayList<>();
  double magnitude=Double.NaN,previousMagnitude=Double.NaN,depthKm=Double.NaN;
  double originLatitude=Double.NaN,originLongitude=Double.NaN;
- // Defesa Civil.
- String issuer="",message="",area="";
+ // Defesa Civil. municipalities: lista completa de municipios do
+ // CAP (a area corta com +N); safetyInstructions: instruction do
+ // CAP. Conteudo da lateral do L, nao repete a tarja.
+ String issuer="",message="",area="",safetyInstructions="";
+ java.util.List<String> municipalities=new java.util.ArrayList<>();
  long civilExpiresEpochMs;
  // Chuva forte.
  String rainState="",rainLevel="",stopText="",rainTitle="",rainDurationText="";
@@ -119,6 +122,8 @@ final class MosaicoEventDetails {
   out.companionOfficialEventId=identity(companionOfficialEventId);
   out.companionAliases=aliases(companionAliases);
   out.issuer=str(issuer);out.message=str(message);out.area=str(area);
+  out.municipalities=municipalities(municipalities);
+  out.safetyInstructions=text(safetyInstructions,600);
   out.civilExpiresEpochMs=epoch(civilExpiresEpochMs);
   out.rainState=str(rainState);out.rainLevel=str(rainLevel);out.stopText=str(stopText);
   out.rainRateMmH=range(rainRateMmH,0,1000);
@@ -220,6 +225,21 @@ final class MosaicoEventDetails {
    &&west>=-180&&east<=180&&west<east
    &&south>=-90&&north<=90&&south<north;
  }
+ /**
+  * Municipios do CAP: no maximo 40 nomes curtos sem controle,
+  * deduplicados na ordem recebida (mesmo teto do receptor).
+  */
+ private static java.util.List<String> municipalities(
+    java.util.List<String> values){
+  java.util.List<String> out=new java.util.ArrayList<>();
+  if(values==null)return out;
+  for(String value:values){
+   if(out.size()>=40)break;
+   String name=text(value,80);
+   if(name.length()>=2&&!out.contains(name))out.add(name);
+  }
+  return out;
+ }
  /** Texto curto de exibicao: sem controle, com teto; vazio e ausencia. */
  private static String text(String value,int max){
   if(value==null)return "";
@@ -305,6 +325,8 @@ final class MosaicoEventDetails {
   out.demo=demo;out.replay=replay;out.fromPhone=fromPhone;
   if(notice==null)return out;
   out.issuer=notice.issuer;out.message=notice.message;out.area=notice.area;
+  out.municipalities=new java.util.ArrayList<>(notice.municipalities);
+  out.safetyInstructions=notice.safetyInstructions;
   out.issuedAtEpochMs=notice.sent;out.civilExpiresEpochMs=notice.expires;
   String context=CivilSourceContext.describe(notice,now,fromPhone,replay,demo);
   out.ticker=fromPhone?context+" · "+notice.message

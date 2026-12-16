@@ -238,10 +238,15 @@ final class MosaicoSinkClient {
   data.putString("companionCatalog",details.companionCatalog);
   data.putString("companionOfficialEventId",details.companionOfficialEventId);
   data.putStringArrayList("companionAliases",new ArrayList<>(details.companionAliases));
-  // Defesa Civil (message inteira, sem truncar).
+  // Defesa Civil (message inteira, sem truncar). municipalities e a
+  // lista completa (a area corta com +N) e safetyInstructions o
+  // instruction do CAP: conteudo da lateral do L, nao da tarja.
   data.putString("issuer",details.issuer);
   data.putString("message",details.message);
   data.putString("area",details.area);
+  data.putStringArrayList("municipalities",
+   new ArrayList<>(details.municipalities));
+  data.putString("safetyInstructions",details.safetyInstructions);
   // Chuva forte.
   data.putString("rainState",details.rainState);
   data.putString("rainLevel",details.rainLevel);
@@ -384,9 +389,23 @@ final class MosaicoSinkClient {
   Pending entry=job.entry;
   if(pending.get(entry.event.eventId)!=entry||entry.terminal||entry.fallbackSent
    ||!bound||!MosaicoProtocol.radarFrameAllowed(capabilities))return;
-  MosaicoEventDetails details=job.details;
+  send(MosaicoProtocol.EVENT_FRAME,0,0,
+   frameBundle(entry.event.eventId,job.details,encoded));
+ }
+
+ /**
+  * Bundle do EVENT_FRAME: eventId + a MESMA meta do SHOW_EVENT +
+  * imagem. framePresent=true e obrigatorio: sem ele o receptor
+  * trata a meta como ausencia e descarta o frame inteiro em
+  * silencio -- era o inset preto com meta visivel (civil no L e
+  * chuva no overlay, 2026-12-16): placeholder desenhava fonte/
+  * horario, a imagem nunca entrava.
+  */
+ static Bundle frameBundle(String eventId,MosaicoEventDetails details,
+                           MosaicoFrameCodec.Encoded encoded){
   Bundle data=new Bundle();
-  data.putString("eventId",entry.event.eventId);
+  data.putString("eventId",eventId);
+  data.putBoolean("framePresent",true);
   data.putLong("frameAtEpochMs",details.frameAtEpochMs);
   data.putString("frameSource",details.frameSource);
   data.putString("frameScopeName",details.frameScopeName);
@@ -400,7 +419,7 @@ final class MosaicoSinkClient {
   data.putInt("frameWidth",encoded.width);
   data.putInt("frameHeight",encoded.height);
   data.putByteArray("frameBytes",encoded.bytes);
-  send(MosaicoProtocol.EVENT_FRAME,0,0,data);
+  return data;
  }
 
  private void bind(){
