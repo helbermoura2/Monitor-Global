@@ -53,7 +53,12 @@ class UnifiedChrome(unittest.TestCase):
         self.assertIn("if(targetBannerActive){targetBannerActive=false;banner.hide();}", service)
         self.assertIn("a.originLongitude=85.324;a.originLatitude=27.717", service)
         self.assertIn("if(!demo&&!replay)", service)
-        self.assertIn("if(!replay)TvSounds.play(this,TvSoundPattern.REGIONAL)", service)
+        # Som centralizado no Banner (toggle de tarjas): regional passa o
+        # padrao REGIONAL (replay silencioso) e o Banner toca com exibicao
+        # confirmada; MonitorService nao toca mais direto.
+        self.assertIn("replay?null:TvSoundPattern.REGIONAL", banner)
+        self.assertIn("TvSounds.play(context,sound)", banner)
+        self.assertNotIn("TvSounds.play(this,TvSoundPattern.REGIONAL)", service)
         self.assertNotIn("ToneGenerator", service)
 
     def test_existing_scheduling_and_priorities_not_changed(self):

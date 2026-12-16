@@ -20,4 +20,17 @@ final class OverlayMode {
  static boolean allowsOverlay(Context context,boolean critical){
   return enabled(context)||critical;
  }
+ /**
+  * Quando o som do alerta toca. Ligado ou critico: na hora, sem esperar
+  * ack (critico nunca espera). Desligado e nao critico: so quando a
+  * exibicao e confirmada (ack do Mosaico ou overlay assumindo); se a
+  * tarja for suprimida, silencio.
+  */
+ enum Sound{NOW,ON_DISPLAY}
+ static Sound sound(boolean enabled,boolean critical){
+  return enabled||critical?Sound.NOW:Sound.ON_DISPLAY;
+ }
+ static Sound sound(Context context,boolean critical){
+  return sound(enabled(context),critical);
+ }
 }
