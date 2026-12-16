@@ -72,7 +72,9 @@ final class Banner {
   java.util.function.BooleanSupplier overlay=()->
    narrated(showView(TvBroadcastInfoView.rain(context,rain,weather,demo,TvBannerHost.config(context)),duration,0,finished),phrase,summary);
   // So chuva forte redireciona (OVERLAY); chuva fraca/moderada e o boletim
-  // de tempo (showWeather) seguem no overlay atual nesta fase.
+  // de tempo (showWeather) seguem no overlay atual nesta fase. Chuva fica
+  // fora do frame da Fase 3 r2: showRain nao recebe frame (o supplier vivo
+  // do radar da chuva e etapa futura), sem meta inventada.
   MosaicoProtocol.Mode mode=rain==null?MosaicoProtocol.Mode.NONE
    :MosaicoProtocol.rainMode(rain.level,rain.rate);
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(
@@ -110,11 +112,17 @@ final class Banner {
    if(shown)ownedCivilRadar=radar;
    return narrated(shown,phrase,summary);
   };
-  // Se redirecionar, o radar nao vai para o Mosaico na Fase 0: fecha no
-  // fim/dispensa. No fallback, a posse passa ao overlay como hoje.
+  // Fase 3 r2: snapshot reduzido sincrono do radar real + meta no
+  // SHOW_EVENT, antes de qualquer cleanup fechar o frame; a imagem vai
+  // no EVENT_FRAME so com CAP_RADAR_FRAME. Se redirecionar, o frame
+  // original fecha no fim/dispensa; no fallback a posse passa ao overlay.
+  MosaicoEventDetails details=MosaicoEventDetails.civil(
+   notice,false,false,false,System.currentTimeMillis());
+  MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   Runnable cleanup=radar==null?null:radar::close;
-  return redirect(civilEvent(notice,"civil_defense",false,false,false,duration),
-   MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,cleanup,false,overlay);
+  return redirect(civilEvent(notice,"civil_defense",false,false,false,duration,details),
+   MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,cleanup,false,overlay,
+   attachment);
  }
  private void releaseCivilRadar(){
   if(ownedCivilRadar!=null){ownedCivilRadar.close();ownedCivilRadar=null;}
@@ -169,11 +177,14 @@ final class Banner {
    view.forecastStateLines(WeatherBroadcastCartography.stateLines(context,scope));
    return narrated(showView(view,duration,0,finished),phrase,summary);
   };
+  MosaicoEventDetails details=MosaicoEventDetails.stormHail(risk,radar!=null);
+  MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("storm_hail",state.uf+"-"+risk.at),
    "Possibilidade de granizo",state.name+"/"+state.uf+" · modelo "+risk.models+" · "+BrDates.time(risk.at),
    "hail","storm_hail",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
-   MosaicoEventDetails.stormHail(risk,radar!=null));
-  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay);
+   details);
+  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
+   attachment);
  }
  boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
   String phrase=TvNarration.category("Storm Tracker.",false,false);
@@ -183,11 +194,14 @@ final class Banner {
    view.forecastStateLines(WeatherBroadcastCartography.stateLines(context,scope));
    return narrated(showView(view,duration,0,finished),phrase,summary);
   };
+  MosaicoEventDetails details=MosaicoEventDetails.stormPotential(point,radar!=null);
+  MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("storm_potential",state.uf+"-"+point.at),
    "Storm Tracker · potencial severo",state.name+"/"+state.uf+" · "+point.label(),
    "severe_potential","storm_potential",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
-   MosaicoEventDetails.stormPotential(point,radar!=null));
-  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay);
+   details);
+  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
+   attachment);
  }
  boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
   String phrase=TvNarration.category("Storm Tracker.",false,false);
@@ -200,13 +214,16 @@ final class Banner {
   boolean hail=frame!=null&&frame.storm!=null&&frame.storm.hailPossible();
   String detail=frame==null?"":(frame.stormPlace==null?"":frame.stormPlace)
    +(frame.storm==null?"":" · "+frame.storm.movement());
+  MosaicoEventDetails details=MosaicoEventDetails.stormObservation(
+   frame,potential,System.currentTimeMillis());
+  MosaicoFrameCodec.Attachment attachment=attachFrame(details,frame);
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(
    eventId("storm_observation",String.valueOf(frame==null?0:frame.at)),
    hail?"Storm Tracker · possibilidade de granizo":"Storm Tracker · núcleo de tempestade",
    detail,hail?"hail":"storm","storm_observation",MosaicoProtocol.stormMode(),duration,
-   System.currentTimeMillis()+duration,
-   MosaicoEventDetails.stormObservation(frame,potential,System.currentTimeMillis()));
-  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay);
+   System.currentTimeMillis()+duration,details);
+  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
+   attachment);
  }
  boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished){
   String phrase=TvNarration.category("Storm Tracker.",false,false);
@@ -217,13 +234,16 @@ final class Banner {
    view.showPotential(potential==null?null:potential.label());
    return narrated(showView(view,duration,0,finished),phrase,summary);
   };
+  MosaicoEventDetails details=MosaicoEventDetails.weatherObservation(point);
+  MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(
    eventId("storm_observation",point.state.uf+"-"+point.end),
    point.title(),point.state.name+"/"+point.state.uf,
    point.kind==null?"storm":point.kind.name().toLowerCase(java.util.Locale.ROOT),
    "storm_observation",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
-   MosaicoEventDetails.weatherObservation(point));
-  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay);
+   details);
+  return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
+   attachment);
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){return showView(TvEffectsDemo.create(context,category),TvEffectsDemo.duration(category),category==TvEffectsController.EffectsCategory.SUMMARY?2:0,null);}
  boolean applyCinemaMode(){
@@ -239,13 +259,32 @@ final class Banner {
  }
  private MosaicoProtocol.Event civilEvent(DefesaCivilSp.Notice notice,String category,
                                          boolean demo,boolean replay,boolean fromPhone,long duration){
+  return civilEvent(notice,category,demo,replay,fromPhone,duration,
+   MosaicoEventDetails.civil(notice,demo,replay,fromPhone,System.currentTimeMillis()));
+ }
+ private MosaicoProtocol.Event civilEvent(DefesaCivilSp.Notice notice,String category,
+                                         boolean demo,boolean replay,boolean fromPhone,long duration,
+                                         MosaicoEventDetails details){
   String detail=notice.message+(notice.area==null||notice.area.isEmpty()?"":" · "+notice.area)
    +" · "+notice.issuer;
   return new MosaicoProtocol.Event(eventId(category,notice.id+"-"+notice.sent),
    (demo?"TESTE · ":replay?"REPLAY · ":"")+notice.level()+" · Defesa Civil",detail,
    notice.severity,category,MosaicoProtocol.civilMode(notice.severity),duration,
-   notice.expires>0?notice.expires:System.currentTimeMillis()+duration,
-   MosaicoEventDetails.civil(notice,demo,replay,fromPhone,System.currentTimeMillis()));
+   notice.expires>0?notice.expires:System.currentTimeMillis()+duration,details);
+ }
+ /**
+  * Fase 3 r2: snapshot reduzido sincrono do frame real + meta nos
+  * details, antes de qualquer cleanup. Sem frame vivo, sem meta e sem
+  * attachment (demo/replay/phone/chuva nao passam por aqui).
+  */
+ private static MosaicoFrameCodec.Attachment attachFrame(
+    MosaicoEventDetails details,WeatherSatelliteClient.Frame frame){
+  MosaicoFrameCodec.Attachment attachment=MosaicoFrameCodec.snapshot(frame);
+  if(attachment!=null&&!details.attachFrame(frame)){
+   attachment.close();
+   return null;
+  }
+  return attachment;
  }
  /**
   * Ponto unico de redirecionamento. Canal morto/nao assistindo/sem
@@ -262,8 +301,15 @@ final class Banner {
  private boolean redirect(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,String phrase,
                          java.util.List<String> summary,Runnable finished,Runnable cleanup,
                          boolean cinemaAllowed,java.util.function.BooleanSupplier overlay){
+  return redirect(event,mode,phrase,summary,finished,cleanup,cinemaAllowed,overlay,null);
+ }
+ private boolean redirect(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,String phrase,
+                         java.util.List<String> summary,Runnable finished,Runnable cleanup,
+                         boolean cinemaAllowed,java.util.function.BooleanSupplier overlay,
+                         MosaicoFrameCodec.Attachment attachment){
   boolean critical=event.critical;
   if(mode==MosaicoProtocol.Mode.NONE){
+   if(attachment!=null)attachment.close();
    // Nao redireciona nesta fase: overlay so se ligado ou critico; senao
    // suprime sem narrar, encerrando como exibido para a fila avancar.
    if(OverlayMode.allowsOverlay(context,critical))return overlay.getAsBoolean();
@@ -271,7 +317,10 @@ final class Banner {
    if(finished!=null)finished.run();
    return true;
   }
-  if(CinemaMode.enabled(context)&&!cinemaAllowed)return overlay.getAsBoolean();
+  if(CinemaMode.enabled(context)&&!cinemaAllowed){
+   if(attachment!=null)attachment.close();
+   return overlay.getAsBoolean();
+  }
   // Evento novo desta instancia substitui o anterior no Mosaico
   // (ACK_DONE replaced do antigo), sem HIDE no meio para o L nao expandir.
   mosaicoEventId=event.eventId;
@@ -303,8 +352,11 @@ final class Banner {
     if(cleanup!=null)cleanup.run();
     if(!"replaced".equals(reason)&&finished!=null)finished.run();
    }
-  });
+  },attachment);
   if(sent)return true;
+  // Nao saiu: a posse do snapshot volta para ca e ele e reciclado;
+  // o overlay usa o frame original, como hoje.
+  if(attachment!=null)attachment.close();
   mosaicoEventId=null;mosaicoCleanup=null;
   if(!OverlayMode.allowsOverlay(context,critical)){
    if(cleanup!=null)cleanup.run();

@@ -26,6 +26,12 @@ import java.util.Map;
  * handshake/ack/fallback/anti-dupla seguem os da Fase 0.
  * Fase 3 rodada 1: idem para os campos do mapa oficial da coluna do L
  * (mapJson/companion/identidade), sempre enviados; sem ducking.
+ * Fase 3 rodada 2: SHOW_EVENT leva a meta do frame real e, so com
+ * CAP_RADAR_FRAME anunciado, o EVENT_FRAME leva o JPEG (snapshot
+ * sincrono do Banner, encode fora da main num executor unico, um
+ * pendente por vez, so se o evento ainda e o atual). Mosaico antigo
+ * nunca recebe EVENT_FRAME; falha de frame nunca afeta ack/fallback/
+ * narracao. Sem ducking.
  *
  * O Argos continua decidindo fila, elegibilidade, anti-repeticao e narracao;
  * aqui so transportamos o evento ja decidido e devolvemos os acks. Sem
@@ -74,9 +80,22 @@ final class MosaicoSinkClient {
   final MosaicoProtocol.Event event;
   final Callback callback;
   boolean received,showing,terminal,fallbackSent;
+  /** Lido pelo executor do frame: false = nao codificar/enviar mais. */
+  volatile boolean current=true;
+  MosaicoEventDetails details;
+  MosaicoFrameCodec.Attachment attachment;
   Runnable timeout;
   Pending(MosaicoProtocol.Event event,Callback callback){this.event=event;this.callback=callback;}
  }
+ // Encode do frame fora da main: executor unico, um pendente por vez
+ // (o mais novo substitui o que ainda nao comecou).
+ private final java.util.concurrent.ExecutorService frameExecutor=
+  java.util.concurrent.Executors.newSingleThreadExecutor(runnable->{
+   Thread thread=new Thread(runnable,"mosaico-frame-encode");
+   thread.setDaemon(true);return thread;
+  });
+ private final Object frameLock=new Object();
+ private Pending queuedFrame;private boolean frameRunning;
 
  private MosaicoSinkClient(Context context){this.context=context;}
 
@@ -120,6 +139,11 @@ final class MosaicoSinkClient {
  void shutdown(){
   shutdown=true;
   main.removeCallbacks(heartbeat);
+  synchronized(frameLock){
+   if(queuedFrame!=null&&queuedFrame.attachment!=null)
+    queuedFrame.attachment.close();
+   queuedFrame=null;
+  }
   if(bound)send(MosaicoProtocol.BYE,0,0,null);
   failAllPending("shutdown");
   teardownBinding();
@@ -136,12 +160,23 @@ final class MosaicoSinkClient {
   * em diante vale o ack (fallback em 1500 ms sem ACK_RECEIVED).
   */
  boolean tryShow(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,Callback callback){
+  return tryShow(event,mode,callback,null);
+ }
+ /**
+  * Com frame real anexado (snapshot ja tirado pelo Banner). Retorno
+  * false = posse do attachment continua do chamador (ele recicla);
+  * true = posse daqui, reciclado apos o encode ou no descarte.
+  */
+ boolean tryShow(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,Callback callback,
+                 MosaicoFrameCodec.Attachment attachment){
   start();
   if(event==null||callback==null||!aliveWatching(mode))return false;
   Pending entry=new Pending(event,callback);
+  entry.attachment=attachment;
   pending.put(event.eventId,entry);
   Bundle data=new Bundle();
   MosaicoEventDetails details=event.details.sanitized();
+  entry.details=details;
   data.putString("eventId",event.eventId);
   // Sem bit da tarja oficial (beta88): title/detail exatamente como na
   // Fase 0, com prefixo TESTE/REPLAY/revisao. Com o bit, prefixo sai
@@ -231,11 +266,25 @@ final class MosaicoSinkClient {
   data.putBoolean("stormLightning",details.stormLightning);
   data.putBoolean("stormHailSignal",details.stormHailSignal);
   data.putBoolean("stormRadarPresent",details.stormRadarPresent);
+  // Fase 3 rodada 2: meta do frame real (ausencia = false/0/vazio/NaN).
+  // A imagem so vai no EVENT_FRAME, e so com CAP_RADAR_FRAME.
+  data.putBoolean("framePresent",details.framePresent);
+  data.putLong("frameAtEpochMs",details.frameAtEpochMs);
+  data.putString("frameSource",details.frameSource);
+  data.putString("frameScopeName",details.frameScopeName);
+  data.putDouble("frameScopeWest",details.frameScopeWest);
+  data.putDouble("frameScopeSouth",details.frameScopeSouth);
+  data.putDouble("frameScopeEast",details.frameScopeEast);
+  data.putDouble("frameScopeNorth",details.frameScopeNorth);
+  data.putString("frameCredit",details.frameCredit);
+  data.putBoolean("framePartialCoverage",details.framePartialCoverage);
   long sentUptime=SystemClock.uptimeMillis();
   if(!send(MosaicoProtocol.SHOW_EVENT,0,0,data)){
+   entry.current=false;
    pending.remove(event.eventId);
    return false;
   }
+  submitFrame(entry);
   entry.timeout=()->{
    if(entry.terminal||entry.fallbackSent)return;
    if(MosaicoProtocol.ackTimedOut(sentUptime,SystemClock.uptimeMillis(),entry.received))
@@ -251,13 +300,79 @@ final class MosaicoSinkClient {
   if(entry!=null&&!entry.terminal){
    // O ACK_DONE hidden/replaced ainda pode chegar; o callback ja foi
    // encerrado pelo chamador, entao marcamos terminal para nao reabrir.
-   entry.terminal=true;
+   entry.terminal=true;entry.current=false;
    if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
    pending.remove(eventId);
   }
   Bundle data=new Bundle();
   data.putString("eventId",eventId);
   send(MosaicoProtocol.HIDE_EVENT,0,0,data);
+ }
+
+ /**
+  * Agenda o EVENT_FRAME apos o SHOW_EVENT. Sem CAP_RADAR_FRAME o
+  * snapshot e reciclado aqui e nada sai (Mosaico antigo nunca recebe).
+  */
+ private void submitFrame(Pending entry){
+  if(entry.attachment==null)return;
+  if(!MosaicoProtocol.radarFrameAllowed(capabilities)
+   ||entry.details==null||!entry.details.framePresent){
+   entry.attachment.close();
+   return;
+  }
+  synchronized(frameLock){
+   if(queuedFrame!=null&&queuedFrame!=entry&&queuedFrame.attachment!=null)
+    queuedFrame.attachment.close();
+   queuedFrame=entry;
+   if(!frameRunning){
+    frameRunning=true;
+    frameExecutor.execute(this::drainFrames);
+   }
+  }
+ }
+ /** Fora da main: encode um por vez; evento que deixou de ser o atual
+  *  nem codifica. O snapshot e reciclado apos o encode, sempre. */
+ private void drainFrames(){
+  for(;;){
+   Pending entry;
+   synchronized(frameLock){
+    entry=queuedFrame;queuedFrame=null;
+    if(entry==null){frameRunning=false;return;}
+   }
+   MosaicoFrameCodec.Attachment attachment=entry.attachment;
+   if(attachment==null)continue;
+   if(!entry.current){attachment.close();continue;}
+   MosaicoFrameCodec.Encoded encoded=null;
+   try{encoded=MosaicoFrameCodec.encode(attachment.bitmap());}
+   catch(RuntimeException|OutOfMemoryError unavailable){encoded=null;}
+   finally{attachment.close();}
+   if(encoded==null)continue;
+   MosaicoFrameCodec.Encoded ready=encoded;
+   main.post(()->sendFrame(entry,ready));
+  }
+ }
+ /** Main: so envia se o evento ainda e o atual e o bit segue anunciado.
+  *  Falha de envio do frame nao toca ack/fallback/narracao. */
+ private void sendFrame(Pending entry,MosaicoFrameCodec.Encoded encoded){
+  if(pending.get(entry.event.eventId)!=entry||entry.terminal||entry.fallbackSent
+   ||!bound||!MosaicoProtocol.radarFrameAllowed(capabilities))return;
+  MosaicoEventDetails details=entry.details;
+  Bundle data=new Bundle();
+  data.putString("eventId",entry.event.eventId);
+  data.putLong("frameAtEpochMs",details.frameAtEpochMs);
+  data.putString("frameSource",details.frameSource);
+  data.putString("frameScopeName",details.frameScopeName);
+  data.putDouble("frameScopeWest",details.frameScopeWest);
+  data.putDouble("frameScopeSouth",details.frameScopeSouth);
+  data.putDouble("frameScopeEast",details.frameScopeEast);
+  data.putDouble("frameScopeNorth",details.frameScopeNorth);
+  data.putString("frameCredit",details.frameCredit);
+  data.putBoolean("framePartialCoverage",details.framePartialCoverage);
+  data.putString("frameMime","image/jpeg");
+  data.putInt("frameWidth",encoded.width);
+  data.putInt("frameHeight",encoded.height);
+  data.putByteArray("frameBytes",encoded.bytes);
+  send(MosaicoProtocol.EVENT_FRAME,0,0,data);
  }
 
  private void bind(){
@@ -332,6 +447,7 @@ final class MosaicoSinkClient {
   pending.clear();
   for(Pending entry:entries){
    if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
+   entry.current=false;
    if(!entry.terminal&&!entry.fallbackSent){
     entry.terminal=true;
     entry.callback.onFallback(reason);
@@ -402,8 +518,8 @@ final class MosaicoSinkClient {
     String reason=data==null?"":data.getString("reason","");
     if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
     pending.remove(entry.event.eventId);
-    if(entry.terminal||entry.fallbackSent)return true;
-    entry.terminal=true;
+    if(entry.terminal||entry.fallbackSent){entry.current=false;return true;}
+    entry.terminal=true;entry.current=false;
     if(MosaicoProtocol.doneNeedsFallback(reason))entry.callback.onFallback(reason);
     else entry.callback.onDone(reason==null||reason.isEmpty()?"finished":reason);
     return true;
@@ -420,7 +536,7 @@ final class MosaicoSinkClient {
  }
  private void fallback(Pending entry,String reason){
   if(entry.terminal||entry.fallbackSent)return;
-  entry.fallbackSent=true;
+  entry.fallbackSent=true;entry.current=false;
   // Mantem o pendente: um ACK_RECEIVED/SHOWING tardio dispara HIDE_EVENT
   // (anti-dupla) e o ACK_DONE limpa o registro. Sem ack nenhum, o registro
   // expira junto da duracao do evento para nao vazar.

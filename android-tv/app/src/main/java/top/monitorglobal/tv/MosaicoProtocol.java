@@ -15,14 +15,25 @@ import java.util.Locale;
  * profundidade/mapJson, provider/catalog/officialEventId/aliases
  * saneados) e o HELLO_ACK pode anunciar CAP_OFFICIAL_MAP quando o mapa
  * do core esta no APK do Mosaico. Mosaico antigo ignora os campos.
+ * Fase 3 rodada 2 (radar civil na lateral do L + inset storm, SEM
+ * ducking): VERSION continua 1; SHOW_EVENT ganha a meta opcional do
+ * frame (MosaicoEventDetails.frame*) e, so quando o HELLO_ACK anuncia
+ * CAP_RADAR_FRAME, o EVENT_FRAME leva o JPEG do frame real (teto
+ * 256 KB). Mosaico antigo nunca recebe EVENT_FRAME; falha de frame
+ * nunca afeta ack/fallback/narracao.
  */
 final class MosaicoProtocol {
  static final String ACTION="br.com.mosaicotv.action.ARGOS_EVENT_SINK";
  static final String MOSAICO_PACKAGE="br.com.mosaicotv";
  static final int VERSION=1;
- static final int HELLO=1,HEARTBEAT=2,SHOW_EVENT=3,HIDE_EVENT=4,BYE=5;
+ static final int HELLO=1,HEARTBEAT=2,SHOW_EVENT=3,HIDE_EVENT=4,BYE=5,EVENT_FRAME=6;
  static final int HELLO_ACK=101,HEARTBEAT_ACK=102,ACK_RECEIVED=103,ACK_SHOWING=104,ACK_DONE=105;
- static final int CAP_L=1,CAP_OVERLAY=2,CAP_OFFICIAL_TARJA=4,CAP_OFFICIAL_MAP=8;
+ static final int CAP_L=1,CAP_OVERLAY=2,CAP_OFFICIAL_TARJA=4,CAP_OFFICIAL_MAP=8,
+  CAP_RADAR_FRAME=16;
+ /** EVENT_FRAME so sai com o bit anunciado; o bit sozinho nao libera modo. */
+ static boolean radarFrameAllowed(int capabilities){
+  return (capabilities&CAP_RADAR_FRAME)!=0;
+ }
  static final long HEARTBEAT_MS=5000L,TTL_MS=12000L,ACK_TIMEOUT_MS=1500L;
  private MosaicoProtocol(){}
 

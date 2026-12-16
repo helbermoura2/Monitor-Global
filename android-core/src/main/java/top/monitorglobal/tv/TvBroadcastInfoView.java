@@ -40,11 +40,36 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private final LinearGradient civilFadeLeading=new LinearGradient(190f,0f,209f,0f,new int[]{0x00ffffff,0xffffffff},null,Shader.TileMode.CLAMP);
  private final LinearGradient civilFadeTrailing=new LinearGradient(793f,0f,812f,0f,new int[]{0xffffffff,0x00ffffff},null,Shader.TileMode.CLAMP);
  private boolean marketPending;private String voiceTitle="",voiceDetail="";
- private final ArgosMapFrame satellite;
+ // Mutavel desde a Fase 3 r2: o placeholder reserva o inset e
+ // setMapFrame troca a imagem quando o frame real chega, sem re-entrada.
+ private ArgosMapFrame satellite;
  private java.util.function.Supplier<ArgosMapFrame> weatherSatellite;
  private final BroadcastIcons.Icon[] weatherIcons=new BroadcastIcons.Icon[4];
  private java.util.function.BooleanSupplier weatherMapLoading=()->false;
  private ArgosMapFrame mapFrameRoot;private long mapFrameStart;
+ /**
+  * Fase 3 r2: troca o frame do inset sem re-entrada (so invalidate).
+  * Last-good: at menor que o do frame na tela e recusado. Os fatos do
+  * nucleo observado (pico/movimento/granizo/lugar) sobrevivem a troca:
+  * a imagem que chega nao os carrega. forecastScope acompanha o scope
+  * real do frame novo. Sem inset reservado (mapSpace 0) nao aceita.
+  */
+ boolean setMapFrame(ArgosMapFrame frame){
+  if(frame==null||mapSpace<=0)return false;
+  if(!ArgosTarja.mapFrameAccepts(satellite==null?0:satellite.at,frame.at))
+   return false;
+  if(satellite!=null&&satellite.isStorm()&&!frame.isStorm()){
+   frame.stormPeakDbz=satellite.stormPeakDbz;
+   frame.stormPreviousAt=satellite.stormPreviousAt;
+   frame.stormMovementText=satellite.stormMovementText;
+   frame.stormHailSignal=satellite.stormHailSignal;
+   frame.stormPlace=satellite.stormPlace;
+  }
+  satellite=frame;
+  if(forecastScope!=null&&frame.scope!=null)forecastScope=frame.scope;
+  invalidate();
+  return true;
+ }
  void satelliteSource(java.util.function.Supplier<ArgosMapFrame> source){satelliteSource(source,()->false);}
  void satelliteSource(java.util.function.Supplier<ArgosMapFrame> source,java.util.function.BooleanSupplier loading){weatherSatellite=source;weatherMapLoading=loading;invalidate();}
  private final String satelliteStatus;
@@ -229,7 +254,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   }
   return view;
  }
- private static TvBroadcastInfoView localizedForecast(Context c,String title,
+ static TvBroadcastInfoView localizedForecast(Context c,String title,
                                                        double lat,double lon,String models,long at,
                                                        InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
   String coordinates=String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon);

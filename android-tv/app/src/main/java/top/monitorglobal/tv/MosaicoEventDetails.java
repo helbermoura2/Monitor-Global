@@ -26,6 +26,15 @@ import java.util.Locale;
  * aliases, idem companion) para o ShakeMap oficial resolver o id USGS sem
  * adivinhar entre provedores (ShakeMapGrid.eventId). Tudo opcional e
  * saneado; ausencia continua ausencia.
+ *
+ * Fase 3 rodada 2: meta do frame real (radar civil / inset storm) no
+ * SHOW_EVENT -- framePresent/frameAtEpochMs/frameSource (whitelist
+ * RADAR|RAINVIEWER|STORM|NASA|REALEARTH)/frameScopeName/
+ * frameScopeWest/South/East/North/frameCredit/framePartialCoverage.
+ * A imagem vai depois no EVENT_FRAME (so com CAP_RADAR_FRAME); a meta
+ * reserva o inset. Sem frame real (civil demo/replay/phone, chuva):
+ * framePresent=false e o resto ausencia, sem inventar. Meta invalida
+ * em qualquer campo vira ausencia inteira, nunca derruba o evento.
  */
 final class MosaicoEventDetails {
  // Comuns.
@@ -60,6 +69,12 @@ final class MosaicoEventDetails {
  long stormPreviousAtEpochMs,stormStartEpochMs,stormEndEpochMs;
  int stormCount=-1;
  boolean stormLightning,stormHailSignal,stormRadarPresent;
+ // Fase 3 rodada 2: meta do frame real (imagem vai no EVENT_FRAME).
+ boolean framePresent,framePartialCoverage;
+ long frameAtEpochMs;
+ String frameSource="",frameScopeName="",frameCredit="";
+ double frameScopeWest=Double.NaN,frameScopeSouth=Double.NaN;
+ double frameScopeEast=Double.NaN,frameScopeNorth=Double.NaN;
 
  /** Copia saneada para o Bundle; o original nao e alterado. */
  MosaicoEventDetails sanitized(){
@@ -120,6 +135,20 @@ final class MosaicoEventDetails {
   out.stormCount=stormCount>=0&&stormCount<=100000?stormCount:-1;
   out.stormLightning=stormLightning;out.stormHailSignal=stormHailSignal;
   out.stormRadarPresent=stormRadarPresent;
+  // Frame: tudo ou nada. Fonte fora da whitelist, epoch implausivel ou
+  // scope invalido apaga a meta inteira (placeholder sem fato real nao
+  // reserva inset); nome/credito sao texto curto sem controle.
+  if(framePresent&&frameSource(frameSource)!=null&&epoch(frameAtEpochMs)>0
+   &&validScope(frameScopeWest,frameScopeSouth,frameScopeEast,frameScopeNorth)){
+   out.framePresent=true;
+   out.frameAtEpochMs=frameAtEpochMs;
+   out.frameSource=frameSource;
+   out.frameScopeName=text(frameScopeName,64);
+   out.frameScopeWest=frameScopeWest;out.frameScopeSouth=frameScopeSouth;
+   out.frameScopeEast=frameScopeEast;out.frameScopeNorth=frameScopeNorth;
+   out.frameCredit=text(frameCredit,160);
+   out.framePartialCoverage=framePartialCoverage;
+  }
   return out;
  }
  private static String str(String value){return value==null?"":value;}
@@ -170,6 +199,45 @@ final class MosaicoEventDetails {
    ?trimmed:"";
  }
  private static int minutes(int value){return value>=0&&value<=1440?value:-1;}
+ /** Fonte do frame: whitelist exata do contrato; fora dela, ausencia. */
+ private static String frameSource(String value){
+  return "RADAR".equals(value)||"RAINVIEWER".equals(value)
+   ||"STORM".equals(value)||"NASA".equals(value)||"REALEARTH".equals(value)
+   ?value:null;
+ }
+ /** Scope geografico plausivel: finito, ordenado e dentro do globo. */
+ private static boolean validScope(double west,double south,double east,double north){
+  return Double.isFinite(west)&&Double.isFinite(south)
+   &&Double.isFinite(east)&&Double.isFinite(north)
+   &&west>=-180&&east<=180&&west<east
+   &&south>=-90&&north<=90&&south<north;
+ }
+ /** Texto curto de exibicao: sem controle, com teto; vazio e ausencia. */
+ private static String text(String value,int max){
+  if(value==null)return "";
+  String cleaned=value.replaceAll("\\p{Cntrl}"," ").trim();
+  return cleaned.length()<=max?cleaned:cleaned.substring(0,max).trim();
+ }
+
+ /**
+  * Anexa a meta do frame real (civil com radar, storm). So com imagem
+  * viva e scope: frame nulo/reciclado nao inventa meta. O snapshot da
+  * imagem e responsabilidade do chamador (MosaicoFrameCodec), tirado
+  * sincrono antes de qualquer cleanup fechar o frame.
+  */
+ boolean attachFrame(WeatherSatelliteClient.Frame frame){
+  if(frame==null||frame.image==null||frame.image.isRecycled()
+   ||frame.scope==null||frame.source==null)return false;
+  framePresent=true;
+  frameAtEpochMs=frame.at;
+  frameSource=frame.source.name();
+  frameScopeName=frame.scope.name;
+  frameScopeWest=frame.scope.west;frameScopeSouth=frame.scope.south;
+  frameScopeEast=frame.scope.east;frameScopeNorth=frame.scope.north;
+  frameCredit=frame.credit();
+  framePartialCoverage=frame.partialRadarCoverage;
+  return true;
+ }
  /** Epoch plausivel (ate 2100); 0/negativo/futuro absurdo vira ausencia. */
  private static long epoch(long value){
   return value>0&&value<=4102444800000L?value:0;
