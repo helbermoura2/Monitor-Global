@@ -23,8 +23,9 @@ android {
   // Pendencia chuva: frame do supplier vivo no inset (frameExpected + EVENT_FRAME tardio), sem ducking.
   // Pendencia tarja Brasil: BrazilNationalBannerView + BrazilGeoStates promovidos ao android-core (ArgosTarja.brazil), sem ducking.
   // Som do alerta respeita o toggle de tarjas: suprimido = silencio (critico toca na hora).
-  versionCode 10224
-  versionName '1.0.224'
+  // Radar civil: lista de sedes truncada (+N) nao derruba mais o escopo/frame do L.
+  versionCode 10225
+  versionName '1.0.225'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
