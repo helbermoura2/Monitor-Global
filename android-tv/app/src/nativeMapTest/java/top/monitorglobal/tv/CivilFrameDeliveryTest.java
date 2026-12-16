@@ -116,9 +116,13 @@ public class CivilFrameDeliveryTest {
     details.frameScopeWest,details.frameScopeSouth,
     details.frameScopeEast,details.frameScopeNorth,
     details.frameCredit,false)));
-   // Passa o fade da imagem do inset (400 ms no FULL; OFF ja e
-   // opaco) e desenha de novo: o frame entregue tem que estar
-   // visivel, nao so aceito.
+   // O fade da imagem do inset comeca transparente no primeiro
+   // desenho do frame novo (imageReadyAt e marcado nesse draw;
+   // licão da Fase 3 rodada 2): desenha uma vez para armar o fade,
+   // avanca o relogio alem dele (400 ms no FULL) e so entao mede.
+   // Avancar antes do primeiro desenho nao adianta: o fade
+   // comecaria no render medido.
+   Bitmap warm=render(row);warm.recycle();
    org.robolectric.shadows.ShadowSystemClock.advanceBy(
     java.time.Duration.ofMillis(1000));
    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
