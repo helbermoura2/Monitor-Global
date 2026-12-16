@@ -42,6 +42,7 @@ public final class ArgosBannerConfig {
  private final boolean brazilBackupModel;
  private final boolean weatherMapEnabled;
  private final boolean rainAmbient;
+ private final boolean marketOpeningHold;
  private final FrameListener frameListener;
 
  private ArgosBannerConfig(Builder b){
@@ -57,6 +58,7 @@ public final class ArgosBannerConfig {
   brazilBackupModel=b.brazilBackupModel;
   weatherMapEnabled=b.weatherMapEnabled;
   rainAmbient=b.rainAmbient;
+  marketOpeningHold=b.marketOpeningHold;
   frameListener=b.frameListener;
  }
 
@@ -84,6 +86,15 @@ public final class ArgosBannerConfig {
   * the core still draws it solely on the rain strip and never with
   * effects OFF. Default false: every other category is unchanged. */
  public boolean rainAmbient(){return rainAmbient;}
+ /** Hold the centered market opening scene (the real BannerOpening
+  * "COTAÇÕES" entrance) for the whole slot instead of seaming into
+  * the strip body. Opt-in for the marketHeadline route only (Mosaico
+  * L, where the values live in the side column): the opening stays
+  * visible until the slot ends, there is no content seam and the
+  * exit never flashes the body. The core applies it solely to the
+  * marketHeadline strip; every other category/route is unchanged,
+  * and effects OFF still shows the static body. Default false. */
+ public boolean marketOpeningHold(){return marketOpeningHold;}
  public FrameListener frameListener(){return frameListener;}
 
  /** Copy with every field preserved, for a host deriving a per-route
@@ -96,6 +107,7 @@ public final class ArgosBannerConfig {
    .cinemaModeEnabled(cinemaModeEnabled).brazilAlert(brazilAlert)
    .brazilBackupModel(brazilBackupModel)
    .weatherMapEnabled(weatherMapEnabled).rainAmbient(rainAmbient)
+   .marketOpeningHold(marketOpeningHold)
    .frameListener(frameListener);
  }
 
@@ -132,6 +144,7 @@ public final class ArgosBannerConfig {
   private boolean brazilBackupModel;
   private boolean weatherMapEnabled=true;
   private boolean rainAmbient;
+  private boolean marketOpeningHold;
   private FrameListener frameListener;
 
   public Builder effectsMode(EffectsMode mode){effectsMode=mode;return this;}
@@ -148,6 +161,8 @@ public final class ArgosBannerConfig {
   public Builder weatherMapEnabled(boolean enabled){weatherMapEnabled=enabled;return this;}
   /** See {@link ArgosBannerConfig#rainAmbient()}. */
   public Builder rainAmbient(boolean enabled){rainAmbient=enabled;return this;}
+  /** See {@link ArgosBannerConfig#marketOpeningHold()}. */
+  public Builder marketOpeningHold(boolean enabled){marketOpeningHold=enabled;return this;}
   public Builder frameListener(FrameListener listener){frameListener=listener;return this;}
   public ArgosBannerConfig build(){return new ArgosBannerConfig(this);}
  }

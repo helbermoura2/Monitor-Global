@@ -330,6 +330,13 @@ public final class ArgosTarja {
   * "COTAÇÕES" in the body. The dollar/Brent panel (value, change,
   * real-series mini chart) belongs to the host side column; no
   * value is repeated in the lower-third.
+  *
+  * Host contract (Mosaico L): pass
+  * {@code config.toBuilder().marketOpeningHold(true).build()} on this
+  * route to hold the real centered "COTAÇÕES" opening scene for the
+  * whole slot -- visible until the slot ends, no seam into the strip
+  * body, exit without a body flash. Without the flag the opening
+  * seams into the static body as today; no other category changes.
   */
  public static Handle marketHeadline(Context context,boolean demo,
                                      long durationMs,ArgosBannerConfig config){

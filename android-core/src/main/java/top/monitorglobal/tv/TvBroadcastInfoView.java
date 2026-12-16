@@ -47,6 +47,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private boolean marketPending;private String voiceTitle="",voiceDetail="";
  // Cotacao no L: tarja inferior so "COTAÇÕES" (valores na lateral).
  private boolean marketHeadlineOnly;
+ boolean marketHeadlineOnly(){return marketHeadlineOnly;}
  // Mutavel desde a Fase 3 r2: o placeholder reserva o inset e
  // setMapFrame troca a imagem quando o frame real chega, sem re-entrada.
  private ArgosMapFrame satellite;
