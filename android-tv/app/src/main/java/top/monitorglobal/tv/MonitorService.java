@@ -451,7 +451,7 @@ public final class MonitorService extends Service {
   cancelDemos();final int generation=localGeneration;long delay=Math.max(10000,activeUntil-android.os.SystemClock.uptimeMillis()+500);
   Runnable stop=()->{if(generation!=localGeneration)return;demoTasks.clear();activeUntil=0;stopIfIdle();tryTarget();tryDaily();};
   Runnable show=()->{if(destroyed)return;if(draining||!queue.isEmpty()){Prefs.status(this,"Resumo adiado por alerta real. Solicite novamente após o aviso.");stop.run();return;}
-   rain.hide();brent.hide();if(banner.showSummary(snapshot.alerts,snapshot.day,replay,snapshot.complete,snapshot.dailyTotals,stop)){if(!replay)TvSounds.play(this,TvSoundPattern.SUMMARY);if(!replay||!snapshot.complete)Prefs.rememberSummary(this,snapshot);activeUntil=android.os.SystemClock.uptimeMillis()+BannerTimeline.summaryTotalDuration(snapshot.alerts.size(),android.animation.ValueAnimator.areAnimatorsEnabled())+1000;}else stop.run();
+   rain.hide();brent.hide();if(banner.showSummary(snapshot.alerts,snapshot.day,replay,snapshot.complete,snapshot.dailyTotals,stop)){if(!replay&&OverlayMode.enabled(this))TvSounds.play(this,TvSoundPattern.SUMMARY);if(!replay||!snapshot.complete)Prefs.rememberSummary(this,snapshot);activeUntil=android.os.SystemClock.uptimeMillis()+BannerTimeline.summaryTotalDuration(snapshot.alerts.size(),android.animation.ValueAnimator.areAnimatorsEnabled())+1000;}else stop.run();
   };demoTasks.add(show);demoTasks.add(stop);main.postDelayed(show,delay);
   Prefs.status(this,(replay?"Replay do resumo de ":"Resumo de ")+BrDates.day(snapshot.day)+" em 10 segundos · "+snapshot.alerts.size()+" sismos · 6 segundos de leitura por sismo + animações.");
  }
@@ -486,7 +486,7 @@ public final class MonitorService extends Service {
   int attempt=daily.start(snapshot.day);
   dailyEnd=()->{if(!screenReady()){interruptDaily();return;}if(destroyed||!daily.finish(snapshot.day,attempt))return;Prefs.get(this).edit().putString("dailyDeliveredDay",daily.deliveredDay).apply();pendingDaily=null;dailyEnd=null;activeUntil=0;tryTarget();Prefs.status(this,"Resumo diário de "+BrDates.day(snapshot.day)+" exibido. Disponível no replay do resumo.");};
   rain.hide();brent.hide();if(!banner.showSummary(snapshot.alerts,snapshot.day,false,true,snapshot.dailyTotals,dailyEnd)){daily.interrupt();dailyEnd=null;dailyRetryAt=android.os.SystemClock.elapsedRealtime()+5*60000L;return;}
-  TvSounds.play(this,TvSoundPattern.SUMMARY);Prefs.rememberSummary(this,snapshot);activeUntil=android.os.SystemClock.uptimeMillis()+BannerTimeline.summaryTotalDuration(snapshot.alerts.size(),android.animation.ValueAnimator.areAnimatorsEnabled())+1000;
+  if(OverlayMode.enabled(this))TvSounds.play(this,TvSoundPattern.SUMMARY);Prefs.rememberSummary(this,snapshot);activeUntil=android.os.SystemClock.uptimeMillis()+BannerTimeline.summaryTotalDuration(snapshot.alerts.size(),android.animation.ValueAnimator.areAnimatorsEnabled())+1000;
   Prefs.status(this,"Resumo automático de "+BrDates.day(snapshot.day)+" · dia encerrado · 6 segundos de leitura por sismo + animações.");
  }
  private PendingIntent open(){return PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
@@ -598,7 +598,6 @@ public final class MonitorService extends Service {
     if((e.test&&CinemaMode.enabled(this))||e.expiresAt<=now+5000||now-e.receivedAt>5*60000||seen.contains(e.id))continue;
     long duration=Math.min(20000,e.expiresAt-now-1000);
     if(banner.showCivilPhone(e.notice,duration,()->{activeUntil=0;drain();tryTarget();tryDaily();},e.test,e.firstDevice)){
-     TvSounds.play(this,TvSoundPattern.civil(e.notice.severity,e.test,false));
      activeUntil=android.os.SystemClock.uptimeMillis()+duration+1000;
      seen.add(e.id);
      // Keep only a tiny recent window of IDs, never mix with official CAP replay records.
@@ -710,7 +709,6 @@ public final class MonitorService extends Service {
    if(radar!=null&&(!radar.validAt(now+duration)||radar.isRainViewer()&&now-radar.at>30*60_000L)){radar.close();radar=null;}
    if(banner.showCivilAlert(notice,radar,duration,()->{activeUntil=0;drain();})){
     radar=null; // Banner now owns the snapshot.
-    TvSounds.play(this,TvSoundPattern.civil(notice.severity,false,false));
     activeUntil=android.os.SystemClock.uptimeMillis()+duration+1000;
     seen.removeIf(item->{try{return now-Long.parseLong(item.substring(item.lastIndexOf('@')+1))>7*24*60*60_000L;}catch(NumberFormatException ignored){return true;}});
     seen.add(civilKey(notice));
@@ -736,7 +734,6 @@ public final class MonitorService extends Service {
   boolean shown=banner.showRegional(a,demo,replay);
   if(!shown){Prefs.status(this,"Aviso regional: confira a permissão para exibir a tarja sobre a TV.");stopIfIdle();return;}
   compactBusy=true;targetBannerActive=true;
-  if(!replay)TvSounds.play(this,TvSoundPattern.REGIONAL);
   targetEnd=()->{
    targetEnd=null;compactBusy=false;
    if(targetBannerActive){targetBannerActive=false;if(!banner.mapOnly())banner.hide();}
@@ -754,7 +751,6 @@ public final class MonitorService extends Service {
   if(!demo&&!replay)Prefs.rememberReal(this,a);
   if(demo||replay)activeUntil=android.os.SystemClock.uptimeMillis()+BannerTimeline.durationMillis(a,Prefs.get(this).getInt("seconds",20));
   rain.hide();brent.hide();stopTarget();boolean overlay=banner.show(a,demo,replay);if(!overlay)try{getSystemService(NotificationManager.class).notify(100+Math.floorMod(a.id.hashCode(),1000000),new Notification.Builder(this,"alerts").setSmallIcon(R.drawable.ic_monitor).setContentTitle((demo?"DEMONSTRAÇÃO · ":replay?"REPLAY · ":!a.revision.isEmpty()?"ATUALIZAÇÃO · ":"")+a.title).setContentText(a.detail).setStyle(new Notification.BigTextStyle().bigText((a.revision.isEmpty()?"":a.revision+" · ")+a.detail)).setContentIntent(open()).setAutoCancel(true).build());}catch(SecurityException e){Prefs.status(this,"Notificações bloqueadas pelo sistema. Confira a permissão de sobreposição.");}
-  TvSounds.play(this,TvSoundPattern.alert(a,replay));
  }
  @Override public void onDestroy(){destroyed=true;cinemaPopup.hide();Prefs.get(this).unregisterOnSharedPreferenceChangeListener(cinemaChanges);RuntimeDiagnostics.stop();brent.close();rain.close();try{unregisterReceiver(screenChanges);}catch(IllegalArgumentException ignored){}if(daily!=null)daily.interrupt();if(executor!=null)executor.shutdownNow();if(alexaExecutor!=null)alexaExecutor.shutdownNow();if(civilPhoneExecutor!=null)civilPhoneExecutor.shutdownNow();if(historyExecutor!=null)historyExecutor.shutdownNow();main.removeCallbacksAndMessages(null);banner.hide();MosaicoSinkClient.get(this).shutdown();compact.hide();targetQueue.clear();queue.clear();TvSounds.stop();super.onDestroy();}
  @Override public IBinder onBind(Intent intent){return null;}
