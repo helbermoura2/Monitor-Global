@@ -66,16 +66,18 @@ public final class MonitorService extends Service {
       +" nos últimos sete dias. Alertas antigos não são recuperados automaticamente.");
     stopIfIdle();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
    }
-   if(!android.provider.Settings.canDrawOverlays(this)||destroyed||!screenReady()||localBusy()||targetBannerActive||
-      daily.displaying()||banner.presenting()||rain.presentationActive()||brent.showing()){
-    Prefs.status(this,"Replay da Defesa Civil indisponível: verifique a sobreposição ou aguarde o aviso em andamento.");
+   // Replay tambem vai ao L: nao exige permissao de overlay antes do
+   // Mosaico (fallback overlay so se o L nao confirmar). Rotina
+   // (chuva/cotacao/resumo) nao bloqueia: e preemptada na exibicao.
+   if(destroyed||!screenReady()||localBusy()||targetBannerActive){
+    Prefs.status(this,"Replay da Defesa Civil indisponível: aguarde o aviso prioritário em andamento.");
     stopIfIdle();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
    }
    civilReplayPending=true;
    Runnable play=new Runnable(){public void run(){
     demoTasks.remove(this);civilReplayPending=false;
-    if(destroyed||!screenReady()||localBusy()||targetBannerActive||daily.displaying()||
-       banner.presenting()||rain.presentationActive()||brent.showing()){
+    rain.hide();brent.hide();interruptDaily();
+    if(destroyed||!screenReady()||localBusy()||targetBannerActive||banner.presenting()){
      Prefs.status(MonitorService.this,"Replay da Defesa Civil cancelado: aviso prioritário ou tela indisponível.");stopIfIdle();return;
     }
     long duration=20_000L;
@@ -83,7 +85,7 @@ public final class MonitorService extends Service {
     if(phone?banner.showCivilPhoneReplay(recorded,duration,end):banner.showCivilReplay(recorded,duration,end)){
      civilReplayActive=true;activeUntil=SystemClock.uptimeMillis()+duration+1000;
      Prefs.status(MonitorService.this,"REPLAY HISTÓRICO · "+(phone?"CELULAR · NÃO VERIFICADO VIA CAP · ":"")+recorded.level()+" · "+BrDates.dateTime(recorded.sent)+" · não é aviso atual · 20 segundos · sem som.");
-    }else{Prefs.status(MonitorService.this,"Replay da Defesa Civil indisponível: autorize a sobreposição.");stopIfIdle();}
+    }else{Prefs.status(MonitorService.this,"Replay da Defesa Civil indisponível no Mosaico e sem sobreposição autorizada.");stopIfIdle();}
    }};
    demoTasks.add(play);main.postDelayed(play,10_000L);
    Prefs.status(this,"REPLAY HISTÓRICO "+(extreme?"EXTREMO":"SEVERO")
@@ -587,43 +589,60 @@ public final class MonitorService extends Service {
    if(!destroyed){pollCinema();pollOverlay();}
  }
   private void showPhoneCivilEvents(java.util.List<TvCivilPhoneRelay.Event> events){
-   long now=System.currentTimeMillis();
-   if(destroyed||!screenReady()||!Prefs.get(this).getBoolean("enabled",false)||
-      !android.provider.Settings.canDrawOverlays(this))return;
-   android.content.SharedPreferences prefs=Prefs.get(this);
-   java.util.Set<String> seen=new java.util.HashSet<>(prefs.getStringSet("civilPhoneShown",java.util.Collections.emptySet()));
-   if(!localBusy()&&banner.mapOnly())for(TvCivilPhoneRelay.Event e:events)if(!e.test&&e.expiresAt>now+5000&&now-e.receivedAt<=5*60000&&!seen.contains(e.id)){banner.clearMapOnly();break;}
-   if(localBusy()||banner.presenting()||daily.displaying()||rain.presentationActive()||brent.showing())return;
-   for(TvCivilPhoneRelay.Event e:events){
-    if((e.test&&CinemaMode.enabled(this))||e.expiresAt<=now+5000||now-e.receivedAt>5*60000||seen.contains(e.id))continue;
-    long duration=Math.min(20000,e.expiresAt-now-1000);
-    if(banner.showCivilPhone(e.notice,duration,()->{activeUntil=0;drain();tryTarget();tryDaily();},e.test,e.firstDevice)){
-     activeUntil=android.os.SystemClock.uptimeMillis()+duration+1000;
-     seen.add(e.id);
-     // Keep only a tiny recent window of IDs, never mix with official CAP replay records.
-     if(seen.size()>40){seen.clear();seen.add(e.id);}
-     android.content.SharedPreferences.Editor displayed=prefs.edit()
-      .putStringSet("civilPhoneShown",seen).putString("civilPhoneLastType",e.test?"SIMULAÇÃO":"CELULAR")
-      .putLong("civilPhoneLastAt",e.receivedAt)
-      .putLong("civilPhoneLastDisplayedAt",System.currentTimeMillis())
-      .putString("civilPhoneLastDisplayStatus",e.test?"Simulação exibida":"Alerta do celular exibido");
-     if(!e.test){
-      String last=prefs.getString("civilPhoneLastDisplayedEvent","");
-      if(!last.isEmpty()&&!last.equals(e.id)){
-       displayed.putString("civilPhonePreviousDisplayedEvent",last)
-        .putString("civilPhonePreviousDisplayedDevice",prefs.getString("civilPhoneLastDisplayedDevice",""))
-        .putLong("civilPhonePreviousDisplayedAt",prefs.getLong("civilPhoneLastDisplayedAt",0L));
-      }
-      displayed.putString("civilPhoneLastDisplayedEvent",e.id)
-       .putString("civilPhoneLastDisplayedDevice",e.firstDevice);
-     }
-     displayed.apply();
-     Prefs.status(this,e.test?"Simulação recebida do celular e exibida na TV; não é alerta real.":
-      "Alerta capturado no celular e retransmitido na TV; não confirmado via CAP.");
-    }
-    return;
-   }
+  long now=System.currentTimeMillis();
+  // Cell broadcast Severo/Extremo: requisito duro. Sem exigir
+  // permissao de overlay antes do Mosaico, sem janela de 5 min que
+  // perde o aviso (retencao de 2 h para o real, mesmo com a validade
+  // vencida sem nunca ter exibido), preemptando chuva/cotacao/resumo.
+  // So marca shown com exibicao CONFIRMADA (ACK do L ou overlay);
+  // sem confirmacao volta na proxima consulta, nunca suprimido.
+  if(destroyed||!screenReady()||!Prefs.get(this).getBoolean("enabled",false))return;
+  android.content.SharedPreferences prefs=Prefs.get(this);
+  java.util.Set<String> seen=new java.util.HashSet<>(prefs.getStringSet("civilPhoneShown",java.util.Collections.emptySet()));
+  TvCivilPhoneRelay.Event chosen=null;
+  for(TvCivilPhoneRelay.Event e:events){
+   if(seen.contains(e.id))continue;
+   if(e.test){
+    if(CinemaMode.enabled(this)||e.expiresAt<=now+5000||now-e.receivedAt>5*60000)continue;
+   }else if(now-e.receivedAt>2*60*60000L)continue;
+   chosen=e;break;
   }
+  if(chosen==null)return;
+  if(!chosen.test){rain.hide();brent.hide();interruptDaily();}
+  if(localBusy()||banner.presenting()||daily.displaying()||
+     rain.presentationActive()||brent.showing())return;
+  final TvCivilPhoneRelay.Event e=chosen;
+  long duration=e.test?Math.min(20000,e.expiresAt-now-1000):20000;
+  Runnable onDisplayed=()->{
+   java.util.Set<String> shown=new java.util.HashSet<>(
+    prefs.getStringSet("civilPhoneShown",java.util.Collections.emptySet()));
+   shown.add(e.id);
+   if(shown.size()>40){shown.clear();shown.add(e.id);}
+   android.content.SharedPreferences.Editor displayed=prefs.edit()
+    .putStringSet("civilPhoneShown",shown).putString("civilPhoneLastType",e.test?"SIMULAÇÃO":"CELULAR")
+    .putLong("civilPhoneLastAt",e.receivedAt)
+    .putLong("civilPhoneLastDisplayedAt",System.currentTimeMillis())
+    .putString("civilPhoneLastDisplayStatus",e.test?"Simulação exibida":"Alerta do celular exibido");
+   if(!e.test){
+    String last=prefs.getString("civilPhoneLastDisplayedEvent","");
+    if(!last.isEmpty()&&!last.equals(e.id)){
+     displayed.putString("civilPhonePreviousDisplayedEvent",last)
+      .putString("civilPhonePreviousDisplayedDevice",prefs.getString("civilPhoneLastDisplayedDevice",""))
+      .putLong("civilPhonePreviousDisplayedAt",prefs.getLong("civilPhoneLastDisplayedAt",0L));
+    }
+    displayed.putString("civilPhoneLastDisplayedEvent",e.id)
+     .putString("civilPhoneLastDisplayedDevice",e.firstDevice);
+   }
+   displayed.apply();
+   Prefs.status(this,e.test?"Simulação recebida do celular e exibida na TV; não é alerta real.":
+    "Alerta capturado no celular e retransmitido na TV; não confirmado via CAP.");
+  };
+  if(banner.showCivilPhone(e.notice,duration,
+      ()->{activeUntil=0;drain();tryTarget();tryDaily();},e.test,e.firstDevice,
+      onDisplayed)){
+   activeUntil=android.os.SystemClock.uptimeMillis()+duration+1000;
+  }
+ }
  private void pollCivilAlerts(){
   if(destroyed||!screenReady())return;
   DefesaCivilSp local=null;
@@ -652,20 +671,26 @@ public final class MonitorService extends Service {
  }
  private WeatherSatelliteClient.Frame civilRadar(DefesaCivilSp.Notice notice){
   if(!Prefs.get(this).getBoolean("weatherSatellite",true))return null;
-  InfraredPlan.Scope scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
-  if(scope==null)scope=StormLocation.civilScope(this,notice.area);
+  InfraredPlan.Scope scope=StormLocation.civilScope(
+   this,notice.municipalities,notice.area);
+  if(scope==null)scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
   if(scope==null)return null;
   final long deadline=SystemClock.elapsedRealtime()+12000;
   try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this)){
+   long now=System.currentTimeMillis();
    try(RadarMapClient cappi=new RadarMapClient()){
-    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,System.currentTimeMillis(),5000);
-    if(image!=null)return image;
+    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,now,5000);
+    // Gate de frescor civil ~20 min tambem na borda: CAPPI velho
+    // nunca entra; RainViewer/GOES frescos assumem abaixo.
+    if(image!=null&&now-image.at<=RadarMapClient.CIVIL_MAX_AGE)return image;
+    if(image!=null)image.close();
    }catch(Exception|OutOfMemoryError unavailable){}
    long remaining=deadline-SystemClock.elapsedRealtime();
    if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
    try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
     WeatherSatelliteClient.Frame image=radar.regional(geography,scope,Math.min(2500,remaining));
-    if(image!=null)return image;
+    if(image!=null&&System.currentTimeMillis()-image.at<=RadarMapClient.CIVIL_MAX_AGE)return image;
+    if(image!=null)image.close();
    }catch(Exception|OutOfMemoryError unavailable){}
    remaining=deadline-SystemClock.elapsedRealtime();
    if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
@@ -673,7 +698,12 @@ public final class MonitorService extends Service {
    // rotulado como satelite pela fonte/meta (NASA/REALEARTH),
    // nunca caixa preta nem radar fingido. Sem imagem nenhuma,
    // null: a lateral fica so com texto, sem inset vazio.
-   return geography.latest(scope,System.currentTimeMillis(),remaining);
+   WeatherSatelliteClient.Frame goes=geography.latest(
+    scope,System.currentTimeMillis(),remaining);
+   if(goes!=null&&System.currentTimeMillis()-goes.at>RadarMapClient.CIVIL_MAX_AGE){
+    goes.close();return null;
+   }
+   return goes;
   }catch(Exception|OutOfMemoryError unavailable){return null;}
  }
  static InfraredPlan.Scope civilRadarScope(BrazilGeoStates states,String area){
@@ -710,18 +740,29 @@ public final class MonitorService extends Service {
    if(!eligibleCivil(notice,now,seen,fromNational))return;
    if(civilReplayPending||civilReplayActive)cancelDemos();
    if(!localBusy()&&banner.mapOnly())banner.clearMapOnly();
-   if(localBusy()||banner.presenting()||daily.displaying())return;
+   // Severo/Extremo CAP preempta rotina (chuva/cotacao/resumo);
+   // sismo/tsunami em andamento (localBusy) nao e preemptado, e o
+   // aviso nao marcado volta na proxima consulta.
    rain.hide();
    brent.hide();
+   interruptDaily();
+   if(localBusy()||banner.presenting())return;
    long duration=Math.min(30_000,notice.expires-now);
    if(radar!=null&&(!radar.validAt(now+duration)||radar.isRainViewer()&&now-radar.at>30*60_000L)){radar.close();radar=null;}
-   if(banner.showCivilAlert(notice,radar,duration,()->{activeUntil=0;drain();})){
+   // Historico guarda o recebido; shown so com exibicao confirmada
+   // (ACK do L ou overlay). Sem confirmacao, nao marca e a proxima
+   // consulta tenta de novo: Severo/Extremo nunca perdido.
+   CivilReplayStore.remember(this,notice);
+   Runnable onDisplayed=()->{
+    java.util.Set<String> shown=new HashSet<>(
+     prefs.getStringSet("civilSpShown",Collections.emptySet()));
+    shown.removeIf(item->{try{return now-Long.parseLong(item.substring(item.lastIndexOf('@')+1))>7*24*60*60_000L;}catch(NumberFormatException ignored){return true;}});
+    shown.add(civilKey(notice));
+    prefs.edit().putStringSet("civilSpShown",shown).apply();
+   };
+   if(banner.showCivilAlert(notice,radar,duration,()->{activeUntil=0;drain();},onDisplayed)){
     radar=null; // Banner now owns the snapshot.
     activeUntil=android.os.SystemClock.uptimeMillis()+duration+1000;
-    seen.removeIf(item->{try{return now-Long.parseLong(item.substring(item.lastIndexOf('@')+1))>7*24*60*60_000L;}catch(NumberFormatException ignored){return true;}});
-    seen.add(civilKey(notice));
-    prefs.edit().putStringSet("civilSpShown",seen).apply();
-    CivilReplayStore.remember(this,notice);
    }
   }finally{if(radar!=null)radar.close();}
  }

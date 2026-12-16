@@ -12,8 +12,15 @@ final class BannerRevealLayout extends FrameLayout {
   if(scene!=null&&scene.openingHeadline()!=null){
    opening=new BannerOpening(policy,duration,scene.openingHeadline(),scene.openingStatus());
   }else opening=new BannerOpening(policy,duration);
+  // Opt-in marketHeadline hold: only that strip, only with the host
+  // flag; the full market strip and every other category keep the
+  // normal opening -> body seam.
+  opening.holdUntilSlotEnd(config.marketOpeningHold()
+   &&row instanceof TvBroadcastInfoView
+   &&((TvBroadcastInfoView)row).marketHeadlineOnly());
   if(opening.visible(0))opening.prepare();
  exiting=false;sceneStarted=false;}
+ boolean openingHolding(){return opening!=null&&opening.holding();}
  /** Explicit headline/status (facade entrance over host content). */
  void configure(TvEffectsController policy,long duration,String headline,String status){
   effects=policy;opening=new BannerOpening(policy,duration,headline,status);
@@ -24,7 +31,7 @@ final class BannerRevealLayout extends FrameLayout {
  void startPresentation(long when){
   sceneStart=when;sceneStarted=true;
   if(getChildAt(0) instanceof BannerScene){
-   long openingMs=opening!=null&&opening.visible(0)?opening.duration()-opening.transitionStart():0;
+   long openingMs=opening!=null&&opening.visible(0)?Math.max(0,opening.duration()-opening.transitionStart()):0;
    ((BannerScene)getChildAt(0)).iconOpeningDelay(openingMs);
   }
   invalidate();
@@ -62,8 +69,16 @@ final class BannerRevealLayout extends FrameLayout {
   View activeChild=getChildAt(0);
   if(activeChild instanceof BannerScene&&((BannerScene)activeChild).seismicMapOnly()){super.dispatchDraw(canvas);return;}
   long elapsed=android.os.SystemClock.uptimeMillis()-sceneStart;
-  if(sceneStarted&&!exiting&&opening!=null&&opening.visible(elapsed)){
+  if(sceneStarted&&opening!=null&&opening.visible(elapsed)&&(!exiting||opening.holding())){
    long frameStart=android.os.SystemClock.elapsedRealtimeNanos();
+   // Held opening exit: fade/travel the opening scene itself, so the
+   // strip body never flashes in while the host retracts the slot.
+   int exitLayer=-1;
+   if(exiting&&opening.holding()&&effects!=null&&effects.animated()){
+    float travel=getPaddingBottom()*(1-progress);
+    canvas.translate(0,config.mapBelow()?-travel:travel);
+    exitLayer=canvas.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*progress));
+   }
    // Exclusive scenes: the normal child is never painted beneath the opening.
    float seam=opening.contentFraction(elapsed)*getWidth();
    revealMap(0);
@@ -85,8 +100,10 @@ final class BannerRevealLayout extends FrameLayout {
     paint.setShader(null);paint.setColor(0xffef8899);paint.setStrokeWidth(2*scale);
     canvas.drawLine(seam-8*scale,top+93*scale,seam,top+93*scale,paint);
    }
+   if(exitLayer>=0)canvas.restoreToCount(exitLayer);
    if(config.frameListener()!=null)config.frameListener().frame(frameStart,android.os.SystemClock.elapsedRealtimeNanos()-frameStart,true);
-   postInvalidateOnAnimation();return;
+   if(!exiting)postInvalidateOnAnimation();
+   return;
   }
   boolean animated=effects!=null&&effects.animated();
   float map=animated?mapProgress(progress,exiting):1;

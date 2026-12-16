@@ -75,11 +75,13 @@ final class MosaicoEventDetails {
  // CAP (a area corta com +N); safetyInstructions: instruction do
  // CAP. Conteudo da lateral do L, nao repete a tarja.
  String issuer="",message="",area="",safetyInstructions="";
+ // Cell broadcast: aparelho que capturou (sender do relay); vazio no CAP.
+ String civilSender="";
  java.util.List<String> municipalities=new java.util.ArrayList<>();
  long civilExpiresEpochMs;
  // Chuva forte.
  String rainState="",rainLevel="",stopText="",rainTitle="",rainDurationText="";
- long rainExpiresEpochMs;boolean rainLiquid;
+ long rainAtEpochMs,rainExpiresEpochMs;boolean rainLiquid;
  double rainRateMmH=Double.NaN,rainAmountMm=Double.NaN,rainForecastRateMmH=Double.NaN;
  int rainArrivalMinutes=-1,rainEndMinutes=-1,rainDurationMinutes=-1;
  // Storm (nucleo observado / granizo / potencial / observacao): campos
@@ -104,6 +106,9 @@ final class MosaicoEventDetails {
  String weatherGustValue="",weatherWindDirection="",weatherConditionKey="";
  long weatherExpiresEpochMs,weatherGeneratedAtEpochMs,weatherReferenceAtEpochMs;
  boolean weatherStormForecast;
+ // Ticker inteiro da tarja pronta de temperatura: briefing IA,
+ // outlook e tendencia reais do Argos (o host nao tem o cache).
+ String weatherBriefing="",weatherOutlook="",weatherTrend="";
  // Fase 3 rodada 2: meta do frame real (imagem vai no EVENT_FRAME).
  // frameExpected: chuva com supplier vivo, frame ainda a caminho.
  boolean framePresent,framePartialCoverage,frameExpected;
@@ -150,6 +155,7 @@ final class MosaicoEventDetails {
   out.issuer=str(issuer);out.message=str(message);out.area=str(area);
   out.municipalities=municipalities(municipalities);
   out.safetyInstructions=text(safetyInstructions,600);
+  out.civilSender=text(civilSender,80);
   out.civilExpiresEpochMs=epoch(civilExpiresEpochMs);
   out.rainState=str(rainState);out.rainLevel=str(rainLevel);out.stopText=str(stopText);
   out.rainRateMmH=range(rainRateMmH,0,1000);
@@ -159,6 +165,7 @@ final class MosaicoEventDetails {
   out.rainEndMinutes=minutes(rainEndMinutes);
   out.rainDurationMinutes=minutes(rainDurationMinutes);
   out.rainTitle=str(rainTitle);out.rainDurationText=str(rainDurationText);
+  out.rainAtEpochMs=epoch(rainAtEpochMs);
   out.rainExpiresEpochMs=epoch(rainExpiresEpochMs);out.rainLiquid=rainLiquid;
   out.stormMode="observed".equals(stormMode)||"forecast".equals(stormMode)
    ||"observation".equals(stormMode)?stormMode:"";
@@ -195,6 +202,9 @@ final class MosaicoEventDetails {
   out.weatherGeneratedAtEpochMs=epoch(weatherGeneratedAtEpochMs);
   out.weatherReferenceAtEpochMs=epoch(weatherReferenceAtEpochMs);
   out.weatherStormForecast=weatherStormForecast;
+  out.weatherBriefing=text(weatherBriefing,800);
+  out.weatherOutlook=text(weatherOutlook,800);
+  out.weatherTrend=text(weatherTrend,160);
   // Frame: tudo ou nada. Fonte fora da whitelist, epoch implausivel ou
   // scope invalido apaga a meta inteira (placeholder sem fato real nao
   // reserva inset); nome/credito sao texto curto sem controle.
@@ -507,6 +517,11 @@ final class MosaicoEventDetails {
   */
  static MosaicoEventDetails civil(DefesaCivilSp.Notice notice,boolean demo,
                                   boolean replay,boolean fromPhone,long now){
+  return civil(notice,demo,replay,fromPhone,now,"");
+ }
+ static MosaicoEventDetails civil(DefesaCivilSp.Notice notice,boolean demo,
+                                  boolean replay,boolean fromPhone,long now,
+                                  String sender){
   MosaicoEventDetails out=new MosaicoEventDetails();
   out.demo=demo;out.replay=replay;out.fromPhone=fromPhone;
   if(notice==null)return out;
@@ -514,6 +529,7 @@ final class MosaicoEventDetails {
   out.municipalities=new java.util.ArrayList<>(notice.municipalities);
   out.safetyInstructions=notice.safetyInstructions;
   out.issuedAtEpochMs=notice.sent;out.civilExpiresEpochMs=notice.expires;
+  out.civilSender=fromPhone&&sender!=null?sender:"";
   String context=CivilSourceContext.describe(notice,now,fromPhone,replay,demo);
   out.ticker=fromPhone?context+" · "+notice.message
    :context+" · "+(notice.area==null||notice.area.isEmpty()
@@ -539,6 +555,7 @@ final class MosaicoEventDetails {
   out.rainEndMinutes=rain.endMinutes;
   out.rainDurationMinutes=rain.durationMinutes;
   out.rainTitle=rain.title;out.rainDurationText=rain.durationText;
+  out.rainAtEpochMs=rain.at;
   out.rainExpiresEpochMs=rain.expiresAt;out.rainLiquid=rain.rain;
   out.originLatitude=RainForecast.LATITUDE;
   out.originLongitude=RainForecast.LONGITUDE;

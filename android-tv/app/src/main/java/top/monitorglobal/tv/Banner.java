@@ -8,7 +8,8 @@ final class Banner {
  // Sem view local (current==null), mas apresentando no Mosaico: presenting()
  // conta como tela ocupada e hide()/showView() preemptam com HIDE_EVENT.
  private static final java.util.concurrent.atomic.AtomicLong MOSAICO_SEQUENCE=new java.util.concurrent.atomic.AtomicLong();
- private String mosaicoEventId;private boolean mosaicoCinemaAllowed;private Runnable mosaicoCleanup;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private java.util.List<String> narrationSummary=java.util.Collections.emptyList();private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss;
+ private String mosaicoEventId;
+ private WeatherForecast.Summary lastWeatherSummary;private boolean mosaicoCinemaAllowed;private Runnable mosaicoCleanup;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private java.util.List<String> narrationSummary=java.util.Collections.emptyList();private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss;
  Banner(Context c){context=c;}
  static int insetDp(Context c){return MapInset.insetDp(c);}
  private int dp(int n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
@@ -87,6 +88,16 @@ final class Banner {
   };
   MosaicoProtocol.Mode mode=MosaicoProtocol.weatherMode(weather!=null||rain!=null);
   MosaicoEventDetails details=MosaicoEventDetails.weather(rain,weather,demo);
+  // Tarja pronta INTEIRA no host: briefing IA, outlook e
+  // tendencia sao conteudo do ticker original e vivem no cache/
+  // boletim anterior do Argos; vao no evento, sem enxugar.
+  if(weather!=null){
+   details.weatherBriefing=demo?""
+    :WeatherBriefingClient.text(context,"hourly",weather,rain);
+   details.weatherOutlook=WeatherBriefingClient.outlookText(context,rain);
+   details.weatherTrend=WeatherTicker.trend(lastWeatherSummary,weather);
+   lastWeatherSummary=weather;
+  }
   boolean supplierLive=!demo&&frameSupplier!=null
    &&mode!=MosaicoProtocol.Mode.NONE;
   WeatherSatelliteClient.Frame initial=supplierLive?frameSupplier.get():null;
@@ -132,7 +143,11 @@ final class Banner {
   String phrase=TvNarration.category("Chuva.",demo,false);
   java.util.List<String> summary=TvNarration.rainSummary(rain,demo,phrase);
   java.util.function.BooleanSupplier overlay=()->{
-   TvBroadcastInfoView view=TvBroadcastInfoView.rain(context,rain,weather,demo,TvBannerHost.config(context));
+   // Rota chuva (fallback overlay): chuva ambiente atras do
+   // conteudo da tarja. No redirect, o host liga a mesma flag
+   // do core ao consumir a tarja oficial do evento de chuva.
+   TvBroadcastInfoView view=TvBroadcastInfoView.rain(context,rain,weather,demo,
+    TvBannerHost.config(context).toBuilder().rainAmbient(true).build());
    if(frameSupplier!=null)view.satelliteSource(
     ()->ArgosMapFrames.from(frameSupplier.get()),
     frameLoading==null?()->false:frameLoading);
@@ -267,6 +282,12 @@ final class Banner {
  }
  private WeatherSatelliteClient.Frame ownedCivilRadar;
  boolean showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
+  return showCivilAlert(notice,radar,duration,finished,null);
+ }
+ /** onDisplayed so roda com exibicao CONFIRMADA (ACK_SHOWING do
+  *  Mosaico ou overlay assumindo): quem chama nao marca shown sem
+  *  isso, e o evento volta na proxima consulta se nada exibiu. */
+ boolean showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,long duration,Runnable finished,Runnable onDisplayed){
   String phrase=TvNarration.civil(notice,false,false);
   java.util.List<String> summary=TvNarration.civilSummary(notice,false,phrase);
   java.util.function.BooleanSupplier overlay=()->{
@@ -284,7 +305,7 @@ final class Banner {
   Runnable cleanup=radar==null?null:radar::close;
   return redirect(civilEvent(notice,"civil_defense",false,false,false,duration,details),
    MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,cleanup,false,overlay,
-   attachment,TvSoundPattern.civil(notice.severity,false,false));
+   attachment,TvSoundPattern.civil(notice.severity,false,false),onDisplayed);
  }
  private void releaseCivilRadar(){
   if(ownedCivilRadar!=null){ownedCivilRadar.close();ownedCivilRadar=null;}
@@ -303,13 +324,18 @@ final class Banner {
    TvSoundPattern.civil(notice.severity,demo,false));
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated,String sender){
+  return showCivilPhone(notice,duration,finished,simulated,sender,null);
+ }
+ boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated,String sender,Runnable onDisplayed){
   String phrase=TvNarration.civil(notice,simulated,false);
   java.util.List<String> summary=TvNarration.civilSummary(notice,simulated,phrase);
   java.util.function.BooleanSupplier overlay=()->
    narrated(showView(TvBroadcastInfoView.civilPhone(context,notice,simulated,sender,TvBannerHost.config(context)),duration,0,finished,!simulated),phrase,summary);
-  return redirect(civilEvent(notice,"civil_phone",simulated,false,true,duration),
+  return redirect(civilEvent(notice,"civil_phone",simulated,false,true,duration,
+    MosaicoEventDetails.civil(notice,simulated,false,true,
+     System.currentTimeMillis(),sender)),
    MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,!simulated,overlay,
-   TvSoundPattern.civil(notice.severity,simulated,false));
+   null,TvSoundPattern.civil(notice.severity,simulated,false),onDisplayed);
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated){
   return showCivilPhone(notice,duration,finished,simulated,"Celular sem identificação");
@@ -431,10 +457,19 @@ final class Banner {
                                          MosaicoEventDetails details){
   String detail=notice.message+(notice.area==null||notice.area.isEmpty()?"":" · "+notice.area)
    +" · "+notice.issuer;
+  long now=System.currentTimeMillis();
+  // Expiracao do EVENTO no fio sempre futura (slot inteiro): replay
+  // historico tem notice.expires vencido e o sink/host rejeitaria o
+  // SHOW_EVENT. A data real do aviso nao muda: issuedAt/civilExpires
+  // dos details continuam sent/expires originais.
+  long eventExpires=Math.max(notice.expires,now+Math.max(duration,0)+1000);
+  // Severo/Extremo real (CAP ou cell) e critico: nunca suprimido,
+  // fallback overlay sem confirmacao do L. Demo/simulacao nao.
+  boolean critical=!demo&&MosaicoProtocol.isCritical(category,notice.severity);
   return new MosaicoProtocol.Event(eventId(category,notice.id+"-"+notice.sent),
    (demo?"TESTE · ":replay?"REPLAY · ":"")+notice.level()+" · Defesa Civil",detail,
    notice.severity,category,MosaicoProtocol.civilMode(notice.severity),duration,
-   notice.expires>0?notice.expires:System.currentTimeMillis()+duration,details);
+   eventExpires,details,critical);
  }
  /**
   * Fase 3 r2: snapshot reduzido sincrono do frame real + meta nos
@@ -483,7 +518,19 @@ final class Banner {
                          java.util.List<String> summary,Runnable finished,Runnable cleanup,
                          boolean cinemaAllowed,java.util.function.BooleanSupplier overlay,
                          MosaicoFrameCodec.Attachment attachment,TvSoundPattern sound){
+  return redirect(event,mode,phrase,summary,finished,cleanup,cinemaAllowed,
+   overlay,attachment,sound,null);
+ }
+ private boolean redirect(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,String phrase,
+                         java.util.List<String> summary,Runnable finished,Runnable cleanup,
+                         boolean cinemaAllowed,java.util.function.BooleanSupplier overlay,
+                         MosaicoFrameCodec.Attachment attachment,TvSoundPattern sound,
+                         Runnable onDisplayed){
   boolean critical=event.critical;
+  java.util.concurrent.atomic.AtomicBoolean displayed=new java.util.concurrent.atomic.AtomicBoolean();
+  Runnable confirmDisplayed=()->{
+   if(onDisplayed!=null&&displayed.compareAndSet(false,true))onDisplayed.run();
+  };
   // Som: ligado ou critico toca na hora, sem esperar ack. Desligado e
   // nao critico so toca com exibicao confirmada (ack do Mosaico ou
   // overlay assumindo); tarja suprimida = silencio.
@@ -494,7 +541,7 @@ final class Banner {
    // suprime sem narrar nem tocar, encerrando como exibido p/ fila avancar.
    if(OverlayMode.allowsOverlay(context,critical)){
     boolean shown=overlay.getAsBoolean();
-    if(shown&&sound!=null)TvSounds.play(context,sound);
+    if(shown){confirmDisplayed.run();if(sound!=null)TvSounds.play(context,sound);}
     return shown;
    }
    if(cleanup!=null)cleanup.run();
@@ -504,7 +551,7 @@ final class Banner {
   if(CinemaMode.enabled(context)&&!cinemaAllowed){
    if(attachment!=null)attachment.close();
    boolean shown=overlay.getAsBoolean();
-   if(shown&&sound!=null)TvSounds.play(context,sound);
+   if(shown){confirmDisplayed.run();if(sound!=null)TvSounds.play(context,sound);}
    return shown;
   }
   if(soundNow)TvSounds.play(context,sound);
@@ -516,6 +563,7 @@ final class Banner {
   boolean sent=MosaicoSinkClient.get(context).tryShow(event,mode,new MosaicoSinkClient.Callback(){
    @Override public void onShowing(){
     if(event.eventId.equals(mosaicoEventId)){
+     confirmDisplayed.run();
      if(sound!=null&&!soundNow)TvSounds.play(context,sound);
      TvNarration.announce(context,Banner.this,phrase,false,summary);
     }
@@ -533,7 +581,7 @@ final class Banner {
      return;
     }
     boolean shown=overlay.getAsBoolean();
-    if(shown&&sound!=null&&!soundNow)TvSounds.play(context,sound);
+    if(shown){confirmDisplayed.run();if(sound!=null&&!soundNow)TvSounds.play(context,sound);}
     if(!shown&&finished!=null)finished.run();
    }
    @Override public void onDone(String reason){
@@ -555,7 +603,7 @@ final class Banner {
    return true;
   }
   boolean shown=overlay.getAsBoolean();
-  if(shown&&sound!=null&&!soundNow)TvSounds.play(context,sound);
+  if(shown){confirmDisplayed.run();if(sound!=null&&!soundNow)TvSounds.play(context,sound);}
   return shown;
  }
  /** Preempcao explicita: HIDE_EVENT, sem finished (semantica do hide atual). */

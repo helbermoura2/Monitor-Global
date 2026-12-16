@@ -101,9 +101,15 @@ final class RainMonitor {
   boolean shown=false;
   Runnable delivered=rainNotice&&displayRain!=null?rainDelivered(displayRain,now,manualWeather):null;
   if(!waiting&&allowed.getAsBoolean()&&!overlay.showing()){
-   if(rainNotice&&displayRain!=null&&!manualWeather){shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered,satelliteEnabled()?satellite::currentFrame:null,satellite::loading);if(shown&&satelliteEnabled()){satellite.prepare(false);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}}
+   // Chuva automatica: a busca do radar/satelite comeca ANTES do
+   // showRain, como no rainNow. O Banner so marca frameExpected
+   // (reserva do inset no L) com frame na mao ou loading() ativo
+   // no SHOW_EVENT; prepare depois nao reserva e o host descarta
+   // o frame tardio. Nao exibiu: cancela a busca, espelhando o
+   // rainNow.
+   if(rainNotice&&displayRain!=null&&!manualWeather){if(satelliteEnabled())satellite.prepare(false);shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered,satelliteEnabled()?satellite::currentFrame:null,satellite::loading);if(shown&&satelliteEnabled())overlay.satelliteSource(satellite::currentFrame,satellite::loading);else if(!shown&&satelliteEnabled())satellite.cancel();}
    else if(wanted&&weather!=null&&!busy){shown=overlay.showWeatherCard(displayRain,selected==2,false,weather,satelliteEnabled()?satellite::currentFrame:null,satellite::loading,satelliteEnabled()?satellite::cancel:null);if(shown){if(satelliteEnabled()){satellite.prepare(true);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}if(due)Prefs.get(context).edit().putLong("weatherLastNotice",now).apply();finishManual(true);}}
-   else if(rainNotice&&displayRain!=null&&!(wanted&&weatherBusy)){shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered,satelliteEnabled()?satellite::currentFrame:null,satellite::loading);if(shown&&satelliteEnabled()){satellite.prepare(false);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}}
+   else if(rainNotice&&displayRain!=null&&!(wanted&&weatherBusy)){if(satelliteEnabled())satellite.prepare(false);shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered,satelliteEnabled()?satellite::currentFrame:null,satellite::loading);if(shown&&satelliteEnabled())overlay.satelliteSource(satellite::currentFrame,satellite::loading);else if(!shown&&satelliteEnabled())satellite.cancel();}
   }
   if(!waiting&&manualWeather&&!weatherBusy&&weatherData!=null&&weather==null&&SystemClock.elapsedRealtime()<nextWeatherRead){Prefs.status(context,"Previsão horária indisponível para a Liberdade. Tente novamente depois.");finishManual(false);}
  }

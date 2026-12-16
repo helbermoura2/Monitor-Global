@@ -29,6 +29,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private final DollarQuote dollar;private MarketState brentSession,dollarSession;
  private boolean brentChanged=true,dollarChanged=true,temperatureChanged=true,rainStateChanged;
  private String weatherTrend="";
+ // Conteudo do ticker que no overlay vem do cache do Argos
+ // (briefing IA + outlook) e da comparacao com o boletim
+ // anterior (tendencia): o host injeta os textos reais do
+ // evento para a tarja pronta sair INTEIRA, sem enxugar.
+ private String injectedBriefing="",injectedOutlook="",injectedTrend="";
  private boolean brentStateChanged,dollarStateChanged,voiceChanged;
  private DefesaCivilSp.Notice civilNotice;
  private boolean civilReplay,civilFromPhone;
@@ -42,6 +47,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private boolean marketPending;private String voiceTitle="",voiceDetail="";
  // Cotacao no L: tarja inferior so "COTAÇÕES" (valores na lateral).
  private boolean marketHeadlineOnly;
+ boolean marketHeadlineOnly(){return marketHeadlineOnly;}
  // Mutavel desde a Fase 3 r2: o placeholder reserva o inset e
  // setMapFrame troca a imagem quando o frame real chega, sem re-entrada.
  private ArgosMapFrame satellite;
@@ -400,6 +406,15 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  @Override public String openingStatus(){return bannerStatus();}
  void startPresentation(long when,boolean animated){started=when;effects.start(when);invalidate();}
  @Override public void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
+ /** Textos reais do ticker de temperatura vindos do evento
+  *  (briefing IA, outlook e tendencia calculados no Argos).
+  *  Vazio = comportamento do overlay (cache local/comparacao). */
+ void weatherBriefing(String briefing,String outlook,String trend){
+  injectedBriefing=briefing==null?"":briefing;
+  injectedOutlook=outlook==null?"":outlook;
+  injectedTrend=trend==null?"":trend;
+  refreshBriefing();
+ }
  void refreshBriefing(){
   if(kind==RAIN){
    String ai=demo?"":WeatherBriefingClient.text(getContext(),"rain",weather,rain);
@@ -413,9 +428,12 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    setContentDescription(baseTicker+" · "+ticker);invalidate();return;
   }
   if(kind!=WEATHER)return;
-  String outlook=WeatherBriefingClient.outlookText(getContext(),rain);
-  String ai=WeatherBriefingClient.text(getContext(),"hourly",weather,rain);
-  ticker="ANÁLISE · "+WeatherTicker.compose(ai,outlook)+" · "+(weatherTrend.isEmpty()?"Tendência: aguardando nova atualização horária":weatherTrend)+" · "+WeatherTicker.sourceContext(weather,rain,System.currentTimeMillis());
+  String outlook=injectedOutlook.isEmpty()
+   ?WeatherBriefingClient.outlookText(getContext(),rain):injectedOutlook;
+  String ai=!injectedBriefing.isEmpty()?injectedBriefing
+   :demo?"":WeatherBriefingClient.text(getContext(),"hourly",weather,rain);
+  String trend=!injectedTrend.isEmpty()?injectedTrend:weatherTrend;
+  ticker="ANÁLISE · "+WeatherTicker.compose(ai,outlook)+" · "+(trend.isEmpty()?"Tendência: aguardando nova atualização horária":trend)+" · "+WeatherTicker.sourceContext(weather,rain,System.currentTimeMillis());
   setContentDescription(baseTicker+" · "+ticker);invalidate();
  }
  private static String amount(double n){return String.format(Locale.forLanguageTag("pt-BR"),"%.2f",n);}
@@ -507,8 +525,72 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return BannerOpening.title(effects.category);
  }
  String bannerStatus(){return demo?"TESTE FICTÍCIO":civilReplay?"REPLAY":civilFromPhone?"CELULAR":"AO VIVO";}
+ // --- Chuva ambiente da tarja (so rota chuva, flag do host) ---
+ // Gotas com profundidade, como a coluna lateral do L: tamanho,
+ // velocidade e alpha variam por camada, leve inclinacao, sem
+ // tracos. Deterministico por elapsed (sem estado nem alocacao
+ // por frame alem do clip): tabela fixa gerada uma vez.
+ static final int AMBIENT_DROPS=90;
+ private static final float[][] AMBIENT_TABLE=ambientTable();
+ private static float[][] ambientTable(){
+  float[][] table=new float[AMBIENT_DROPS][3];
+  long seed=0x4152474f53L;
+  for(int i=0;i<AMBIENT_DROPS;i++){
+   for(int j=0;j<3;j++){
+    seed=seed*6364136223846793005L+1442695040888963407L;
+    table[i][j]=((seed>>>33)&0xffff)/65535f;
+   }
+  }
+  return table;
+ }
+ /** Gate unico: so tarja de chuva, flag do host ligada e efeitos
+  * ligados (OFF nunca desenha; SOFT desenha metade, mais leve). */
+ static boolean rainAmbientActive(int kind,ArgosBannerConfig config,
+                                  boolean motionEnabled){
+  return kind==RAIN&&config!=null&&config.rainAmbient()&&motionEnabled;
+ }
+ /** Posicao/profundidade da gota i no elapsed: {x,y,depth} no
+  * canvas virtual; y recicla acima/abaixo do corpo e x deriva
+  * com a inclinacao, sempre dentro da largura da tarja. */
+ static float[] ambientDrop(int index,long elapsed){
+  float[] seed=AMBIENT_TABLE[Math.floorMod(index,AMBIENT_DROPS)];
+  float depth=seed[2];
+  float speed=48f+depth*120f; // unidades virtuais/s por camada
+  float travel=150f;
+  float y=(float)((seed[1]*travel+Math.max(0,elapsed)/1000.0*speed)%travel)-12f;
+  // Sem wrap em x: a base ocupa a largura menos a deriva maxima da
+  // inclinacao (150*0.18=27), entao a gota deriva sempre para o
+  // mesmo lado ao descer e nunca salta da borda direita para a
+  // esquerda no meio da queda.
+  float x=8f+seed[0]*(917f-travel*0.18f)+(y+12f)*0.18f;
+  return new float[]{x,y,depth};
+ }
+ private void drawAmbientRain(Canvas c,long elapsed){
+  int count=effects.full()?AMBIENT_DROPS:AMBIENT_DROPS/2;
+  float fade=Math.min(1f,Math.max(0,elapsed)/600f);
+  c.save();c.clipRect(8f,30f,925f,126f);
+  p.setStyle(Paint.Style.FILL);p.setShader(null);
+  for(int i=0;i<count;i++){
+   float[] drop=ambientDrop(i,elapsed);
+   float depth=drop[2];
+   float radiusX=0.7f+depth*1.1f,radiusY=2.2f+depth*3.4f;
+   int alpha=Math.round((36f+depth*96f)*fade);
+   if(alpha<=0)continue;
+   p.setColor(Color.argb(alpha,159,212,255));
+   c.save();c.translate(drop[0],drop[1]);c.rotate(10f);
+   c.drawOval(-radiusX,-radiusY,radiusX,radiusY,p);
+   c.restore();
+  }
+  c.restore();p.setAlpha(255);
+ }
  private void drawHeader(Canvas c,long elapsed,ArgosMapFrame frame){
   OledNewsChrome.base(c,p);
+  // Chuva ambiente ATRAS de tudo: sobre o fundo opaco da tarja,
+  // antes das abas, do texto e do logo (o host nao consegue
+  // pintar atras do conteudo oficial). Contida no corpo da
+  // tarja dentro do canvas virtual 960x126.
+  if(rainAmbientActive(kind,config,motionEnabled()))
+   drawAmbientRain(c,elapsed);
   OledNewsChrome.tab(c,p,bannerHeadline(),true);
   OledNewsChrome.tab(c,p,bannerStatus(),false);
   // Retain every event-specific native metric, status, timestamp and dynamic value.

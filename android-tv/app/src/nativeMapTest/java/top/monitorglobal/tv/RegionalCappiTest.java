@@ -51,6 +51,39 @@ public class RegionalCappiTest {
   assertFalse(grid.hasLocalReturns(new InfraredPlan.Scope("MG",-45.22,-20.1,-43.92,-19.49)));
  }
 
+
+ @Test public void civilFreshnessGateRejects47MinuteScan()throws Exception{
+  // Fixture de 47 min: fora do gate civil de ~20 min, mesmo sendo o
+  // unico scan -- quem chama cai para RainViewer/GOES frescos.
+  JSONArray old=new JSONArray().put(item("sdcsc","ararangua",
+   "2026-12-14T03:33:00Z","202612140333",new double[]{-52,-31,-50,-29}));
+  String oldJson=new JSONObject().put("type","FeatureCollection")
+   .put("features",old).toString();
+  assertTrue(RadarMapClient.regionalItems(
+   oldJson,PORTO_ALEGRE,NOW,RadarMapClient.CIVIL_MAX_AGE).isEmpty());
+  JSONArray fresh=new JSONArray().put(item("sdcsc","ararangua",
+   "2026-12-14T04:01:00Z","202612140401",new double[]{-52,-31,-50,-29}));
+  assertEquals(1,RadarMapClient.regionalItems(
+   new JSONObject().put("type","FeatureCollection").put("features",fresh).toString(),
+   PORTO_ALEGRE,NOW,RadarMapClient.CIVIL_MAX_AGE).size());
+ }
+ @Test public void stacUnorderedSortsNewestAndBestMunicipalityCoverageFirst()throws Exception{
+  // STAC fora de ordem: ordena pelo scan mais novo; no mesmo scan,
+  // o radar que cobre o escopo inteiro dos municipios vem primeiro.
+  JSONArray features=new JSONArray()
+   .put(item("decea","cangucu","2026-12-14T04:05:00Z","202612140405",new double[]{-55,-34,-50,-29}))
+   .put(item("sdcsc","ararangua","2026-12-14T04:15:00Z","202612140415",new double[]{-52,-31,-51,-29}))
+   .put(item("decea","cangucu","2026-12-14T04:15:00Z","202612140415",new double[]{-52,-31,-50,-29}));
+  List<RadarMapClient.RegionalItem> frames=RadarMapClient.regionalItems(
+   new JSONObject().put("type","FeatureCollection").put("features",features).toString(),
+   PORTO_ALEGRE,NOW,RadarMapClient.CIVIL_MAX_AGE);
+  assertEquals(3,frames.size());
+  assertEquals("cangucu",frames.get(0).radar);
+  assertEquals(1.0,frames.get(0).scopeCoverage(PORTO_ALEGRE),0.001);
+  assertEquals("ararangua",frames.get(1).radar);
+  assertTrue(frames.get(2).at<frames.get(1).at);
+ }
+
  private static JSONObject item(String owner,String radar,String time,String stamp,double[] bounds)throws Exception{
   String href="https://data.inpe.br/bdc/data/br-weather-radar-cappi/"+owner+"/"+radar+
    "/cappi/cappi3km_nc/2026/12/cappi3km_"+stamp+".nc";

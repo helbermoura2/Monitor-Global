@@ -126,7 +126,7 @@ final class TvNarration {
      ||fragment.equals("frag_intensificando")||fragment.equals("frag_enfraquecendo")
      ||fragment.equals("frag_alta")||fragment.equals("frag_baixa")
      ||fragment.equals("frag_sem_variacao")||fragment.equals("frag_variacao_indisponivel")
-     ||fragment.equals("frag_dolar");
+     ||fragment.equals("frag_dolar")||fragment.equals("frag_brent");
     out.append(comma?", ":" ");
    }
    out.append(words);previous=fragment;
@@ -302,19 +302,32 @@ final class TvNarration {
   // The CAP area lists the municipalities ("Sedes na área CAP: X/UF, Y/UF"):
   // speak the city (first one + "e região" when several), state offline.
   java.util.List<String> cities=new java.util.ArrayList<>();
+  java.util.Set<String> cityUfs=new java.util.HashSet<>();
   for(String part:areaText.replace("Sedes na área CAP: ","").split("[,;]")){
    String name=part.trim();
    int slash=name.lastIndexOf('/');
-   if(slash>0&&name.substring(slash+1).trim().matches("[A-Za-z]{2}"))name=name.substring(0,slash).trim();
+   String uf=slash>0?name.substring(slash+1).trim():"";
+   if(slash>0&&uf.matches("[A-Za-z]{2}"))name=name.substring(0,slash).trim();
    else continue;
-   if(!name.isEmpty()&&name.length()<=60&&!cities.contains(name))cities.add(name);
+   if(!name.isEmpty()&&name.length()<=60&&!cities.contains(name)){
+    cities.add(name);cityUfs.add(uf.toLowerCase(java.util.Locale.ROOT));
+   }
   }
   if(!cities.isEmpty()){
-   if(stateFragment==null){
-    String uf=areaText.substring(areaText.lastIndexOf('/')+1).trim();
-    if(uf.matches("[A-Za-z]{2}"))stateFragment="frag_uf_"+uf.toLowerCase(java.util.Locale.ROOT);
-   }
-   out.add(placeFragment(cities.get(0)+(cities.size()>1?" e região":""),stateFragment));
+   // Cidade + UF: a UF do municipio entra tambem no texto da voz
+   // neural (Camila), nao so como reserva offline da Dora. So quando
+   // todos os municipios sao da mesma UF -- UF ausente ou mista nao
+   // e inventada nem atribuida a cidade errada.
+   String cityStateFragment=cityUfs.size()==1
+    ?"frag_uf_"+cityUfs.iterator().next():null;
+   if(cityStateFragment!=null&&FRAGMENT_TEXT.containsKey(cityStateFragment))
+    stateFragment=cityStateFragment;
+   else if(stateFragment==null&&cityStateFragment!=null)
+    stateFragment=cityStateFragment;
+   String stateName=cityStateFragment==null?null:FRAGMENT_TEXT.get(cityStateFragment);
+   String place=cities.get(0)+(cities.size()>1?" e região":"")
+    +(stateName==null?"":", "+stateName);
+   out.add(placeFragment(place,stateFragment));
   }else if(stateFragment!=null)out.add(stateFragment);
   // Validity: only a plausible expiry window is spoken, in Brasilia time.
   if(notice.expires>946684800000L&&notice.expires>notice.sent&&notice.expires-notice.sent<=48L*3600000L){
@@ -509,16 +522,18 @@ final class TvNarration {
   if(chance.find()){int pct=Integer.parseInt(chance.group(1));if(pct>=10&&pct<=100){out.add("frag_chance_chuva");numberFragments(out,pct);out.add("frag_por_cento");}}
   return out;
  }
- /** Market: Brent and dollar, in banner order, values only (no percent). */
+ /** Market: Brent and dollar values only (no percent), for Camila. */
  static java.util.List<String> marketSummary(BrentQuote brent,DollarQuote dollar,boolean demo,String phrase){
   java.util.List<String> out=base(phrase,demo);if(out==null)return new java.util.ArrayList<>();
-  // The banner shows both columns; the summary must interpret both, not
-  // only the dollar. A missing quote is skipped, never invented.
-  if(brent!=null&&Double.isFinite(brent.price))quoteFragments(out,"frag_brent",brent.price);
-  if(dollar!=null&&Double.isFinite(dollar.price))quoteFragments(out,"frag_dolar",dollar.price);
+  // Both values are spoken, never only the
+  // "Cotações." fixed phrase. A missing/unrepresentable quote is
+  // skipped whole -- name without its value is not spoken either.
+  if(brent!=null)quoteFragments(out,"frag_brent",brent.price);
+  if(dollar!=null)quoteFragments(out,"frag_dolar",dollar.price);
   return out;
  }
  private static void quoteFragments(java.util.List<String> out,String name,double price){
+  if(!Double.isFinite(price)||price<0||price>999.995)return;
   out.add(name);decimalFragments(out,price);
  }
  /** Daily seismic summary: full-day total (and M6+ count) or listed events. */

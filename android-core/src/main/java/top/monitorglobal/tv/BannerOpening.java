@@ -36,6 +36,7 @@ final class BannerOpening {
  private final int accent;
  private final float intensity; // 0 calm .. 1 maximum urgency
  private boolean stopped;
+ private boolean holdUntilSlotEnd;
  private Bitmap chrome;
  private long clockMinute=Long.MIN_VALUE;
  private String clock;
@@ -113,9 +114,21 @@ final class BannerOpening {
    case VOICE:return "CONSULTA POR VOZ";case CIVIL:return "DEFESA CIVIL";default:return "BREAKING NEWS";}
  }
  long duration(){return effects.full()?GlobalM6Intro.END_MS:750;}
- long transitionStart(){return effects.full()?GlobalM6Intro.HOLD_END_MS:duration()-(effects.full()?650:300);}
- boolean visible(long elapsed){return !stopped&&effects.openingAllowed()&&slot>duration()+2000&&elapsed>=0&&elapsed<duration();}
- float contentFraction(long elapsed){return TvEffectsController.ease(TvEffectsController.phase(elapsed-transitionStart(),duration()-transitionStart()));}
+ /** Opt-in (marketHeadline route): keep this opening scene up for the
+  * whole slot -- visible until the host ends the slot, never seaming
+  * into the strip body. Only the MARKET variant can hold; every other
+  * category keeps the normal opening grammar. */
+ void holdUntilSlotEnd(boolean hold){holdUntilSlotEnd=hold&&variant==Variant.MARKET;}
+ boolean holding(){return holdUntilSlotEnd&&!stopped&&effects.openingAllowed();}
+ long transitionStart(){return holding()?slot:effects.full()?GlobalM6Intro.HOLD_END_MS:duration()-300;}
+ boolean visible(long elapsed){
+  if(holding())return elapsed>=0;
+  return !stopped&&effects.openingAllowed()&&slot>duration()+2000&&elapsed>=0&&elapsed<duration();
+ }
+ float contentFraction(long elapsed){
+  if(holding())return 0f;
+  return TvEffectsController.ease(TvEffectsController.phase(elapsed-transitionStart(),duration()-transitionStart()));
+ }
  void stop(){stopped=true;chrome=null;}
  private void rect(Canvas c,float l,float t,float r,float b,int color){paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(color);c.drawRect(l,t,r,b,paint);}
  boolean standard(){return !effects.full();}
@@ -160,7 +173,7 @@ final class BannerOpening {
   drawChrome(c,elapsed);
   long in=65, fade=120;
   float appear=TvEffectsController.ease(TvEffectsController.phase(elapsed-in,fade));
-  float leave=TvEffectsController.ease(TvEffectsController.phase(elapsed-(transitionStart()-fade),fade));
+  float leave=holding()?0f:TvEffectsController.ease(TvEffectsController.phase(elapsed-(transitionStart()-fade),fade));
   int opacity=Math.round(255*appear*(1-leave));
   if(variant!=Variant.BREAKING){
    drawBodyTint(c,appear*(1-leave),footer);

@@ -7,7 +7,8 @@ import android.content.Context;
  * (botao no Argos do celular, escopo 'overlay' do relay, ou switch local).
  * Desligado = "so dentro do Mosaico": evento redirecionado exibe no Mosaico
  * sem overlay; sem confirmacao do Mosaico, so o critico de verdade
- * (tsunami warning/threat, Defesa Civil EXTREMO, Breaking News M6+) ainda
+ * (tsunami warning/threat, Defesa Civil SEVERO/EXTREMO CAP e cell
+ * broadcast, Breaking News M6+) ainda
  * cai para o overlay, para nunca perder alerta critico. O resto e suprimido.
  */
 final class OverlayMode {
