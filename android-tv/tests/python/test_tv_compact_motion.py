@@ -38,15 +38,18 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertNotIn("new MapInset(", card)
         self.assertIn('"INFRAVERMELHO · "+displayed.scope.name', card)
         # Every event uses the same portrait placement and physical ratio.
-        # Placement geometry lives in the shared core since Fase 1; the TV
-        # MapInset only delegates to it, keeping the same portrait frame.
+        # Placement geometry lives in the shared core since Fase 1; MapInset
+        # (core since Fase 3) only delegates to it, keeping the same frame.
+        # Fase 3: the right edge is a parameter (L column), defaulting to
+        # the strip's right edge so the overlay anchor is unchanged.
         inset = source("BannerMapPlacement.java")
         self.assertIn("FRAME_WIDTH=200f, FRAME_HEIGHT=250f", inset)
         self.assertIn("physicalHeight*.8f/xScale", inset)
-        self.assertIn("c.translate(OledNewsChrome.RIGHT-width,", inset)
+        self.assertIn("DEFAULT_RIGHT_EDGE=OledNewsChrome.RIGHT", inset)
+        self.assertIn("c.translate(leftEdge(edge,width),", inset)
         self.assertIn("BannerMapPlacement.begin(", source("MapInset.java"))
         # Core seismic banner places via BannerMapPlacement directly; the
-        # TV-only views still go through the delegating MapInset.
+        # TV-only views still go through the delegating MapInset (core).
         self.assertIn("BannerMapPlacement.begin(", source("NewsBannerView.java"))
         # Brazil banner (TV-only) still goes through the delegating MapInset;
         # TvBroadcastInfoView lives in the core and places via BannerMapPlacement.
