@@ -63,8 +63,21 @@ export function parseBrentQuote(input,now=Date.now()){
  const change=previous===null?null:Math.round((price-previous)*100)/100;
  const percent=previous===null?null:Math.round((price-previous)/previous*10000)/100;
  if(percent!==null&&Math.abs(percent)>50)return null;
+ // Real 1-minute closes of this same session up to the quote instant,
+ // for the L side-panel mini chart: at most 48 points, evenly sampled
+ // keeping the last one. Absent/short series stays empty, never
+ // synthesized from the headline price.
+ const series=(()=>{const times=data?.timestamp,close=data?.indicators?.quote?.[0]?.close;
+  if(!Array.isArray(times)||!Array.isArray(close)||times.length!==close.length||times.length>2000)return [];
+  const points=[];
+  for(let i=0;i<times.length;i++){const t=Number(times[i]),c=close[i];
+   const candleAt=Number.isSafeInteger(t)&&t>0?t*1000:0;
+   if(candleAt>0&&candleAt<=at&&brentSession(candleAt)&&sessionId(candleAt)===sessionId(now)&&validPrice(c))points.push(c);}
+  if(points.length<2)return [];
+  if(points.length<=48)return points;
+  return Array.from({length:48},(_,i)=>points[Math.round(i*(points.length-1)/47)]);})();
  return {ok:true,marketOpen:true,marketState:state.state,sessionBasis:state.basis,sessionEnd:state.end,checkedAt:now,exchange:'NYMEX',symbol:'BZ=F',currency:'USD',unit:'barril',price,
-  previousClose:previous,change,percent,asOf:at,quoteKind:kind,source:'Yahoo Finance',
+  previousClose:previous,change,percent,asOf:at,quoteKind:kind,source:'Yahoo Finance',series,
   delayed:true,disclaimer:'Cotação indicativa, sujeita a atraso; pode representar fechamento de candle de 1 min. Não é dado oficial em tempo real da NYMEX/CME.'};
 }
 export async function handleTvBrent(request,env={},{

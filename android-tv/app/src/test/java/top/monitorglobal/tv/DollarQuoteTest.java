@@ -31,4 +31,25 @@ public class DollarQuoteTest {
   DollarQuote quote=DollarQuote.fromYahoo(result,now);
   assertNotNull(quote);assertNull(quote.change);assertNull(quote.percent);
  }
+
+ @Test public void realClosesBecomeSeriesAndAbsentStaysEmpty()throws Exception{
+  long now=1762502400000L;
+  JSONObject result=yahoo(5.32,now-120000,"BRL=X","BRL");
+  JSONObject row=result.getJSONObject("chart").getJSONArray("result")
+   .getJSONObject(0);
+  row.put("timestamp",new JSONArray()
+   .put((now-600000)/1000).put((now-300000)/1000).put((now-120000)/1000)
+   .put((now+600000)/1000));
+  row.put("indicators",new JSONObject().put("quote",new JSONArray()
+   .put(new JSONObject().put("close",new JSONArray()
+    .put(5.28).put(5.30).put(5.32).put(9.99)))));
+  DollarQuote quote=DollarQuote.fromYahoo(result,now);
+  assertNotNull(quote);
+  // So closes reais ate o instante da cotacao; futuro nao entra.
+  assertEquals(3,quote.series.length);
+  assertEquals(5.32,quote.series[2],.0001);
+  // Sem closes no chart: serie vazia, preco real continua.
+  DollarQuote bare=DollarQuote.fromYahoo(yahoo(5.32,now-120000,"BRL=X","BRL"),now);
+  assertNotNull(bare);assertEquals(0,bare.series.length);
+ }
 }

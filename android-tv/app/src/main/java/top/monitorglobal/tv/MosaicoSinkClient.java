@@ -262,6 +262,35 @@ final class MosaicoSinkClient {
   data.putLong("rainExpiresEpochMs",details.rainExpiresEpochMs);
   data.putBoolean("rainLiquid",details.rainLiquid);
   data.putLong("civilExpiresEpochMs",details.civilExpiresEpochMs);
+  // Cotacao no L: arrays paralelos String[] (contrato exato), so
+  // cotacao real; ausencia = arrays vazios/epoch 0/fonte vazia.
+  data.putStringArray("marketLabels",
+   details.marketLabels.toArray(new String[0]));
+  data.putStringArray("marketValues",
+   details.marketValues.toArray(new String[0]));
+  data.putStringArray("marketChanges",
+   details.marketChanges.toArray(new String[0]));
+  data.putStringArray("marketSeries",
+   details.marketSeries.toArray(new String[0]));
+  data.putLong("marketAsOf",details.marketAsOfEpochMs);
+  data.putString("marketSource",details.marketSource);
+  // Boletim de temperatura: Summary real do modelo horario.
+  data.putString("weatherTemperature",details.weatherTemperature);
+  data.putString("weatherCondition",details.weatherCondition);
+  data.putString("weatherHumidity",details.weatherHumidity);
+  data.putString("weatherWind",details.weatherWind);
+  data.putString("weatherTiming",details.weatherTiming);
+  data.putString("weatherTemperatureValue",details.weatherTemperatureValue);
+  data.putString("weatherFeelsValue",details.weatherFeelsValue);
+  data.putString("weatherHumidityValue",details.weatherHumidityValue);
+  data.putString("weatherWindValue",details.weatherWindValue);
+  data.putString("weatherGustValue",details.weatherGustValue);
+  data.putString("weatherWindDirection",details.weatherWindDirection);
+  data.putString("weatherConditionKey",details.weatherConditionKey);
+  data.putLong("weatherExpiresEpochMs",details.weatherExpiresEpochMs);
+  data.putLong("weatherGeneratedAtEpochMs",details.weatherGeneratedAtEpochMs);
+  data.putLong("weatherReferenceAtEpochMs",details.weatherReferenceAtEpochMs);
+  data.putBoolean("weatherStormForecast",details.weatherStormForecast);
   data.putString("stormMode",details.stormMode);
   data.putString("stormTitle",details.stormTitle);
   data.putString("stormStateUf",details.stormStateUf);

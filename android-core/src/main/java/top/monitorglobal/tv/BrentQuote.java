@@ -9,11 +9,70 @@ final class BrentQuote {
  static final long MINUTE=60000L,MAX_AGE=75*MINUTE,DISPLAY=12000L;
  private static final ZoneId BRASIL=ZoneId.of("America/Sao_Paulo");
  final MarketState session;final double price;final Double previousClose,change,percent;final long at;final String source;
+ /** Serie real de closes de 1 min da mesma sessao (mini grafico da
+  *  lateral do L), no maximo 48 pontos; vazia quando a fonte nao
+  *  entregou serie -- nunca sintetizada a partir do preco. */
+ final double[] series;
  BrentQuote(double value,Double previous,Double delta,Double pct,long time,String origin){
   this(value,previous,delta,pct,time,origin,MarketState.brentRegular(System.currentTimeMillis()));
  }
  BrentQuote(double value,Double previous,Double delta,Double pct,long time,String origin,MarketState state){
+  this(value,previous,delta,pct,time,origin,state,null);
+ }
+ BrentQuote(double value,Double previous,Double delta,Double pct,long time,String origin,MarketState state,double[] closes){
   price=value;previousClose=previous;change=delta;percent=pct;at=time;source=origin;session=state;
+  series=cleanSeries(closes);
+ }
+ /** So closes reais plausiveis, teto 48 com amostragem uniforme que
+  *  preserva o ultimo ponto; menos de 2 pontos nao e grafico: vazio. */
+ static double[] cleanSeries(double[] closes){
+  if(closes==null)return new double[0];
+  java.util.List<Double> valid=new java.util.ArrayList<>();
+  for(double close:closes)if(price(close))valid.add(close);
+  if(valid.size()<2)return new double[0];
+  if(valid.size()<=48){
+   double[] out=new double[valid.size()];
+   for(int i=0;i<out.length;i++)out[i]=valid.get(i);
+   return out;
+  }
+  double[] out=new double[48];
+  for(int i=0;i<48;i++)out[i]=valid.get((int)Math.round(i*(valid.size()-1)/47.0));
+  return out;
+ }
+ /** Serie opcional do payload (Worker tv-brent ou adaptacao Yahoo):
+  *  array de numeros reais; qualquer lixo vira ausencia, nunca preco. */
+ private static double[] parseSeries(JSONObject root){
+  JSONArray raw=root==null?null:root.optJSONArray("series");
+  if(raw==null||raw.length()>2000)return new double[0];
+  double[] closes=new double[raw.length()];
+  for(int i=0;i<raw.length();i++){
+   Object value=raw.opt(i);
+   closes[i]=value instanceof Number?((Number)value).doubleValue():Double.NaN;
+  }
+  return cleanSeries(closes);
+ }
+ /** Closes reais do chart Yahoo ate o instante da cotacao, mesma
+  *  sessao; timestamp/close tem que casar no mesmo indice. */
+ private static double[] chartSeries(JSONObject data,long at,long now){
+  JSONArray times=data==null?null:data.optJSONArray("timestamp");
+  JSONObject indicators=data==null?null:data.optJSONObject("indicators");
+  JSONArray quotes=indicators==null?null:indicators.optJSONArray("quote");
+  JSONObject item=quotes==null?null:quotes.optJSONObject(0);
+  JSONArray closes=item==null?null:item.optJSONArray("close");
+  if(times==null||closes==null||times.length()!=closes.length()
+   ||times.length()>2000)return new double[0];
+  java.util.List<Double> out=new java.util.ArrayList<>();
+  for(int i=0;i<times.length();i++){
+   Object time=times.opt(i),close=closes.opt(i);
+   if(!(time instanceof Number)||!(close instanceof Number))continue;
+   long candle=((Number)time).longValue()*1000L;
+   double value=((Number)close).doubleValue();
+   if(candle>0&&candle<=at&&MarketState.sameBrentSession(candle,now)
+    &&price(value))out.add(value);
+  }
+  double[] raw=new double[out.size()];
+  for(int i=0;i<raw.length;i++)raw[i]=out.get(i);
+  return cleanSeries(raw);
  }
  static boolean marketOpen(long now){return MarketState.brentRegular(now).value==MarketState.OPEN;}
  static long slot(long now){
@@ -53,7 +112,7 @@ final class BrentQuote {
     Math.abs(pct-(Math.round((value-prev)/prev*10000)/100.0))>.011)return null;
    previous=prev;change=delta;percent=pct;
   }
-  MarketState state=MarketState.fromWorker(root,now);if(state.closed())return null;if(state.value==MarketState.UNKNOWN&&!root.has("marketState"))state=MarketState.brentRegular(now);return new BrentQuote(value,previous,change,percent,at,"Yahoo Finance",state);
+  MarketState state=MarketState.fromWorker(root,now);if(state.closed())return null;if(state.value==MarketState.UNKNOWN&&!root.has("marketState"))state=MarketState.brentRegular(now);return new BrentQuote(value,previous,change,percent,at,"Yahoo Finance",state,parseSeries(root));
  }
  /** Adapt a genuine Yahoo chart for the strict, existing TV quote gate.
   * Used only as fallback when the Worker cannot obtain an intraday quote.
@@ -111,6 +170,7 @@ final class BrentQuote {
     .put("symbol","BZ=F").put("currency","USD")
     .put("price",value).put("asOf",at)
     .put("source","Yahoo Finance").put("exchange","NYMEX").put("marketState",provider.value==MarketState.UNKNOWN&&meta.has("marketState")?"UNKNOWN":"OPEN").put("checkedAt",now).put("sessionBasis",provider.value==MarketState.OPEN?provider.basis:"Sessão regular NYMEX/CME").put("sessionEnd",provider.endsAt).put("directFromTv",true).put("quoteKind",kind)
+    .put("series",new JSONArray(java.util.Arrays.stream(chartSeries(data,at,now)).boxed().collect(java.util.stream.Collectors.toList())))
     .put("previousClose",previous==null?JSONObject.NULL:previous)
     .put("change",change==null?JSONObject.NULL:change)
     .put("percent",percent==null?JSONObject.NULL:percent);

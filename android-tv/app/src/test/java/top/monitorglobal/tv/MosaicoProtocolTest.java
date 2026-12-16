@@ -46,14 +46,26 @@ public class MosaicoProtocolTest {
   assertEquals(MosaicoProtocol.Mode.NONE,
    MosaicoProtocol.alertMode(null,null,Double.NaN,false,false,null,null));
  }
- @Test public void onlyHeavyRainAndStormOverlay(){
-  assertEquals(MosaicoProtocol.Mode.OVERLAY,MosaicoProtocol.rainMode("forte",8));
-  assertEquals(MosaicoProtocol.Mode.OVERLAY,MosaicoProtocol.rainMode("muito forte",60));
-  assertEquals(MosaicoProtocol.Mode.OVERLAY,MosaicoProtocol.rainMode("",7.5));
-  assertEquals(MosaicoProtocol.Mode.NONE,MosaicoProtocol.rainMode("moderada",7.4));
-  assertEquals(MosaicoProtocol.Mode.NONE,MosaicoProtocol.rainMode("fraca",1));
+ @Test public void rainTemperatureAndMarketShrinkInL(){
+  // Helber 2026-12-16: chuva/temperatura/cotacao pedem squeeze/L
+  // como os eventos importantes, nao so chuva forte em overlay.
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.rainMode("forte",8));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.rainMode("muito forte",60));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.rainMode("",7.5));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.rainMode("moderada",7.4));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.rainMode("fraca",1));
+  // Sem nivel nem taxa reais nao ha evento: nada inventado.
   assertEquals(MosaicoProtocol.Mode.NONE,MosaicoProtocol.rainMode(null,Double.NaN));
+  assertEquals(MosaicoProtocol.Mode.NONE,MosaicoProtocol.rainMode("",Double.NaN));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.weatherMode(true));
+  assertEquals(MosaicoProtocol.Mode.NONE,MosaicoProtocol.weatherMode(false));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.marketMode());
+  // Storm segue overlay nesta fase; cotacao/chuva nao sao criticas
+  // (toggle do celular suprime sem ack, como antes).
   assertEquals(MosaicoProtocol.Mode.OVERLAY,MosaicoProtocol.stormMode());
+  assertFalse(MosaicoProtocol.isCritical("market",""));
+  assertFalse(MosaicoProtocol.isCritical("weather",""));
+  assertFalse(MosaicoProtocol.isCritical("rain","forte"));
  }
  @Test public void ackTimeoutFallsBackOnlyWithoutReceived(){
   long sent=100000L;

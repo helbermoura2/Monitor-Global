@@ -40,6 +40,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private final LinearGradient civilFadeLeading=new LinearGradient(190f,0f,209f,0f,new int[]{0x00ffffff,0xffffffff},null,Shader.TileMode.CLAMP);
  private final LinearGradient civilFadeTrailing=new LinearGradient(793f,0f,812f,0f,new int[]{0xffffffff,0x00ffffff},null,Shader.TileMode.CLAMP);
  private boolean marketPending;private String voiceTitle="",voiceDetail="";
+ // Cotacao no L: tarja inferior so "COTAÇÕES" (valores na lateral).
+ private boolean marketHeadlineOnly;
  // Mutavel desde a Fase 3 r2: o placeholder reserva o inset e
  // setMapFrame troca a imagem quando o frame real chega, sem re-entrada.
  private ArgosMapFrame satellite;
@@ -160,6 +162,17 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return market(c,b,d,bs,ds,demo,ArgosBannerConfig.defaults(c));
  }
  static TvBroadcastInfoView marketPending(Context c){return marketPending(c,ArgosBannerConfig.defaults(c));}
+ /**
+  * Variante minima da tarja oficial de mercado para o L: mesmo
+  * chrome oficial (abas, logo animado, relogio, ticker), corpo so
+  * "COTAÇÕES" -- nenhum valor repetido, porque o painel
+  * dolar/Brent mora na lateral. Nao e peca nova generica: e a
+  * mesma view de mercado sem as colunas de preco.
+  */
+ static TvBroadcastInfoView marketHeadline(Context c,boolean demo,ArgosBannerConfig config){
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,BRENT,null,null,null,null,null,null,demo,config);
+  v.marketHeadlineOnly=true;v.marketSecond=Long.MIN_VALUE;v.refreshMarket();return v;
+ }
  static TvBroadcastInfoView dailyWeather(Context c,String title,String detail){
   return dailyWeather(c,title,detail,ArgosBannerConfig.defaults(c));
  }
@@ -186,7 +199,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return satellite(c,frame,message,ArgosBannerConfig.defaults(c));
  }
  static TvBroadcastInfoView weather(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){
-  return new TvBroadcastInfoView(c,WEATHER,rain,weather,null,null,null,null,demo,config);
+  return weather(c,rain,weather,demo,config,null);
+ }
+ static TvBroadcastInfoView weather(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config,ArgosMapFrame frame){
+  return new TvBroadcastInfoView(c,WEATHER,rain,weather,null,null,frame,null,demo,config);
  }
  static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){return rain(c,rain,weather,demo,config,null);}
  static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config,ArgosMapFrame frame){return new TvBroadcastInfoView(c,RAIN,rain,weather,null,null,frame,null,demo,config);}
@@ -198,6 +214,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private String variationText(Double value){return value==null?"Variação indisponível":(value>=0?"+":"")+amount(value)+"%";}
  private void refreshMarket(){
   if(kind!=BRENT)return;
+  if(marketHeadlineOnly){
+   ticker=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")
+    +"COTAÇÕES · valores indicativos sujeitos a atraso · Yahoo Finance";
+   setContentDescription(ticker);return;
+  }
   if(marketPending){
    ticker="BRENT · CONSULTANDO COTAÇÃO REAL · Verificando fontes do mercado · DÓLAR USD/BRL aguardando resultado · Sem valores fictícios";
    setContentDescription(ticker);return;
@@ -506,7 +527,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   BroadcastVisuals.newsroomDividers(c,p,kind==CIVIL_ALERT
     ?BroadcastVisuals.CIVIL_SOURCE_DIVIDER_X:BroadcastVisuals.SOURCE_DIVIDER_X);
   // Brent and USD/BRL have two distinct market columns within the content.
-  if(kind==BRENT)BroadcastVisuals.sectionDivider(c,p,BroadcastVisuals.MARKET_DIVIDER_X);
+  if(kind==BRENT&&!marketHeadlineOnly)BroadcastVisuals.sectionDivider(c,p,BroadcastVisuals.MARKET_DIVIDER_X);
   c.restore();
   drawRadar(c,elapsed); // One official eye in every informational strip.
   drawIdentity(c,elapsed,frame);
@@ -645,6 +666,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  static final float MARKET_DIVIDER_X=485f, MARKET_DOLLAR_X=502f, MARKET_DOLLAR_STATUS_X=711f;
  private void drawBrent(Canvas c,long elapsed){
   refreshMarket();
+  if(marketHeadlineOnly){
+   // So "COTAÇÕES" no corpo da tarja; valores na lateral do L.
+   fitted(c,"COTAÇÕES",20,73,40,24,Color.WHITE,brand,700);
+   return;
+  }
   final int ink=Color.WHITE, muted=0xffc5d6df;
   fitted(c,"BRENT",20,71,25,19,0xffff7687,brand,100);
   fitted(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48,18,15,ink,brand,199);

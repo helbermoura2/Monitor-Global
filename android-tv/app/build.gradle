@@ -24,6 +24,7 @@ android {
   // Pendencia tarja Brasil: BrazilNationalBannerView + BrazilGeoStates promovidos ao android-core (ArgosTarja.brazil), sem ducking.
   // Som do alerta respeita o toggle de tarjas: suprimido = silencio (critico toca na hora).
   // Radar civil: lista de sedes truncada (+N) nao derruba mais o escopo/frame do L.
+  // Cotacao/chuva/temperatura no L: tarja so COTAÇÕES + painel lateral com serie real, sem efeito de tela toda, sem ducking.
   versionCode 10225
   versionName '1.0.225'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.

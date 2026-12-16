@@ -90,7 +90,6 @@ final class BrentMonitor {
     ?overlay.showMarket(valid,dollar,bs,dollarState,false)
     :overlay.showUnavailable(dollar,bs,dollarState);
    if(displayed){
-    if(OverlayMode.enabled(context))TvSounds.play(context,TvSoundPattern.MARKET);
     android.content.SharedPreferences.Editor update=Prefs.get(context).edit();
     if(dueBrent)update.putLong("brentLastSlot",slot);
     if(dueFX)update.putLong("yahooFxLastSlot",slot);
@@ -155,7 +154,7 @@ final class BrentMonitor {
       manualRequest=false;return;
      }
      if(overlay.showMarket(valid,dollar,valid.session,dollarState,false)){
-      presented();if(OverlayMode.enabled(context))TvSounds.play(context,TvSoundPattern.MARKET);
+      presented();
       long now=System.currentTimeMillis(),slot=BrentQuote.slot(now);
       android.content.SharedPreferences.Editor update=Prefs.get(context).edit();
       if(BrentQuote.due(Prefs.get(context).getLong("brentLastSlot",0),now))update.putLong("brentLastSlot",slot);
@@ -232,7 +231,7 @@ final class BrentMonitor {
  void demo(){
   if(!closed&&screen()&&allowed.getAsBoolean())
    if(overlay.show(new BrentQuote(78.35,77.50,0.85,1.10,System.currentTimeMillis(),"DEMONSTRAÇÃO"),
-    new DollarQuote(5.23,0.01,0.19,System.currentTimeMillis(),"SIMULAÇÃO"),true))if(OverlayMode.enabled(context))TvSounds.play(context,TvSoundPattern.MARKET);
+    new DollarQuote(5.23,0.01,0.19,System.currentTimeMillis(),"SIMULAÇÃO"),true));
  }
  void hide(){manualDisplayUntil=0;overlay.hide();}
  void close(){closed=true;hide();main.removeCallbacksAndMessages(null);if(connection!=null)connection.disconnect();if(io!=null)io.shutdownNow();quote=null;}

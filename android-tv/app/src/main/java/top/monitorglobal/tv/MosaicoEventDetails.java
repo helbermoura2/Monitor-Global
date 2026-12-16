@@ -41,6 +41,18 @@ import java.util.Locale;
  * EVENT_FRAME tardio carrega a meta honesta (fonte/asOf/scope) do
  * frame que de fato chegou. frameExpected nao e meta: sem frame
  * real, framePresent continua false.
+ *
+ * Cotacao no L (estilo CNN Money): marketLabels/marketValues/
+ * marketChanges/marketSeries sao arrays paralelos (mesmo tamanho,
+ * teto 6) so com cotacao real que o Argos ja tem hoje -- dolar
+ * USD/BRL e Brent, nenhum indice inventado. marketSeries[i] e a
+ * serie real de closes separada por virgula (teto 48 pontos
+ * finitos) ou vazia quando a fonte nao entregou serie.
+ * marketAsOf/marketSource assinam o painel. A tarja inferior do
+ * redirect e so "COTAÇÕES"; os valores moram na lateral.
+ * Temperatura: campos weather* espelham o Summary real do boletim
+ * horario (a tarja de tempo do core desenha deles); ausencia e
+ * string vazia/epoch 0, como o resto.
  */
 final class MosaicoEventDetails {
  // Comuns.
@@ -78,6 +90,20 @@ final class MosaicoEventDetails {
  long stormPreviousAtEpochMs,stormStartEpochMs,stormEndEpochMs;
  int stormCount=-1;
  boolean stormLightning,stormHailSignal,stormRadarPresent;
+ // Cotacao no L: arrays paralelos, so cotacao real (dolar/Brent).
+ java.util.List<String> marketLabels=new java.util.ArrayList<>();
+ java.util.List<String> marketValues=new java.util.ArrayList<>();
+ java.util.List<String> marketChanges=new java.util.ArrayList<>();
+ java.util.List<String> marketSeries=new java.util.ArrayList<>();
+ long marketAsOfEpochMs;
+ String marketSource="";
+ // Boletim de temperatura (Summary real do modelo horario).
+ String weatherTemperature="",weatherCondition="",weatherHumidity="";
+ String weatherWind="",weatherTiming="",weatherTemperatureValue="";
+ String weatherFeelsValue="",weatherHumidityValue="",weatherWindValue="";
+ String weatherGustValue="",weatherWindDirection="",weatherConditionKey="";
+ long weatherExpiresEpochMs,weatherGeneratedAtEpochMs,weatherReferenceAtEpochMs;
+ boolean weatherStormForecast;
  // Fase 3 rodada 2: meta do frame real (imagem vai no EVENT_FRAME).
  // frameExpected: chuva com supplier vivo, frame ainda a caminho.
  boolean framePresent,framePartialCoverage,frameExpected;
@@ -147,6 +173,28 @@ final class MosaicoEventDetails {
   out.stormCount=stormCount>=0&&stormCount<=100000?stormCount:-1;
   out.stormLightning=stormLightning;out.stormHailSignal=stormHailSignal;
   out.stormRadarPresent=stormRadarPresent;
+  // Mercado: arrays paralelos saneados juntos (linha sem rotulo ou
+  // sem valor cai inteira; tetos do contrato; serie so pontos
+  // finitos, teto 48; variacao fora do formato vira ausencia).
+  sanitizeMarket(out);
+  out.marketAsOfEpochMs=out.marketLabels.isEmpty()?0:epoch(marketAsOfEpochMs);
+  out.marketSource=out.marketLabels.isEmpty()?"":text(marketSource,48);
+  out.weatherTemperature=text(weatherTemperature,80);
+  out.weatherCondition=text(weatherCondition,80);
+  out.weatherHumidity=text(weatherHumidity,80);
+  out.weatherWind=text(weatherWind,80);
+  out.weatherTiming=text(weatherTiming,80);
+  out.weatherTemperatureValue=text(weatherTemperatureValue,24);
+  out.weatherFeelsValue=text(weatherFeelsValue,24);
+  out.weatherHumidityValue=text(weatherHumidityValue,24);
+  out.weatherWindValue=text(weatherWindValue,24);
+  out.weatherGustValue=text(weatherGustValue,24);
+  out.weatherWindDirection=text(weatherWindDirection,24);
+  out.weatherConditionKey=token(weatherConditionKey);
+  out.weatherExpiresEpochMs=epoch(weatherExpiresEpochMs);
+  out.weatherGeneratedAtEpochMs=epoch(weatherGeneratedAtEpochMs);
+  out.weatherReferenceAtEpochMs=epoch(weatherReferenceAtEpochMs);
+  out.weatherStormForecast=weatherStormForecast;
   // Frame: tudo ou nada. Fonte fora da whitelist, epoch implausivel ou
   // scope invalido apaga a meta inteira (placeholder sem fato real nao
   // reserva inset); nome/credito sao texto curto sem controle.
@@ -245,6 +293,144 @@ final class MosaicoEventDetails {
   if(value==null)return "";
   String cleaned=value.replaceAll("\\p{Cntrl}"," ").trim();
   return cleaned.length()<=max?cleaned:cleaned.substring(0,max).trim();
+ }
+
+ /**
+  * Saneia os arrays paralelos de mercado para o contrato do fio:
+  * mesmo tamanho, teto 6 linhas, rotulo/valor <=24, variacao <=16
+  * no formato com sinal/% (ou vazia), serie <=48 pontos finitos
+  * separados por virgula (ou vazia). Linha invalida cai inteira,
+  * nunca desalinha os arrays.
+  */
+ private void sanitizeMarket(MosaicoEventDetails out){
+  int rows=Math.min(6,Math.min(marketLabels==null?0:marketLabels.size(),
+   Math.min(marketValues==null?0:marketValues.size(),
+    Math.min(marketChanges==null?0:marketChanges.size(),
+     marketSeries==null?0:marketSeries.size()))));
+  for(int i=0;i<rows;i++){
+   String label=text(marketLabels.get(i),24);
+   String value=text(marketValues.get(i),24);
+   if(label.isEmpty()||value.isEmpty())continue;
+   out.marketLabels.add(label);
+   out.marketValues.add(value);
+   out.marketChanges.add(marketChange(marketChanges.get(i)));
+   out.marketSeries.add(marketSeriesText(marketSeries.get(i)));
+  }
+ }
+ /** Variacao formatada com sinal e %; fora disso, ausencia. */
+ private static String marketChange(String value){
+  if(value==null)return "";
+  String trimmed=value.trim();
+  return trimmed.length()<=16
+   &&trimmed.matches("[+-]?[0-9]+([.,][0-9]+)?%")?trimmed:"";
+ }
+ /** Serie real: so pontos finitos, teto 48 com amostragem uniforme
+  *  preservando o ultimo; menos de 2 pontos vira vazio (sem grafico
+  *  inventado a partir de um ponto so). */
+ private static String marketSeriesText(String value){
+  if(value==null||value.trim().isEmpty())return "";
+  java.util.List<Double> points=new java.util.ArrayList<>();
+  for(String token:value.split(",")){
+   try{
+    double point=Double.parseDouble(token.trim());
+    if(Double.isFinite(point))points.add(point);
+   }catch(NumberFormatException ignored){ /* token lixo nao vira ponto */ }
+  }
+  if(points.size()<2)return "";
+  StringBuilder out=new StringBuilder();
+  int count=Math.min(48,points.size());
+  for(int i=0;i<count;i++){
+   double point=points.size()<=48?points.get(i)
+    :points.get((int)Math.round(i*(points.size()-1)/47.0));
+   if(i>0)out.append(',');
+   out.append(String.format(Locale.ROOT,"%.4f",point));
+  }
+  return out.toString();
+ }
+ /** Serie de closes reais da cotacao no formato do fio; vazia sem serie. */
+ private static String seriesText(double[] series){
+  if(series==null||series.length<2)return "";
+  StringBuilder out=new StringBuilder();
+  for(int i=0;i<series.length;i++){
+   if(i>0)out.append(',');
+   out.append(String.format(Locale.ROOT,"%.4f",series[i]));
+  }
+  return out.toString();
+ }
+ private static String percentText(Double percent){
+  return percent==null||!Double.isFinite(percent)?""
+   :String.format(Locale.forLanguageTag("pt-BR"),"%+.2f%%",percent);
+ }
+
+ /**
+  * Cotacao a partir das cotacoes reais que o Argos ja tem (dolar
+  * USD/BRL e Brent do Yahoo; nenhum outro indice existe na fonte
+  * atual, entao nenhum entra). Cotacao ausente/invalida nao vira
+  * linha: o painel da lateral mostra so o que e real. Demo vai
+  * sinalizada (demo=true, fonte SIMULAÇÃO), como os outros testes.
+  * ticker sem valores: a tarja inferior e so "COTAÇÕES".
+  */
+ static MosaicoEventDetails market(BrentQuote brent,DollarQuote dollar,boolean demo){
+  MosaicoEventDetails out=new MosaicoEventDetails();
+  out.demo=demo;
+  long asOf=0;
+  if(dollar!=null&&Double.isFinite(dollar.price)
+   &&dollar.price>=1&&dollar.price<=15&&dollar.at>0){
+   out.marketLabels.add("DÓLAR USD/BRL");
+   out.marketValues.add("R$ "+String.format(
+    Locale.forLanguageTag("pt-BR"),"%.4f",dollar.price));
+   out.marketChanges.add(percentText(dollar.percent));
+   out.marketSeries.add(seriesText(dollar.series));
+   asOf=Math.max(asOf,dollar.at);
+  }
+  if(brent!=null&&Double.isFinite(brent.price)
+   &&brent.price>=5&&brent.price<=400&&brent.at>0){
+   out.marketLabels.add("BRENT");
+   out.marketValues.add("US$ "+String.format(
+    Locale.forLanguageTag("pt-BR"),"%.2f",brent.price));
+   out.marketChanges.add(percentText(brent.percent));
+   out.marketSeries.add(seriesText(brent.series));
+   asOf=Math.max(asOf,brent.at);
+  }
+  out.marketAsOfEpochMs=asOf;
+  out.issuedAtEpochMs=asOf;
+  out.marketSource=out.marketLabels.isEmpty()?""
+   :demo?"SIMULAÇÃO":"Yahoo Finance";
+  out.source=out.marketSource;
+  out.ticker=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")
+   +"COTAÇÕES · valores indicativos sujeitos a atraso · "
+   +(demo?"SIMULAÇÃO":"Yahoo Finance");
+  return out;
+ }
+
+ /** Boletim de temperatura a partir do Summary real (+ chuva do
+  *  mesmo cartao, quando houver). ticker sem inventar: temperatura
+  *  e condicao reais do modelo horario. */
+ static MosaicoEventDetails weather(RainForecast.Summary rain,
+                                    WeatherForecast.Summary weather,boolean demo){
+  MosaicoEventDetails out=rain(rain,demo);
+  if(weather==null)return out;
+  out.weatherTemperature=weather.temperature;
+  out.weatherCondition=weather.condition;
+  out.weatherHumidity=weather.humidity;
+  out.weatherWind=weather.wind;
+  out.weatherTiming=weather.timing;
+  out.weatherTemperatureValue=weather.temperatureValue;
+  out.weatherFeelsValue=weather.feelsValue;
+  out.weatherHumidityValue=weather.humidityValue;
+  out.weatherWindValue=weather.windValue;
+  out.weatherGustValue=weather.gustValue;
+  out.weatherWindDirection=weather.windDirection;
+  out.weatherConditionKey=weather.conditionKey;
+  out.weatherExpiresEpochMs=weather.expiresAt;
+  out.weatherGeneratedAtEpochMs=weather.generatedAt;
+  out.weatherReferenceAtEpochMs=weather.referenceAt;
+  out.weatherStormForecast=weather.stormForecast;
+  if(out.issuedAtEpochMs<=0)out.issuedAtEpochMs=weather.referenceAt;
+  out.ticker=(demo?"SIMULAÇÃO FICTÍCIA · ":"")
+   +"TEMPERATURA · "+weather.temperature+" · "+weather.condition
+   +" · "+weather.humidity+" · "+weather.wind;
+  return out;
  }
 
  /**

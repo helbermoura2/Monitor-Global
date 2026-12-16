@@ -23,6 +23,17 @@ import java.util.Locale;
  * EVENT_FRAME pode chegar tarde, quando o supplier vivo entrega o
  * frame real, com a meta dele. Mosaico antigo nunca recebe
  * EVENT_FRAME; falha de frame nunca afeta ack/fallback/narracao.
+ * Cotacao/chuva/temperatura no L (Helber, 2026-12-16): cotacao e
+ * chuva/temperatura pedem squeeze/L como os eventos importantes
+ * (toggle de recolher do Mosaico e fallback overlay sem ack valem
+ * igual; narracao/ack/fila/anti-repeticao/som inalterados, sem
+ * ducking). SHOW_EVENT ganha os campos opcionais de mercado
+ * (marketLabels/Values/Changes/Series paralelos, marketAsOf,
+ * marketSource; so dado real, ausencia honesta) e os campos de
+ * tempo do boletim; a tarja inferior de cotacao no redirect e so
+ * "COTAÇÕES" (variante minima do core), os valores vao na lateral.
+ * Chuva/temperatura: nenhum efeito de tela toda; a animacao fica
+ * contida na lateral com o frame radar/satelite do EVENT_FRAME.
  */
 final class MosaicoProtocol {
  static final String ACTION="br.com.mosaicotv.action.ARGOS_EVENT_SINK";
@@ -106,11 +117,27 @@ final class MosaicoProtocol {
   return "BR".equalsIgnoreCase(countryCode)||"USGS_BR".equalsIgnoreCase(catalog)
    ||"USP".equalsIgnoreCase(catalog);
  }
- /** Chuva forte: mesma escala de RainForecast.intensity (forte a partir de 7,5 mm/h). */
+ /**
+  * Chuva exibida pede squeeze/L (Helber, 2026-12-16), nao so a forte:
+  * quem decide exibir e o RainMonitor (elegibilidade/anti-repeticao
+  * inalterados); aqui so o modo. Sem nivel nem taxa reais nao ha
+  * evento de chuva: NONE (overlay atual decide, nada inventado).
+  */
  static Mode rainMode(String level,double rate){
-  if("forte".equalsIgnoreCase(level)||"muito forte".equalsIgnoreCase(level))return Mode.OVERLAY;
-  return Double.isFinite(rate)&&rate>=7.5?Mode.OVERLAY:Mode.NONE;
+  if(level!=null&&!level.trim().isEmpty())return Mode.L;
+  return Double.isFinite(rate)?Mode.L:Mode.NONE;
  }
+ /** Boletim de temperatura exibido pede squeeze/L, idem chuva. */
+ static Mode weatherMode(boolean hasWeather){
+  return hasWeather?Mode.L:Mode.NONE;
+ }
+ /**
+  * Cotacao exibida pede squeeze/L estilo CNN Money: tarja inferior
+  * so "COTAÇÕES", painel de valores na lateral. Sem cotacao real
+  * nenhuma os arrays vao vazios (ausencia honesta), nunca valor
+  * inventado para preencher a lateral.
+  */
+ static Mode marketMode(){return Mode.L;}
  /** Storm/granizo (hail, potencial severo, observacao, nucleo) sobrepoe sem recolher. */
  static Mode stormMode(){return Mode.OVERLAY;}
 

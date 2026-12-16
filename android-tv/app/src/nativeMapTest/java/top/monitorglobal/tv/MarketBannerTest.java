@@ -11,4 +11,19 @@ public class MarketBannerTest {
    v.layout(0,0,960,126);v.startPresentation(android.os.SystemClock.uptimeMillis()-1000,false);Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);v.draw(new Canvas(image));try(java.io.FileOutputStream out=new java.io.FileOutputStream("/tmp/monitor-tv-banner-market-"+(missing?"missing":"states")+".png")){image.compress(Bitmap.CompressFormat.PNG,100,out);}image.recycle();
   }
  }
+
+ @Test public void marketHeadlineStripIsOnlyCotacoes(){
+  Context c=RuntimeEnvironment.getApplication();
+  TvBroadcastInfoView v=TvBroadcastInfoView.marketHeadline(c,false,
+   ArgosBannerConfig.defaults(c));
+  String text=v.getContentDescription().toString();
+  assertTrue(text.contains("COTAÇÕES"));
+  assertFalse(text.contains("US$"));
+  assertFalse(text.contains("R$"));
+  assertFalse(text.contains("BRENT"));
+  v.layout(0,0,960,126);
+  android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(
+   960,126,android.graphics.Bitmap.Config.ARGB_8888);
+  v.draw(new android.graphics.Canvas(image));image.recycle();
+ }
 }
