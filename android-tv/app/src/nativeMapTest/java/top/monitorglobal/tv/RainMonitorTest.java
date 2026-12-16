@@ -40,7 +40,10 @@ public class RainMonitorTest {
      if(search>1)release.await(5,TimeUnit.SECONDS);
      return null;
     }
-    public void close(){release.countDown();}
+    // close() nao libera o latch: o cancel do restart fecharia o
+    // primeiro loader e a segunda busca terminaria na hora,
+    // derrubando loading() antes da assertiva. So o finally libera.
+    public void close(){}
    };
   });
   // Host Mosaico falso assistindo: captura o SHOW_EVENT real.
@@ -48,6 +51,8 @@ public class RainMonitorTest {
   MosaicoSinkClient sink=MosaicoSinkClient.get(c);
   RainMonitor monitor=new RainMonitor(c,()->true,this::sample,()->new JSONObject(),sequence);
   try{
+   // Uptime > 0 para o canal falso contar como vivo (heartbeat).
+   org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(60));
    // Prepare morto/falho ainda pendente: sem loading, sem frame.
    sequence.prepare(false);
    for(int n=0;n<1000&&(sequence.loading()||!(Boolean)value(sequence,"failed"));n++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
