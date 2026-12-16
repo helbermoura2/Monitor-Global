@@ -78,6 +78,17 @@ final class StormLocation {
   return result;
  }
 
+ /** Escopo pelos municipios completos do CAP (lista estruturada),
+  *  nao so pelas sedes truncadas do texto da area. */
+ static InfraredPlan.Scope civilScope(Context context,
+                                      java.util.List<String> municipalities,
+                                      String area){
+  if(municipalities!=null&&!municipalities.isEmpty()){
+   InfraredPlan.Scope scope=civilScope(context,String.join(", ",municipalities));
+   if(scope!=null)return scope;
+  }
+  return civilScope(context,area);
+ }
  static InfraredPlan.Scope civilScope(Context context,String area){
   if(area==null||area.isEmpty())return null;
   try{return civilScope(catalogue(context),area);}

@@ -68,20 +68,41 @@ final class RadarMapClient implements AutoCloseable {
   }catch(RuntimeException e){return false;}
  }
  private static final long REGIONAL_MAX_AGE=60*60000L;
+ /** Gate de frescor do frame civil: scan CAPPI com mais de ~20 min
+  *  nao entra na lateral do alerta (fixture de 47 min rejeitada);
+  *  cai para RainViewer/GOES frescos, nunca scan velho. */
+ static final long CIVIL_MAX_AGE=20*60000L;
  static final class RegionalItem {
   final String owner,radar,href;
   final long at;
+  final double west,south,east,north;
   RegionalItem(String owner,String radar,String href,long at){
+   this(owner,radar,href,at,0,0,0,0);
+  }
+  RegionalItem(String owner,String radar,String href,long at,
+               double west,double south,double east,double north){
    this.owner=owner;this.radar=radar;this.href=href;this.at=at;
+   this.west=west;this.south=south;this.east=east;this.north=north;
+  }
+  /** Fracao do escopo (municipios do alerta) coberta pelo bbox. */
+  double scopeCoverage(InfraredPlan.Scope scope){
+   double w=Math.max(west,scope.west),e=Math.min(east,scope.east);
+   double so=Math.max(south,scope.south),n=Math.min(north,scope.north);
+   if(e<=w||n<=so)return 0;
+   double area=(scope.east-scope.west)*(scope.north-scope.south);
+   return area<=0?0:(e-w)*(n-so)/area;
   }
  }
 
  static List<RegionalItem> regionalItems(String json,InfraredPlan.Scope scope,long now)throws JSONException{
+  return regionalItems(json,scope,now,REGIONAL_MAX_AGE);
+ }
+ static List<RegionalItem> regionalItems(String json,InfraredPlan.Scope scope,long now,long maxAge)throws JSONException{
   JSONObject response=new JSONObject(json);
   if(!"FeatureCollection".equals(response.optString("type")))throw new JSONException("Catálogo inválido");
   JSONArray features=response.getJSONArray("features");
   List<RegionalItem> result=new ArrayList<>();
-  for(int i=0;i<Math.min(60,features.length());i++)try{
+  for(int i=0;i<features.length();i++)try{
    JSONObject item=features.getJSONObject(i),properties=item.getJSONObject("properties");
    if(!COLLECTION.equals(item.optString("collection")))continue;
    JSONArray bounds=item.getJSONArray("bbox");
@@ -89,12 +110,18 @@ final class RadarMapClient implements AutoCloseable {
    if(!(bounds.getDouble(0)<scope.east&&bounds.getDouble(2)>scope.west&&
         bounds.getDouble(1)<scope.north&&bounds.getDouble(3)>scope.south))continue;
    long at=Instant.parse(properties.getString("datetime")).toEpochMilli();
-   if(at<=0||at>now||now-at>REGIONAL_MAX_AGE)continue;
+   if(at<=0||at>now||now-at>maxAge)continue;
    String owner=properties.getString("owner"),radar=properties.getString("radar");
    String href=item.getJSONObject("assets").getJSONObject("cappi3km").getString("href");
-   if(NationalStormClient.allowedAsset(href,owner,radar,at)!=null)result.add(new RegionalItem(owner,radar,href,at));
+   if(NationalStormClient.allowedAsset(href,owner,radar,at)!=null)
+    result.add(new RegionalItem(owner,radar,href,at,
+     bounds.getDouble(0),bounds.getDouble(1),bounds.getDouble(2),bounds.getDouble(3)));
   }catch(RuntimeException|JSONException unsupported){}
-  result.sort(Comparator.comparingLong((RegionalItem item)->item.at).reversed());
+  // STAC ordenado de verdade: mais novo primeiro; no mesmo scan,
+  // quem cobre mais do escopo dos municipios vem antes.
+  result.sort(Comparator.comparingLong((RegionalItem item)->item.at).reversed()
+   .thenComparing(Comparator.comparingDouble(
+    (RegionalItem item)->item.scopeCoverage(scope)).reversed()));
   return result;
  }
 
@@ -121,31 +148,52 @@ final class RadarMapClient implements AutoCloseable {
 
  private WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget,boolean requireLocalReturns)throws Exception{
   long deadline=SystemClock.elapsedRealtime()+budget;
-  String period=URLEncoder.encode(Instant.ofEpochMilli(now-REGIONAL_MAX_AGE)+"/"+Instant.ofEpochMilli(now),"UTF-8");
+  long maxAge=requireLocalReturns?CIVIL_MAX_AGE:REGIONAL_MAX_AGE;
+  String period=URLEncoder.encode(Instant.ofEpochMilli(now-maxAge)+"/"+Instant.ofEpochMilli(now),"UTF-8");
   String box=String.format(Locale.ROOT,"%.5f,%.5f,%.5f,%.5f",scope.west,scope.south,scope.east,scope.north);
-  String url=ROOT+"?collections="+COLLECTION+"&bbox="+box+"&datetime="+period+"&limit=60";
-  List<RegionalItem> items=regionalItems(new String(read(url,2*1024*1024,deadline),StandardCharsets.UTF_8),scope,now);
+  // sortby do STAC: sem ele o limit=60 pode cortar justamente o scan
+  // mais novo; a ordenacao local em regionalItems e a segunda trava.
+  String url=ROOT+"?collections="+COLLECTION+"&bbox="+box+"&datetime="+period
+   +"&limit=60&sortby="+URLEncoder.encode("-properties.datetime","UTF-8");
+  List<RegionalItem> items=regionalItems(
+   new String(read(url,2*1024*1024,deadline),StandardCharsets.UTF_8),scope,now,maxAge);
   Set<String> tried=new HashSet<>();
-  for(RegionalItem item:items){
-   if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline||tried.size()>=3)break;
-   if(!tried.add(item.href))continue;
-   try{
-    RadarCappi grid=RadarCappi.decode(read(item.href,12*1024*1024,deadline));
-    if(requireLocalReturns){
-     if(!grid.hasLocalReturns(scope))continue;
-    }else if(RadarCappi.nearest(grid.lat,(scope.south+scope.north)/2)<0||
-             RadarCappi.nearest(grid.lon,(scope.west+scope.east)/2)<0)continue;
-    int coverage=regionalCoverage(scope,grid::sample);
-    if(SystemClock.elapsedRealtime()>=deadline)continue;
-    android.graphics.Bitmap image=RadarMapRender.render(geography,scope,grid::sample);
-    if(SystemClock.elapsedRealtime()>=deadline){
-     image.recycle();
-     return null;
+  int index=0;
+  while(index<items.size()){
+   if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)break;
+   long scanAt=items.get(index).at;
+   RegionalItem bestItem=null;RadarCappi bestGrid=null;int bestCoverage=-1;
+   boolean decodedAny=false;
+   // Mesmo scan, radares diferentes: escolhe pela cobertura real do
+   // escopo dos municipios, nao pela ordem que o STAC devolveu.
+   while(index<items.size()&&items.get(index).at==scanAt){
+    RegionalItem item=items.get(index++);
+    if(tried.size()>=3||!tried.add(item.href))continue;
+    try{
+     RadarCappi grid=RadarCappi.decode(read(item.href,12*1024*1024,deadline));
+     decodedAny=true;
+     if(requireLocalReturns){
+      if(!grid.hasLocalReturns(scope))continue;
+     }else if(RadarCappi.nearest(grid.lat,(scope.south+scope.north)/2)<0||
+              RadarCappi.nearest(grid.lon,(scope.west+scope.east)/2)<0)continue;
+     int coverage=regionalCoverage(scope,grid::sample);
+     if(coverage>bestCoverage){bestCoverage=coverage;bestItem=item;bestGrid=grid;}
+    }catch(IOException unavailable){
+     if(closed||Thread.currentThread().isInterrupted())throw unavailable;
     }
-    return WeatherSatelliteClient.Frame.cappi(image,item.at,scope,item.owner,item.radar,coverage<18);
-   }catch(IOException unavailable){
-    if(closed||Thread.currentThread().isInterrupted())throw unavailable;
    }
+   if(bestItem!=null){
+    if(SystemClock.elapsedRealtime()>=deadline)return null;
+    android.graphics.Bitmap image=RadarMapRender.render(geography,scope,bestGrid::sample);
+    if(SystemClock.elapsedRealtime()>=deadline){image.recycle();return null;}
+    return WeatherSatelliteClient.Frame.cappi(
+     image,bestItem.at,scope,bestItem.owner,bestItem.radar,bestCoverage<18);
+   }
+   // Scan mais novo decodificou mas nao tem eco/cobertura no escopo:
+   // e o fato atual. Nunca voltar a scan antigo procurando eco --
+   // quem chama cai para RainViewer/GOES frescos. So falha de
+   // download do scan novo tenta o anterior ainda fresco.
+   if(decodedAny)return null;
   }
   return null;
  }

@@ -671,20 +671,26 @@ public final class MonitorService extends Service {
  }
  private WeatherSatelliteClient.Frame civilRadar(DefesaCivilSp.Notice notice){
   if(!Prefs.get(this).getBoolean("weatherSatellite",true))return null;
-  InfraredPlan.Scope scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
-  if(scope==null)scope=StormLocation.civilScope(this,notice.area);
+  InfraredPlan.Scope scope=StormLocation.civilScope(
+   this,notice.municipalities,notice.area);
+  if(scope==null)scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
   if(scope==null)return null;
   final long deadline=SystemClock.elapsedRealtime()+12000;
   try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this)){
+   long now=System.currentTimeMillis();
    try(RadarMapClient cappi=new RadarMapClient()){
-    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,System.currentTimeMillis(),5000);
-    if(image!=null)return image;
+    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,now,5000);
+    // Gate de frescor civil ~20 min tambem na borda: CAPPI velho
+    // nunca entra; RainViewer/GOES frescos assumem abaixo.
+    if(image!=null&&now-image.at<=RadarMapClient.CIVIL_MAX_AGE)return image;
+    if(image!=null)image.close();
    }catch(Exception|OutOfMemoryError unavailable){}
    long remaining=deadline-SystemClock.elapsedRealtime();
    if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
    try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
     WeatherSatelliteClient.Frame image=radar.regional(geography,scope,Math.min(2500,remaining));
-    if(image!=null)return image;
+    if(image!=null&&System.currentTimeMillis()-image.at<=RadarMapClient.CIVIL_MAX_AGE)return image;
+    if(image!=null)image.close();
    }catch(Exception|OutOfMemoryError unavailable){}
    remaining=deadline-SystemClock.elapsedRealtime();
    if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
@@ -692,7 +698,12 @@ public final class MonitorService extends Service {
    // rotulado como satelite pela fonte/meta (NASA/REALEARTH),
    // nunca caixa preta nem radar fingido. Sem imagem nenhuma,
    // null: a lateral fica so com texto, sem inset vazio.
-   return geography.latest(scope,System.currentTimeMillis(),remaining);
+   WeatherSatelliteClient.Frame goes=geography.latest(
+    scope,System.currentTimeMillis(),remaining);
+   if(goes!=null&&System.currentTimeMillis()-goes.at>RadarMapClient.CIVIL_MAX_AGE){
+    goes.close();return null;
+   }
+   return goes;
   }catch(Exception|OutOfMemoryError unavailable){return null;}
  }
  static InfraredPlan.Scope civilRadarScope(BrazilGeoStates states,String area){
