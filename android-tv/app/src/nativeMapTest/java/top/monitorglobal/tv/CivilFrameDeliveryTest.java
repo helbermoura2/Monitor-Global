@@ -101,7 +101,12 @@ public class CivilFrameDeliveryTest {
    handle.startPresentation(android.os.SystemClock.uptimeMillis()-1200L,false);
    handle.setReveal(1f);
    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-   Bitmap before=render(view);
+   // Desenha a tarja (filha do host) direto, como os renders de
+   // pixel que passam (TvBroadcastInfoViewTest,
+   // OfficialArgosLowerThirdTest): o host so posiciona/revela, quem
+   // desenha o inset e a TvBroadcastInfoView.
+   View row=((android.view.ViewGroup)view).getChildAt(0);
+   Bitmap before=render(row);
    try{
     assertEquals("placeholder sem imagem: inset preto",
      0,magentaPixels(before));
@@ -117,10 +122,9 @@ public class CivilFrameDeliveryTest {
    org.robolectric.shadows.ShadowSystemClock.advanceBy(
     java.time.Duration.ofMillis(1000));
    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-   Bitmap after=render(view);
+   Bitmap after=render(row);
    try{
     int magenta=magentaPixels(after);
-    View row=((android.view.ViewGroup)view).getChildAt(0);
     assertTrue("frame entregue desenha pixels no inset (magenta="
      +magenta+", tarja="+row.getWidth()+"x"+row.getHeight()+")",
      magenta>5000);
