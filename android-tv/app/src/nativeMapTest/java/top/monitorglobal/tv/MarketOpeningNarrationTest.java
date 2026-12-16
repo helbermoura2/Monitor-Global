@@ -10,9 +10,12 @@ public class MarketOpeningNarrationTest {
    .effectsMode(ArgosBannerConfig.EffectsMode.FULL).mapSpace(0)
    .weatherMapEnabled(false).marketOpeningHold(hold).build();
  }
- /** Pixels claros na faixa central do corpo: so o titulo gigante
-  *  centralizado da abertura pinta ali; o corpo estatico
-  *  marketHeadline desenha "COTAÇÕES" a esquerda. */
+ /** Pixels do azul de destaque MARKET na faixa central do corpo:
+  *  "COTAÇÕES" e palavra unica, entao o titulo gigante da abertura
+  *  pinta inteiro na cor de destaque (keyword), nao em branco; o
+  *  corpo estatico marketHeadline desenha "COTAÇÕES" branco a
+  *  esquerda e nao pinta azul no centro. O motif do grafico entra
+  *  com alpha baixo e fica abaixo do limiar. */
  private int centerPixels(boolean hold,boolean exiting){
   Context c=RuntimeEnvironment.getApplication();
   ArgosTarja.Handle handle=ArgosTarja.marketHeadline(c,false,12000,config(hold));
@@ -30,7 +33,10 @@ public class MarketOpeningNarrationTest {
   int count=0;
   for(int y=42;y<84;y++)for(int x=400;x<570;x++){
    int pixel=bitmap.getPixel(x,y);
-   if(Color.red(pixel)>150&&Color.green(pixel)>150&&Color.blue(pixel)>150)count++;
+   // Limiar compativel com a saida em reveal 0.5 (alpha metade);
+   // o motif com alpha baixo continua abaixo dele.
+   if(Color.blue(pixel)>70&&Color.blue(pixel)-Color.red(pixel)>25
+    &&Color.green(pixel)-Color.red(pixel)>10)count++;
   }
   bitmap.recycle();
   return count;

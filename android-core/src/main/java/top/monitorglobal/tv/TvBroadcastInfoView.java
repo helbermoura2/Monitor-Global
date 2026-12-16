@@ -558,8 +558,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   float speed=48f+depth*120f; // unidades virtuais/s por camada
   float travel=150f;
   float y=(float)((seed[1]*travel+Math.max(0,elapsed)/1000.0*speed)%travel)-12f;
-  float x=8f+(float)((seed[0]*917f+(y-30f)*0.18f)%917f);
-  if(x<8f)x+=917f;
+  // Sem wrap em x: a base ocupa a largura menos a deriva maxima da
+  // inclinacao (150*0.18=27), entao a gota deriva sempre para o
+  // mesmo lado ao descer e nunca salta da borda direita para a
+  // esquerda no meio da queda.
+  float x=8f+seed[0]*(917f-travel*0.18f)+(y+12f)*0.18f;
   return new float[]{x,y,depth};
  }
  private void drawAmbientRain(Canvas c,long elapsed){
