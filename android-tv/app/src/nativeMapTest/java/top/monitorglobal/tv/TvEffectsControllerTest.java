@@ -59,7 +59,7 @@ public class TvEffectsControllerTest {
  @Test public void brazilHostDoesNotCropFooterAtEitherPositionOrMode()throws Exception{
   for(boolean top:new boolean[]{true,false})for(TvEffectsController.EffectsMode mode:TvEffectsController.EffectsMode.values())for(int model:new int[]{1,2}){
    Prefs.get(c).edit().putBoolean("themeTop",top).putInt(BrazilNationalBannerView.PREF_MODEL,model).commit();TvEffectsPrefs.select(c,mode);
-   BrazilNationalBannerView v=new BrazilNationalBannerView(c,TvEffectsDemo.quake(true,false),true,false);
+   Alert brazilQuake=TvEffectsDemo.quake(true,false);BrazilNationalBannerView v=new BrazilNationalBannerView(c,brazilQuake,true,false,TvBannerHost.config(c,brazilQuake));
    BannerRevealLayout host=new BannerRevealLayout(c,TvBannerHost.config(c));host.setPadding(0,12,0,12);host.addView(v,new FrameLayout.LayoutParams(-1,-1));host.configure(v.effects);host.reveal(mode==TvEffectsController.EffectsMode.OFF?0:.6f);
    // Brazil now has the exact same 180-unit map viewport as regional and satellite.
    // Keep the host test realistic: the footer sits below the inset in bottom mode.

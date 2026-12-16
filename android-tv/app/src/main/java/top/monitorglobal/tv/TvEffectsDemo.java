@@ -22,7 +22,7 @@ final class TvEffectsDemo {
   WeatherForecast.Summary weather=new WeatherForecast.Summary("22°C","Nublado · SIMULAÇÃO","Vento 12 km/h","Umidade 81%","SIMULAÇÃO",now+600000,false,"22°C","23°C","81%","12 km/h","19 km/h","Cloudy");
   switch(category){
    case GLOBAL_M6:return new NewsBannerView(c,quake(false,false),true,false,TvBannerHost.config(c));
-   case BRAZIL:return new BrazilNationalBannerView(c,quake(true,false),true,false);
+   case BRAZIL:{Alert brazil=quake(true,false);return new BrazilNationalBannerView(c,brazil,true,false,TvBannerHost.config(c,brazil));}
    case REGIONAL:return new NewsBannerView(c,quake(false,true),true,false,true,TvBannerHost.config(c));
    case TSUNAMI:return new NewsBannerView(c,DemoAlerts.create("tsunami",now).get(0),true,false,TvBannerHost.config(c));
    case WEATHER:return TvBroadcastInfoView.weather(c,null,weather,true,TvBannerHost.config(c));

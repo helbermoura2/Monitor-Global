@@ -9,7 +9,8 @@ import android.graphics.Color;
  * accent/top, map inset size, cinema mode, M6+ opening toggle and the
  * official map from the core (Fase 3: MapInset promoted whole, supplied by
  * ArgosBannerConfig.defaultMapHostFactory(); the overlay map is unchanged,
- * anchored at the default right edge). No behavior change in the overlay.
+ * anchored at the default right edge) and the Brazil strip backup model
+ * preference. No behavior change in the overlay.
  */
 final class TvBannerHost {
  static final String GLOBAL_M6_INTRO_PREF="globalM6IntroEnabled";
@@ -28,6 +29,8 @@ final class TvBannerHost {
    .globalM6IntroEnabled(Prefs.get(context).getBoolean(GLOBAL_M6_INTRO_PREF,true))
    .cinemaModeEnabled(CinemaMode.enabled(context))
    .brazilAlert(alert!=null&&BrazilNationalBannerView.isBrazilAlert(context,alert))
+   .brazilBackupModel(Prefs.get(context).getInt(BrazilNationalBannerView.PREF_MODEL,
+     BrazilNationalBannerView.MODEL_APPROVED)==BrazilNationalBannerView.MODEL_BACKUP)
    .frameListener(new ArgosBannerConfig.FrameListener(){
      @Override public void frame(long startedNanos,long durationNanos,boolean animated){
       RuntimeDiagnostics.frame(startedNanos,durationNanos,animated);

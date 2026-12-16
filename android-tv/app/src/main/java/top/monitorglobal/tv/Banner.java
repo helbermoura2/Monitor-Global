@@ -21,7 +21,7 @@ final class Banner {
    // Real Brazil earthquakes (any magnitude) use the approved editorial strip.
    // Paired tsunami reports retain the existing multi-page seismic bulletin.
    View row=BrazilNationalBannerView.isBrazilAlert(context,a)&&!AlertPairing.isPair(a,a.companion)
-    ?new BrazilNationalBannerView(context,a,demo,replay):new NewsBannerView(context,a,demo,replay,TvBannerHost.config(context,a));
+    ?new BrazilNationalBannerView(context,a,demo,replay,TvBannerHost.config(context,a)):new NewsBannerView(context,a,demo,replay,TvBannerHost.config(context,a));
    return narrated(showSeismic(row,a,duration,cinemaAllowed),phrase,summary);
   };
   boolean brazil=MosaicoProtocol.isBrazil(a.countryCode,a.catalog);

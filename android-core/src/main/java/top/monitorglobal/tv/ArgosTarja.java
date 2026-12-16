@@ -21,10 +21,11 @@ import java.util.List;
  * {@link Handle#setReveal(float)} over {@link Handle#entranceMs()}.
  *
  * What is here now: the seismic/tsunami/regional/summary strip content,
- * the civil/rain/storm content view (TvBroadcastInfoView, promoted whole
- * so Mosaico draws the same information as the Argos overlay) and the
- * entrance host for every category. What is NOT here yet: the Brazil
- * strip and the rich seismic map drawing, which stay in the Argos TV app.
+ * the Brazil national strip (BrazilNationalBannerView + BrazilGeoStates,
+ * promoted whole with the state-outline asset), the civil/rain/storm
+ * content view (TvBroadcastInfoView, promoted whole so Mosaico draws the
+ * same information as the Argos overlay), the rich official map
+ * (MapInset, Fase 3) and the entrance host for every category.
  *
  * Fase 3 rodada 2 (radar civil na lateral do L + inset storm, sem
  * ducking): civil/storm aceitam um MapFrameData placeholder (image
@@ -77,6 +78,28 @@ public final class ArgosTarja {
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
   NewsBannerView row=new NewsBannerView(context,alert,demo,replay,cfg);
   return wrap(context,row,row.effects,durationMs,cfg,false);
+ }
+
+ /**
+  * Brazil national strip (SISMO NO BRASIL) with its entrance: the exact
+  * Argos strip — magnitude plate, state map with epicenter, headline/
+  * place/depth/time, clock, seismic ticker and the official animated
+  * logo — plus the detail map in the reserved map area when the host
+  * supplies mapSpace + a MapHostFactory (defaultMapHostFactory() is the
+  * same MapInset the overlay draws). Nothing redrawn by the host.
+  */
+ public static Handle brazil(Context context,Alert alert,boolean demo,boolean replay,
+                             long durationMs,ArgosBannerConfig config){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  BrazilNationalBannerView row=new BrazilNationalBannerView(context,alert,demo,replay,cfg);
+  return wrap(context,row,row.effects,durationMs,cfg,false);
+ }
+
+ /** True when the alert takes the Brazil strip, as in the Argos overlay:
+  * Brazilian earthquake (country/catalog/title, or coordinates inside a
+  * real state polygon from the bundled outlines), never compact/regional. */
+ public static boolean isBrazilAlert(Context context,Alert alert){
+  return BrazilNationalBannerView.isBrazilAlert(context,alert);
  }
 
  /** Regional M5.x strip with its entrance. */
@@ -354,7 +377,7 @@ public final class ArgosTarja {
   return new Handle(host,null,policy,cfg,false);
  }
 
- private static Handle wrap(Context context,NewsBannerView row,TvEffectsController policy,
+ private static Handle wrap(Context context,View row,TvEffectsController policy,
                             long durationMs,ArgosBannerConfig cfg,boolean summary){
   BannerRevealLayout host=new BannerRevealLayout(context,cfg);
   host.addView(row,new FrameLayout.LayoutParams(-1,-1));
@@ -434,6 +457,8 @@ public final class ArgosTarja {
    host.startPresentation(whenUptimeMs);
    if(row instanceof NewsBannerView)
     ((NewsBannerView)row).startPresentation(whenUptimeMs+(summary?host.openingLead():0),animated);
+   else if(row instanceof BrazilNationalBannerView)
+    ((BrazilNationalBannerView)row).startPresentation(whenUptimeMs,animated);
    else if(row instanceof TvBroadcastInfoView)
     ((TvBroadcastInfoView)row).startPresentation(whenUptimeMs+host.openingLead(),animated);
   }
@@ -462,9 +487,13 @@ public final class ArgosTarja {
   /** Seismic map-only tail, as in Argos TV; no-op without a map host. */
   public void configureSeismicTail(long stripMs,long tailMs){
    if(row instanceof NewsBannerView)((NewsBannerView)row).configureSeismic(stripMs,tailMs);
+   else if(row instanceof BrazilNationalBannerView)
+    ((BrazilNationalBannerView)row).configureSeismic(stripMs,tailMs);
   }
   public boolean enterSeismicMapOnly(){
-   return row instanceof NewsBannerView&&((NewsBannerView)row).enterSeismicMapOnly();
+   return row instanceof NewsBannerView&&((NewsBannerView)row).enterSeismicMapOnly()
+    ||row instanceof BrazilNationalBannerView
+     &&((BrazilNationalBannerView)row).enterSeismicMapOnly();
   }
  }
 }

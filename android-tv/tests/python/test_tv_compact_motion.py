@@ -51,9 +51,14 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         # Core seismic banner places via BannerMapPlacement directly; the
         # TV-only views still go through the delegating MapInset (core).
         self.assertIn("BannerMapPlacement.begin(", source("NewsBannerView.java"))
-        # Brazil banner (TV-only) still goes through the delegating MapInset;
-        # TvBroadcastInfoView lives in the core and places via BannerMapPlacement.
-        self.assertIn("MapInset.begin(", source("BrazilNationalBannerView.java"))
+        # Brazil banner lives in the core too and places via
+        # BannerMapPlacement with the host right edge, like the seismic
+        # strip; host decisions arrive injected, never from TV prefs.
+        brazil = source("BrazilNationalBannerView.java")
+        self.assertIn("BannerMapPlacement.begin(", brazil)
+        self.assertIn("config.mapRightEdge()", brazil)
+        self.assertNotIn("Prefs.get(", brazil)
+        self.assertIn("ArgosTarja.brazil", source("ArgosTarja.java"))
         self.assertIn("BannerMapPlacement.begin(", card)
         self.assertIn('"RADAR · "+displayed.scope.name', card)
         self.assertNotIn("WEATHER||kind==RAIN?615:649", card)
