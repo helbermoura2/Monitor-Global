@@ -29,6 +29,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private final DollarQuote dollar;private MarketState brentSession,dollarSession;
  private boolean brentChanged=true,dollarChanged=true,temperatureChanged=true,rainStateChanged;
  private String weatherTrend="";
+ // Conteudo do ticker que no overlay vem do cache do Argos
+ // (briefing IA + outlook) e da comparacao com o boletim
+ // anterior (tendencia): o host injeta os textos reais do
+ // evento para a tarja pronta sair INTEIRA, sem enxugar.
+ private String injectedBriefing="",injectedOutlook="",injectedTrend="";
  private boolean brentStateChanged,dollarStateChanged,voiceChanged;
  private DefesaCivilSp.Notice civilNotice;
  private boolean civilReplay,civilFromPhone;
@@ -400,6 +405,15 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  @Override public String openingStatus(){return bannerStatus();}
  void startPresentation(long when,boolean animated){started=when;effects.start(when);invalidate();}
  @Override public void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
+ /** Textos reais do ticker de temperatura vindos do evento
+  *  (briefing IA, outlook e tendencia calculados no Argos).
+  *  Vazio = comportamento do overlay (cache local/comparacao). */
+ void weatherBriefing(String briefing,String outlook,String trend){
+  injectedBriefing=briefing==null?"":briefing;
+  injectedOutlook=outlook==null?"":outlook;
+  injectedTrend=trend==null?"":trend;
+  refreshBriefing();
+ }
  void refreshBriefing(){
   if(kind==RAIN){
    String ai=demo?"":WeatherBriefingClient.text(getContext(),"rain",weather,rain);
@@ -413,9 +427,12 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    setContentDescription(baseTicker+" · "+ticker);invalidate();return;
   }
   if(kind!=WEATHER)return;
-  String outlook=WeatherBriefingClient.outlookText(getContext(),rain);
-  String ai=WeatherBriefingClient.text(getContext(),"hourly",weather,rain);
-  ticker="ANÁLISE · "+WeatherTicker.compose(ai,outlook)+" · "+(weatherTrend.isEmpty()?"Tendência: aguardando nova atualização horária":weatherTrend)+" · "+WeatherTicker.sourceContext(weather,rain,System.currentTimeMillis());
+  String outlook=injectedOutlook.isEmpty()
+   ?WeatherBriefingClient.outlookText(getContext(),rain):injectedOutlook;
+  String ai=!injectedBriefing.isEmpty()?injectedBriefing
+   :demo?"":WeatherBriefingClient.text(getContext(),"hourly",weather,rain);
+  String trend=!injectedTrend.isEmpty()?injectedTrend:weatherTrend;
+  ticker="ANÁLISE · "+WeatherTicker.compose(ai,outlook)+" · "+(trend.isEmpty()?"Tendência: aguardando nova atualização horária":trend)+" · "+WeatherTicker.sourceContext(weather,rain,System.currentTimeMillis());
   setContentDescription(baseTicker+" · "+ticker);invalidate();
  }
  private static String amount(double n){return String.format(Locale.forLanguageTag("pt-BR"),"%.2f",n);}

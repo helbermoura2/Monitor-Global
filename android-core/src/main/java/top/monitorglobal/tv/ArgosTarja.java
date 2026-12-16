@@ -348,6 +348,11 @@ public final class ArgosTarja {
   public final long expiresEpochMs,generatedAtEpochMs,referenceAtEpochMs;
   public final boolean stormForecast;
   public final RainData rain;
+  /** Ticker content the overlay reads from the Argos briefing
+   *  cache / previous bulletin: AI briefing, outlook and trend.
+   *  The host passes the real texts from the event so the ready
+   *  strip is reproduced whole, never trimmed. Empty = absent. */
+  public final String briefing,outlook,trend;
   public WeatherData(String temperature,String condition,String humidity,
                      String wind,String timing,String temperatureValue,
                      String feelsValue,String humidityValue,String windValue,
@@ -371,6 +376,25 @@ public final class ArgosTarja {
    this.referenceAtEpochMs=referenceAtEpochMs;
    this.stormForecast=stormForecast;
    this.rain=rain;
+   this.briefing="";this.outlook="";this.trend="";
+  }
+  private WeatherData(WeatherData base,String briefing,String outlook,String trend){
+   this.temperature=base.temperature;this.condition=base.condition;
+   this.humidity=base.humidity;this.wind=base.wind;this.timing=base.timing;
+   this.temperatureValue=base.temperatureValue;this.feelsValue=base.feelsValue;
+   this.humidityValue=base.humidityValue;this.windValue=base.windValue;
+   this.gustValue=base.gustValue;this.windDirection=base.windDirection;
+   this.conditionKey=base.conditionKey;this.expiresEpochMs=base.expiresEpochMs;
+   this.generatedAtEpochMs=base.generatedAtEpochMs;
+   this.referenceAtEpochMs=base.referenceAtEpochMs;
+   this.stormForecast=base.stormForecast;this.rain=base.rain;
+   this.briefing=briefing==null?"":briefing;
+   this.outlook=outlook==null?"":outlook;
+   this.trend=trend==null?"":trend;
+  }
+  /** Same data plus the real ticker texts (briefing/outlook/trend). */
+  public WeatherData withBriefing(String briefing,String outlook,String trend){
+   return new WeatherData(this,briefing,outlook,trend);
   }
  }
 
@@ -404,6 +428,7 @@ public final class ArgosTarja {
     data.rain.forecastRateMmH,data.rain.durationText);
   TvBroadcastInfoView row=TvBroadcastInfoView.weather(
    context,rain,summary,demo,cfg,toMapFrame(frame));
+  row.weatherBriefing(data.briefing,data.outlook,data.trend);
   return wrapInfo(context,row,durationMs,cfg);
  }
 

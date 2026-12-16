@@ -8,7 +8,8 @@ final class Banner {
  // Sem view local (current==null), mas apresentando no Mosaico: presenting()
  // conta como tela ocupada e hide()/showView() preemptam com HIDE_EVENT.
  private static final java.util.concurrent.atomic.AtomicLong MOSAICO_SEQUENCE=new java.util.concurrent.atomic.AtomicLong();
- private String mosaicoEventId;private boolean mosaicoCinemaAllowed;private Runnable mosaicoCleanup;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private java.util.List<String> narrationSummary=java.util.Collections.emptyList();private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss;
+ private String mosaicoEventId;
+ private WeatherForecast.Summary lastWeatherSummary;private boolean mosaicoCinemaAllowed;private Runnable mosaicoCleanup;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private java.util.List<String> narrationSummary=java.util.Collections.emptyList();private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss;
  Banner(Context c){context=c;}
  static int insetDp(Context c){return MapInset.insetDp(c);}
  private int dp(int n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
@@ -87,6 +88,16 @@ final class Banner {
   };
   MosaicoProtocol.Mode mode=MosaicoProtocol.weatherMode(weather!=null||rain!=null);
   MosaicoEventDetails details=MosaicoEventDetails.weather(rain,weather,demo);
+  // Tarja pronta INTEIRA no host: briefing IA, outlook e
+  // tendencia sao conteudo do ticker original e vivem no cache/
+  // boletim anterior do Argos; vao no evento, sem enxugar.
+  if(weather!=null){
+   details.weatherBriefing=demo?""
+    :WeatherBriefingClient.text(context,"hourly",weather,rain);
+   details.weatherOutlook=WeatherBriefingClient.outlookText(context,rain);
+   details.weatherTrend=WeatherTicker.trend(lastWeatherSummary,weather);
+   lastWeatherSummary=weather;
+  }
   boolean supplierLive=!demo&&frameSupplier!=null
    &&mode!=MosaicoProtocol.Mode.NONE;
   WeatherSatelliteClient.Frame initial=supplierLive?frameSupplier.get():null;

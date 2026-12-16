@@ -79,7 +79,7 @@ final class MosaicoEventDetails {
  long civilExpiresEpochMs;
  // Chuva forte.
  String rainState="",rainLevel="",stopText="",rainTitle="",rainDurationText="";
- long rainExpiresEpochMs;boolean rainLiquid;
+ long rainAtEpochMs,rainExpiresEpochMs;boolean rainLiquid;
  double rainRateMmH=Double.NaN,rainAmountMm=Double.NaN,rainForecastRateMmH=Double.NaN;
  int rainArrivalMinutes=-1,rainEndMinutes=-1,rainDurationMinutes=-1;
  // Storm (nucleo observado / granizo / potencial / observacao): campos
@@ -104,6 +104,9 @@ final class MosaicoEventDetails {
  String weatherGustValue="",weatherWindDirection="",weatherConditionKey="";
  long weatherExpiresEpochMs,weatherGeneratedAtEpochMs,weatherReferenceAtEpochMs;
  boolean weatherStormForecast;
+ // Ticker inteiro da tarja pronta de temperatura: briefing IA,
+ // outlook e tendencia reais do Argos (o host nao tem o cache).
+ String weatherBriefing="",weatherOutlook="",weatherTrend="";
  // Fase 3 rodada 2: meta do frame real (imagem vai no EVENT_FRAME).
  // frameExpected: chuva com supplier vivo, frame ainda a caminho.
  boolean framePresent,framePartialCoverage,frameExpected;
@@ -159,6 +162,7 @@ final class MosaicoEventDetails {
   out.rainEndMinutes=minutes(rainEndMinutes);
   out.rainDurationMinutes=minutes(rainDurationMinutes);
   out.rainTitle=str(rainTitle);out.rainDurationText=str(rainDurationText);
+  out.rainAtEpochMs=epoch(rainAtEpochMs);
   out.rainExpiresEpochMs=epoch(rainExpiresEpochMs);out.rainLiquid=rainLiquid;
   out.stormMode="observed".equals(stormMode)||"forecast".equals(stormMode)
    ||"observation".equals(stormMode)?stormMode:"";
@@ -195,6 +199,9 @@ final class MosaicoEventDetails {
   out.weatherGeneratedAtEpochMs=epoch(weatherGeneratedAtEpochMs);
   out.weatherReferenceAtEpochMs=epoch(weatherReferenceAtEpochMs);
   out.weatherStormForecast=weatherStormForecast;
+  out.weatherBriefing=text(weatherBriefing,800);
+  out.weatherOutlook=text(weatherOutlook,800);
+  out.weatherTrend=text(weatherTrend,160);
   // Frame: tudo ou nada. Fonte fora da whitelist, epoch implausivel ou
   // scope invalido apaga a meta inteira (placeholder sem fato real nao
   // reserva inset); nome/credito sao texto curto sem controle.
@@ -539,6 +546,7 @@ final class MosaicoEventDetails {
   out.rainEndMinutes=rain.endMinutes;
   out.rainDurationMinutes=rain.durationMinutes;
   out.rainTitle=rain.title;out.rainDurationText=rain.durationText;
+  out.rainAtEpochMs=rain.at;
   out.rainExpiresEpochMs=rain.expiresAt;out.rainLiquid=rain.rain;
   out.originLatitude=RainForecast.LATITUDE;
   out.originLongitude=RainForecast.LONGITUDE;

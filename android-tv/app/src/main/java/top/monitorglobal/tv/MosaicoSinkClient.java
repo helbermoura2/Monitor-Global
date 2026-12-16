@@ -259,6 +259,7 @@ final class MosaicoSinkClient {
   data.putInt("rainDurationMinutes",details.rainDurationMinutes);
   data.putString("rainTitle",details.rainTitle);
   data.putString("rainDurationText",details.rainDurationText);
+  data.putLong("rainAtEpochMs",details.rainAtEpochMs);
   data.putLong("rainExpiresEpochMs",details.rainExpiresEpochMs);
   data.putBoolean("rainLiquid",details.rainLiquid);
   data.putLong("civilExpiresEpochMs",details.civilExpiresEpochMs);
@@ -291,6 +292,9 @@ final class MosaicoSinkClient {
   data.putLong("weatherGeneratedAtEpochMs",details.weatherGeneratedAtEpochMs);
   data.putLong("weatherReferenceAtEpochMs",details.weatherReferenceAtEpochMs);
   data.putBoolean("weatherStormForecast",details.weatherStormForecast);
+  data.putString("weatherBriefing",details.weatherBriefing);
+  data.putString("weatherOutlook",details.weatherOutlook);
+  data.putString("weatherTrend",details.weatherTrend);
   data.putString("stormMode",details.stormMode);
   data.putString("stormTitle",details.stormTitle);
   data.putString("stormStateUf",details.stormStateUf);
