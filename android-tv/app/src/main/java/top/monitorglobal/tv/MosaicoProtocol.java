@@ -16,11 +16,13 @@ import java.util.Locale;
  * saneados) e o HELLO_ACK pode anunciar CAP_OFFICIAL_MAP quando o mapa
  * do core esta no APK do Mosaico. Mosaico antigo ignora os campos.
  * Fase 3 rodada 2 (radar civil na lateral do L + inset storm, SEM
- * ducking): VERSION continua 1; SHOW_EVENT ganha a meta opcional do
- * frame (MosaicoEventDetails.frame*) e, so quando o HELLO_ACK anuncia
- * CAP_RADAR_FRAME, o EVENT_FRAME leva o JPEG do frame real (teto
- * 256 KB). Mosaico antigo nunca recebe EVENT_FRAME; falha de frame
- * nunca afeta ack/fallback/narracao.
+ * ducking) + pendencia chuva: VERSION continua 1; SHOW_EVENT ganha a
+ * meta opcional do frame (MosaicoEventDetails.frame*) e, so quando o
+ * HELLO_ACK anuncia CAP_RADAR_FRAME, o EVENT_FRAME leva o JPEG do
+ * frame real (teto 256 KB). Chuva: frameExpected reserva o inset e o
+ * EVENT_FRAME pode chegar tarde, quando o supplier vivo entrega o
+ * frame real, com a meta dele. Mosaico antigo nunca recebe
+ * EVENT_FRAME; falha de frame nunca afeta ack/fallback/narracao.
  */
 final class MosaicoProtocol {
  static final String ACTION="br.com.mosaicotv.action.ARGOS_EVENT_SINK";
@@ -33,6 +35,19 @@ final class MosaicoProtocol {
  /** EVENT_FRAME so sai com o bit anunciado; o bit sozinho nao libera modo. */
  static boolean radarFrameAllowed(int capabilities){
   return (capabilities&CAP_RADAR_FRAME)!=0;
+ }
+ /**
+  * Frame tardio da chuva (supplier vivo): so sai frame novo de verdade
+  * e nunca mais velho que o ja enviado (last-good-never-erases, mesma
+  * regra do painel/core). Mesmo at+fonte = mesmo frame, nao reenvia;
+  * mesmo at de outra fonte (radar substituindo satelite) sai.
+  */
+ static boolean lateFrameAccepts(long lastAt,String lastSource,
+                                 long at,String source){
+  if(at<=0||source==null||source.isEmpty())return false;
+  if(lastAt<=0)return true;
+  if(at<lastAt)return false;
+  return at>lastAt||!source.equals(lastSource);
  }
  static final long HEARTBEAT_MS=5000L,TTL_MS=12000L,ACK_TIMEOUT_MS=1500L;
  private MosaicoProtocol(){}

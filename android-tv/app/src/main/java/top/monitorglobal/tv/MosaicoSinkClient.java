@@ -26,12 +26,14 @@ import java.util.Map;
  * handshake/ack/fallback/anti-dupla seguem os da Fase 0.
  * Fase 3 rodada 1: idem para os campos do mapa oficial da coluna do L
  * (mapJson/companion/identidade), sempre enviados; sem ducking.
- * Fase 3 rodada 2: SHOW_EVENT leva a meta do frame real e, so com
- * CAP_RADAR_FRAME anunciado, o EVENT_FRAME leva o JPEG (snapshot
- * sincrono do Banner, encode fora da main num executor unico, um
- * pendente por vez, so se o evento ainda e o atual). Mosaico antigo
- * nunca recebe EVENT_FRAME; falha de frame nunca afeta ack/fallback/
- * narracao. Sem ducking.
+ * Fase 3 rodada 2 + pendencia chuva: SHOW_EVENT leva a meta do frame
+ * real (chuva: frameExpected quando o supplier vivo ainda nao
+ * entregou) e, so com CAP_RADAR_FRAME anunciado, o EVENT_FRAME leva
+ * o JPEG (snapshot sincrono do Banner, encode fora da main num
+ * executor unico, um pendente por vez, so se o evento ainda e o
+ * atual). Chuva pode mandar EVENT_FRAME tardio (sendLateFrame) com a
+ * meta do frame que chegou. Mosaico antigo nunca recebe EVENT_FRAME;
+ * falha de frame nunca afeta ack/fallback/narracao. Sem ducking.
  *
  * O Argos continua decidindo fila, elegibilidade, anti-repeticao e narracao;
  * aqui so transportamos o evento ja decidido e devolvemos os acks. Sem
@@ -83,7 +85,6 @@ final class MosaicoSinkClient {
   /** Lido pelo executor do frame: false = nao codificar/enviar mais. */
   volatile boolean current=true;
   MosaicoEventDetails details;
-  MosaicoFrameCodec.Attachment attachment;
   Runnable timeout;
   Pending(MosaicoProtocol.Event event,Callback callback){this.event=event;this.callback=callback;}
  }
@@ -95,7 +96,16 @@ final class MosaicoSinkClient {
    thread.setDaemon(true);return thread;
   });
  private final Object frameLock=new Object();
- private Pending queuedFrame;private boolean frameRunning;
+ /** Job imutavel: chuva pode enfileirar frame tardio apos o inicial. */
+ private static final class FrameJob {
+  final Pending entry;final MosaicoEventDetails details;
+  final MosaicoFrameCodec.Attachment attachment;
+  FrameJob(Pending entry,MosaicoEventDetails details,
+           MosaicoFrameCodec.Attachment attachment){
+   this.entry=entry;this.details=details;this.attachment=attachment;
+  }
+ }
+ private FrameJob queuedFrame;private boolean frameRunning;
 
  private MosaicoSinkClient(Context context){this.context=context;}
 
@@ -140,8 +150,7 @@ final class MosaicoSinkClient {
   shutdown=true;
   main.removeCallbacks(heartbeat);
   synchronized(frameLock){
-   if(queuedFrame!=null&&queuedFrame.attachment!=null)
-    queuedFrame.attachment.close();
+   if(queuedFrame!=null)queuedFrame.attachment.close();
    queuedFrame=null;
   }
   if(bound)send(MosaicoProtocol.BYE,0,0,null);
@@ -172,7 +181,6 @@ final class MosaicoSinkClient {
   start();
   if(event==null||callback==null||!aliveWatching(mode))return false;
   Pending entry=new Pending(event,callback);
-  entry.attachment=attachment;
   pending.put(event.eventId,entry);
   Bundle data=new Bundle();
   MosaicoEventDetails details=event.details.sanitized();
@@ -278,13 +286,14 @@ final class MosaicoSinkClient {
   data.putDouble("frameScopeNorth",details.frameScopeNorth);
   data.putString("frameCredit",details.frameCredit);
   data.putBoolean("framePartialCoverage",details.framePartialCoverage);
+  data.putBoolean("frameExpected",details.frameExpected);
   long sentUptime=SystemClock.uptimeMillis();
   if(!send(MosaicoProtocol.SHOW_EVENT,0,0,data)){
    entry.current=false;
    pending.remove(event.eventId);
    return false;
   }
-  submitFrame(entry);
+  submitFrame(entry,details,attachment);
   entry.timeout=()->{
    if(entry.terminal||entry.fallbackSent)return;
    if(MosaicoProtocol.ackTimedOut(sentUptime,SystemClock.uptimeMillis(),entry.received))
@@ -313,50 +322,69 @@ final class MosaicoSinkClient {
   * Agenda o EVENT_FRAME apos o SHOW_EVENT. Sem CAP_RADAR_FRAME o
   * snapshot e reciclado aqui e nada sai (Mosaico antigo nunca recebe).
   */
- private void submitFrame(Pending entry){
-  if(entry.attachment==null)return;
+ private void submitFrame(Pending entry,MosaicoEventDetails details,
+                          MosaicoFrameCodec.Attachment attachment){
+  if(attachment==null)return;
   if(!MosaicoProtocol.radarFrameAllowed(capabilities)
-   ||entry.details==null||!entry.details.framePresent){
-   entry.attachment.close();
+   ||details==null||!details.framePresent){
+   attachment.close();
    return;
   }
   synchronized(frameLock){
-   if(queuedFrame!=null&&queuedFrame!=entry&&queuedFrame.attachment!=null)
-    queuedFrame.attachment.close();
-   queuedFrame=entry;
+   if(queuedFrame!=null)queuedFrame.attachment.close();
+   queuedFrame=new FrameJob(entry,details,attachment);
    if(!frameRunning){
     frameRunning=true;
     frameExecutor.execute(this::drainFrames);
    }
   }
  }
+ /**
+  * EVENT_FRAME tardio da chuva: o frame real chegou pelo supplier
+  * vivo depois do SHOW_EVENT. So sai se o evento ainda e o atual
+  * (pendente, nao terminal, sem fallback) e o bit segue anunciado;
+  * a meta e a do frame que chegou, saneada aqui. Retorno false =
+  * posse do attachment continua do chamador (ele recicla); true =
+  * posse daqui. Falha nunca toca ack/fallback/narracao.
+  */
+ boolean sendLateFrame(String eventId,MosaicoEventDetails meta,
+                       MosaicoFrameCodec.Attachment attachment){
+  if(eventId==null||meta==null||attachment==null)return false;
+  Pending entry=pending.get(eventId);
+  if(entry==null||entry.terminal||entry.fallbackSent||!entry.current
+   ||!bound||!MosaicoProtocol.radarFrameAllowed(capabilities))
+   return false;
+  MosaicoEventDetails details=meta.sanitized();
+  if(!details.framePresent)return false;
+  submitFrame(entry,details,attachment);
+  return true;
+ }
  /** Fora da main: encode um por vez; evento que deixou de ser o atual
   *  nem codifica. O snapshot e reciclado apos o encode, sempre. */
  private void drainFrames(){
   for(;;){
-   Pending entry;
+   FrameJob job;
    synchronized(frameLock){
-    entry=queuedFrame;queuedFrame=null;
-    if(entry==null){frameRunning=false;return;}
+    job=queuedFrame;queuedFrame=null;
+    if(job==null){frameRunning=false;return;}
    }
-   MosaicoFrameCodec.Attachment attachment=entry.attachment;
-   if(attachment==null)continue;
-   if(!entry.current){attachment.close();continue;}
+   if(!job.entry.current){job.attachment.close();continue;}
    MosaicoFrameCodec.Encoded encoded=null;
-   try{encoded=MosaicoFrameCodec.encode(attachment.bitmap());}
+   try{encoded=MosaicoFrameCodec.encode(job.attachment.bitmap());}
    catch(RuntimeException|OutOfMemoryError unavailable){encoded=null;}
-   finally{attachment.close();}
+   finally{job.attachment.close();}
    if(encoded==null)continue;
    MosaicoFrameCodec.Encoded ready=encoded;
-   main.post(()->sendFrame(entry,ready));
+   main.post(()->sendFrame(job,ready));
   }
  }
  /** Main: so envia se o evento ainda e o atual e o bit segue anunciado.
   *  Falha de envio do frame nao toca ack/fallback/narracao. */
- private void sendFrame(Pending entry,MosaicoFrameCodec.Encoded encoded){
+ private void sendFrame(FrameJob job,MosaicoFrameCodec.Encoded encoded){
+  Pending entry=job.entry;
   if(pending.get(entry.event.eventId)!=entry||entry.terminal||entry.fallbackSent
    ||!bound||!MosaicoProtocol.radarFrameAllowed(capabilities))return;
-  MosaicoEventDetails details=entry.details;
+  MosaicoEventDetails details=job.details;
   Bundle data=new Bundle();
   data.putString("eventId",entry.event.eventId);
   data.putLong("frameAtEpochMs",details.frameAtEpochMs);

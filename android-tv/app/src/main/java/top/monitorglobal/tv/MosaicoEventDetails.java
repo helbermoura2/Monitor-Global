@@ -32,9 +32,15 @@ import java.util.Locale;
  * RADAR|RAINVIEWER|STORM|NASA|REALEARTH)/frameScopeName/
  * frameScopeWest/South/East/North/frameCredit/framePartialCoverage.
  * A imagem vai depois no EVENT_FRAME (so com CAP_RADAR_FRAME); a meta
- * reserva o inset. Sem frame real (civil demo/replay/phone, chuva):
+ * reserva o inset. Sem frame real (civil demo/replay/phone):
  * framePresent=false e o resto ausencia, sem inventar. Meta invalida
  * em qualquer campo vira ausencia inteira, nunca derruba o evento.
+ * Chuva: o frame vem do supplier vivo e pode chegar depois do
+ * SHOW_EVENT; frameExpected=true (so com supplier real ligado, nunca
+ * demo) reserva o inset com o texto de reserva do core e o
+ * EVENT_FRAME tardio carrega a meta honesta (fonte/asOf/scope) do
+ * frame que de fato chegou. frameExpected nao e meta: sem frame
+ * real, framePresent continua false.
  */
 final class MosaicoEventDetails {
  // Comuns.
@@ -70,7 +76,8 @@ final class MosaicoEventDetails {
  int stormCount=-1;
  boolean stormLightning,stormHailSignal,stormRadarPresent;
  // Fase 3 rodada 2: meta do frame real (imagem vai no EVENT_FRAME).
- boolean framePresent,framePartialCoverage;
+ // frameExpected: chuva com supplier vivo, frame ainda a caminho.
+ boolean framePresent,framePartialCoverage,frameExpected;
  long frameAtEpochMs;
  String frameSource="",frameScopeName="",frameCredit="";
  double frameScopeWest=Double.NaN,frameScopeSouth=Double.NaN;
@@ -149,6 +156,7 @@ final class MosaicoEventDetails {
    out.frameCredit=text(frameCredit,160);
    out.framePartialCoverage=framePartialCoverage;
   }
+  out.frameExpected=frameExpected;
   return out;
  }
  private static String str(String value){return value==null?"":value;}
@@ -220,7 +228,7 @@ final class MosaicoEventDetails {
  }
 
  /**
-  * Anexa a meta do frame real (civil com radar, storm). So com imagem
+  * Anexa a meta do frame real (civil com radar, storm, chuva). So com imagem
   * viva e scope: frame nulo/reciclado nao inventa meta. O snapshot da
   * imagem e responsabilidade do chamador (MosaicoFrameCodec), tirado
   * sincrono antes de qualquer cleanup fechar o frame.

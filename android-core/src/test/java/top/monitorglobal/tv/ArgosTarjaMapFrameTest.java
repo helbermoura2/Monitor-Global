@@ -3,7 +3,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 /**
  * Fase 3 rodada 2 (core): MapFrameData placeholder do inset civil/
- * storm e a regra last-good do Handle.setMapFrame. Sem Bitmap nativo:
+ * chuva/storm e a regra last-good do Handle.setMapFrame. Sem Bitmap nativo:
  * image null e exatamente o placeholder que reserva o mapSpace.
  */
 public class ArgosTarjaMapFrameTest {
@@ -51,6 +51,26 @@ public class ArgosTarjaMapFrameTest {
    null,1700000000000L,"RADAR","SUDESTE",-54,-27,-38,Double.NaN,"",false)));
   assertNull(ArgosTarja.toMapFrame(new ArgosTarja.MapFrameData(
    null,1700000000000L,null,null,-54,-27,-38,-17,null,false)));
+ }
+ @Test public void rainFrameForPrefersLiveSupplierFallsBackToFixed(){
+  ArgosMapFrame fixed=ArgosTarja.toMapFrame(placeholder());
+  ArgosMapFrame supplied=ArgosTarja.toMapFrame(
+   new ArgosTarja.MapFrameData(null,1700000600000L,"RAINVIEWER",
+    "SUDESTE",-54,-27,-38,-17,"RainViewer",false));
+  // Overlay chuva/tempo: supplier vivo manda quando tem frame.
+  assertSame(supplied,TvBroadcastInfoView.frameFor(
+   TvBroadcastInfoView.RAIN,supplied,fixed));
+  assertSame(supplied,TvBroadcastInfoView.frameFor(
+   TvBroadcastInfoView.WEATHER,supplied,fixed));
+  // Mosaico (sem supplier) ou supplier ainda vazio: frame fixo
+  // (placeholder/meta ou imagem tardia) desenha, nunca apaga.
+  assertSame(fixed,TvBroadcastInfoView.frameFor(
+   TvBroadcastInfoView.RAIN,null,fixed));
+  assertNull(TvBroadcastInfoView.frameFor(
+   TvBroadcastInfoView.RAIN,null,null));
+  // Civil/storm ignoram supplier: so o frame fixo do inset.
+  assertSame(fixed,TvBroadcastInfoView.frameFor(
+   TvBroadcastInfoView.CIVIL_ALERT,supplied,fixed));
  }
  @Test public void lastGoodAcceptsSameOrNewerRefusesOlder(){
   long at=1700000000000L;

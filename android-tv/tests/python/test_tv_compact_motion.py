@@ -57,7 +57,14 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("BannerMapPlacement.begin(", card)
         self.assertIn('"RADAR · "+displayed.scope.name', card)
         self.assertNotIn("WEATHER||kind==RAIN?615:649", card)
-        self.assertIn("(kind==WEATHER||kind==RAIN)&&!this.config.weatherMapEnabled()?0:this.config.mapSpace()", card)
+        # Rain with an explicit frame reserves the inset even when the
+        # weather-map toggle is off; without a frame the toggle rules.
+        self.assertIn("(kind==WEATHER||kind==RAIN)&&satellite==null&&!this.config.weatherMapEnabled()?0:this.config.mapSpace()", card)
+        # Rain frame crosses to Mosaico via the live supplier:
+        # frameExpected reserves, late EVENT_FRAME carries real meta.
+        self.assertIn("details.frameExpected=expectFrame", display)
+        self.assertIn("sendLateFrame", display)
+        self.assertIn("satellite::currentFrame", source("RainMonitor.java"))
         self.assertIn('.weatherMapEnabled(Prefs.get(context).getBoolean("weatherSatellite",true))', source("TvBannerHost.java"))
         self.assertIn("themeTop", display)
         self.assertIn("static final long DURATION=12000L", weather)

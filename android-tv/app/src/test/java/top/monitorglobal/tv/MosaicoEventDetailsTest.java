@@ -309,8 +309,26 @@ public class MosaicoEventDetailsTest {
    assertTrue(details.framePartialCoverage);
   }
  }
+ @Test public void rainFrameExpectedReservesWithoutInventingMeta(){
+  // Chuva com supplier vivo: frameExpected reserva o inset, mas sem
+  // frame real a meta continua ausencia inteira (nada inventado).
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  raw.frameExpected=true;
+  MosaicoEventDetails details=raw.sanitized();
+  assertTrue(details.frameExpected);
+  assertFrameAbsent(details);
+  // Com meta real, os dois viajam juntos.
+  MosaicoEventDetails withMeta=frameMeta();
+  withMeta.frameExpected=true;
+  MosaicoEventDetails packed=withMeta.sanitized();
+  assertTrue(packed.frameExpected);
+  assertTrue(packed.framePresent);
+  assertEquals("RADAR",packed.frameSource);
+  // Default: sem expectativa (demo/sem supplier nao reserva).
+  assertFalse(new MosaicoEventDetails().sanitized().frameExpected);
+ }
  @Test public void frameMetaAbsentByDefaultAndWhenNotPresent(){
-  // Sem frame real (demo/replay/phone/chuva): ausencia, sem inventar.
+  // Sem frame real (demo/replay/phone): ausencia, sem inventar.
   assertFrameAbsent(new MosaicoEventDetails().sanitized());
   MosaicoEventDetails raw=frameMeta();raw.framePresent=false;
   assertFrameAbsent(raw.sanitized());

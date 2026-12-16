@@ -55,7 +55,7 @@ final class RainMonitor {
     try{if(weatherData!=null)weather=WeatherForecast.summarize(weatherData,now);}catch(JSONException ignored){}
     if(weather!=null&&weather.expiresAt<=now)weather=null;
     if(satelliteEnabled())satellite.prepare();
-    if(!overlay.showRain(summary,mode()==2,false,weather,false,rainDelivered(summary,now,true))){
+    if(!overlay.showRain(summary,mode()==2,false,weather,false,rainDelivered(summary,now,true),satelliteEnabled()?satellite::currentFrame:null,satellite::loading)){
      satellite.cancel();
      Prefs.status(context,"Não foi possível exibir o aviso de chuva real na TV.");
      manualFinished.run();return;
@@ -101,9 +101,9 @@ final class RainMonitor {
   boolean shown=false;
   Runnable delivered=rainNotice&&displayRain!=null?rainDelivered(displayRain,now,manualWeather):null;
   if(!waiting&&allowed.getAsBoolean()&&!overlay.showing()){
-   if(rainNotice&&displayRain!=null&&!manualWeather){shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered);if(shown&&satelliteEnabled()){satellite.prepare(false);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}}
+   if(rainNotice&&displayRain!=null&&!manualWeather){shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered,satelliteEnabled()?satellite::currentFrame:null,satellite::loading);if(shown&&satelliteEnabled()){satellite.prepare(false);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}}
    else if(wanted&&weather!=null&&!busy){shown=overlay.show(displayRain,selected==2,false,weather,false,null,satelliteEnabled()?()->{satellite.cancel();return false;}:null);if(shown){if(satelliteEnabled()){satellite.prepare(true);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}if(due)Prefs.get(context).edit().putLong("weatherLastNotice",now).apply();finishManual(true);}}
-   else if(rainNotice&&displayRain!=null&&!(wanted&&weatherBusy)){shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered);if(shown&&satelliteEnabled()){satellite.prepare(false);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}}
+   else if(rainNotice&&displayRain!=null&&!(wanted&&weatherBusy)){shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered,satelliteEnabled()?satellite::currentFrame:null,satellite::loading);if(shown&&satelliteEnabled()){satellite.prepare(false);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}}
   }
   if(!waiting&&manualWeather&&!weatherBusy&&weatherData!=null&&weather==null&&SystemClock.elapsedRealtime()<nextWeatherRead){Prefs.status(context,"Previsão horária indisponível para a Liberdade. Tente novamente depois.");finishManual(false);}
  }

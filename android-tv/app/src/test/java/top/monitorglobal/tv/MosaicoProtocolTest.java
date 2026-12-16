@@ -106,6 +106,23 @@ public class MosaicoProtocolTest {
   assertTrue(MosaicoProtocol.capabilityAllows(full,MosaicoProtocol.Mode.L));
   assertTrue(MosaicoProtocol.capabilityAllows(full,MosaicoProtocol.Mode.OVERLAY));
  }
+ @Test public void lateRainFrameOnlyNewRealFrameNeverOlder(){
+  long at=1700000000000L;
+  // Primeiro frame real do supplier: sai.
+  assertTrue(MosaicoProtocol.lateFrameAccepts(0,"",at,"RADAR"));
+  assertTrue(MosaicoProtocol.lateFrameAccepts(0,"",at,"NASA"));
+  // Mesmo frame polled de novo: nao reenvia.
+  assertFalse(MosaicoProtocol.lateFrameAccepts(at,"RADAR",at,"RADAR"));
+  // Radar substituindo satelite no mesmo at: sai (fonte nova).
+  assertTrue(MosaicoProtocol.lateFrameAccepts(at,"NASA",at,"RADAR"));
+  // Mais novo sai; mais velho nunca (last-good-never-erases).
+  assertTrue(MosaicoProtocol.lateFrameAccepts(at,"RADAR",at+600000L,"RADAR"));
+  assertFalse(MosaicoProtocol.lateFrameAccepts(at,"RADAR",at-1,"RAINVIEWER"));
+  // Sem at/fonte real: ausencia, nao inventa.
+  assertFalse(MosaicoProtocol.lateFrameAccepts(0,"",0,"RADAR"));
+  assertFalse(MosaicoProtocol.lateFrameAccepts(0,"",at,""));
+  assertFalse(MosaicoProtocol.lateFrameAccepts(0,"",at,null));
+ }
  @Test public void radarFrameBitIsSixteenAndGatesOnlyTheFrame(){
   // Fase 3 rodada 2: EVENT_FRAME=6, CAP_RADAR_FRAME=16, VERSION segue 1.
   // O bit sozinho nao libera L nem sobreposta; sem o bit, nenhum frame.

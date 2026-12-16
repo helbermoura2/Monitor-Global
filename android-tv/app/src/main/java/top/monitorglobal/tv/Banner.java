@@ -67,24 +67,100 @@ final class Banner {
   String phrase=TvNarration.category("Temperatura.",demo,false);return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.weatherSummary(weather,demo,phrase));
  }
  boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
+  return showRain(rain,weather,demo,duration,finished,null,null);
+ }
+ /**
+  * Chuva com o supplier vivo do frame (radar/satelite do
+  * WeatherSatelliteSequence). Overlay: o supplier alimenta o inset da
+  * tarja pronta, como hoje. Mosaico: frame real ja disponivel vai
+  * como civil/storm (meta no SHOW_EVENT + JPEG no EVENT_FRAME); frame
+  * ainda a caminho marca frameExpected (reserva honesta, sem meta
+  * inventada) e o poll abaixo entrega o EVENT_FRAME tardio com a
+  * meta do frame que chegou, so dado real e valido. Demo nunca
+  * recebe frame nem frameExpected: ficticio nao ganha radar real.
+  */
+ boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished,
+                  java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                  java.util.function.BooleanSupplier frameLoading){
   String phrase=TvNarration.category("Chuva.",demo,false);
   java.util.List<String> summary=TvNarration.rainSummary(rain,demo,phrase);
-  java.util.function.BooleanSupplier overlay=()->
-   narrated(showView(TvBroadcastInfoView.rain(context,rain,weather,demo,TvBannerHost.config(context)),duration,0,finished),phrase,summary);
+  java.util.function.BooleanSupplier overlay=()->{
+   TvBroadcastInfoView view=TvBroadcastInfoView.rain(context,rain,weather,demo,TvBannerHost.config(context));
+   if(frameSupplier!=null)view.satelliteSource(
+    ()->ArgosMapFrames.from(frameSupplier.get()),
+    frameLoading==null?()->false:frameLoading);
+   return narrated(showView(view,duration,0,finished),phrase,summary);
+  };
   // So chuva forte redireciona (OVERLAY); chuva fraca/moderada e o boletim
-  // de tempo (showWeather) seguem no overlay atual nesta fase. Chuva fica
-  // fora do frame da Fase 3 r2: showRain nao recebe frame (o supplier vivo
-  // do radar da chuva e etapa futura), sem meta inventada.
+  // de tempo (showWeather) seguem no overlay atual nesta fase.
   MosaicoProtocol.Mode mode=rain==null?MosaicoProtocol.Mode.NONE
    :MosaicoProtocol.rainMode(rain.level,rain.rate);
+  MosaicoEventDetails details=MosaicoEventDetails.rain(rain,demo);
+  boolean expectFrame=!demo&&frameSupplier!=null
+   &&mode!=MosaicoProtocol.Mode.NONE;
+  details.frameExpected=expectFrame;
+  WeatherSatelliteClient.Frame initial=expectFrame?frameSupplier.get():null;
+  if(initial!=null&&!initial.validAt(System.currentTimeMillis()))initial=null;
+  MosaicoFrameCodec.Attachment attachment=initial==null?null
+   :attachFrame(details,initial);
+  if(attachment==null){
+   // Snapshot/meta falhou: sem meta no SHOW_EVENT (frameExpected
+   // continua, o poll tenta o frame tardio); nunca meta sem imagem.
+   details.framePresent=false;
+  }
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(
    eventId("rain",rain==null?"":rain.key()+"-"+rain.at),
    (demo?"TESTE · ":"")+(rain==null?"Chuva":rain.title),
    rain==null?"":rain.rateText+" · "+rain.amountText+" · "+rain.stopText,
    rain==null?"":rain.level,"rain",mode,duration,
    rain==null?System.currentTimeMillis()+duration:rain.expiresAt,
-   MosaicoEventDetails.rain(rain,demo));
-  return redirect(event,mode,phrase,summary,finished,null,false,overlay);
+   details);
+  boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
+   attachment);
+  if(shown&&expectFrame&&event.eventId.equals(mosaicoEventId))
+   startRainFramePoll(event.eventId,frameSupplier,duration,
+    attachment!=null&&initial!=null?initial.at:0,
+    attachment!=null&&initial!=null?initial.source.name():"");
+  return shown;
+ }
+ // Poll do supplier vivo da chuva redirecionada: espelha a leitura do
+ // inset no overlay (supplier polled no desenho). Um frame por vez,
+ // so frame real/valido/novo (lateFrameAccepts), ate o fim da
+ // duracao ou o evento deixar de ser o atual. Falha aqui nunca toca
+ // ack/fallback/narracao; sem frame, fica a reserva do core.
+ private Runnable rainFramePoll;
+ private void startRainFramePoll(String eventId,
+    java.util.function.Supplier<WeatherSatelliteClient.Frame> supplier,
+    long durationMs,long lastAt,String lastSource){
+  stopRainFramePoll();
+  long deadline=android.os.SystemClock.uptimeMillis()+Math.max(0,durationMs);
+  long[] sentAt={lastAt};String[] sentSource={lastSource};
+  rainFramePoll=new Runnable(){
+   @Override public void run(){
+    if(!eventId.equals(mosaicoEventId)
+     ||android.os.SystemClock.uptimeMillis()>=deadline){
+     rainFramePoll=null;return;
+    }
+    WeatherSatelliteClient.Frame frame=supplier.get();
+    if(frame!=null&&frame.validAt(System.currentTimeMillis())
+     &&MosaicoProtocol.lateFrameAccepts(sentAt[0],sentSource[0],
+        frame.at,frame.source.name())){
+     MosaicoEventDetails meta=new MosaicoEventDetails();
+     MosaicoFrameCodec.Attachment attachment=attachFrame(meta,frame);
+     if(attachment!=null){
+      if(MosaicoSinkClient.get(context).sendLateFrame(
+          eventId,meta,attachment)){
+       sentAt[0]=frame.at;sentSource[0]=frame.source.name();
+      }else attachment.close();
+     }
+    }
+    if(rainFramePoll==this)main.postDelayed(this,500);
+   }
+  };
+  main.postDelayed(rainFramePoll,500);
+ }
+ private void stopRainFramePoll(){
+  if(rainFramePoll!=null){main.removeCallbacks(rainFramePoll);rainFramePoll=null;}
  }
  boolean showBrent(BrentQuote quote,DollarQuote dollar,boolean demo,long duration,Runnable finished){
   if(suppressed()){if(finished!=null)finished.run();return true;}
@@ -275,7 +351,7 @@ final class Banner {
  /**
   * Fase 3 r2: snapshot reduzido sincrono do frame real + meta nos
   * details, antes de qualquer cleanup. Sem frame vivo, sem meta e sem
-  * attachment (demo/replay/phone/chuva nao passam por aqui).
+  * attachment (demo/replay/phone nao passam por aqui; chuva passa com frame real).
   */
  private static MosaicoFrameCodec.Attachment attachFrame(
     MosaicoEventDetails details,WeatherSatelliteClient.Frame frame){
@@ -367,6 +443,7 @@ final class Banner {
  }
  /** Preempcao explicita: HIDE_EVENT, sem finished (semantica do hide atual). */
  void hideMosaico(){
+  stopRainFramePoll();
   String eventId=mosaicoEventId;
   if(eventId==null)return;
   mosaicoEventId=null;
@@ -455,6 +532,6 @@ final class Banner {
   host.exiting();
   clearExit();exitDeadline=()->finish(host,row);main.postDelayed(exitDeadline,EXIT_MS);animateWipe(host,1,0);
  }
- void hide(){hideMosaico();TvNarration.cancel(this);narration="";narrationSummary=java.util.Collections.emptyList();mapOnly=false;seismicTail=0;if(activeEffects!=null)activeEffects.stop();main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;if(current!=null){try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(current);}catch(RuntimeException ignored){}current=null;}releaseCivilRadar();}
+ void hide(){stopRainFramePoll();hideMosaico();TvNarration.cancel(this);narration="";narrationSummary=java.util.Collections.emptyList();mapOnly=false;seismicTail=0;if(activeEffects!=null)activeEffects.stop();main.removeCallbacks(dismiss);clearStarter();clearWipe();clearExit();onFinished=null;if(current!=null){try{((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).removeView(current);}catch(RuntimeException ignored){}current=null;}releaseCivilRadar();}
 }
 
