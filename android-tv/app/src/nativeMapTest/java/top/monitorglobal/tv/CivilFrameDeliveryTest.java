@@ -22,7 +22,7 @@ import static org.junit.Assert.*;
  * depois), sem caixa preta permanente.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk=35)
+@Config(sdk=35,qualifiers="w1280dp-h720dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class CivilFrameDeliveryTest {
  private static MosaicoEventDetails frameDetails(){
@@ -74,34 +74,60 @@ public class CivilFrameDeliveryTest {
     "Sedes na área CAP: Itu/SP +3",now-300000L,now+1800000L),
    false,false,false,30000L,config,placeholder);
   View view=handle.view();
-  // O host e um FrameLayout e a tarja entra MATCH_PARENT: sem
-  // measure o FrameLayout posiciona a filha com o tamanho medido
-  // (0x0), a tarja desenha em escala zero e o inset nunca aparece
-  // -- placeholder "preto" passava trivialmente e o frame entregue
-  // tambem dava zero pixel. Measure EXACTLY antes do layout, como
-  // na janela real (e no RainStripTest).
-  view.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),
-   View.MeasureSpec.makeMeasureSpec(380,View.MeasureSpec.EXACTLY));
-  view.layout(0,0,960,380);
-  handle.startPresentation(android.os.SystemClock.uptimeMillis()-10000L,false);
-  handle.setReveal(1f);
-  Bitmap before=render(view);
-  try{
-   assertEquals("placeholder sem imagem: inset preto",
-    0,magentaPixels(before));
-  }finally{before.recycle();}
+  // Harness como na TV: a tarja vive anexada a uma janela overlay
+  // (Banner.wm.addView) e o host e um FrameLayout com a view
+  // MATCH_PARENT. Solta e sem measure, a filha media 0x0 e o inset
+  // nunca desenhava -- placeholder "preto" passava trivialmente e o
+  // frame entregue tambem dava zero pixel. Anexa, measure EXACTLY,
+  // layout e idle, como os renders que passam (RainStripTest).
+  android.content.Context context=RuntimeEnvironment.getApplication();
+  org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+  android.view.WindowManager wm=(android.view.WindowManager)
+   context.getSystemService(android.content.Context.WINDOW_SERVICE);
+  android.view.WindowManager.LayoutParams params=
+   new android.view.WindowManager.LayoutParams(960,380,
+    android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+     |android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+    android.graphics.PixelFormat.TRANSLUCENT);
+  params.gravity=android.view.Gravity.TOP|android.view.Gravity.START;
+  wm.addView(view,params);
   Bitmap image=Bitmap.createBitmap(256,192,Bitmap.Config.ARGB_8888);
   image.eraseColor(Color.MAGENTA);
-  assertTrue(handle.setMapFrame(new ArgosTarja.MapFrameData(
-   image,details.frameAtEpochMs,"RADAR","SP",
-   details.frameScopeWest,details.frameScopeSouth,
-   details.frameScopeEast,details.frameScopeNorth,
-   details.frameCredit,false)));
-  Bitmap after=render(view);
   try{
-   assertTrue("frame entregue desenha pixels no inset",
-    magentaPixels(after)>5000);
-  }finally{after.recycle();image.recycle();handle.stop();}
+   view.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),
+    View.MeasureSpec.makeMeasureSpec(380,View.MeasureSpec.EXACTLY));
+   view.layout(0,0,960,380);
+   handle.startPresentation(android.os.SystemClock.uptimeMillis()-1200L,false);
+   handle.setReveal(1f);
+   org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+   Bitmap before=render(view);
+   try{
+    assertEquals("placeholder sem imagem: inset preto",
+     0,magentaPixels(before));
+   }finally{before.recycle();}
+   assertTrue(handle.setMapFrame(new ArgosTarja.MapFrameData(
+    image,details.frameAtEpochMs,"RADAR","SP",
+    details.frameScopeWest,details.frameScopeSouth,
+    details.frameScopeEast,details.frameScopeNorth,
+    details.frameCredit,false)));
+   // Passa o fade da imagem do inset (400 ms no FULL; OFF ja e
+   // opaco) e desenha de novo: o frame entregue tem que estar
+   // visivel, nao so aceito.
+   org.robolectric.shadows.ShadowSystemClock.advanceBy(
+    java.time.Duration.ofMillis(1000));
+   org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+   Bitmap after=render(view);
+   try{
+    int magenta=magentaPixels(after);
+    View row=((android.view.ViewGroup)view).getChildAt(0);
+    assertTrue("frame entregue desenha pixels no inset (magenta="
+     +magenta+", tarja="+row.getWidth()+"x"+row.getHeight()+")",
+     magenta>5000);
+   }finally{after.recycle();}
+  }finally{
+   image.recycle();handle.stop();wm.removeView(view);
+  }
  }
 
  @Test public void civilDetailsCarryMunicipalitiesAndInstructions()
