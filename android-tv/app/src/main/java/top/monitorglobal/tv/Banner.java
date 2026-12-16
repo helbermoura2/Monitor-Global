@@ -132,7 +132,11 @@ final class Banner {
   String phrase=TvNarration.category("Chuva.",demo,false);
   java.util.List<String> summary=TvNarration.rainSummary(rain,demo,phrase);
   java.util.function.BooleanSupplier overlay=()->{
-   TvBroadcastInfoView view=TvBroadcastInfoView.rain(context,rain,weather,demo,TvBannerHost.config(context));
+   // Rota chuva (fallback overlay): chuva ambiente atras do
+   // conteudo da tarja. No redirect, o host liga a mesma flag
+   // do core ao consumir a tarja oficial do evento de chuva.
+   TvBroadcastInfoView view=TvBroadcastInfoView.rain(context,rain,weather,demo,
+    TvBannerHost.config(context).toBuilder().rainAmbient(true).build());
    if(frameSupplier!=null)view.satelliteSource(
     ()->ArgosMapFrames.from(frameSupplier.get()),
     frameLoading==null?()->false:frameLoading);

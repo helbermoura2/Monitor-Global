@@ -307,6 +307,11 @@ public final class ArgosTarja {
   * inset space follows config.weatherMapEnabled()/mapSpace() and the
   * strip draws its honest reserve text until setMapFrame delivers a
   * real frame (rain frame arrives late, after the SHOW_EVENT).
+  *
+  * Ambient rain behind the strip content is the host's per-route
+  * choice: pass config.toBuilder().rainAmbient(true) for the rain
+  * event only. The core draws it behind tabs/text/logo, contained
+  * in the strip, and never with effects OFF.
   */
  public static Handle rain(Context context,RainData data,long durationMs,
                            ArgosBannerConfig config,MapFrameData frame){

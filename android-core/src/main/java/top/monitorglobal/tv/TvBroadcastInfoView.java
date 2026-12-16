@@ -507,8 +507,69 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return BannerOpening.title(effects.category);
  }
  String bannerStatus(){return demo?"TESTE FICTÍCIO":civilReplay?"REPLAY":civilFromPhone?"CELULAR":"AO VIVO";}
+ // --- Chuva ambiente da tarja (so rota chuva, flag do host) ---
+ // Gotas com profundidade, como a coluna lateral do L: tamanho,
+ // velocidade e alpha variam por camada, leve inclinacao, sem
+ // tracos. Deterministico por elapsed (sem estado nem alocacao
+ // por frame alem do clip): tabela fixa gerada uma vez.
+ static final int AMBIENT_DROPS=90;
+ private static final float[][] AMBIENT_TABLE=ambientTable();
+ private static float[][] ambientTable(){
+  float[][] table=new float[AMBIENT_DROPS][3];
+  long seed=0x4152474f53L;
+  for(int i=0;i<AMBIENT_DROPS;i++){
+   for(int j=0;j<3;j++){
+    seed=seed*6364136223846793005L+1442695040888963407L;
+    table[i][j]=((seed>>>33)&0xffff)/65535f;
+   }
+  }
+  return table;
+ }
+ /** Gate unico: so tarja de chuva, flag do host ligada e efeitos
+  * ligados (OFF nunca desenha; SOFT desenha metade, mais leve). */
+ static boolean rainAmbientActive(int kind,ArgosBannerConfig config,
+                                  boolean motionEnabled){
+  return kind==RAIN&&config!=null&&config.rainAmbient()&&motionEnabled;
+ }
+ /** Posicao/profundidade da gota i no elapsed: {x,y,depth} no
+  * canvas virtual; y recicla acima/abaixo do corpo e x deriva
+  * com a inclinacao, sempre dentro da largura da tarja. */
+ static float[] ambientDrop(int index,long elapsed){
+  float[] seed=AMBIENT_TABLE[Math.floorMod(index,AMBIENT_DROPS)];
+  float depth=seed[2];
+  float speed=48f+depth*120f; // unidades virtuais/s por camada
+  float travel=150f;
+  float y=(float)((seed[1]*travel+Math.max(0,elapsed)/1000.0*speed)%travel)-12f;
+  float x=8f+(float)((seed[0]*917f+(y-30f)*0.18f)%917f);
+  if(x<8f)x+=917f;
+  return new float[]{x,y,depth};
+ }
+ private void drawAmbientRain(Canvas c,long elapsed){
+  int count=effects.full()?AMBIENT_DROPS:AMBIENT_DROPS/2;
+  float fade=Math.min(1f,Math.max(0,elapsed)/600f);
+  c.save();c.clipRect(8f,30f,925f,126f);
+  p.setStyle(Paint.Style.FILL);p.setShader(null);
+  for(int i=0;i<count;i++){
+   float[] drop=ambientDrop(i,elapsed);
+   float depth=drop[2];
+   float radiusX=0.7f+depth*1.1f,radiusY=2.2f+depth*3.4f;
+   int alpha=Math.round((36f+depth*96f)*fade);
+   if(alpha<=0)continue;
+   p.setColor(Color.argb(alpha,159,212,255));
+   c.save();c.translate(drop[0],drop[1]);c.rotate(10f);
+   c.drawOval(-radiusX,-radiusY,radiusX,radiusY,p);
+   c.restore();
+  }
+  c.restore();p.setAlpha(255);
+ }
  private void drawHeader(Canvas c,long elapsed,ArgosMapFrame frame){
   OledNewsChrome.base(c,p);
+  // Chuva ambiente ATRAS de tudo: sobre o fundo opaco da tarja,
+  // antes das abas, do texto e do logo (o host nao consegue
+  // pintar atras do conteudo oficial). Contida no corpo da
+  // tarja dentro do canvas virtual 960x126.
+  if(rainAmbientActive(kind,config,motionEnabled()))
+   drawAmbientRain(c,elapsed);
   OledNewsChrome.tab(c,p,bannerHeadline(),true);
   OledNewsChrome.tab(c,p,bannerStatus(),false);
   // Retain every event-specific native metric, status, timestamp and dynamic value.

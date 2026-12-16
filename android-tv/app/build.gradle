@@ -25,7 +25,7 @@ android {
   // Som do alerta respeita o toggle de tarjas: suprimido = silencio (critico toca na hora).
   // Radar civil: lista de sedes truncada (+N) nao derruba mais o escopo/frame do L.
   // Cotacao/chuva/temperatura no L: tarja so COTAÇÕES + painel lateral com serie real, sem efeito de tela toda, sem ducking.
-  // Chuva automatica no L: prepare do radar antes do SHOW_EVENT (frameExpected reserva o inset) + restart de prepare morto/falho.
+  // Chuva automatica no L: prepare do radar antes do SHOW_EVENT (frameExpected reserva o inset) + restart de prepare morto/falho; chuva ambiente atras do conteudo da tarja (flag do core, so rota chuva).
   versionCode 10226
   versionName '1.0.226'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.

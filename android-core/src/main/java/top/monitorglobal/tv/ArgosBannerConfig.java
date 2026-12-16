@@ -41,6 +41,7 @@ public final class ArgosBannerConfig {
  private final boolean brazilAlert;
  private final boolean brazilBackupModel;
  private final boolean weatherMapEnabled;
+ private final boolean rainAmbient;
  private final FrameListener frameListener;
 
  private ArgosBannerConfig(Builder b){
@@ -55,6 +56,7 @@ public final class ArgosBannerConfig {
   brazilAlert=b.brazilAlert;
   brazilBackupModel=b.brazilBackupModel;
   weatherMapEnabled=b.weatherMapEnabled;
+  rainAmbient=b.rainAmbient;
   frameListener=b.frameListener;
  }
 
@@ -76,7 +78,26 @@ public final class ArgosBannerConfig {
  /** Weather/rain strips reserve the satellite map inset (Argos TV
   *  "weatherSatellite" preference). Default true, as in Argos TV. */
  public boolean weatherMapEnabled(){return weatherMapEnabled;}
+ /** Ambient rain behind the strip content (depth particles contained
+  * in the 960x126 strip, behind tabs/text/logo). The host enables it
+  * ONLY on the rain route (Argos TV fallback / Mosaico L rain event);
+  * the core still draws it solely on the rain strip and never with
+  * effects OFF. Default false: every other category is unchanged. */
+ public boolean rainAmbient(){return rainAmbient;}
  public FrameListener frameListener(){return frameListener;}
+
+ /** Copy with every field preserved, for a host deriving a per-route
+  * variant (e.g. rainAmbient(true) only for the rain strip). */
+ public Builder toBuilder(){
+  return new Builder()
+   .effectsMode(effectsMode).accentColor(accentColor).mapBelow(mapBelow)
+   .mapSpace(mapSpace).mapHostFactory(mapHostFactory)
+   .mapRightEdge(mapRightEdge).globalM6IntroEnabled(globalM6IntroEnabled)
+   .cinemaModeEnabled(cinemaModeEnabled).brazilAlert(brazilAlert)
+   .brazilBackupModel(brazilBackupModel)
+   .weatherMapEnabled(weatherMapEnabled).rainAmbient(rainAmbient)
+   .frameListener(frameListener);
+ }
 
  /** Strip-only defaults: no map area, full effects, original accent. */
  public static ArgosBannerConfig defaults(){
@@ -110,6 +131,7 @@ public final class ArgosBannerConfig {
   private boolean brazilAlert;
   private boolean brazilBackupModel;
   private boolean weatherMapEnabled=true;
+  private boolean rainAmbient;
   private FrameListener frameListener;
 
   public Builder effectsMode(EffectsMode mode){effectsMode=mode;return this;}
@@ -124,6 +146,8 @@ public final class ArgosBannerConfig {
   public Builder brazilAlert(boolean brazil){brazilAlert=brazil;return this;}
   public Builder brazilBackupModel(boolean backup){brazilBackupModel=backup;return this;}
   public Builder weatherMapEnabled(boolean enabled){weatherMapEnabled=enabled;return this;}
+  /** See {@link ArgosBannerConfig#rainAmbient()}. */
+  public Builder rainAmbient(boolean enabled){rainAmbient=enabled;return this;}
   public Builder frameListener(FrameListener listener){frameListener=listener;return this;}
   public ArgosBannerConfig build(){return new ArgosBannerConfig(this);}
  }
