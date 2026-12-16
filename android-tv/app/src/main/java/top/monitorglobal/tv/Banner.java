@@ -63,8 +63,55 @@ final class Banner {
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,Runnable finished){return showSummary(alerts,day,replay,complete,null,finished);}
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,DailySeismicTotals totals,Runnable finished){if(suppressed()){if(finished!=null)finished.run();return true;}String phrase=TvNarration.category("Resumo diário.",false,replay);return narrated(showView(new NewsBannerView(context,alerts,day,replay,complete,totals,TvBannerHost.config(context)),0,alerts.size(),finished),phrase,TvNarration.dailySummary(alerts,totals,phrase));}
  boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
-  if(suppressed()){if(finished!=null)finished.run();return true;}
-  String phrase=TvNarration.category("Temperatura.",demo,false);return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.weatherSummary(weather,demo,phrase));
+  return showWeather(rain,weather,demo,duration,finished,null,null);
+ }
+ /**
+  * Temperatura no L (Helber, 2026-12-16): o boletim horario pede
+  * squeeze/L como a chuva, com o frame radar/satelite do supplier
+  * vivo contido na lateral (EVENT_FRAME, meta honesta, frame tardio
+  * igual ao da chuva) e nenhum efeito de tela toda. Sem Mosaico/ack,
+  * fallback e o overlay atual; tarjas desligadas pelo celular, so o
+  * Mosaico exibe (redirect decide, nao suppressed()).
+  */
+ boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished,
+                  java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                  java.util.function.BooleanSupplier frameLoading){
+  String phrase=TvNarration.category("Temperatura.",demo,false);
+  java.util.List<String> summary=TvNarration.weatherSummary(weather,demo,phrase);
+  java.util.function.BooleanSupplier overlay=()->{
+   TvBroadcastInfoView view=TvBroadcastInfoView.weather(context,rain,weather,demo,TvBannerHost.config(context));
+   if(frameSupplier!=null)view.satelliteSource(
+    ()->ArgosMapFrames.from(frameSupplier.get()),
+    frameLoading==null?()->false:frameLoading);
+   return narrated(showView(view,duration,0,finished),phrase,summary);
+  };
+  MosaicoProtocol.Mode mode=MosaicoProtocol.weatherMode(weather!=null||rain!=null);
+  MosaicoEventDetails details=MosaicoEventDetails.weather(rain,weather,demo);
+  boolean supplierLive=!demo&&frameSupplier!=null
+   &&mode!=MosaicoProtocol.Mode.NONE;
+  WeatherSatelliteClient.Frame initial=supplierLive?frameSupplier.get():null;
+  if(initial!=null&&!initial.validAt(System.currentTimeMillis()))initial=null;
+  // Mesma reserva honesta da chuva: so com frame na mao ou busca em
+  // andamento; sem imagem nenhuma, sem inset (nunca caixa preta).
+  details.frameExpected=supplierLive&&(initial!=null
+   ||frameLoading!=null&&frameLoading.getAsBoolean());
+  MosaicoFrameCodec.Attachment attachment=initial==null?null
+   :attachFrame(details,initial);
+  if(attachment==null)details.framePresent=false;
+  long expires=weather!=null?weather.expiresAt
+   :rain!=null?rain.expiresAt:System.currentTimeMillis()+duration;
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(
+   eventId("weather",weather==null?"":weather.referenceAt+"-"+weather.temperatureValue),
+   (demo?"TESTE · ":"")+"Temperatura",
+   weather==null?"":weather.temperature+" · "+weather.condition,
+   "","weather",mode,duration,expires,details);
+  boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
+   attachment,TvSoundPattern.WEATHER);
+  if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId))
+   startRainFramePoll(event.eventId,frameSupplier,duration,
+    attachment!=null&&initial!=null?initial.at:0,
+    attachment!=null&&initial!=null?initial.source.name():"");
+  return shown;
  }
  boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
   return showRain(rain,weather,demo,duration,finished,null,null);
@@ -91,16 +138,27 @@ final class Banner {
     frameLoading==null?()->false:frameLoading);
    return narrated(showView(view,duration,0,finished),phrase,summary);
   };
-  // So chuva forte redireciona (OVERLAY); chuva fraca/moderada e o boletim
-  // de tempo (showWeather) seguem no overlay atual nesta fase.
+  // Chuva exibida pede squeeze/L (Helber, 2026-12-16), nao so a
+  // forte; a animacao fica contida na lateral com o frame, sem
+  // efeito de tela toda. Fallback sem ack: overlay atual.
   MosaicoProtocol.Mode mode=rain==null?MosaicoProtocol.Mode.NONE
    :MosaicoProtocol.rainMode(rain.level,rain.rate);
-  MosaicoEventDetails details=MosaicoEventDetails.rain(rain,demo);
-  boolean expectFrame=!demo&&frameSupplier!=null
+  MosaicoEventDetails details=MosaicoEventDetails.weather(rain,weather,demo);
+  // O ticker da chuva e o da tarja de chuva; o do boletim so vale
+  // no evento de temperatura.
+  details.ticker=MosaicoEventDetails.rain(rain,demo).ticker;
+  boolean supplierLive=!demo&&frameSupplier!=null
    &&mode!=MosaicoProtocol.Mode.NONE;
-  details.frameExpected=expectFrame;
-  WeatherSatelliteClient.Frame initial=expectFrame?frameSupplier.get():null;
+  WeatherSatelliteClient.Frame initial=supplierLive?frameSupplier.get():null;
   if(initial!=null&&!initial.validAt(System.currentTimeMillis()))initial=null;
+  // Reserva do inset so com frame na mao ou busca em andamento:
+  // supplier parado/falho sem frame nao abre caixa preta de
+  // "Dados indisponiveis" -- sem imagem, sem inset. O poll tardio
+  // continua: frame que chegar com reserva entra; sem reserva o
+  // host recusa e a tarja segue limpa.
+  boolean expectFrame=supplierLive&&(initial!=null
+   ||frameLoading!=null&&frameLoading.getAsBoolean());
+  details.frameExpected=expectFrame;
   MosaicoFrameCodec.Attachment attachment=initial==null?null
    :attachFrame(details,initial);
   if(attachment==null){
@@ -117,7 +175,7 @@ final class Banner {
    details);
   boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
    attachment,TvSoundPattern.RAIN);
-  if(shown&&expectFrame&&event.eventId.equals(mosaicoEventId))
+  if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId))
    startRainFramePoll(event.eventId,frameSupplier,duration,
     attachment!=null&&initial!=null?initial.at:0,
     attachment!=null&&initial!=null?initial.source.name():"");
@@ -163,10 +221,38 @@ final class Banner {
   if(rainFramePoll!=null){main.removeCallbacks(rainFramePoll);rainFramePoll=null;}
  }
  boolean showBrent(BrentQuote quote,DollarQuote dollar,boolean demo,long duration,Runnable finished){
-  if(suppressed()){if(finished!=null)finished.run();return true;}
-  String phrase=TvNarration.category("Cotações.",demo,false);return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));
+  String phrase=TvNarration.category("Cotações.",demo,false);
+  return showMarketRedirect(quote,dollar,demo,duration,finished,phrase,
+   ()->narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase)));
  }
- boolean showMarket(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){if(suppressed()){if(finished!=null)finished.run();return true;}String phrase=quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"";return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));}
+ boolean showMarket(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){
+  String phrase=quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"";
+  return showMarketRedirect(quote,dollar,demo,duration,finished,phrase,
+   ()->narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase)));
+ }
+ /**
+  * Cotacao no L estilo CNN Money (Helber, 2026-12-16): pede
+  * squeeze/L; a tarja inferior do redirect e so "COTAÇÕES"
+  * (titulo/detalhe/ticker sem valores, variante minima do core) e
+  * o painel dolar/Brent com valor/variacao/mini grafico de serie
+  * real vai nos campos market* para a lateral. Sem Mosaico/ack,
+  * fallback e a tarja de mercado atual inteira (com valores);
+  * tarjas desligadas pelo celular, so o Mosaico exibe. Som pela
+  * regra atual, dentro do redirect (sem tocar duas vezes).
+  */
+ private boolean showMarketRedirect(BrentQuote quote,DollarQuote dollar,boolean demo,
+                                    long duration,Runnable finished,String phrase,
+                                    java.util.function.BooleanSupplier overlay){
+  MosaicoEventDetails details=MosaicoEventDetails.market(quote,dollar,demo);
+  MosaicoProtocol.Event event=new MosaicoProtocol.Event(
+   eventId("market",details.marketAsOfEpochMs+""),
+   (demo?"TESTE · ":"")+"COTAÇÕES","",
+   "","market",MosaicoProtocol.marketMode(),duration,
+   System.currentTimeMillis()+duration,details);
+  return redirect(event,MosaicoProtocol.marketMode(),phrase,
+   TvNarration.marketSummary(quote,dollar,demo,phrase),finished,null,false,
+   overlay,TvSoundPattern.MARKET);
+ }
  /** On-demand Alexa Brent opens the SAME hourly strip immediately, never a second corner window. */
  boolean showMarketPending(long duration,Runnable finished){
   if(suppressed()){if(finished!=null)finished.run();return true;}

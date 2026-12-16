@@ -92,7 +92,7 @@ public class RainStripTest {
   String dry=texts(new RainStripView(c,forecast(-1,true,false),false,false));
   assertTrue(dry.contains("Sem chuva estimada"));assertFalse(dry.contains("Moderada"));
  }
- @Test public void activeRainKeepsFullScreenAtmosphereBEHINDTheBroadcastWindow()throws Exception{
+ @Test public void activeRainHasNoFullScreenAtmosphere()throws Exception{
   Context c=RuntimeEnvironment.getApplication();ShadowSettings.setCanDrawOverlays(true);
   RainOverlay overlay=new RainOverlay(c);
   try{
@@ -101,11 +101,10 @@ public class RainStripTest {
    WindowManager.LayoutParams p=(WindowManager.LayoutParams)host.getLayoutParams();
    assertTrue(p.width>0);assertTrue(p.height>0);
    assertTrue(host.getChildAt(0) instanceof TvBroadcastInfoView);
-   FrameLayout effects=(FrameLayout)field(overlay,"effectHost");
-   assertNotNull(effects);
-   WindowManager.LayoutParams fullscreen=(WindowManager.LayoutParams)effects.getLayoutParams();
-   assertEquals(-1,fullscreen.width);assertEquals(-1,fullscreen.height);
-   assertTrue(effects.getChildAt(0) instanceof PreviewRain);
+   // Chuva no L: animacao contida na lateral/inset, sem janela
+   // fullscreen de sprites (Helber, 2026-12-16).
+   assertNull(field(overlay,"effectHost"));
+   assertNull(field(overlay,"previewRain"));
   }finally{overlay.hide();}
   assertNull(field(overlay,"previewRain"));assertNull(field(overlay,"effectHost"));
  }

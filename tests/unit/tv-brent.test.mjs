@@ -116,3 +116,17 @@ test('provider holiday closure overrides regular session without invented prices
  const now=date('2026-11-26T19:00:00Z');const response=await(await handleTvBrent(new Request('https://test/tv-brent'),{},{now,get:async()=>Response.json(example(now,{marketState:'CLOSED'}))})).json();
  assert.equal(response.marketOpen,false);assert.equal(response.marketState,'CLOSED');assert.equal(response.reason,'market-closed-from-source');assert.equal(response.price,undefined);
 });
+test('real 1-minute closes ride along as series, capped at 48, absent stays empty',()=>{
+ const now=date('2026-11-10T15:00:00Z');
+ const raw=example(now);
+ const times=[],close=[];
+ for(let i=0;i<100;i++){times.push(Math.floor((now-100*60000+i*60000)/1000));close.push(77+i*0.01);}
+ raw.chart.result[0].timestamp=times;
+ raw.chart.result[0].indicators={quote:[{close}]};
+ const data=parseBrentQuote(raw,now);
+ assert.equal(data.series.length,48);
+ assert.equal(data.series[0],77);
+ assert.ok(data.series[47]<=78.35);
+ // Sem closes no chart: serie vazia, preco real continua.
+ assert.deepEqual(parseBrentQuote(example(now),now).series,[]);
+});

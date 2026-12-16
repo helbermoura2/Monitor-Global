@@ -15,7 +15,8 @@ OUTSIDE = "<polygon>-23.5,-47 -23.6,-47 -23.6,-47.1 -23.5,-47</polygon>"
 
 
 def entry(identifier, area=INSIDE, severity="Severe", status="Actual", kind="Alert",
-          expires="2026-11-22T20:00:00-03:00", references="", area_desc="SÃO PAULO/SP"):
+          expires="2026-11-22T20:00:00-03:00", references="", area_desc="SÃO PAULO/SP",
+          instruction=""):
     return f"""
       <entry><content><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
       <identifier>{identifier}</identifier><sender>CENAD-SEDEC</sender>
@@ -23,6 +24,7 @@ def entry(identifier, area=INSIDE, severity="Severe", status="Actual", kind="Ale
       <status>{status}</status><msgType>{kind}</msgType><references>{references}</references>
       <info><language>pt-BR</language><severity>{severity}</severity><expires>{expires}</expires>
       <senderName>Defesa Civil Estadual De São Paulo</senderName><headline>Mensagem de teste</headline>
+      <instruction>{instruction}</instruction>
       <area><areaDesc>{area_desc}</areaDesc>{area}</area></info></alert></content></entry>
     """
 
@@ -71,7 +73,7 @@ class DefesaCivilCapitalTest(unittest.TestCase):
 
     def test_state_wide_catalogue_supports_cap_circles_in_all_ufs(self):
         ufs = set("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split())
-        _, seats = MODULE["area_catalogue"]()
+        _, seats, _ = MODULE["area_catalogue"]()
         self.assertEqual(set(seats), ufs)
         for uf in sorted(ufs):
             name, lon, lat = seats[uf][0]
@@ -79,6 +81,28 @@ class DefesaCivilCapitalTest(unittest.TestCase):
                 area = ET.fromstring(f'<area xmlns="urn:oasis:names:tc:emergency:cap:1.2">'
                                      f'<circle>{lat},{lon} 0.01</circle></area>')
                 self.assertEqual(MODULE["national_area"](area, uf), f"Sedes na área CAP: {name}/{uf}")
+
+    def test_municipalities_from_geocodes_and_instruction_published(self):
+        # Lateral do L: lista completa (area corta com +N) + instruction.
+        geocodes = "".join(
+            f"<geocode><valueName>IBGE</valueName><value>{code}</value></geocode>"
+            for code in ("3502754", "3508405", "3523909", "3550308"))
+        xml = '<feed xmlns="http://www.w3.org/2005/Atom"><updated>2026-11-22T21:58:00Z</updated>' \
+            + entry("geo", area=INSIDE + geocodes, severity="Extreme",
+                    instruction="Evite áreas alagadas.  Abrigue-se!") \
+            + entry("seats", area=OUTSIDE, severity="Extreme") + "</feed>"
+        _, local, national = MODULE["parse"](io.BytesIO(xml.encode()), CITY, NOW, include_national=True)
+        by_id = {a["id"]: a for a in national}
+        self.assertEqual(by_id["geo"]["municipalities"],
+                         ["Araçariguama", "Cabreúva", "Itu", "São Paulo"])
+        self.assertEqual(by_id["geo"]["safetyInstructions"],
+                         "Evite áreas alagadas. Abrigue-se!")
+        # Sem geocode: sedes do poligono; sem instruction: ausencia.
+        self.assertEqual(by_id["seats"]["municipalities"],
+                         ["Vargem Grande Paulista"])
+        self.assertEqual(by_id["seats"]["safetyInstructions"], "")
+        self.assertEqual(local[0]["municipalities"],
+                         by_id["geo"]["municipalities"])
 
     def test_national_cancellation_removes_expired_referenced_notice(self):
         xml = '<feed xmlns="http://www.w3.org/2005/Atom"><updated>2026-11-22T21:58:00Z</updated>' \

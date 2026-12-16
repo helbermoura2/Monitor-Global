@@ -18,11 +18,20 @@ final class DefesaCivilBr {
  static final String SOURCE="https://idapfile.mdr.gov.br/idap/api/rss/cap";
  static final String SNAPSHOT="https://raw.githubusercontent.com/helbermoura2/Monitor-Global/main/data/defesa-civil-br.json";
  static final class Notice {
-  final String id,issuer,message,area,severity;
+  final String id,issuer,message,area,severity,safetyInstructions;
+  final List<String> municipalities;
   final long sent,expires;
   Notice(String id,String issuer,String message,String area,String severity,long sent,long expires){
+   this(id,issuer,message,area,severity,sent,expires,
+    Collections.emptyList(),"");
+  }
+  Notice(String id,String issuer,String message,String area,String severity,long sent,long expires,
+         List<String> municipalities,String safetyInstructions){
    this.id=id;this.issuer=issuer;this.message=message;this.area=area;this.severity=severity;
    this.sent=sent;this.expires=expires;
+   this.municipalities=municipalities==null?Collections.emptyList()
+    :Collections.unmodifiableList(new ArrayList<>(municipalities));
+   this.safetyInstructions=safetyInstructions==null?"":safetyInstructions;
   }
   String level(){return "Extreme".equals(severity)?"EXTREMO":"SEVERO";}
  }
@@ -74,7 +83,9 @@ final class DefesaCivilBr {
       ||area.isEmpty()||area.length()>350||message.isEmpty()||message.length()>500
       ||sent<=0||sent>now+60000||expires<=now
       ||!("Severe".equals(severity)||"Extreme".equals(severity)))continue;
-   rows.add(new Notice(id,issuer,message,area,severity,sent,expires));
+   rows.add(new Notice(id,issuer,message,area,severity,sent,expires,
+    DefesaCivilSp.municipalities(a),
+    DefesaCivilSp.safetyInstructions(a)));
   }
   DefesaCivilBr result=new DefesaCivilBr(rows,total,root.optBoolean("truncated",false),checked,updated);
   if(!result.fresh(now))throw new JSONException("CAP nacional desatualizado");

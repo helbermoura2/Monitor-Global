@@ -79,21 +79,41 @@ final class StormLocation {
  }
 
  static InfraredPlan.Scope civilScope(Context context,String area){
-  if(area.isEmpty())return null;
-  String names=area.replace("Sedes na área CAP: ","");
+  if(area==null||area.isEmpty())return null;
+  try{return civilScope(catalogue(context),area);}
+  catch(IOException|JSONException unavailable){return null;}
+ }
+
+ /**
+  * Escopo do radar civil a partir das sedes nomeadas na area do CAP.
+  * O updater trunca a lista em 4 sedes + " +N" (ex.: "Sedes na area
+  * CAP: A/SP, B/SP, C/SP, D/SP +3") e junta descricoes com "; ", as
+  * vezes cortando em 350 chars: token desconhecido (sufixo +N, texto
+  * livre, corte) nao pode derrubar o escopo inteiro -- era isso que
+  * deixava alerta EXTREMO real sem frame na lateral do L. So token
+  * exato "Nome/UF" do catalogo conta; o escopo sai das sedes
+  * conhecidas, mesma aproximacao da lista truncada. UF mista entre
+  * sedes conhecidas ou extensao absurda continua sem escopo: rotulo
+  * de um estado so nao representa area de dois.
+  */
+ static InfraredPlan.Scope civilScope(JSONArray catalogue,String area){
+  if(catalogue==null||area==null||area.isEmpty())return null;
   Map<String,JSONArray> cities=new HashMap<>();
   try{
-   JSONArray catalogue=catalogue(context);
    for(int i=0;i<catalogue.length();i++){
     JSONArray city=catalogue.getJSONArray(i);
     cities.put(placeKey(city.getString(1)+"/"+city.getString(2)),city);
    }
-  }catch(IOException|JSONException unavailable){return null;}
+  }catch(JSONException unavailable){return null;}
   double west=180,east=-180,south=90,north=-90;
   String uf=null;
-  for(String name:names.split("[,;]")){
-   JSONArray city=cities.get(placeKey(name.trim()));
-   if(city==null||uf!=null&&!uf.equals(city.optString(2)))return null;
+  for(String name:area.split("[,;]")){
+   String token=name.trim()
+    .replace("Sedes na área CAP: ","")
+    .replaceAll("\\s+\\+\\d+$","").trim();
+   JSONArray city=token.isEmpty()?null:cities.get(placeKey(token));
+   if(city==null)continue;
+   if(uf!=null&&!uf.equals(city.optString(2)))return null;
    uf=city.optString(2);
    double lon=city.optDouble(3),lat=city.optDouble(4);
    west=Math.min(west,lon);east=Math.max(east,lon);

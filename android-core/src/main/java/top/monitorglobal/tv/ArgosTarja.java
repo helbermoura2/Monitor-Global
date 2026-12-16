@@ -34,6 +34,13 @@ import java.util.List;
  * os rotulos honestos da fonte e o timing(at); quando a imagem chega,
  * Handle.setMapFrame troca so a imagem, sem re-entrada. Nada e
  * redesenhado: e o mesmo inset da tarja do Argos.
+ *
+ * Cotacao/chuva/temperatura no L (Helber, 2026-12-16):
+ * marketHeadline e a variante minima da tarja oficial de mercado
+ * (mesmo chrome, corpo so "COTAÇÕES"; o painel de valores vai na
+ * lateral do host) e weather promove o boletim de temperatura
+ * inteiro, com o mesmo inset de frame da chuva. Nenhum efeito de
+ * tela toda nasce aqui: a animacao fica contida na tarja/lateral.
  */
 public final class ArgosTarja {
  public static final float VIRTUAL_WIDTH=960f;
@@ -310,6 +317,88 @@ public final class ArgosTarja {
    data.durationText);
   TvBroadcastInfoView row=TvBroadcastInfoView.rain(
    context,summary,null,false,cfg,toMapFrame(frame));
+  return wrapInfo(context,row,durationMs,cfg);
+ }
+
+ /**
+  * Market strip for the L: the official market chrome with only
+  * "COTAÇÕES" in the body. The dollar/Brent panel (value, change,
+  * real-series mini chart) belongs to the host side column; no
+  * value is repeated in the lower-third.
+  */
+ public static Handle marketHeadline(Context context,boolean demo,
+                                     long durationMs,ArgosBannerConfig config){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  TvBroadcastInfoView row=TvBroadcastInfoView.marketHeadline(context,demo,cfg);
+  return wrapInfo(context,row,durationMs,cfg);
+ }
+
+ /** Pure hourly-weather data for {@link #weather}, mirroring the
+  *  facts the Argos temperature strip draws. Empty string/0 =
+  *  absent, never invented. rain may be null. */
+ public static final class WeatherData {
+  public final String temperature,condition,humidity,wind,timing;
+  public final String temperatureValue,feelsValue,humidityValue;
+  public final String windValue,gustValue,windDirection,conditionKey;
+  public final long expiresEpochMs,generatedAtEpochMs,referenceAtEpochMs;
+  public final boolean stormForecast;
+  public final RainData rain;
+  public WeatherData(String temperature,String condition,String humidity,
+                     String wind,String timing,String temperatureValue,
+                     String feelsValue,String humidityValue,String windValue,
+                     String gustValue,String windDirection,String conditionKey,
+                     long expiresEpochMs,long generatedAtEpochMs,
+                     long referenceAtEpochMs,boolean stormForecast,RainData rain){
+   this.temperature=temperature==null?"":temperature;
+   this.condition=condition==null?"":condition;
+   this.humidity=humidity==null?"":humidity;
+   this.wind=wind==null?"":wind;
+   this.timing=timing==null?"":timing;
+   this.temperatureValue=temperatureValue==null?"—":temperatureValue;
+   this.feelsValue=feelsValue==null?"—":feelsValue;
+   this.humidityValue=humidityValue==null?"—":humidityValue;
+   this.windValue=windValue==null?"—":windValue;
+   this.gustValue=gustValue==null?"—":gustValue;
+   this.windDirection=windDirection==null?"N/D":windDirection;
+   this.conditionKey=conditionKey==null?"":conditionKey;
+   this.expiresEpochMs=expiresEpochMs;
+   this.generatedAtEpochMs=generatedAtEpochMs;
+   this.referenceAtEpochMs=referenceAtEpochMs;
+   this.stormForecast=stormForecast;
+   this.rain=rain;
+  }
+ }
+
+ /** Temperature strip: the exact Argos hourly-weather content. */
+ public static Handle weather(Context context,WeatherData data,boolean demo,
+                              long durationMs,ArgosBannerConfig config){
+  return weather(context,data,demo,durationMs,config,null);
+ }
+
+ /**
+  * Temperature strip with the real radar/satellite frame (or its
+  * placeholder, image null) reserving the same inset as rain; the
+  * animation stays contained in the strip/side column, never
+  * full-screen. Null frame keeps the config weather-map behaviour.
+  */
+ public static Handle weather(Context context,WeatherData data,boolean demo,
+                              long durationMs,ArgosBannerConfig config,
+                              MapFrameData frame){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  WeatherForecast.Summary summary=new WeatherForecast.Summary(
+   data.temperature,data.condition,data.wind,data.humidity,data.timing,
+   data.expiresEpochMs,data.stormForecast,data.temperatureValue,
+   data.feelsValue,data.humidityValue,data.windValue,data.gustValue,
+   data.conditionKey,data.generatedAtEpochMs,data.referenceAtEpochMs);
+  summary.windDirection=data.windDirection;
+  RainForecast.Summary rain=data.rain==null?null
+   :new RainForecast.Summary(data.rain.state,data.rain.level,data.rain.title,
+    data.rain.rateMmH,data.rain.amountMm,data.rain.stopText,
+    data.rain.atEpochMs,data.rain.expiresEpochMs,data.rain.rain,
+    data.rain.arrivalMinutes,data.rain.endMinutes,data.rain.durationMinutes,
+    data.rain.forecastRateMmH,data.rain.durationText);
+  TvBroadcastInfoView row=TvBroadcastInfoView.weather(
+   context,rain,summary,demo,cfg,toMapFrame(frame));
   return wrapInfo(context,row,durationMs,cfg);
  }
 

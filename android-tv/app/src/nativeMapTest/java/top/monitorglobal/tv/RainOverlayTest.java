@@ -35,8 +35,10 @@ public class RainOverlayTest {
    TvBroadcastInfoView line=(TvBroadcastInfoView)((ViewGroup)host).getChildAt(0);
    assertEquals(TvBroadcastInfoView.WEATHER,((Integer)value(line,"kind")).intValue());
    assertTrue("regional map above newsroom strip",line.mapSpace>0);
-   assertNotNull("existing rain effect remains under ticker",value(rain,"previewRain"));
-   assertNotNull("separate atmosphere window",value(rain,"effectHost"));
+   // Helber 2026-12-16: nenhum efeito de tela toda em evento de
+   // chuva/temperatura, nem no fallback overlay.
+   assertNull("no fullscreen rain effect",value(rain,"previewRain"));
+   assertNull("no fullscreen effect window",value(rain,"effectHost"));
    host.measure(View.MeasureSpec.makeMeasureSpec(p.width,View.MeasureSpec.EXACTLY),
     View.MeasureSpec.makeMeasureSpec(p.height,View.MeasureSpec.EXACTLY));
    host.layout(0,0,p.width,p.height);

@@ -366,4 +366,85 @@ public class MosaicoEventDetailsTest {
   assertFalse(details.frameScopeName.contains("\n"));
   assertTrue(details.frameCredit.length()<=160);
  }
+
+ @Test public void marketPacksOnlyRealDollarAndBrentParallel(){
+  long at=1700000000000L;
+  BrentQuote brent=new BrentQuote(82.35,83.0,-0.65,-0.78,at,"Yahoo Finance",
+   MarketState.unknown(),new double[]{81.0,82.0,82.35});
+  DollarQuote dollar=new DollarQuote(5.2345,0.01,0.19,at-60000,"Yahoo Finance",
+   MarketState.unknown(),new double[]{5.20,5.2345});
+  MosaicoEventDetails d=MosaicoEventDetails.market(brent,dollar,false).sanitized();
+  // So os dois indices reais da fonte atual, arrays paralelos.
+  assertEquals(java.util.Arrays.asList("DÓLAR USD/BRL","BRENT"),d.marketLabels);
+  assertEquals(java.util.Arrays.asList("R$ 5,2345","US$ 82,35"),d.marketValues);
+  assertEquals(java.util.Arrays.asList("+0,19%","-0,78%"),d.marketChanges);
+  assertEquals(2,d.marketSeries.size());
+  assertEquals("5.2000,5.2345",d.marketSeries.get(0));
+  assertEquals("81.0000,82.0000,82.3500",d.marketSeries.get(1));
+  assertEquals(at,d.marketAsOfEpochMs);
+  assertEquals("Yahoo Finance",d.marketSource);
+  // Tarja inferior so COTAÇÕES: ticker sem nenhum valor.
+  assertTrue(d.ticker.contains("COTAÇÕES"));
+  assertFalse(d.ticker.contains("82"));
+  assertFalse(d.ticker.contains("5,23"));
+ }
+ @Test public void marketAbsentQuoteAndAbsentSeriesStayAbsent(){
+  long at=1700000000000L;
+  // Sem serie da fonte: campo vazio, nunca grafico inventado.
+  DollarQuote dollar=new DollarQuote(5.23,null,null,at,"Yahoo Finance");
+  MosaicoEventDetails d=MosaicoEventDetails.market(null,dollar,false).sanitized();
+  assertEquals(java.util.Collections.singletonList("DÓLAR USD/BRL"),d.marketLabels);
+  assertEquals(java.util.Collections.singletonList(""),d.marketChanges);
+  assertEquals(java.util.Collections.singletonList(""),d.marketSeries);
+  // Sem cotacao nenhuma: arrays vazios, asOf 0, fonte vazia.
+  MosaicoEventDetails empty=MosaicoEventDetails.market(null,null,false).sanitized();
+  assertTrue(empty.marketLabels.isEmpty());
+  assertTrue(empty.marketValues.isEmpty());
+  assertTrue(empty.marketChanges.isEmpty());
+  assertTrue(empty.marketSeries.isEmpty());
+  assertEquals(0,empty.marketAsOfEpochMs);
+  assertEquals("",empty.marketSource);
+  // Cotacao invalida nao vira linha.
+  BrentQuote bad=new BrentQuote(Double.NaN,null,null,null,at,"Yahoo Finance");
+  assertTrue(MosaicoEventDetails.market(bad,null,false).sanitized()
+   .marketLabels.isEmpty());
+ }
+ @Test public void marketSanitizedCapsAndDropsBadRows(){
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  for(int i=0;i<9;i++){
+   raw.marketLabels.add("INDICE-MUITO-LONGO-QUE-PASSA-DO-TETO-"+i);
+   raw.marketValues.add("R$ 1,00");
+   raw.marketChanges.add(i==0?"lixo":"+1,00%");
+   StringBuilder series=new StringBuilder();
+   for(int j=0;j<80;j++){if(j>0)series.append(',');series.append(j);}
+   raw.marketSeries.add(series.toString());
+  }
+  raw.marketLabels.set(1,""); // linha sem rotulo cai inteira
+  raw.marketAsOfEpochMs=1700000000000L;
+  raw.marketSource="Fonte com nome bem maior que quarenta e oito caracteres aqui";
+  MosaicoEventDetails d=raw.sanitized();
+  assertTrue(d.marketLabels.size()<=6);
+  assertEquals(d.marketLabels.size(),d.marketValues.size());
+  assertEquals(d.marketLabels.size(),d.marketChanges.size());
+  assertEquals(d.marketLabels.size(),d.marketSeries.size());
+  for(String label:d.marketLabels)assertTrue(label.length()<=24);
+  for(String value:d.marketValues)assertTrue(value.length()<=24);
+  for(String change:d.marketChanges)assertTrue(change.length()<=16);
+  for(String series:d.marketSeries)
+   assertTrue(series.split(",").length<=48);
+  assertEquals("",d.marketChanges.get(0)); // variacao lixo vira ausencia
+  assertTrue(d.marketSource.length()<=48);
+ }
+ @Test public void weatherPacksRealSummary(){
+  WeatherForecast.Summary weather=new WeatherForecast.Summary(
+   "24°C · sensação 25°C","Ensolarado","Vento 10 km/h","Umidade 60%",
+   "agora",1700003600000L,false,"24°","25°","60%","10 km/h","18 km/h",
+   "Clear",1700000000000L,1700000000000L);
+  MosaicoEventDetails d=MosaicoEventDetails.weather(null,weather,false).sanitized();
+  assertEquals("24°",d.weatherTemperatureValue);
+  assertEquals("Ensolarado",d.weatherCondition);
+  assertEquals("Clear",d.weatherConditionKey);
+  assertEquals(1700003600000L,d.weatherExpiresEpochMs);
+  assertTrue(d.ticker.contains("TEMPERATURA"));
+ }
 }

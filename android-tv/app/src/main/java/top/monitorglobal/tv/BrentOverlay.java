@@ -8,7 +8,7 @@ import android.view.View;
 final class BrentOverlay {
  private final Banner banner;private View current;private int generation;
  BrentOverlay(Context c){banner=new Banner(c);}
- boolean showing(){return current!=null;}
+ boolean showing(){return current!=null||banner.mosaicoActive();}
  boolean show(BrentQuote quote,boolean demo){return show(quote,null,demo);}
  boolean show(BrentQuote quote,DollarQuote dollar,boolean demo){
   if(quote==null)return false;
