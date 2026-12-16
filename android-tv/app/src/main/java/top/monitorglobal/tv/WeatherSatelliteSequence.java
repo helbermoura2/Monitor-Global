@@ -73,12 +73,19 @@ final class WeatherSatelliteSequence implements AutoCloseable {
  private WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Function<Boolean,Loader> factory){context=c;this.allowed=allowed;this.factory=factory;banner=new Banner(c);}
  void prepare(){prepare(false);}
  void prepare(boolean hourly){
-  if(closed||pending&&hourlyCappi==hourly)return;
+  if(closed)return;
+  // Prepare morto/falho nao bloqueia a proxima busca: sem
+  // loading() e sem frame valido, reaproveitar o pending faria o
+  // SHOW_EVENT sair frameExpected=false (sem reserva do inset no
+  // L) e o frame tardio seria descartado pelo host. So
+  // reaproveita prepare vivo (buscando), com frame valido na mao
+  // ou apresentacao ja armada; o resto reinicia do zero.
+  if(pending&&hourlyCappi==hourly&&(armed||loading()||hasValidFrame(frame,System.currentTimeMillis())))return;
   if(pending)cancel();
   hourlyCappi=hourly;
-  pending=true;flipExpected=false;waitingShown=false;int token=++generation;Prefs.get(context).edit().putString("satelliteStatus",hourly?"CAPPI 3 km: consultando radar de São Paulo":"Mapa: consultando radar e satélite do Sudeste").apply();
+  pending=true;failed=false;flipExpected=false;waitingShown=false;int token=++generation;Prefs.get(context).edit().putString("satelliteStatus",hourly?"CAPPI 3 km: consultando radar de São Paulo":"Mapa: consultando radar e satélite do Sudeste").apply();
   main.postDelayed(()->{if(token==generation&&pending&&!armed)cancel();},PREPARE_TTL);
-  try{reader=factory.apply(hourly);}catch(RuntimeException e){failed=true;return;}Loader operation=reader;operation.onFrame(value->delivery.post(()->acceptFrame(token,value)));if(worker==null)worker=Executors.newSingleThreadExecutor();
+  try{reader=factory.apply(hourly);}catch(RuntimeException e){reader=null;failed=true;return;}Loader operation=reader;operation.onFrame(value->delivery.post(()->acceptFrame(token,value)));if(worker==null)worker=Executors.newSingleThreadExecutor();
   worker.execute(()->{WeatherSatelliteClient.Frame result=null;try{result=operation.load();}catch(Exception|OutOfMemoryError ignored){}WeatherSatelliteClient.Frame ready=result;delivery.post(()->{
    if(closed||token!=generation||failed){if(ready!=null)ready.close();return;}
    if(reader==operation){operation.close();reader=null;}
