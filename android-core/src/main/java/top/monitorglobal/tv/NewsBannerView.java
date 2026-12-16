@@ -131,7 +131,7 @@ final class NewsBannerView extends View implements BannerScene {
   float fade=Math.max(0,Math.min(1,(seismicTailMs-tailAge)/350f));
   int outer=c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
   c.translate(0,126f*slide);
-  int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,false,1f,false);
+  int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,false,1f,false,config.mapRightEdge());
   int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*fade));
   mapInset.draw(c,root,brand,accent,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO");
   c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
@@ -199,7 +199,7 @@ final class NewsBannerView extends View implements BannerScene {
  }
  private void drawMap(Canvas c,int index,long elapsed,long fadeElapsed){
   if(mapInset==null||mapReveal<=0||mapSpace==0)return;
-  int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,mapBelow,mapReveal,effects.full());
+  int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,mapBelow,mapReveal,effects.full(),config.mapRightEdge());
   int mapLayer=mapReveal<1?c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
   boolean fading=root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS;
   if(fading){float t=effects.pageProgress(fadeElapsed);int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,(int)(255*(1-t)));mapInset.draw(c,pages[(index+pages.length-1)%pages.length].alert,brand,accent);c.restoreToCount(layer);layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,(int)(255*t));mapInset.draw(c,pages[index].alert,brand,accent);c.restoreToCount(layer);}

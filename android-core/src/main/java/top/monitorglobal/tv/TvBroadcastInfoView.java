@@ -685,7 +685,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST))return;
   if((kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST)&&displayed==null)return;
   float sx=getWidth()/960f,sy=getHeight()/(126f+mapSpace);if(sx<=0||sy<=0)return;
-  int placement=BannerMapPlacement.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full());
+  int placement=BannerMapPlacement.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full(),config.mapRightEdge());
   int save=mapReveal<1?c.saveLayerAlpha(0,0,200,250,Math.round(255*mapReveal)):c.save();
   rounded(c,0,0,200,250,Color.BLACK,5);
   boolean radar=displayed!=null&&displayed.isRadar();

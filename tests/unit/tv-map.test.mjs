@@ -27,7 +27,7 @@ test('date-line coastal frame stays regional and worst-sized live feed stays ins
  const items=Array.from({length:12},(_,i)=>({...bulletin,id:'many'+i,feedKey:'product'+i,affectedAreas:[{name:'Japan',category:'Warning'},{name:'Alaska',category:'Warning'},{name:'Vanuatu',category:'Warning'}]}));
  const q=Array.from({length:108},(_,i)=>({id:'q'+i,properties:{mag:6,time:now-1000,place:'Test quake'},geometry:{coordinates:[165,-14,10]}}));
  assert(Buffer.byteLength(JSON.stringify(tvSnapshot({features:q},{ok:true,items},now)))<256*1024);
- const fixture=JSON.parse(readFileSync('android-tv/app/src/main/assets/maps/demo-vanuatu.json','utf8'));assert.deepEqual(fixture,tvCoastalMap({...bulletin,id:'demo-coast',feedKey:'demo',originTime:now,warningLevel:'Warning'}));
+ const fixture=JSON.parse(readFileSync('android-core/src/main/assets/maps/demo-vanuatu.json','utf8'));assert.deepEqual(fixture,tvCoastalMap({...bulletin,id:'demo-coast',feedKey:'demo',originTime:now,warningLevel:'Warning'}));
 });
 
 test('mixed regional cancellation removes Vanuatu warning coast while keeping Fiji warning geometry',()=>{

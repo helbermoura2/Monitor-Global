@@ -92,6 +92,20 @@ public class MosaicoProtocolTest {
   assertFalse(MosaicoProtocol.capabilityAllows(0,MosaicoProtocol.Mode.OVERLAY));
   assertFalse(MosaicoProtocol.capabilityAllows(3,MosaicoProtocol.Mode.NONE));
  }
+ @Test public void officialMapBitIsEightAndGatesNoModeAlone(){
+  // Fase 3 rodada 1: bit novo no HELLO_ACK, VERSION continua 1 e o bit
+  // sozinho nao libera L nem sobreposta (quem libera e CAP_L/CAP_OVERLAY).
+  assertEquals(8,MosaicoProtocol.CAP_OFFICIAL_MAP);
+  assertEquals(1,MosaicoProtocol.VERSION);
+  assertFalse(MosaicoProtocol.capabilityAllows(
+   MosaicoProtocol.CAP_OFFICIAL_MAP,MosaicoProtocol.Mode.L));
+  assertFalse(MosaicoProtocol.capabilityAllows(
+   MosaicoProtocol.CAP_OFFICIAL_MAP,MosaicoProtocol.Mode.OVERLAY));
+  int full=MosaicoProtocol.CAP_L|MosaicoProtocol.CAP_OVERLAY
+   |MosaicoProtocol.CAP_OFFICIAL_TARJA|MosaicoProtocol.CAP_OFFICIAL_MAP;
+  assertTrue(MosaicoProtocol.capabilityAllows(full,MosaicoProtocol.Mode.L));
+  assertTrue(MosaicoProtocol.capabilityAllows(full,MosaicoProtocol.Mode.OVERLAY));
+ }
  @Test public void fingerprintNormalizationAndEmptyFallback(){
   // Esperado vazio: sem conferencia de fingerprint (so o pacote).
   assertTrue(MosaicoProtocol.fingerprintMatches("",Collections.emptyList()));

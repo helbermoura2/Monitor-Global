@@ -9,6 +9,12 @@ import java.util.Locale;
  * (MosaicoEventDetails, sempre enviados, beta88 ignora) e o HELLO_ACK
  * pode anunciar o bit CAP_OFFICIAL_TARJA quando a fachada do core esta
  * no APK do Mosaico.
+ * Fase 3 rodada 1 (mapa oficial na coluna do L, SEM ducking: o volume do
+ * canal nao abaixa): VERSION continua 1; o SHOW_EVENT ganha os campos
+ * opcionais do mapa (mapJson, companion com lat/lon/magnitude/
+ * profundidade/mapJson, provider/catalog/officialEventId/aliases
+ * saneados) e o HELLO_ACK pode anunciar CAP_OFFICIAL_MAP quando o mapa
+ * do core esta no APK do Mosaico. Mosaico antigo ignora os campos.
  */
 final class MosaicoProtocol {
  static final String ACTION="br.com.mosaicotv.action.ARGOS_EVENT_SINK";
@@ -16,7 +22,7 @@ final class MosaicoProtocol {
  static final int VERSION=1;
  static final int HELLO=1,HEARTBEAT=2,SHOW_EVENT=3,HIDE_EVENT=4,BYE=5;
  static final int HELLO_ACK=101,HEARTBEAT_ACK=102,ACK_RECEIVED=103,ACK_SHOWING=104,ACK_DONE=105;
- static final int CAP_L=1,CAP_OVERLAY=2,CAP_OFFICIAL_TARJA=4;
+ static final int CAP_L=1,CAP_OVERLAY=2,CAP_OFFICIAL_TARJA=4,CAP_OFFICIAL_MAP=8;
  static final long HEARTBEAT_MS=5000L,TTL_MS=12000L,ACK_TIMEOUT_MS=1500L;
  private MosaicoProtocol(){}
 

@@ -1,15 +1,15 @@
 package top.monitorglobal.tv;
 
 import android.content.Context;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Typeface;
 
 /**
  * Builds the core strip configuration from Argos TV preferences, exactly as
  * the strip read them before the Fase 1 promotion: effects mode, theme
- * accent/top, map inset size, cinema mode, M6+ opening toggle and the real
- * MapInset as the injected map host. No behavior change in the overlay.
+ * accent/top, map inset size, cinema mode, M6+ opening toggle and the
+ * official map from the core (Fase 3: MapInset promoted whole, supplied by
+ * ArgosBannerConfig.defaultMapHostFactory(); the overlay map is unchanged,
+ * anchored at the default right edge). No behavior change in the overlay.
  */
 final class TvBannerHost {
  static final String GLOBAL_M6_INTRO_PREF="globalM6IntroEnabled";
@@ -24,7 +24,7 @@ final class TvBannerHost {
    .mapBelow(Prefs.get(context).getBoolean("themeTop",false))
    .mapSpace(Banner.insetDp(context))
    .weatherMapEnabled(Prefs.get(context).getBoolean("weatherSatellite",true))
-   .mapHostFactory((ctx,invalidate)->new MapInsetHost(new MapInset(ctx,invalidate)))
+   .mapHostFactory(ArgosBannerConfig.defaultMapHostFactory())
    .globalM6IntroEnabled(Prefs.get(context).getBoolean(GLOBAL_M6_INTRO_PREF,true))
    .cinemaModeEnabled(CinemaMode.enabled(context))
    .brazilAlert(alert!=null&&BrazilNationalBannerView.isBrazilAlert(context,alert))
@@ -35,24 +35,5 @@ final class TvBannerHost {
      @Override public void resetFrameClock(){RuntimeDiagnostics.resetFrameClock();}
     })
    .build();
- }
-
- /** Adapts the TV MapInset to the core map-host contract, unchanged. */
- static final class MapInsetHost implements ArgosBannerMapHost {
-  private final MapInset inset;
-  MapInsetHost(MapInset inset){this.inset=inset;}
-  MapInset inset(){return inset;}
-  @Override public void prepare(Alert alert,boolean intensity){inset.prepare(alert,intensity);}
-  @Override public void draw(Canvas c,Alert a,Typeface font,int accent){inset.draw(c,a,font,accent);}
-  @Override public void draw(Canvas c,Alert a,Typeface font,int accent,
-                             float markerProgress,float shakingProgress){
-   inset.draw(c,a,font,accent,markerProgress,shakingProgress);
-  }
-  @Override public void draw(Canvas c,Alert a,Typeface font,int accent,
-                             float markerProgress,float shakingProgress,String mode){
-   inset.draw(c,a,font,accent,markerProgress,shakingProgress,mode);
-  }
-  @Override public boolean hasShaking(Alert alert){return inset.hasShaking(alert);}
-  @Override public void close(){inset.close();}
  }
 }

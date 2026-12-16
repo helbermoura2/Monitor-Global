@@ -20,10 +20,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 /**
- * Cliente do bound service do Mosaico (Fase 0/1, protocolo v1).
+ * Cliente do bound service do Mosaico (Fase 0/1/3, protocolo v1).
  * Fase 1: o SHOW_EVENT carrega sempre os campos opcionais da tarja
  * oficial (MosaicoEventDetails saneado); beta88 ignora campo extra e
  * handshake/ack/fallback/anti-dupla seguem os da Fase 0.
+ * Fase 3 rodada 1: idem para os campos do mapa oficial da coluna do L
+ * (mapJson/companion/identidade), sempre enviados; sem ducking.
  *
  * O Argos continua decidindo fila, elegibilidade, anti-repeticao e narracao;
  * aqui so transportamos o evento ja decidido e devolvemos os acks. Sem
@@ -178,6 +180,21 @@ final class MosaicoSinkClient {
   data.putString("companionSource",details.companionSource);
   data.putDouble("originLatitude",details.originLatitude);
   data.putDouble("originLongitude",details.originLongitude);
+  // Fase 3: mapa oficial da coluna do L (ausencia = vazio/NaN/lista vazia).
+  data.putString("mapJson",details.mapJson);
+  data.putString("provider",details.provider);
+  data.putString("catalog",details.catalog);
+  data.putString("officialEventId",details.officialEventId);
+  data.putStringArrayList("aliases",new ArrayList<>(details.aliases));
+  data.putDouble("companionOriginLatitude",details.companionOriginLatitude);
+  data.putDouble("companionOriginLongitude",details.companionOriginLongitude);
+  data.putDouble("companionMagnitude",details.companionMagnitude);
+  data.putDouble("companionDepthKm",details.companionDepthKm);
+  data.putString("companionMapJson",details.companionMapJson);
+  data.putString("companionProvider",details.companionProvider);
+  data.putString("companionCatalog",details.companionCatalog);
+  data.putString("companionOfficialEventId",details.companionOfficialEventId);
+  data.putStringArrayList("companionAliases",new ArrayList<>(details.companionAliases));
   // Defesa Civil (message inteira, sem truncar).
   data.putString("issuer",details.issuer);
   data.putString("message",details.message);

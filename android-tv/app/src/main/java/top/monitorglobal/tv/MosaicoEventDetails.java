@@ -18,6 +18,14 @@ import java.util.Locale;
  * so onde o objeto real tem coordenada (sismo, chuva da Liberdade,
  * storm). Defesa Civil nao tem coordenada no Notice: vai NaN, sem
  * inventar coordenada de Sao Paulo.
+ *
+ * Fase 3 rodada 1 (mapa oficial na coluna do L): mapJson (linhas costeiras
+ * do tsunami, mesmo teto de 16000 do AlertCodec), o companion completo
+ * para a pagina dele do mapa (lat/lon em par, magnitude, profundidade,
+ * mapJson) e a identidade do evento (provider/catalog/officialEventId/
+ * aliases, idem companion) para o ShakeMap oficial resolver o id USGS sem
+ * adivinhar entre provedores (ShakeMapGrid.eventId). Tudo opcional e
+ * saneado; ausencia continua ausencia.
  */
 final class MosaicoEventDetails {
  // Comuns.
@@ -27,6 +35,13 @@ final class MosaicoEventDetails {
  // Sismo/tsunami/regional/Brasil.
  String kind="",state="",revision="",countryCode="",targetArea="",tsunamiSummary="";
  String companionKind="",companionState="",companionTitle="",companionDetail="",companionSource="";
+ // Fase 3: mapa oficial (coluna do L) + identidade p/ ShakeMap.
+ String mapJson="",provider="",catalog="",officialEventId="";
+ java.util.List<String> aliases=new java.util.ArrayList<>();
+ double companionOriginLatitude=Double.NaN,companionOriginLongitude=Double.NaN;
+ double companionMagnitude=Double.NaN,companionDepthKm=Double.NaN;
+ String companionMapJson="",companionProvider="",companionCatalog="",companionOfficialEventId="";
+ java.util.List<String> companionAliases=new java.util.ArrayList<>();
  double magnitude=Double.NaN,previousMagnitude=Double.NaN,depthKm=Double.NaN;
  double originLatitude=Double.NaN,originLongitude=Double.NaN;
  // Defesa Civil.
@@ -66,6 +81,21 @@ final class MosaicoEventDetails {
    &&Math.abs(originLatitude)<=90&&Math.abs(originLongitude)<=180){
    out.originLatitude=originLatitude;out.originLongitude=originLongitude;
   }
+  out.mapJson=mapJson(mapJson);
+  out.provider=identity(provider);out.catalog=identity(catalog);
+  out.officialEventId=identity(officialEventId);out.aliases=aliases(aliases);
+  if(Double.isFinite(companionOriginLatitude)&&Double.isFinite(companionOriginLongitude)
+   &&Math.abs(companionOriginLatitude)<=90&&Math.abs(companionOriginLongitude)<=180){
+   out.companionOriginLatitude=companionOriginLatitude;
+   out.companionOriginLongitude=companionOriginLongitude;
+  }
+  out.companionMagnitude=range(companionMagnitude,-2,12);
+  out.companionDepthKm=range(companionDepthKm,-10,800);
+  out.companionMapJson=mapJson(companionMapJson);
+  out.companionProvider=identity(companionProvider);
+  out.companionCatalog=identity(companionCatalog);
+  out.companionOfficialEventId=identity(companionOfficialEventId);
+  out.companionAliases=aliases(companionAliases);
   out.issuer=str(issuer);out.message=str(message);out.area=str(area);
   out.civilExpiresEpochMs=epoch(civilExpiresEpochMs);
   out.rainState=str(rainState);out.rainLevel=str(rainLevel);out.stopText=str(stopText);
@@ -110,6 +140,35 @@ final class MosaicoEventDetails {
  private static double range(double value,double min,double max){
   return Double.isFinite(value)&&value>=min&&value<=max?value:Double.NaN;
  }
+ /** Token de identidade (provider/catalog/officialEventId): curto, sem
+  * espaco nem caractere de controle; fora disso vira ausencia. */
+ private static String identity(String value){
+  if(value==null)return "";
+  String trimmed=value.trim();
+  return trimmed.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")?trimmed:"";
+ }
+ /** Aliases PROVIDER:id, no maximo 12 (mesmo teto do AlertCodec), cada um
+  * token curto; invalido cai fora sem derrubar os demais. */
+ private static java.util.List<String> aliases(java.util.List<String> values){
+  java.util.List<String> out=new java.util.ArrayList<>();
+  if(values==null)return out;
+  for(String value:values){
+   if(out.size()>=12)break;
+   if(value==null)continue;
+   String trimmed=value.trim();
+   if(trimmed.matches("[A-Za-z0-9][A-Za-z0-9:._-]{0,199}"))out.add(trimmed);
+  }
+  return out;
+ }
+ /** mapJson do tsunami: objeto JSON dentro do teto do AlertCodec (16000).
+  * Nao parseia aqui (quem desenha parseia e degrada p/ parcial); so barra
+  * tamanho absurdo e o que nem objeto e. */
+ private static String mapJson(String value){
+  if(value==null)return "";
+  String trimmed=value.trim();
+  return trimmed.length()<=16000&&trimmed.startsWith("{")&&trimmed.endsWith("}")
+   ?trimmed:"";
+ }
  private static int minutes(int value){return value>=0&&value<=1440?value:-1;}
  /** Epoch plausivel (ate 2100); 0/negativo/futuro absurdo vira ausencia. */
  private static long epoch(long value){
@@ -133,11 +192,25 @@ final class MosaicoEventDetails {
   out.countryCode=alert.countryCode;out.targetArea=alert.targetArea;
   out.tsunamiSummary=alert.tsunamiSummary;
   out.originLatitude=alert.originLatitude;out.originLongitude=alert.originLongitude;
+  out.mapJson=alert.mapJson;
+  out.provider=alert.provider;out.catalog=alert.catalog;
+  out.officialEventId=alert.officialEventId;
+  if(alert.aliases!=null)out.aliases=new java.util.ArrayList<>(alert.aliases);
   Alert companion=alert.companion;
   if(companion!=null){
    out.companionKind=companion.kind;out.companionState=companion.state;
    out.companionTitle=companion.title;out.companionDetail=companion.detail;
    out.companionSource=companion.source;
+   out.companionOriginLatitude=companion.originLatitude;
+   out.companionOriginLongitude=companion.originLongitude;
+   out.companionMagnitude=companion.magnitude;
+   out.companionDepthKm=companion.depth;
+   out.companionMapJson=companion.mapJson;
+   out.companionProvider=companion.provider;
+   out.companionCatalog=companion.catalog;
+   out.companionOfficialEventId=companion.officialEventId;
+   if(companion.aliases!=null)
+    out.companionAliases=new java.util.ArrayList<>(companion.aliases);
   }
   return out;
  }

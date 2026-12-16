@@ -1,7 +1,11 @@
 package top.monitorglobal.tv;
 import android.content.Context;import android.graphics.*;import java.util.*;import java.util.concurrent.*;import java.io.*;import org.json.*;
-/** Satellite inset with immediate offline fallback and one bounded preparation worker. */
-final class MapInset {
+/** Satellite inset with immediate offline fallback and one bounded preparation worker.
+ * Fase 3: promoted whole from the Argos TV app to this core (with
+ * SatelliteImage, SatellitePlan, ShakeMapGrid and the maps/land.json +
+ * maps/demo-vanuatu.json library assets), unchanged drawing; it is the
+ * ArgosBannerMapHost behind ArgosBannerConfig.defaultMapHostFactory(). */
+final class MapInset implements ArgosBannerMapHost {
  /** Shared TV map viewport: frame ends at the OLED lower-third's right edge.
   * M6+, Brasil, regional/replay and weather/infrared all use the same anchor.
   * Do not hardcode a left coordinate: 649 + 310 previously overshot the 925 right edge by 34.
@@ -12,6 +16,9 @@ final class MapInset {
  static int insetDp(Context c){return BannerMapPlacement.insetDp(c);}
  static int begin(Canvas c,float sx,float sy,float mapSpace,float bodyHeight,boolean below,float reveal,boolean full){
   return BannerMapPlacement.begin(c,sx,sy,mapSpace,bodyHeight,below,reveal,full);
+ }
+ static int begin(Canvas c,float sx,float sy,float mapSpace,float bodyHeight,boolean below,float reveal,boolean full,float rightEdge){
+  return BannerMapPlacement.begin(c,sx,sy,mapSpace,bodyHeight,below,reveal,full,rightEdge);
  }
  static MapFrame portraitFrame(MapFrame f){
   double w=f.east-f.west,h=f.north-f.south,ratio=FRAME_WIDTH/MAP_HEIGHT;
@@ -42,7 +49,7 @@ final class MapInset {
  MapInset(Context context,Runnable invalidate){this.context=context.getApplicationContext();this.invalidate=invalidate;clip.addRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,Path.Direction.CW);}
  private void submit(Runnable task){if(closed)return;try{worker.execute(task);}catch(RejectedExecutionException closedDuringSubmit){if(!closed)throw closedDuringSubmit;}}
  void prepare(Alert a){prepare(a,true);}
- void prepare(Alert a,boolean intensity){submit(()->{
+ @Override public void prepare(Alert a,boolean intensity){submit(()->{
   Drawing drawing;try{drawing=build(a,null,intensity);}catch(Exception e){drawing=new Drawing();drawing.tsunami=a.kind.equals("tsunami");drawing.partial=true;}
   drawing.heading=a.kind.equals("weather")?"MAPA · LIBERDADE / SP":a.kind.equals("tsunami")?NewsBannerView.tsunamiLabel(a.state).split(" · ")[0]:a.compact?"EPICENTRO · SISMO REGIONAL":"LOCAL DO EPICENTRO";
   drawing.note=!drawing.located?"Localização indisponível":a.kind.equals("weather")?"Local de referência · sem dados de radar":drawing.tsunami?(drawing.partial?"Referência parcial · consulte o boletim":"Costas citadas · não representa inundação"):"Referência geográfica · Natural Earth";
@@ -166,11 +173,11 @@ final class MapInset {
    if(i==0)p.moveTo(x,y);else{if(Math.abs(x-prev)>d.area.width()*180/(d.frame.east-d.frame.west))return false;p.lineTo(x,y);}prev=x;
   }p.close();return true;
  }
- boolean hasShaking(Alert a){Drawing d=ready.get(a);return d!=null&&d.shaking!=null;}
- void draw(Canvas c,Alert a,Typeface font,int accent){draw(c,a,font,accent,1f,-1f);}
+ @Override public boolean hasShaking(Alert a){Drawing d=ready.get(a);return d!=null&&d.shaking!=null;}
+ @Override public void draw(Canvas c,Alert a,Typeface font,int accent){draw(c,a,font,accent,1f,-1f);}
  void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress){draw(c,a,font,accent,markerProgress,-1f);}
- void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress){draw(c,a,font,accent,markerProgress,shakingProgress,"");}
- void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress,String mode){
+ @Override public void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress){draw(c,a,font,accent,markerProgress,shakingProgress,"");}
+ @Override public void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress,String mode){
   c.save();c.clipPath(clip);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,paint);
   Drawing d=ready.get(a);RectF area=d==null||d.area==null?mapArea(null):d.area;
   int map=c.save();c.clipRect(area);paint.setColor(0xff091f2c);c.drawRect(area,paint);
@@ -223,5 +230,5 @@ final class MapInset {
   paint.setColor(core);paint.setStrokeWidth(.65f);c.drawPath(s.path,paint);
   paint.setAlpha(255);paint.setStrokeCap(Paint.Cap.BUTT);paint.setStrokeJoin(Paint.Join.MITER);
  }
- void close(){if(closed)return;closed=true;retries.removeCallbacksAndMessages(null);shakeMap.close();satellite.close();worker.shutdownNow();science.shutdownNow();for(Drawing d:ready.values()){recycle(d.shaking);recycle(d.image);}ready.clear();}
+ @Override public void close(){if(closed)return;closed=true;retries.removeCallbacksAndMessages(null);shakeMap.close();satellite.close();worker.shutdownNow();science.shutdownNow();for(Drawing d:ready.values()){recycle(d.shaking);recycle(d.image);}ready.clear();}
 }

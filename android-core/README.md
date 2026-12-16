@@ -41,9 +41,22 @@ Mosaico TV draw the exact same strip, host decisions injected through
 `ArgosBannerConfig`, map frames converted by the app (`ArgosMapFrames`).
 Public factories: `ArgosTarja.civil/rain/storm` over pure
 `CivilData`/`RainData`/`StormData`. Still in the Argos TV app: the Brazil
-strip (`BrazilNationalBannerView`) and the rich seismic map drawing
-(`MapInset`, injected through `ArgosBannerMapHost`). Country flags also
+strip (`BrazilNationalBannerView`). Country flags also
 stay in the TV/mobile assets; without them the strip simply draws no flag.
+
+## Official map (Fase 3, rodada 1)
+
+The rich seismic/tsunami map also lives here now, promoted whole from the
+Argos TV app with its drawing unchanged: `MapInset` (the
+`ArgosBannerMapHost` behind `ArgosBannerConfig.defaultMapHostFactory()`),
+`SatelliteImage`, `SatellitePlan`, `ShakeMapGrid` (USGS ShakeMap) and the
+library assets `maps/land.json` + `maps/demo-vanuatu.json`, which merge
+into every consuming app and are no longer duplicated in the TV assets.
+Argos TV consumes the default factory, so its overlay map is identical;
+Mosaico TV uses the same factory for the L side column. The map frame's
+right edge is a host parameter (`ArgosBannerConfig.mapRightEdge`, default
+925 = the strip's right edge; `BannerMapPlacement` takes it per call), so
+the column host anchors the frame to its own right edge.
 
 minSdk is 24 (Mosaico TV). `java.time` use in this module is covered by core
 library desugaring, which consuming apps must also enable.

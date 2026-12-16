@@ -4,14 +4,14 @@ import android.graphics.Canvas;
 import android.graphics.Typeface;
 
 /**
- * Host-supplied map drawing for the area above/below the official strip.
+ * Map drawing for the area above/below the official strip (or, in a host
+ * side column, wherever the host places the frame).
  *
- * The rich map (epicenter, tsunami, Defesa Civil area, radar) is NOT part
- * of this core delivery yet: it stays in the Argos TV app (MapInset) and is
- * injected through this interface, so the strip promoted to the core keeps
- * the exact same map in Argos TV and simply draws no map in a host that
- * supplies no factory (mapSpace 0, strip only). A later phase promotes the
- * map drawing itself behind this same contract.
+ * Fase 3: the rich official map (epicenter, tsunami coasts, satellite
+ * basemap, USGS ShakeMap/estimated MMI) lives in this core as MapInset,
+ * behind this same contract; ArgosBannerConfig.defaultMapHostFactory()
+ * supplies it, so Argos TV and Mosaico TV draw the exact same map. A host
+ * may still inject its own factory, or none (mapSpace 0, strip only).
  *
  * Coordinates are the virtual map frame: 200x250 units, already translated
  * and clipped by the strip. Implementations must tolerate being prepared

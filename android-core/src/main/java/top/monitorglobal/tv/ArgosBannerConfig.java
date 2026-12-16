@@ -25,12 +25,17 @@ public final class ArgosBannerConfig {
  }
 
  public static final int DEFAULT_ACCENT_COLOR=0xff38bdf8;
+ /** Map frame right edge in virtual units: the strip's right edge (925),
+  * as the Argos TV overlay has always anchored it. A host drawing the map
+  * in a side column (Mosaico L) passes that column's right edge instead. */
+ public static final float DEFAULT_MAP_RIGHT_EDGE=BannerMapPlacement.DEFAULT_RIGHT_EDGE;
 
  private final EffectsMode effectsMode;
  private final int accentColor;
  private final boolean mapBelow;
  private final int mapSpace;
  private final MapHostFactory mapHostFactory;
+ private final float mapRightEdge;
  private final boolean globalM6IntroEnabled;
  private final boolean cinemaModeEnabled;
  private final boolean brazilAlert;
@@ -43,6 +48,7 @@ public final class ArgosBannerConfig {
   mapBelow=b.mapBelow;
   mapSpace=Math.max(0,b.mapSpace);
   mapHostFactory=b.mapHostFactory;
+  mapRightEdge=BannerMapPlacement.sanitizeRightEdge(b.mapRightEdge);
   globalM6IntroEnabled=b.globalM6IntroEnabled;
   cinemaModeEnabled=b.cinemaModeEnabled;
   brazilAlert=b.brazilAlert;
@@ -57,6 +63,8 @@ public final class ArgosBannerConfig {
  /** Virtual units (dp in Argos TV) reserved for the map; 0 = strip only. */
  public int mapSpace(){return mapSpace;}
  public MapHostFactory mapHostFactory(){return mapHostFactory;}
+ /** Virtual right edge the map frame anchors to; see DEFAULT_MAP_RIGHT_EDGE. */
+ public float mapRightEdge(){return mapRightEdge;}
  public boolean globalM6IntroEnabled(){return globalM6IntroEnabled;}
  public boolean cinemaModeEnabled(){return cinemaModeEnabled;}
  public boolean brazilAlert(){return brazilAlert;}
@@ -68,6 +76,15 @@ public final class ArgosBannerConfig {
  /** Strip-only defaults: no map area, full effects, original accent. */
  public static ArgosBannerConfig defaults(){
   return new Builder().build();
+ }
+
+ /** The official rich map (MapInset, promoted to this core in Fase 3):
+  * epicenter/tsunami/satellite/ShakeMap, assets maps/land.json and
+  * maps/demo-vanuatu.json merged from the library. Argos TV and Mosaico TV
+  * both use this factory, so the map is identical in the overlay and in
+  * the L side column. */
+ public static MapHostFactory defaultMapHostFactory(){
+  return (context,invalidate)->new MapInset(context,invalidate);
  }
 
  /** Defaults with the map area sized from the display, as Argos TV does.
@@ -82,6 +99,7 @@ public final class ArgosBannerConfig {
   private boolean mapBelow;
   private int mapSpace;
   private MapHostFactory mapHostFactory;
+  private float mapRightEdge=DEFAULT_MAP_RIGHT_EDGE;
   private boolean globalM6IntroEnabled=true;
   private boolean cinemaModeEnabled;
   private boolean brazilAlert;
@@ -93,6 +111,8 @@ public final class ArgosBannerConfig {
   public Builder mapBelow(boolean below){mapBelow=below;return this;}
   public Builder mapSpace(int space){mapSpace=space;return this;}
   public Builder mapHostFactory(MapHostFactory factory){mapHostFactory=factory;return this;}
+  /** Invalid/absent edge (NaN, <=0) falls back to DEFAULT_MAP_RIGHT_EDGE. */
+  public Builder mapRightEdge(float rightEdge){mapRightEdge=rightEdge;return this;}
   public Builder globalM6IntroEnabled(boolean enabled){globalM6IntroEnabled=enabled;return this;}
   public Builder cinemaModeEnabled(boolean enabled){cinemaModeEnabled=enabled;return this;}
   public Builder brazilAlert(boolean brazil){brazilAlert=brazil;return this;}
