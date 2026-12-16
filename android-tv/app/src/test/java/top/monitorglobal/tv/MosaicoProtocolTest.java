@@ -106,6 +106,26 @@ public class MosaicoProtocolTest {
   assertTrue(MosaicoProtocol.capabilityAllows(full,MosaicoProtocol.Mode.L));
   assertTrue(MosaicoProtocol.capabilityAllows(full,MosaicoProtocol.Mode.OVERLAY));
  }
+ @Test public void radarFrameBitIsSixteenAndGatesOnlyTheFrame(){
+  // Fase 3 rodada 2: EVENT_FRAME=6, CAP_RADAR_FRAME=16, VERSION segue 1.
+  // O bit sozinho nao libera L nem sobreposta; sem o bit, nenhum frame.
+  assertEquals(6,MosaicoProtocol.EVENT_FRAME);
+  assertEquals(16,MosaicoProtocol.CAP_RADAR_FRAME);
+  assertEquals(1,MosaicoProtocol.VERSION);
+  assertTrue(MosaicoProtocol.radarFrameAllowed(MosaicoProtocol.CAP_RADAR_FRAME));
+  assertTrue(MosaicoProtocol.radarFrameAllowed(
+   MosaicoProtocol.CAP_L|MosaicoProtocol.CAP_OVERLAY
+   |MosaicoProtocol.CAP_OFFICIAL_TARJA|MosaicoProtocol.CAP_OFFICIAL_MAP
+   |MosaicoProtocol.CAP_RADAR_FRAME));
+  assertFalse(MosaicoProtocol.radarFrameAllowed(0));
+  assertFalse(MosaicoProtocol.radarFrameAllowed(
+   MosaicoProtocol.CAP_L|MosaicoProtocol.CAP_OVERLAY
+   |MosaicoProtocol.CAP_OFFICIAL_TARJA|MosaicoProtocol.CAP_OFFICIAL_MAP));
+  assertFalse(MosaicoProtocol.capabilityAllows(
+   MosaicoProtocol.CAP_RADAR_FRAME,MosaicoProtocol.Mode.L));
+  assertFalse(MosaicoProtocol.capabilityAllows(
+   MosaicoProtocol.CAP_RADAR_FRAME,MosaicoProtocol.Mode.OVERLAY));
+ }
  @Test public void fingerprintNormalizationAndEmptyFallback(){
   // Esperado vazio: sem conferencia de fingerprint (so o pacote).
   assertTrue(MosaicoProtocol.fingerprintMatches("",Collections.emptyList()));

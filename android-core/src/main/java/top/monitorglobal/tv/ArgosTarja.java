@@ -1,6 +1,7 @@
 package top.monitorglobal.tv;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -24,6 +25,13 @@ import java.util.List;
  * so Mosaico draws the same information as the Argos overlay) and the
  * entrance host for every category. What is NOT here yet: the Brazil
  * strip and the rich seismic map drawing, which stay in the Argos TV app.
+ *
+ * Fase 3 rodada 2 (radar civil na lateral do L + inset storm, sem
+ * ducking): civil/storm aceitam um MapFrameData placeholder (image
+ * null) que reserva o mapSpace e desenha o inset oficial 200x250 com
+ * os rotulos honestos da fonte e o timing(at); quando a imagem chega,
+ * Handle.setMapFrame troca so a imagem, sem re-entrada. Nada e
+ * redesenhado: e o mesmo inset da tarja do Argos.
  */
 public final class ArgosTarja {
  public static final float VIRTUAL_WIDTH=960f;
@@ -175,17 +183,81 @@ public final class ArgosTarja {
   }
  }
 
+ /**
+  * Pure map/radar frame data for the civil/storm inset (Fase 3 r2).
+  * image may be null: that is the placeholder that reserves mapSpace
+  * while the real image is in flight; the inset still draws its honest
+  * source labels and timing(atEpochMs). source is the wire whitelist
+  * RADAR|RAINVIEWER|STORM|NASA|REALEARTH; west/south/east/north are
+  * the real scope of the frame, never invented. Invalid data (source
+  * outside the whitelist, at<=0, unordered/out-of-globe scope) is
+  * treated as no frame at all: no inset, no reserved space.
+  * Bitmap ownership stays with the host: the core never recycles it.
+  */
+ public static final class MapFrameData {
+  public final Bitmap image;
+  public final long atEpochMs;
+  public final String source,scopeName,credit;
+  public final double west,south,east,north;
+  public final boolean partialCoverage;
+  public MapFrameData(Bitmap image,long atEpochMs,String source,String scopeName,
+                      double west,double south,double east,double north,
+                      String credit,boolean partialCoverage){
+   this.image=image;this.atEpochMs=atEpochMs;
+   this.source=source==null?"":source;
+   this.scopeName=scopeName==null?"":scopeName;
+   this.west=west;this.south=south;this.east=east;this.north=north;
+   this.credit=credit==null?"":credit;
+   this.partialCoverage=partialCoverage;
+  }
+  boolean valid(){
+   return atEpochMs>0
+    &&("RADAR".equals(source)||"RAINVIEWER".equals(source)
+      ||"STORM".equals(source)||"NASA".equals(source)
+      ||"REALEARTH".equals(source))
+    &&Double.isFinite(west)&&Double.isFinite(south)
+    &&Double.isFinite(east)&&Double.isFinite(north)
+    &&west>=-180&&east<=180&&west<east
+    &&south>=-90&&north<=90&&south<north;
+  }
+ }
+
+ /** Converts valid MapFrameData to the inset model; null when invalid. */
+ static ArgosMapFrame toMapFrame(MapFrameData data){
+  if(data==null||!data.valid())return null;
+  return new ArgosMapFrame(data.image,null,data.atEpochMs,
+   new InfraredPlan.Scope(data.scopeName,data.west,data.south,data.east,data.north),
+   ArgosMapFrame.Source.valueOf(data.source),data.credit,data.partialCoverage,
+   null,0,0);
+ }
+
+ /** Last-good rule for setMapFrame: only at >= the frame on screen. */
+ static boolean mapFrameAccepts(long currentAtEpochMs,long newAtEpochMs){
+  return newAtEpochMs>0&&(currentAtEpochMs<=0||newAtEpochMs>=currentAtEpochMs);
+ }
+
  /** Civil-defense strip: the exact Argos content (source plate, location,
   *  two-line/scrolling message, provenance ticker), no host redraw. */
  public static Handle civil(Context context,CivilData data,boolean demo,boolean replay,
                             boolean fromPhone,long durationMs,ArgosBannerConfig config){
+  return civil(context,data,demo,replay,fromPhone,durationMs,config,null);
+ }
+
+ /**
+  * Civil strip with the real radar frame (or its placeholder, image
+  * null) reserving the inset space in the L side column. Phone relay
+  * has no radar: the frame is ignored there, never invented.
+  */
+ public static Handle civil(Context context,CivilData data,boolean demo,boolean replay,
+                            boolean fromPhone,long durationMs,ArgosBannerConfig config,
+                            MapFrameData frame){
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
   DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("",data.issuer,data.message,
    data.severity,data.sentEpochMs,data.expiresEpochMs,data.area);
   TvBroadcastInfoView row=fromPhone
    ?(replay?TvBroadcastInfoView.civilPhoneReplay(context,notice,cfg)
            :TvBroadcastInfoView.civilPhone(context,notice,demo,cfg))
-   :TvBroadcastInfoView.civilAlert(context,notice,demo,replay,null,cfg);
+   :TvBroadcastInfoView.civilAlert(context,notice,demo,replay,toMapFrame(frame),cfg);
   return wrapInfo(context,row,durationMs,cfg);
  }
 
@@ -208,11 +280,24 @@ public final class ArgosTarja {
   *  map frame the inset stays empty, as in the overlay without radar. */
  public static Handle storm(Context context,StormData data,long durationMs,
                             ArgosBannerConfig config){
+  return storm(context,data,durationMs,config,null);
+ }
+
+ /**
+  * Storm strip with the real frame (or its placeholder, image null)
+  * reserving the inset. Observed core: the existing storm facts ride
+  * on the frame and the scope is the frame's real scope (no fixed
+  * SOUTHEAST when a frame is present). Forecast/observation: the real
+  * scope becomes the forecastScope of the inset point.
+  */
+ public static Handle storm(Context context,StormData data,long durationMs,
+                            ArgosBannerConfig config,MapFrameData mapFrame){
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  ArgosMapFrame frame=toMapFrame(mapFrame);
   TvBroadcastInfoView row;
   switch(data.mode){
    case OBSERVED:{
-    ArgosMapFrame frame=new ArgosMapFrame(null,null,data.atEpochMs,
+    if(frame==null)frame=new ArgosMapFrame(null,null,data.atEpochMs,
      InfraredPlan.SOUTHEAST,ArgosMapFrame.Source.STORM,"",false,null,0,0);
     frame.stormPeakDbz=data.peakDbz;frame.stormPreviousAt=data.previousAtEpochMs;
     frame.stormMovementText=data.movementText;frame.stormHailSignal=data.hailSignal;
@@ -221,13 +306,16 @@ public final class ArgosTarja {
     break;
    }
    case FORECAST:
-    row=TvBroadcastInfoView.localizedForecastPublic(context,data.title,data.latitude,
-     data.longitude,data.models,data.atEpochMs,data.radarPresent,cfg);
+    row=frame==null
+     ?TvBroadcastInfoView.localizedForecastPublic(context,data.title,data.latitude,
+       data.longitude,data.models,data.atEpochMs,data.radarPresent,cfg)
+     :TvBroadcastInfoView.localizedForecast(context,data.title,data.latitude,
+       data.longitude,data.models,data.atEpochMs,frame.scope,frame,cfg);
     break;
    default:
     row=TvBroadcastInfoView.weatherObservation(context,data.lightning,data.title,
      data.stateUf,data.station,data.startEpochMs,data.endEpochMs,data.count,
-     null,null,cfg);
+     frame==null?null:frame.scope,frame,cfg);
     break;
   }
   if(!data.severePotentialLabel.isEmpty())row.showPotential(data.severePotentialLabel);
@@ -348,6 +436,21 @@ public final class ArgosTarja {
     ((NewsBannerView)row).startPresentation(whenUptimeMs+(summary?host.openingLead():0),animated);
    else if(row instanceof TvBroadcastInfoView)
     ((TvBroadcastInfoView)row).startPresentation(whenUptimeMs+host.openingLead(),animated);
+  }
+
+  /**
+   * Swaps the inset image when the real frame arrives (Fase 3 r2),
+   * without re-running the entrance: same view, same strip, only the
+   * map frame changes and the view invalidates. Last-good: a frame
+   * older than the one on screen (at < current) is refused, so a late
+   * or out-of-order delivery never regresses the inset. Returns false
+   * when there is no inset to fill (no placeholder reserved) or the
+   * data is invalid/older; the strip is untouched either way.
+   */
+  public boolean setMapFrame(MapFrameData data){
+   if(!(row instanceof TvBroadcastInfoView))return false;
+   ArgosMapFrame frame=toMapFrame(data);
+   return frame!=null&&((TvBroadcastInfoView)row).setMapFrame(frame);
   }
 
   /** Wipe progress: 0 hidden, 1 fully revealed. */

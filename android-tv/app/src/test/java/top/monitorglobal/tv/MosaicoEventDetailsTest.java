@@ -266,4 +266,86 @@ public class MosaicoEventDetailsTest {
   assertEquals("",MosaicoEventDetails.stormHail(null,false).sanitized().ticker);
   assertEquals("",MosaicoEventDetails.weatherObservation(null).sanitized().ticker);
  }
+
+ private static MosaicoEventDetails frameMeta(){
+  MosaicoEventDetails details=new MosaicoEventDetails();
+  details.framePresent=true;
+  details.frameAtEpochMs=1700000000000L;
+  details.frameSource="RADAR";
+  details.frameScopeName="SUDESTE";
+  details.frameScopeWest=-54;details.frameScopeSouth=-27;
+  details.frameScopeEast=-38;details.frameScopeNorth=-17;
+  details.frameCredit="INPE / DECEA · CAPPI 3 km";
+  details.framePartialCoverage=true;
+  return details;
+ }
+ private static void assertFrameAbsent(MosaicoEventDetails details){
+  assertFalse(details.framePresent);
+  assertEquals(0,details.frameAtEpochMs);
+  assertEquals("",details.frameSource);
+  assertEquals("",details.frameScopeName);
+  assertTrue(Double.isNaN(details.frameScopeWest));
+  assertTrue(Double.isNaN(details.frameScopeSouth));
+  assertTrue(Double.isNaN(details.frameScopeEast));
+  assertTrue(Double.isNaN(details.frameScopeNorth));
+  assertEquals("",details.frameCredit);
+  assertFalse(details.framePartialCoverage);
+ }
+ @Test public void frameMetaSanitizedKeepsWhitelistedRealFrame(){
+  // Fase 3 r2: meta do frame real passa inteira, em todas as fontes
+  // da whitelist do contrato.
+  for(String source:new String[]{"RADAR","RAINVIEWER","STORM","NASA","REALEARTH"}){
+   MosaicoEventDetails raw=frameMeta();raw.frameSource=source;
+   MosaicoEventDetails details=raw.sanitized();
+   assertTrue(source,details.framePresent);
+   assertEquals(1700000000000L,details.frameAtEpochMs);
+   assertEquals(source,details.frameSource);
+   assertEquals("SUDESTE",details.frameScopeName);
+   assertEquals(-54,details.frameScopeWest,0.001);
+   assertEquals(-27,details.frameScopeSouth,0.001);
+   assertEquals(-38,details.frameScopeEast,0.001);
+   assertEquals(-17,details.frameScopeNorth,0.001);
+   assertEquals("INPE / DECEA · CAPPI 3 km",details.frameCredit);
+   assertTrue(details.framePartialCoverage);
+  }
+ }
+ @Test public void frameMetaAbsentByDefaultAndWhenNotPresent(){
+  // Sem frame real (demo/replay/phone/chuva): ausencia, sem inventar.
+  assertFrameAbsent(new MosaicoEventDetails().sanitized());
+  MosaicoEventDetails raw=frameMeta();raw.framePresent=false;
+  assertFrameAbsent(raw.sanitized());
+ }
+ @Test public void frameMetaInvalidAnyFieldDropsWholeMeta(){
+  // Tudo ou nada: fonte fora da whitelist, epoch implausivel ou scope
+  // invalido apaga a meta inteira, sem derrubar o resto do evento.
+  MosaicoEventDetails badSource=frameMeta();badSource.frameSource="PIRATE";
+  assertFrameAbsent(badSource.sanitized());
+  MosaicoEventDetails lower=frameMeta();lower.frameSource="radar";
+  assertFrameAbsent(lower.sanitized());
+  MosaicoEventDetails noAt=frameMeta();noAt.frameAtEpochMs=0;
+  assertFrameAbsent(noAt.sanitized());
+  MosaicoEventDetails future=frameMeta();future.frameAtEpochMs=4102444800001L;
+  assertFrameAbsent(future.sanitized());
+  MosaicoEventDetails swapped=frameMeta();
+  swapped.frameScopeWest=-38;swapped.frameScopeEast=-54;
+  assertFrameAbsent(swapped.sanitized());
+  MosaicoEventDetails nan=frameMeta();nan.frameScopeNorth=Double.NaN;
+  assertFrameAbsent(nan.sanitized());
+  MosaicoEventDetails outOfGlobe=frameMeta();outOfGlobe.frameScopeNorth=91;
+  assertFrameAbsent(outOfGlobe.sanitized());
+  MosaicoEventDetails degenerate=frameMeta();
+  degenerate.frameScopeSouth=degenerate.frameScopeNorth;
+  assertFrameAbsent(degenerate.sanitized());
+ }
+ @Test public void frameMetaTextIsCappedAndControlFree(){
+  MosaicoEventDetails raw=frameMeta();
+  raw.frameScopeName="SUDESTE\nINJETADO";
+  StringBuilder credit=new StringBuilder();
+  for(int i=0;i<300;i++)credit.append('x');
+  raw.frameCredit=credit.toString();
+  MosaicoEventDetails details=raw.sanitized();
+  assertTrue(details.framePresent);
+  assertFalse(details.frameScopeName.contains("\n"));
+  assertTrue(details.frameCredit.length()<=160);
+ }
 }
