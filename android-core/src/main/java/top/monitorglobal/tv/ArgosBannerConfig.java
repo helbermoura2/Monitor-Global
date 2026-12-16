@@ -39,6 +39,7 @@ public final class ArgosBannerConfig {
  private final boolean globalM6IntroEnabled;
  private final boolean cinemaModeEnabled;
  private final boolean brazilAlert;
+ private final boolean brazilBackupModel;
  private final boolean weatherMapEnabled;
  private final FrameListener frameListener;
 
@@ -52,6 +53,7 @@ public final class ArgosBannerConfig {
   globalM6IntroEnabled=b.globalM6IntroEnabled;
   cinemaModeEnabled=b.cinemaModeEnabled;
   brazilAlert=b.brazilAlert;
+  brazilBackupModel=b.brazilBackupModel;
   weatherMapEnabled=b.weatherMapEnabled;
   frameListener=b.frameListener;
  }
@@ -68,6 +70,9 @@ public final class ArgosBannerConfig {
  public boolean globalM6IntroEnabled(){return globalM6IntroEnabled;}
  public boolean cinemaModeEnabled(){return cinemaModeEnabled;}
  public boolean brazilAlert(){return brazilAlert;}
+ /** Brazil strip backup map model (Argos TV "brazilBannerModel"
+  * preference). Default false = the approved model. */
+ public boolean brazilBackupModel(){return brazilBackupModel;}
  /** Weather/rain strips reserve the satellite map inset (Argos TV
   *  "weatherSatellite" preference). Default true, as in Argos TV. */
  public boolean weatherMapEnabled(){return weatherMapEnabled;}
@@ -103,6 +108,7 @@ public final class ArgosBannerConfig {
   private boolean globalM6IntroEnabled=true;
   private boolean cinemaModeEnabled;
   private boolean brazilAlert;
+  private boolean brazilBackupModel;
   private boolean weatherMapEnabled=true;
   private FrameListener frameListener;
 
@@ -116,6 +122,7 @@ public final class ArgosBannerConfig {
   public Builder globalM6IntroEnabled(boolean enabled){globalM6IntroEnabled=enabled;return this;}
   public Builder cinemaModeEnabled(boolean enabled){cinemaModeEnabled=enabled;return this;}
   public Builder brazilAlert(boolean brazil){brazilAlert=brazil;return this;}
+  public Builder brazilBackupModel(boolean backup){brazilBackupModel=backup;return this;}
   public Builder weatherMapEnabled(boolean enabled){weatherMapEnabled=enabled;return this;}
   public Builder frameListener(FrameListener listener){frameListener=listener;return this;}
   public ArgosBannerConfig build(){return new ArgosBannerConfig(this);}
