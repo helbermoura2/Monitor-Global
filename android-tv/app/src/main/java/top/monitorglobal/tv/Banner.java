@@ -36,7 +36,9 @@ final class Banner {
    (demo?"TESTE · ":replay?"REPLAY · ":"")+a.title,
    (a.revision==null||a.revision.isEmpty()?"":a.revision+" · ")+a.detail,
    severity,category,mode,duration,System.currentTimeMillis()+duration,
-   MosaicoEventDetails.seismic(a,demo,replay));
+   MosaicoEventDetails.seismic(a,demo,replay),
+   MosaicoProtocol.alertCritical(a.kind,a.state,a.magnitude,
+    a.companion==null?null:a.companion.kind,a.companion==null?null:a.companion.state));
   return redirect(event,mode,phrase,summary,null,null,cinemaAllowed,overlay);
  }
  /** Regionally monitored M5.0–5.9 uses the genuine seismic bulletin and epicenter
@@ -53,13 +55,15 @@ final class Banner {
    (demo?"TESTE · ":replay?"REPLAY · ":"")+alert.title,alert.detail,
    Double.isFinite(alert.magnitude)?"M"+alert.magnitude:"","regional_earthquake",mode,
    CompactNotice.DURATION_MS,System.currentTimeMillis()+CompactNotice.DURATION_MS,
-   MosaicoEventDetails.seismic(alert,demo,replay));
+   MosaicoEventDetails.seismic(alert,demo,replay),
+   MosaicoProtocol.alertCritical(alert.kind,alert.state,alert.magnitude,null,null));
   return redirect(event,mode,phrase,summary,null,null,false,overlay);
  }
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete){return showSummary(alerts,day,replay,complete,null);}
  boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,Runnable finished){return showSummary(alerts,day,replay,complete,null,finished);}
- boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,DailySeismicTotals totals,Runnable finished){String phrase=TvNarration.category("Resumo diário.",false,replay);return narrated(showView(new NewsBannerView(context,alerts,day,replay,complete,totals,TvBannerHost.config(context)),0,alerts.size(),finished),phrase,TvNarration.dailySummary(alerts,totals,phrase));}
+ boolean showSummary(java.util.List<Alert> alerts,String day,boolean replay,boolean complete,DailySeismicTotals totals,Runnable finished){if(suppressed()){if(finished!=null)finished.run();return true;}String phrase=TvNarration.category("Resumo diário.",false,replay);return narrated(showView(new NewsBannerView(context,alerts,day,replay,complete,totals,TvBannerHost.config(context)),0,alerts.size(),finished),phrase,TvNarration.dailySummary(alerts,totals,phrase));}
  boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
+  if(suppressed()){if(finished!=null)finished.run();return true;}
   String phrase=TvNarration.category("Temperatura.",demo,false);return narrated(showView(TvBroadcastInfoView.weather(context,rain,weather,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.weatherSummary(weather,demo,phrase));
  }
  boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
@@ -81,11 +85,13 @@ final class Banner {
   return redirect(event,mode,phrase,summary,finished,null,false,overlay);
  }
  boolean showBrent(BrentQuote quote,DollarQuote dollar,boolean demo,long duration,Runnable finished){
+  if(suppressed()){if(finished!=null)finished.run();return true;}
   String phrase=TvNarration.category("Cotações.",demo,false);return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));
  }
- boolean showMarket(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){String phrase=quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"";return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));}
+ boolean showMarket(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){if(suppressed()){if(finished!=null)finished.run();return true;}String phrase=quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"";return narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase));}
  /** On-demand Alexa Brent opens the SAME hourly strip immediately, never a second corner window. */
  boolean showMarketPending(long duration,Runnable finished){
+  if(suppressed()){if(finished!=null)finished.run();return true;}
   return showView(TvBroadcastInfoView.marketPending(context,TvBannerHost.config(context)),duration,0,finished);
  }
  /** Generic voice responses also use the broadcast lower-third instead of VoiceStatusOverlay. */
@@ -251,11 +257,21 @@ final class Banner {
   * substituicao de view do overlay). Narracao continua no Argos e so comeca
   * no ACK_SHOWING; dispensado no Mosaico, ela para e nao recomeca.
   */
+ /** Tarjas da TV desligadas pelo celular (Fase 2): so o Mosaico exibe. */
+ private boolean suppressed(){return !OverlayMode.enabled(context);}
  private boolean redirect(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,String phrase,
                          java.util.List<String> summary,Runnable finished,Runnable cleanup,
                          boolean cinemaAllowed,java.util.function.BooleanSupplier overlay){
-  if(mode==MosaicoProtocol.Mode.NONE||CinemaMode.enabled(context)&&!cinemaAllowed)
-   return overlay.getAsBoolean();
+  boolean critical=event.critical;
+  if(mode==MosaicoProtocol.Mode.NONE){
+   // Nao redireciona nesta fase: overlay so se ligado ou critico; senao
+   // suprime sem narrar, encerrando como exibido para a fila avancar.
+   if(OverlayMode.allowsOverlay(context,critical))return overlay.getAsBoolean();
+   if(cleanup!=null)cleanup.run();
+   if(finished!=null)finished.run();
+   return true;
+  }
+  if(CinemaMode.enabled(context)&&!cinemaAllowed)return overlay.getAsBoolean();
   // Evento novo desta instancia substitui o anterior no Mosaico
   // (ACK_DONE replaced do antigo), sem HIDE no meio para o L nao expandir.
   mosaicoEventId=event.eventId;
@@ -271,6 +287,13 @@ final class Banner {
     mosaicoEventId=null;mosaicoCleanup=null;
     TvNarration.cancel(Banner.this);
     // Fallback: overlay original, com a mesma narracao do caminho atual.
+    // Fase 2: tarjas desligadas e evento nao critico sem confirmacao do
+    // Mosaico = suprime (so dentro do Mosaico); critico sempre cai aqui.
+    if(!OverlayMode.allowsOverlay(context,critical)){
+     if(cleanup!=null)cleanup.run();
+     if(finished!=null)finished.run();
+     return;
+    }
     if(!overlay.getAsBoolean()&&finished!=null)finished.run();
    }
    @Override public void onDone(String reason){
@@ -283,6 +306,11 @@ final class Banner {
   });
   if(sent)return true;
   mosaicoEventId=null;mosaicoCleanup=null;
+  if(!OverlayMode.allowsOverlay(context,critical)){
+   if(cleanup!=null)cleanup.run();
+   if(finished!=null)finished.run();
+   return true;
+  }
   return overlay.getAsBoolean();
  }
  /** Preempcao explicita: HIDE_EVENT, sem finished (semantica do hide atual). */

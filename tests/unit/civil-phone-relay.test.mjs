@@ -202,3 +202,45 @@ test('Cinema commands use their own pairing scope and require confirmation from 
  assert.equal((await status(now+82_000)).command.state,'cancelled');
  assert.equal((await call(db,'phone/cinema',{enabled:false},control,now+82_000)).code,409);
 });
+
+test('Overlay (tarjas da TV) commands use their own scope and a monotonic version',async()=>{
+ const db=new Memory(),now=1795386000000,{tv,phone}=await setup(db,now);
+ const pin=(await call(db,'tv/overlay-code',{},tv,now)).data.code;
+ assert.equal((await call(db,'phone/pair',{code:pin},'',now)).code,404);
+ assert.equal((await call(db,'phone/cinema-pair',{code:pin},'',now)).code,404);
+ const control=(await call(db,'phone/overlay-pair',{code:pin},'',now)).data.phoneToken;
+ assert.match(control,/^[a-f0-9]{64}$/);
+ // Isolamento de escopo nos dois sentidos.
+ assert.equal((await call(db,'phone/send',{},control,now)).code,401);
+ assert.equal((await call(db,'phone/cinema',{enabled:true},control,now)).code,401);
+ assert.equal((await call(db,'phone/overlay',{enabled:false},phone,now)).code,401);
+ // Sem allowed na TV: 409.
+ assert.equal((await call(db,'phone/overlay',{enabled:false},control,now)).code,409);
+ await call(db,'tv/overlay',{allowed:true,enabled:true},tv,now);
+ const status=async t=>(await call(db,'phone/overlay',undefined,control,t)).data;
+ assert.equal((await status(now)).version,0);
+ assert.equal((await status(now)).enabled,true);
+ // baseVersion defasada nao sobrescreve.
+ assert.equal((await call(db,'phone/overlay',{enabled:false,baseVersion:7},control,now)).code,409);
+ const sent=await call(db,'phone/overlay',{enabled:false,baseVersion:0},control,now);
+ assert.equal(sent.code,200);assert.equal(sent.data.version,1);
+ const delivery=await call(db,'tv/overlay',{allowed:true,enabled:true},tv,now+1000);
+ assert.equal(delivery.data.command.id,sent.data.commandId);
+ assert.equal(delivery.data.command.enabled,false);
+ assert.equal(delivery.data.command.version,1);
+ // Ack com versao errada nao fecha o comando.
+ await call(db,'tv/overlay',{allowed:true,enabled:false,applied:sent.data.commandId,appliedVersion:9},tv,now+2000);
+ assert.equal((await status(now+2000)).command.state,'pending');
+ const ack=await call(db,'tv/overlay',{allowed:true,enabled:false,applied:sent.data.commandId,appliedVersion:1},tv,now+3000);
+ assert.equal(ack.data.command,null);
+ assert.deepEqual((await status(now+3000)).command,{id:sent.data.commandId,state:'applied',version:1});
+ assert.equal((await status(now+3000)).enabled,false);
+ assert.equal((await status(now+3000)).version,1);
+ // Segundo comando incrementa a versao; toque duplo com base velha e recusado.
+ const again=await call(db,'phone/overlay',{enabled:true,baseVersion:1},control,now+4000);
+ assert.equal(again.data.version,2);
+ assert.equal((await call(db,'phone/overlay',{enabled:true,baseVersion:1},control,now+4000)).code,409);
+ // Desligar allowed cancela pendente.
+ await call(db,'tv/overlay',{allowed:false,enabled:false},tv,now+5000);
+ assert.equal((await status(now+5000)).command.state,'cancelled');
+});

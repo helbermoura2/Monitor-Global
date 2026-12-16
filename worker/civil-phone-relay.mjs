@@ -3,6 +3,11 @@
 // Uses the EXISTING Durable Object class in a dedicated instance; no KV, paid service or extra binding.
 const PREFIX='argos-phone-civil-v1:', PAIR_MS=10*60_000, DEVICE_MS=90*86400_000, EVENT_MS=5*60_000;
 const CINEMA_ONLINE_MS=60_000, CINEMA_COMMAND_MS=75_000;
+// Fase 2 Argos no Mosaico: escopo 'overlay' (tarjas da TV ligadas/desligadas
+// pelo celular). Mesmo trilho do Cinema, com versao monotonica do estado.
+const SCOPES={civil:{codeField:'currentCode',members:'phones'},
+ cinema:{codeField:'cinemaCode',members:'cinemaPhones'},
+ overlay:{codeField:'overlayCode',members:'overlayPhones'}};
 const enc=new TextEncoder();
 const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store, private',
@@ -10,7 +15,7 @@ const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,heade
 const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const code=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%100000000).padStart(8,'0');
 const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
-const key=(type,id)=>PREFIX+type+':'+id;
+const key2=(type,id)=>PREFIX+type+':'+id;const key=key2;
 const token=r=>{const raw=r.headers.get('authorization')||'';return /^Bearer [a-f0-9]{64}$/i.test(raw)?raw.slice(7).toLowerCase():'';};
 async function readBody(req){
  if(Number(req.headers.get('content-length')||0)>1800)throw Error('invalid');
@@ -83,7 +88,7 @@ async function activePhone(storage,request,now,scope="civil"){
  const t=token(request);if(!t)return null;const id=await sha(t);const row=await storage.get(key('phone',id));
  if(!row||row.expiresAt<=now||(row.scope||'civil')!==scope)return null;
  const tv=await storage.get(key('tv',row.tvId));
- const members=scope==='cinema'?tv?.cinemaPhones:tv?.phones;
+ const members=tv?.[SCOPES[scope].members];
  return tv&&tv.expiresAt>now&&members?.includes(id)?{id,row,tv}:null;
 }
 async function issueCode(storage,tvId,previous,now,scope='civil'){
@@ -95,47 +100,69 @@ async function issueCode(storage,tvId,previous,now,scope='civil'){
  }
  throw Error('pair_codes_busy');
 }
-function cinemaStatus(tv,now){
- const cinema=tv.cinema,online=!!cinema&&now-cinema.at<=CINEMA_ONLINE_MS;
- const command=cinema?.command;
- return {online,allowed:cinema?.allowed===true,enabled:online?cinema.enabled:null,
+function controlStatus(tv,now,key){
+ const state=tv[key],online=!!state&&now-state.at<=CINEMA_ONLINE_MS;
+ const command=state?.command;
+ const status={online,allowed:state?.allowed===true,enabled:online?state.enabled:null,
   command:command?{id:command.id,state:command.state==='pending'&&command.expiresAt<=now?'expired':command.state}:null};
+ if(key==='overlay'){status.version=state?.version||0;
+  if(status.command)status.command.version=command.version||0;}
+ return status;
 }
-async function cinemaSync(request,storage,now){
+async function controlSync(request,storage,now,key){
  const tv=await activeTV(storage,request,now);if(!tv)return reply({error:'not_paired'},401);
  const body=await readBody(request);
  if(typeof body.allowed!=='boolean'||typeof body.enabled!=='boolean'||
-   (body.applied!==undefined&&(!/^[a-f0-9-]{36}$/.test(body.applied)||typeof body.applied!=='string')))return reply({error:'invalid_state'},400);
+   (body.applied!==undefined&&(!/^[a-f0-9-]{36}$/.test(body.applied)||typeof body.applied!=='string'))||
+   (body.appliedVersion!==undefined&&(!Number.isInteger(body.appliedVersion)||body.appliedVersion<0)))
+  return reply({error:'invalid_state'},400);
  const result=await storage.transaction(async tx=>{
-  const before=await tx.get(key('tv',tv.id));if(!before||before.expiresAt<=now)return null;
-  let command=before.cinema?.command;
+  const before=await tx.get(key2('tv',tv.id));if(!before||before.expiresAt<=now)return null;
+  let command=before[key]?.command;
   if(command?.state==='pending'){
    if(!body.allowed)command={...command,state:'cancelled'};
-   else if(body.applied===command.id)command={...command,state:body.enabled===command.enabled?'applied':'cancelled'};
+   else if(body.applied===command.id&&
+     (key!=='overlay'||body.appliedVersion===command.version))
+    command={...command,state:body.enabled===command.enabled?'applied':'cancelled'};
    else if(command.expiresAt<=now)command={...command,state:'expired'};
   }
-  await tx.put(key('tv',tv.id),{...before,cinema:{allowed:body.allowed,enabled:body.enabled,at:now,command:command??null}});
-  return {command:command?.state==='pending'?{id:command.id,enabled:command.enabled,expiresAt:command.expiresAt}:null};
+  const version=key==='overlay'?Math.max(before[key]?.version||0,command?.version||0):undefined;
+  const next={allowed:body.allowed,enabled:body.enabled,at:now,command:command??null};
+  if(key==='overlay')next.version=version;
+  await tx.put(key2('tv',tv.id),{...before,[key]:next});
+  const pending=command?.state==='pending'
+   ?{id:command.id,enabled:command.enabled,expiresAt:command.expiresAt}:null;
+  if(pending&&key==='overlay')pending.version=command.version;
+  return {command:pending};
  });
  return result?reply(result):reply({error:'not_paired'},401);
 }
-async function cinemaPhone(request,storage,now){
- const phone=await activePhone(storage,request,now,'cinema');if(!phone)return reply({error:'not_paired'},401);
+async function controlPhone(request,storage,now,scope){
+ const phone=await activePhone(storage,request,now,scope);if(!phone)return reply({error:'not_paired'},401);
+ const members=SCOPES[scope].members;
  if(request.method==='GET'){
-  const tv=await storage.get(key('tv',phone.row.tvId));
-  return tv?.cinemaPhones?.includes(phone.id)?reply(cinemaStatus(tv,now)):reply({error:'not_paired'},401);
+  const tv=await storage.get(key2('tv',phone.row.tvId));
+  return tv?.[members]?.includes(phone.id)?reply(controlStatus(tv,now,scope)):reply({error:'not_paired'},401);
  }
  const body=await readBody(request);
- if(typeof body.enabled!=='boolean')return reply({error:'invalid_state'},400);
- if(!await budget(storage,request,'cinema-command',20,now))return reply({error:'rate_limited'},429);
+ if(typeof body.enabled!=='boolean'||
+   (body.baseVersion!==undefined&&(!Number.isInteger(body.baseVersion)||body.baseVersion<0)))
+  return reply({error:'invalid_state'},400);
+ if(!await budget(storage,request,scope+'-command',20,now))return reply({error:'rate_limited'},429);
  const result=await storage.transaction(async tx=>{
-  const tv=await tx.get(key('tv',phone.row.tvId));
-  if(!tv||tv.expiresAt<=now||!tv.cinemaPhones?.includes(phone.id))return {error:'not_paired',status:401};
-  const state=cinemaStatus(tv,now);
+  const tv=await tx.get(key2('tv',phone.row.tvId));
+  if(!tv||tv.expiresAt<=now||!tv[members]?.includes(phone.id))return {error:'not_paired',status:401};
+  const state=controlStatus(tv,now,scope);
   if(!state.online||!state.allowed)return {error:'tv_unavailable',status:409};
+  if(scope==='overlay'&&body.baseVersion!==undefined&&body.baseVersion!==state.version)
+   return {error:'stale_version',status:409,version:state.version};
   const command={id:crypto.randomUUID(),enabled:body.enabled,state:'pending',expiresAt:now+CINEMA_COMMAND_MS};
-  await tx.put(key('tv',phone.row.tvId),{...tv,cinema:{...tv.cinema,command}});
-  return {commandId:command.id};
+  const next={...tv[scope],command};
+  if(scope==='overlay'){command.version=(tv.overlay?.version||0)+1;next.version=command.version;}
+  await tx.put(key2('tv',phone.row.tvId),{...tv,[scope]:next});
+  const out={commandId:command.id};
+  if(scope==='overlay')out.version=command.version;
+  return out;
  });
  return reply(result,result.status||200);
 }
@@ -144,14 +171,18 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
  const methods={
   '/civil-relay/v1/tv/register':'POST','/civil-relay/v1/tv/code':'POST','/civil-relay/v1/tv/poll':'GET',
   '/civil-relay/v1/phone/pair':'POST','/civil-relay/v1/phone/send':'POST',
-  '/civil-relay/v1/tv/cinema-code':'POST','/civil-relay/v1/tv/cinema':'POST','/civil-relay/v1/phone/cinema-pair':'POST'
+  '/civil-relay/v1/tv/cinema-code':'POST','/civil-relay/v1/tv/cinema':'POST','/civil-relay/v1/phone/cinema-pair':'POST',
+  '/civil-relay/v1/tv/overlay-code':'POST','/civil-relay/v1/tv/overlay':'POST','/civil-relay/v1/phone/overlay-pair':'POST'
  };
  const cinemaControl=path==='/civil-relay/v1/phone/cinema';
- if(!methods[path]&&!cinemaControl)return reply({error:'not_found'},404);
- if(cinemaControl?!['GET','POST'].includes(request.method):request.method!==methods[path])return reply({error:'method_not_allowed'},405);
+ const overlayControl=path==='/civil-relay/v1/phone/overlay';
+ if(!methods[path]&&!cinemaControl&&!overlayControl)return reply({error:'not_found'},404);
+ if(cinemaControl||overlayControl?!['GET','POST'].includes(request.method):request.method!==methods[path])return reply({error:'method_not_allowed'},405);
  try{
-  if(cinemaControl)return await cinemaPhone(request,storage,now);
-  if(path.endsWith('/tv/cinema'))return await cinemaSync(request,storage,now);
+  if(cinemaControl)return await controlPhone(request,storage,now,'cinema');
+  if(overlayControl)return await controlPhone(request,storage,now,'overlay');
+  if(path.endsWith('/tv/cinema'))return await controlSync(request,storage,now,'cinema');
+  if(path.endsWith('/tv/overlay'))return await controlSync(request,storage,now,'overlay');
   if(path.endsWith('/tv/register')){
    if(!await budget(storage,request,'register',6,now))return reply({error:'rate_limited'},429);
    const tvToken=secret(),id=await sha(tvToken);
@@ -159,24 +190,25 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
    await storage.put(key('tv',id),{createdAt:now,expiresAt:now+DEVICE_MS,phones:[],currentCode:pairCode,events:[],recent:[]});
    return reply({tvToken,code:pairCode,codeExpiresAt:now+PAIR_MS});
   }
-  if(path.endsWith('/tv/code')||path.endsWith('/tv/cinema-code')){
+  if(path.endsWith('/tv/code')||path.endsWith('/tv/cinema-code')||path.endsWith('/tv/overlay-code')){
    const tv=await activeTV(storage,request,now);if(!tv)return reply({error:'not_paired'},401);
    if(!await budget(storage,request,'code',12,now))return reply({error:'rate_limited'},429);
-   const cinema=path.endsWith('/tv/cinema-code'),field=cinema?'cinemaCode':'currentCode';
+   const scope=path.endsWith('/tv/cinema-code')?'cinema':path.endsWith('/tv/overlay-code')?'overlay':'civil';
+   const field=SCOPES[scope].codeField;
    const pairCode=await storage.transaction(async tx=>{
     const current=await tx.get(key('tv',tv.id));
-    const pin=await issueCode(tx,tv.id,current[field],now,cinema?'cinema':'civil');
+    const pin=await issueCode(tx,tv.id,current[field],now,scope);
     await tx.put(key('tv',tv.id),{...current,[field]:pin});
     return pin;
    });
    return reply({code:pairCode,codeExpiresAt:now+PAIR_MS});
   }
-  if(path.endsWith('/phone/pair')||path.endsWith('/phone/cinema-pair')){
+  if(path.endsWith('/phone/pair')||path.endsWith('/phone/cinema-pair')||path.endsWith('/phone/overlay-pair')){
    if(!await budget(storage,request,'pair',12,now))return reply({error:'rate_limited'},429);
    const data=await readBody(request),pin=String(data.code||'');
    if(!/^[0-9]{8}$/.test(pin))return reply({error:'invalid_code'},400);
-   const cinema=path.endsWith('/phone/cinema-pair'),scope=cinema?'cinema':'civil';
-   const field=cinema?'cinemaCode':'currentCode',members=cinema?'cinemaPhones':'phones';
+   const scope=path.endsWith('/phone/cinema-pair')?'cinema':path.endsWith('/phone/overlay-pair')?'overlay':'civil';
+   const field=SCOPES[scope].codeField,members=SCOPES[scope].members;
    const phoneToken=secret(),phoneId=await sha(phoneToken);
    const count=await storage.transaction(async tx=>{
     const pending=await tx.get(key('pair',pin));

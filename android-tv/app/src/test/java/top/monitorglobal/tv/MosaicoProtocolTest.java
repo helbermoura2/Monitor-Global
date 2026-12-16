@@ -148,4 +148,28 @@ public class MosaicoProtocolTest {
   assertFalse(MosaicoProtocol.capabilityAllows(
    MosaicoProtocol.CAP_OFFICIAL_TARJA,MosaicoProtocol.Mode.OVERLAY));
  }
+ @Test public void criticalFallbackOnlyForTsunamiExtremeAndBreaking(){
+  // Fase 2: tarjas desligadas pelo celular, sem confirmacao do Mosaico,
+  // so estes ainda caem para o overlay.
+  assertTrue(MosaicoProtocol.isCritical("tsunami","warning"));
+  assertTrue(MosaicoProtocol.isCritical("tsunami","threat"));
+  assertFalse(MosaicoProtocol.isCritical("tsunami","watch"));
+  assertFalse(MosaicoProtocol.isCritical("tsunami","advisory"));
+  assertTrue(MosaicoProtocol.isCritical("breaking_news","M6.8"));
+  assertTrue(MosaicoProtocol.isCritical("civil_defense","Extreme"));
+  assertTrue(MosaicoProtocol.isCritical("civil_phone","extreme"));
+  assertTrue(MosaicoProtocol.isCritical("civil_replay","Extreme"));
+  assertFalse(MosaicoProtocol.isCritical("civil_defense","Severe"));
+  assertFalse(MosaicoProtocol.isCritical("earthquake","M5.9"));
+  assertFalse(MosaicoProtocol.isCritical("brazil_earthquake","M4.2"));
+  assertFalse(MosaicoProtocol.isCritical("regional_earthquake","M5.5"));
+  assertFalse(MosaicoProtocol.isCritical("rain","forte"));
+  assertFalse(MosaicoProtocol.isCritical("storm_hail","hail"));
+  assertFalse(MosaicoProtocol.isCritical(null,null));
+  // M6+ com companion tsunami watch continua critico (categoria dobrada).
+  assertTrue(MosaicoProtocol.alertCritical("earthquake","earthquake",6.8,"tsunami","watch"));
+  assertTrue(MosaicoProtocol.alertCritical("earthquake","earthquake",6.0,null,null));
+  assertFalse(MosaicoProtocol.alertCritical("earthquake","earthquake",5.9,"tsunami","watch"));
+  assertTrue(MosaicoProtocol.alertCritical("tsunami","warning",Double.NaN,null,null));
+ }
 }

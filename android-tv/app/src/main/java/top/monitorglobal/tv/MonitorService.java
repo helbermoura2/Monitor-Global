@@ -515,6 +515,41 @@ public final class MonitorService extends Service {
    });
   }catch(Exception unavailable){/* Civil Defense polling remains independent. */}
  }
+
+ // Fase 2: toggle das tarjas vindo do celular (escopo overlay do relay).
+ // Mesmo ritmo/confirmacao do Cinema; estado aplicado vive em OverlayMode.
+ private void pollOverlay(){
+  if(destroyed||!screenReady())return;
+  SharedPreferences prefs=Prefs.get(this);
+  boolean allowed=prefs.getBoolean(OverlayMode.REMOTE,false);
+  if(!allowed&&!prefs.getBoolean(OverlayMode.SYNC,false))return;
+  String credential=TvCivilPhoneRelay.token(this);
+  if(!TvCivilPhoneRelay.paired(this))return;
+  try{
+   org.json.JSONObject command=TvCivilPhoneRelay.syncOverlay(credential,allowed,
+    OverlayMode.enabled(this),prefs.getString(OverlayMode.APPLIED,""),
+    prefs.getLong(OverlayMode.APPLIED_VERSION,0));
+   main.post(()->{
+    if(destroyed||!credential.equals(TvCivilPhoneRelay.token(this))||
+      allowed!=prefs.getBoolean(OverlayMode.REMOTE,false))return;
+    if(!allowed){prefs.edit().remove(OverlayMode.SYNC).apply();return;}
+    if(command==null||!prefs.getBoolean("enabled",false)||!screenReady())return;
+    String id=command.optString("id");long expires=command.optLong("expiresAt");
+    long version=command.optLong("version",-1);
+    long now=System.currentTimeMillis();
+    if(!id.matches("[a-f0-9-]{36}")||id.equals(prefs.getString(OverlayMode.APPLIED,""))||
+      version<=prefs.getLong(OverlayMode.APPLIED_VERSION,0)||
+      expires<=now||expires>now+90_000||!(command.opt("enabled") instanceof Boolean))return;
+    boolean requested=command.optBoolean("enabled");
+    prefs.edit().putBoolean(OverlayMode.PREF,requested)
+     .putString(OverlayMode.APPLIED,id).putLong(OverlayMode.APPLIED_VERSION,version).apply();
+    Prefs.status(this,requested
+     ?"Tarjas da TV ligadas pelo celular."
+     :"Tarjas da TV desligadas pelo celular: só dentro do Mosaico, exceto alerta crítico.");
+    civilPhoneExecutor.execute(this::pollOverlay);
+   });
+  }catch(Exception unavailable){/* Civil Defense polling remains independent. */}
+ }
  private void pollPhoneCivil(){
    if(destroyed||!Prefs.get(this).getBoolean("enabled",false)||!screenReady())return;
    try{
@@ -549,7 +584,7 @@ public final class MonitorService extends Service {
     Prefs.get(this).edit().putLong("civilPhoneLastPollAt",System.currentTimeMillis())
      .putString("civilPhoneLastPollStatus","Falha na consulta: "+unavailable.getClass().getSimpleName()).apply();
    }
-   if(!destroyed)pollCinema();
+   if(!destroyed){pollCinema();pollOverlay();}
  }
   private void showPhoneCivilEvents(java.util.List<TvCivilPhoneRelay.Event> events){
    long now=System.currentTimeMillis();
