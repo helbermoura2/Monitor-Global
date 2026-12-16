@@ -247,6 +247,7 @@ final class MosaicoSinkClient {
   data.putStringArrayList("municipalities",
    new ArrayList<>(details.municipalities));
   data.putString("safetyInstructions",details.safetyInstructions);
+  data.putString("civilSender",details.civilSender);
   // Chuva forte.
   data.putString("rainState",details.rainState);
   data.putString("rainLevel",details.rainLevel);

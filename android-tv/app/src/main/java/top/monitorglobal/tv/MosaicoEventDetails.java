@@ -75,6 +75,8 @@ final class MosaicoEventDetails {
  // CAP (a area corta com +N); safetyInstructions: instruction do
  // CAP. Conteudo da lateral do L, nao repete a tarja.
  String issuer="",message="",area="",safetyInstructions="";
+ // Cell broadcast: aparelho que capturou (sender do relay); vazio no CAP.
+ String civilSender="";
  java.util.List<String> municipalities=new java.util.ArrayList<>();
  long civilExpiresEpochMs;
  // Chuva forte.
@@ -153,6 +155,7 @@ final class MosaicoEventDetails {
   out.issuer=str(issuer);out.message=str(message);out.area=str(area);
   out.municipalities=municipalities(municipalities);
   out.safetyInstructions=text(safetyInstructions,600);
+  out.civilSender=text(civilSender,80);
   out.civilExpiresEpochMs=epoch(civilExpiresEpochMs);
   out.rainState=str(rainState);out.rainLevel=str(rainLevel);out.stopText=str(stopText);
   out.rainRateMmH=range(rainRateMmH,0,1000);
@@ -514,6 +517,11 @@ final class MosaicoEventDetails {
   */
  static MosaicoEventDetails civil(DefesaCivilSp.Notice notice,boolean demo,
                                   boolean replay,boolean fromPhone,long now){
+  return civil(notice,demo,replay,fromPhone,now,"");
+ }
+ static MosaicoEventDetails civil(DefesaCivilSp.Notice notice,boolean demo,
+                                  boolean replay,boolean fromPhone,long now,
+                                  String sender){
   MosaicoEventDetails out=new MosaicoEventDetails();
   out.demo=demo;out.replay=replay;out.fromPhone=fromPhone;
   if(notice==null)return out;
@@ -521,6 +529,7 @@ final class MosaicoEventDetails {
   out.municipalities=new java.util.ArrayList<>(notice.municipalities);
   out.safetyInstructions=notice.safetyInstructions;
   out.issuedAtEpochMs=notice.sent;out.civilExpiresEpochMs=notice.expires;
+  out.civilSender=fromPhone&&sender!=null?sender:"";
   String context=CivilSourceContext.describe(notice,now,fromPhone,replay,demo);
   out.ticker=fromPhone?context+" · "+notice.message
    :context+" · "+(notice.area==null||notice.area.isEmpty()

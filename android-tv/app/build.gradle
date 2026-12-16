@@ -27,6 +27,7 @@ android {
   // Cotacao/chuva/temperatura no L: tarja so COTAÇÕES + painel lateral com serie real, sem efeito de tela toda, sem ducking.
   // Chuva automatica no L: prepare do radar antes do SHOW_EVENT (frameExpected reserva o inset) + restart de prepare morto/falho; chuva ambiente atras do conteudo da tarja (flag do core, so rota chuva); tarja de temperatura inteira no host (briefing/outlook/tendencia + rainAt no evento).
   // Cotacao: opt-in do core segura a abertura centralizada COTAÇÕES ate o fim do slot (so marketHeadline, Mosaico liga via pin); narracao Camila fala valores dolar e Brent; Defesa Civil fala cidade + UF.
+  // Defesa Civil/cell Severo+Extremo criticos: L sem exigir overlay, fallback overlay sem confirmacao, replay com expires futuro no fio (data real nos details), shown so confirmado, retencao cell 2h e preempcao de rotina; sender do celular no protocolo (civilSender).
   versionCode 10226
   versionName '1.0.226'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.

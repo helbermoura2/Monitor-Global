@@ -211,7 +211,7 @@ public class MosaicoProtocolTest {
   assertFalse(MosaicoProtocol.capabilityAllows(
    MosaicoProtocol.CAP_OFFICIAL_TARJA,MosaicoProtocol.Mode.OVERLAY));
  }
- @Test public void criticalFallbackOnlyForTsunamiExtremeAndBreaking(){
+ @Test public void criticalFallbackForTsunamiSevereExtremeCivilAndBreaking(){
   // Fase 2: tarjas desligadas pelo celular, sem confirmacao do Mosaico,
   // so estes ainda caem para o overlay.
   assertTrue(MosaicoProtocol.isCritical("tsunami","warning"));
@@ -222,7 +222,10 @@ public class MosaicoProtocolTest {
   assertTrue(MosaicoProtocol.isCritical("civil_defense","Extreme"));
   assertTrue(MosaicoProtocol.isCritical("civil_phone","extreme"));
   assertTrue(MosaicoProtocol.isCritical("civil_replay","Extreme"));
-  assertFalse(MosaicoProtocol.isCritical("civil_defense","Severe"));
+  assertTrue(MosaicoProtocol.isCritical("civil_defense","Severe"));
+  assertTrue(MosaicoProtocol.isCritical("civil_phone","severe"));
+  assertTrue(MosaicoProtocol.isCritical("civil_phone_replay","Severe"));
+  assertFalse(MosaicoProtocol.isCritical("civil_defense","Moderate"));
   assertFalse(MosaicoProtocol.isCritical("earthquake","M5.9"));
   assertFalse(MosaicoProtocol.isCritical("brazil_earthquake","M4.2"));
   assertFalse(MosaicoProtocol.isCritical("regional_earthquake","M5.5"));

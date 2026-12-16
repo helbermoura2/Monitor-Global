@@ -96,15 +96,20 @@ final class MosaicoProtocol {
  /**
   * Critico de verdade (Fase 2): mesmo sem confirmacao do Mosaico e com as
   * tarjas da TV desligadas pelo celular, ainda cai para o overlay.
-  * Tsunami warning/threat, Defesa Civil EXTREMO e Breaking News M6+
-  * (categoria breaking_news so nasce de sismo M6+ ou tsunami L).
+  * Tsunami warning/threat, Defesa Civil SEVERO e EXTREMO (CAP e
+  * cell broadcast do celular: requisito duro, nunca suprimido nem
+  * perdido -- sem confirmacao do L cai para o overlay) e Breaking
+  * News M6+ (categoria breaking_news so nasce de sismo M6+ ou
+  * tsunami L). Demo/simulacao nao e critica: quem monta o evento
+  * civil passa critical=false para teste ficticio.
   */
  static boolean isCritical(String category,String severity){
   if("tsunami".equals(category))
    return "warning".equals(severity)||"threat".equals(severity);
   if("breaking_news".equals(category))return true;
   return category!=null&&category.startsWith("civil")
-   &&"Extreme".equalsIgnoreCase(severity==null?"":severity);
+   &&("Extreme".equalsIgnoreCase(severity==null?"":severity)
+    ||"Severe".equalsIgnoreCase(severity==null?"":severity));
  }
  /** Critico a partir do alerta real: tsunami warning/threat (proprio ou
   * companion) ou sismo M6+ (mesmo com companion tsunami watch). */
