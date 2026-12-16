@@ -522,14 +522,14 @@ final class TvNarration {
   if(chance.find()){int pct=Integer.parseInt(chance.group(1));if(pct>=10&&pct<=100){out.add("frag_chance_chuva");numberFragments(out,pct);out.add("frag_por_cento");}}
   return out;
  }
- /** Market: dollar and Brent values only (no percent), for Camila. */
+ /** Market: Brent and dollar values only (no percent), for Camila. */
  static java.util.List<String> marketSummary(BrentQuote brent,DollarQuote dollar,boolean demo,String phrase){
   java.util.List<String> out=base(phrase,demo);if(out==null)return new java.util.ArrayList<>();
-  // Both values are spoken (dollar first, as asked), never only the
+  // Both values are spoken, never only the
   // "Cotações." fixed phrase. A missing/unrepresentable quote is
   // skipped whole -- name without its value is not spoken either.
-  if(dollar!=null)quoteFragments(out,"frag_dolar",dollar.price);
   if(brent!=null)quoteFragments(out,"frag_brent",brent.price);
+  if(dollar!=null)quoteFragments(out,"frag_dolar",dollar.price);
   return out;
  }
  private static void quoteFragments(java.util.List<String> out,String name,double price){

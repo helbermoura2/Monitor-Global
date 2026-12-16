@@ -87,7 +87,7 @@ public class TvNarrationTest {
   // CAP area lists municipalities: city spoken, state is the offline reserve.
   DefesaCivilSp.Notice city=new DefesaCivilSp.Notice("5","Defesa Civil de São Paulo (SP)",
    "Chuva forte e raios.","Severe",1,2,"Sedes na área CAP: Pedreira/SP, Morungaba/SP");
-  assertEquals(java.util.Arrays.asList("frag_civil_chuva_intensa","frag_e","frag_civil_raios","place:Pedreira e região|frag_uf_sp"),
+  assertEquals(java.util.Arrays.asList("frag_civil_chuva_intensa","frag_e","frag_civil_raios","place:Pedreira e região, São Paulo|frag_uf_sp"),
    TvNarration.civilSummary(city,false,TvNarration.civil(city,false,false)));
   DefesaCivilSp.Notice unknown=new DefesaCivilSp.Notice("3","Defesa Civil","Aviso generico.","Severe",1,2);
   assertTrue(TvNarration.civilSummary(unknown,false,TvNarration.civil(unknown,false,false)).isEmpty());

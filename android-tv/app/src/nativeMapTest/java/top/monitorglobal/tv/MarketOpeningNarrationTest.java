@@ -82,8 +82,8 @@ public class MarketOpeningNarrationTest {
   DollarQuote dollar=new DollarQuote(5.42,null,null,0,"test");
   String text=TvNarration.summaryText(
    TvNarration.marketSummary(brent,dollar,false,"Cotações."));
-  assertEquals("Dólar cinco vírgula quarenta e dois, "
-   +"Brent oitenta e dois vírgula trinta e cinco.",text);
+  assertEquals("Brent oitenta e dois vírgula trinta e cinco, "
+   +"Dólar cinco vírgula quarenta e dois.",text);
   // Valor ausente nao e inventado; o outro continua falado.
   assertEquals("Brent oitenta e dois vírgula trinta e cinco.",
    TvNarration.summaryText(
