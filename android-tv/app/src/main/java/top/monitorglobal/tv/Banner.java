@@ -335,7 +335,7 @@ final class Banner {
     MosaicoEventDetails.civil(notice,simulated,false,true,
      System.currentTimeMillis(),sender)),
    MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,null,!simulated,overlay,
-   TvSoundPattern.civil(notice.severity,simulated,false),onDisplayed);
+   null,TvSoundPattern.civil(notice.severity,simulated,false),onDisplayed);
  }
  boolean showCivilPhone(DefesaCivilSp.Notice notice,long duration,Runnable finished,boolean simulated){
   return showCivilPhone(notice,duration,finished,simulated,"Celular sem identificação");
