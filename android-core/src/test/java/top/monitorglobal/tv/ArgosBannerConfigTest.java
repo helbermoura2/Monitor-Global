@@ -13,6 +13,8 @@ public class ArgosBannerConfigTest {
   assertFalse(config.mapBelow());
   assertEquals(0,config.mapSpace());
   assertNull(config.mapHostFactory());
+  assertEquals(925f,config.mapRightEdge(),0f);
+  assertEquals(ArgosBannerConfig.DEFAULT_MAP_RIGHT_EDGE,config.mapRightEdge(),0f);
   assertTrue(config.globalM6IntroEnabled());
   assertFalse(config.cinemaModeEnabled());
   assertFalse(config.brazilAlert());
@@ -33,6 +35,19 @@ public class ArgosBannerConfigTest {
   assertFalse(config.globalM6IntroEnabled());
   assertTrue(config.cinemaModeEnabled());
   assertTrue(config.brazilAlert());
+ }
+ @Test public void defaultMapHostFactorySuppliesOfficialMap(){
+  // Fase 3: a fabrica padrao existe sem instanciar o mapa (so cria no host).
+  assertNotNull(ArgosBannerConfig.defaultMapHostFactory());
+ }
+ @Test public void mapRightEdgeCarriesColumnAnchorAndSanitizesAbsence(){
+  assertEquals(211f,new ArgosBannerConfig.Builder().mapRightEdge(211f).build().mapRightEdge(),0f);
+  // Ausencia/invalido volta para a ancora do overlay, nunca zero.
+  assertEquals(925f,new ArgosBannerConfig.Builder().mapRightEdge(0f).build().mapRightEdge(),0f);
+  assertEquals(925f,new ArgosBannerConfig.Builder().mapRightEdge(-40f).build().mapRightEdge(),0f);
+  assertEquals(925f,new ArgosBannerConfig.Builder().mapRightEdge(Float.NaN).build().mapRightEdge(),0f);
+  assertEquals(925f-160f,BannerMapPlacement.leftEdge(925f,160f),0f);
+  assertEquals(211f-160f,BannerMapPlacement.leftEdge(211f,160f),0f);
  }
  @Test public void negativeMapSpaceClampsToStripOnly(){
   assertEquals(0,new ArgosBannerConfig.Builder().mapSpace(-40).build().mapSpace());

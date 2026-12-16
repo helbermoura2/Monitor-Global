@@ -49,7 +49,7 @@ public class MapResourcesTest {
   stall.set(true);MapInset inset=new MapInset(context,()->{});try{inset.prepare(quake(1800000000000L));await(()->open.get()>0);inset.close();await(()->((ExecutorService)unchecked(inset,"worker")).isTerminated());assertEquals(0,open.get());assertTrue(ready(inset).isEmpty());}finally{stall.set(false);inset.close();}
  }
  @Test public void pairedBannerDrawsTheMapOfItsCurrentEightSecondPage() throws Exception {
-  Alert quake=quake(1800000000000L);NewsBannerView view=new NewsBannerView(context,quake,true,false,TvBannerHost.config(context,quake));int space=(Integer)value(view,"mapSpace");assertTrue(space>0);view.layout(0,0,960,126+space);view.onAttachedToWindow();MapInset inset=((TvBannerHost.MapInsetHost)value(view,"mapInset")).inset();Map<Alert,Object> ready=ready(inset);
+  Alert quake=quake(1800000000000L);NewsBannerView view=new NewsBannerView(context,quake,true,false,TvBannerHost.config(context,quake));int space=(Integer)value(view,"mapSpace");assertTrue(space>0);view.layout(0,0,960,126+space);view.onAttachedToWindow();MapInset inset=(MapInset)value(view,"mapInset");Map<Alert,Object> ready=ready(inset);
   try{await(()->ready.size()==2&&ready.values().stream().allMatch(d->unchecked(d,"image")!=null));long start=android.os.SystemClock.uptimeMillis();view.startPresentation(start,true);
    Object[] pages=(Object[])value(view,"pages");
    assertSame("Tsunami must be the first paired page",quake.companion,value(pages[0],"alert"));

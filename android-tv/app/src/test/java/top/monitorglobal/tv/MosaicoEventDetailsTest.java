@@ -26,6 +26,19 @@ public class MosaicoEventDetailsTest {
   assertEquals(-1,details.rainArrivalMinutes);
   assertEquals(-1,details.rainEndMinutes);
   assertEquals(-1,details.rainDurationMinutes);
+  // Fase 3: mapa/identidade ausentes, sem zero inventado.
+  assertEquals("",details.mapJson);
+  assertEquals("",details.provider);
+  assertEquals("",details.catalog);
+  assertEquals("",details.officialEventId);
+  assertTrue(details.aliases.isEmpty());
+  assertTrue(Double.isNaN(details.companionOriginLatitude));
+  assertTrue(Double.isNaN(details.companionOriginLongitude));
+  assertTrue(Double.isNaN(details.companionMagnitude));
+  assertTrue(Double.isNaN(details.companionDepthKm));
+  assertEquals("",details.companionMapJson);
+  assertEquals("",details.companionProvider);
+  assertTrue(details.companionAliases.isEmpty());
  }
  @Test public void sanitizedDropsOutOfRangeAndKeepsValid(){
   MosaicoEventDetails raw=new MosaicoEventDetails();
@@ -90,6 +103,72 @@ public class MosaicoEventDetailsTest {
   assertEquals("Tsunami · Honshu",details.companionTitle);
   assertEquals("Aviso de tsunami",details.companionDetail);
   assertEquals("PTWC",details.companionSource);
+ }
+ @Test public void seismicPacksOfficialMapFieldsAndIdentity(){
+  Alert alert=new Alert("USGS:us123456","earthquake","1","M6,8 · Honshu, Japão",
+   "Profundidade: 28 km · USGS","earthquake",1700000001000L,1700000000000L,true);
+  alert.magnitude=6.8;alert.depth=28;alert.source="USGS";
+  alert.originLatitude=38.3;alert.originLongitude=141.7;
+  alert.provider="USGS";alert.catalog="USGS";alert.officialEventId="us123456";
+  alert.aliases.add("USGS:us123456");
+  Alert companion=new Alert("id-2","tsunami","1","Tsunami · Honshu",
+   "Aviso de tsunami","warning",1700000002000L,1700000000000L,true);
+  companion.source="PTWC";companion.originLatitude=38.1;companion.originLongitude=141.9;
+  companion.magnitude=6.8;companion.depth=30;
+  companion.mapJson="{\"frame\":{\"minLon\":138,\"maxLon\":145,\"minLat\":35,\"maxLat\":41},\"lines\":[]}";
+  companion.provider="PTWC";companion.catalog="PTWC";
+  companion.officialEventId="ptwc-1";companion.aliases.add("PTWC:ptwc-1");
+  alert.companion=companion;
+  MosaicoEventDetails details=MosaicoEventDetails.seismic(alert,false,false).sanitized();
+  assertEquals("",details.mapJson);
+  assertEquals("USGS",details.provider);
+  assertEquals("USGS",details.catalog);
+  assertEquals("us123456",details.officialEventId);
+  assertEquals(java.util.Collections.singletonList("USGS:us123456"),details.aliases);
+  assertEquals(38.1,details.companionOriginLatitude,0.001);
+  assertEquals(141.9,details.companionOriginLongitude,0.001);
+  assertEquals(6.8,details.companionMagnitude,0.001);
+  assertEquals(30,details.companionDepthKm,0.001);
+  assertEquals(companion.mapJson,details.companionMapJson);
+  assertEquals("PTWC",details.companionProvider);
+  assertEquals("ptwc-1",details.companionOfficialEventId);
+  assertEquals(java.util.Collections.singletonList("PTWC:ptwc-1"),details.companionAliases);
+  // Tsunami na raiz: mapJson da raiz vai tambem.
+  companion.companion=alert;
+  MosaicoEventDetails root=MosaicoEventDetails.seismic(companion,false,false).sanitized();
+  assertEquals(companion.mapJson,root.mapJson);
+  assertEquals(38.3,root.companionOriginLatitude,0.001);
+  assertEquals("USGS",root.companionProvider);
+ }
+ @Test public void sanitizedDropsBadMapAndIdentityFields(){
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  raw.mapJson="nao-json";
+  raw.companionMapJson="{\"oversized\":\""+"x".repeat(16001)+"\"}";
+  raw.provider="USGS com espaco";raw.catalog=" USGS_BR ";
+  raw.officialEventId="us123456\nlixo";
+  raw.aliases.add("USGS:us123456");raw.aliases.add("alias com espaco");
+  raw.aliases.add(null);raw.aliases.add("");
+  for(int i=0;i<20;i++)raw.companionAliases.add("P:id"+i);
+  raw.companionOriginLatitude=-91;raw.companionOriginLongitude=141.7;
+  raw.companionMagnitude=13;raw.companionDepthKm=28;
+  MosaicoEventDetails details=raw.sanitized();
+  assertEquals("",details.mapJson);
+  assertEquals("",details.companionMapJson);
+  assertEquals("",details.provider);
+  assertEquals("USGS_BR",details.catalog);
+  assertEquals("",details.officialEventId);
+  assertEquals(java.util.Collections.singletonList("USGS:us123456"),details.aliases);
+  // Teto de 12 aliases, como no AlertCodec.
+  assertEquals(12,details.companionAliases.size());
+  // Coordenada do companion e par: latitude invalida derruba as duas.
+  assertTrue(Double.isNaN(details.companionOriginLatitude));
+  assertTrue(Double.isNaN(details.companionOriginLongitude));
+  assertTrue(Double.isNaN(details.companionMagnitude));
+  assertEquals(28,details.companionDepthKm,0.001);
+  // mapJson valido dentro do teto passa inteiro.
+  MosaicoEventDetails ok=new MosaicoEventDetails();
+  ok.mapJson=" {\"lines\":[]} ";
+  assertEquals("{\"lines\":[]}",ok.sanitized().mapJson);
  }
  @Test public void civilPacksNoticeWholeMessageAndPhoneFlag(){
   long now=1700003600000L;
