@@ -42,13 +42,22 @@ final class RainOverlay {
  }
  boolean show(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,boolean stormPreview,
               Runnable onCompleted,BooleanSupplier satelliteReady){
-  return showCard(rain,weather,effect,demo,stormPreview,onCompleted,satelliteReady,true);
+  return showCard(rain,weather,effect,demo,stormPreview,onCompleted,satelliteReady,true,null,null);
  }
  boolean showRain(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,boolean stormPreview,Runnable onCompleted){
-  return showCard(rain,weather,effect,demo,stormPreview,onCompleted,null,false);
+  return showRain(rain,effect,demo,weather,stormPreview,onCompleted,null,null);
+ }
+ /** Chuva com o supplier vivo do frame: overlay e Mosaico leem o mesmo. */
+ boolean showRain(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,boolean stormPreview,Runnable onCompleted,
+                  java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                  BooleanSupplier frameLoading){
+  return showCard(rain,weather,effect,demo,stormPreview,onCompleted,null,false,
+   frameSupplier,frameLoading);
  }
  private boolean showCard(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean effect,boolean demo,
-                          boolean stormPreview,Runnable onCompleted,BooleanSupplier satelliteReady,boolean hourlyCard){
+                          boolean stormPreview,Runnable onCompleted,BooleanSupplier satelliteReady,boolean hourlyCard,
+                          java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                          BooleanSupplier frameLoading){
   hide();
   long expiry=!hourlyCard?(rain==null?0:rain.expiresAt):weather==null?(rain==null?0:rain.expiresAt):rain==null?weather.expiresAt:Math.min(weather.expiresAt,rain.expiresAt);
   long max=hourlyCard&&weather!=null?WEATHER_DURATION:DURATION;
@@ -80,7 +89,7 @@ final class RainOverlay {
    Runnable done=completed;completed=null;
    if(done!=null)done.run();
   };
-  boolean shown=hourlyCard?banner.showWeather(rain,weather,demo,duration,finished):banner.showRain(rain,weather,demo,duration,finished);
+  boolean shown=hourlyCard?banner.showWeather(rain,weather,demo,duration,finished):banner.showRain(rain,weather,demo,duration,finished,frameSupplier,frameLoading);
   if(!shown){completed=null;stopEffect();return false;}
   current=banner.activeView();TvSounds.play(context,hourlyCard?TvSoundPattern.WEATHER:TvSoundPattern.RAIN);return true;
  }

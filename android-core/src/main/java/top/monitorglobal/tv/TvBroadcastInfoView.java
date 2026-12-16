@@ -98,7 +98,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   brentSession=brent==null?closedBrentOrUnknown():brent.session;dollarSession=dollar==null?MarketState.unknown():dollar.session;
   this.satellite=satellite;this.satelliteStatus=status==null?"":status;this.demo=demo;
   this.mapBelow=this.config.mapBelow();
-  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||(kind==CIVIL_ALERT&&satellite==null)||((kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)&&satellite==null)||(kind==WEATHER||kind==RAIN)&&!this.config.weatherMapEnabled()?0:this.config.mapSpace();
+  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||(kind==CIVIL_ALERT&&satellite==null)||((kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)&&satellite==null)||(kind==WEATHER||kind==RAIN)&&satellite==null&&!this.config.weatherMapEnabled()?0:this.config.mapSpace();
   brand=OledNewsChrome.titleFont(null);
   data=OledNewsChrome.regularFont();
   accent=this.config.accentColor();
@@ -188,7 +188,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  static TvBroadcastInfoView weather(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){
   return new TvBroadcastInfoView(c,WEATHER,rain,weather,null,null,null,null,demo,config);
  }
- static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){return new TvBroadcastInfoView(c,RAIN,rain,weather,null,null,null,null,demo,config);}
+ static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config){return rain(c,rain,weather,demo,config,null);}
+ static TvBroadcastInfoView rain(Context c,RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,ArgosBannerConfig config,ArgosMapFrame frame){return new TvBroadcastInfoView(c,RAIN,rain,weather,null,null,frame,null,demo,config);}
  static TvBroadcastInfoView market(Context c,BrentQuote brent,DollarQuote dollar,boolean demo,ArgosBannerConfig config){
   TvBroadcastInfoView v=new TvBroadcastInfoView(c,BRENT,null,null,brent,dollar,null,null,demo,config);v.refreshMarket();return v;
  }
@@ -699,9 +700,21 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  }
  static int weatherInsetDp(Context c){return BannerMapPlacement.insetDp(c);}
  static float portraitWidth(float physicalHeight,float xScale){return BannerMapPlacement.portraitWidth(physicalHeight,xScale);}
+ /**
+  * Frame do inset: WEATHER/RAIN leem o supplier vivo do overlay; sem
+  * supplier (host Mosaico) ou supplier ainda sem frame real, vale o
+  * frame fixo entregue na criacao/setMapFrame (placeholder ou imagem
+  * tardia da chuva). Supplier vazio nunca apaga o frame bom.
+  */
+ static ArgosMapFrame frameFor(int kind,ArgosMapFrame supplied,
+                               ArgosMapFrame fixed){
+  if(kind==WEATHER||kind==RAIN)return supplied!=null?supplied:fixed;
+  return fixed;
+ }
  private ArgosMapFrame currentFrame(){
-  ArgosMapFrame frame=kind==WEATHER||kind==RAIN
-      ?(weatherSatellite==null?null:weatherSatellite.get()):satellite;
+  ArgosMapFrame frame=frameFor(kind,
+      (kind==WEATHER||kind==RAIN)&&weatherSatellite!=null
+          ?weatherSatellite.get():null,satellite);
   long now=android.os.SystemClock.uptimeMillis();
   if(mapFrameRoot!=frame){if(mapFrameRoot==null||frame==null)mapFrameStart=now;mapFrameRoot=frame;}
   return ArgosMapFrame.displayFrame(frame,Math.max(0,now-mapFrameStart),System.currentTimeMillis());

@@ -27,7 +27,8 @@ import java.util.List;
  * strip and the rich seismic map drawing, which stay in the Argos TV app.
  *
  * Fase 3 rodada 2 (radar civil na lateral do L + inset storm, sem
- * ducking): civil/storm aceitam um MapFrameData placeholder (image
+ * ducking) + pendencia chuva: civil/rain/storm aceitam um
+ * MapFrameData placeholder (image
  * null) que reserva o mapSpace e desenha o inset oficial 200x250 com
  * os rotulos honestos da fonte e o timing(at); quando a imagem chega,
  * Handle.setMapFrame troca so a imagem, sem re-entrada. Nada e
@@ -184,7 +185,7 @@ public final class ArgosTarja {
  }
 
  /**
-  * Pure map/radar frame data for the civil/storm inset (Fase 3 r2).
+  * Pure map/radar frame data for the civil/rain/storm inset (Fase 3 r2).
   * image may be null: that is the placeholder that reserves mapSpace
   * while the real image is in flight; the inset still draws its honest
   * source labels and timing(atEpochMs). source is the wire whitelist
@@ -266,12 +267,26 @@ public final class ArgosTarja {
   *  the Argos app — absent analysis stays absent, never invented). */
  public static Handle rain(Context context,RainData data,long durationMs,
                            ArgosBannerConfig config){
+  return rain(context,data,durationMs,config,null);
+ }
+
+ /**
+  * Rain strip with the real radar/satellite frame (or its placeholder,
+  * image null) reserving the same inset the Argos overlay draws from
+  * the live supplier. Null frame keeps the previous behaviour: the
+  * inset space follows config.weatherMapEnabled()/mapSpace() and the
+  * strip draws its honest reserve text until setMapFrame delivers a
+  * real frame (rain frame arrives late, after the SHOW_EVENT).
+  */
+ public static Handle rain(Context context,RainData data,long durationMs,
+                           ArgosBannerConfig config,MapFrameData frame){
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
   RainForecast.Summary summary=new RainForecast.Summary(data.state,data.level,data.title,
    data.rateMmH,data.amountMm,data.stopText,data.atEpochMs,data.expiresEpochMs,data.rain,
    data.arrivalMinutes,data.endMinutes,data.durationMinutes,data.forecastRateMmH,
    data.durationText);
-  TvBroadcastInfoView row=TvBroadcastInfoView.rain(context,summary,null,false,cfg);
+  TvBroadcastInfoView row=TvBroadcastInfoView.rain(
+   context,summary,null,false,cfg,toMapFrame(frame));
   return wrapInfo(context,row,durationMs,cfg);
  }
 
