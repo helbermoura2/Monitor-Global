@@ -74,6 +74,14 @@ public class CivilFrameDeliveryTest {
     "Sedes na área CAP: Itu/SP +3",now-300000L,now+1800000L),
    false,false,false,30000L,config,placeholder);
   View view=handle.view();
+  // O host e um FrameLayout e a tarja entra MATCH_PARENT: sem
+  // measure o FrameLayout posiciona a filha com o tamanho medido
+  // (0x0), a tarja desenha em escala zero e o inset nunca aparece
+  // -- placeholder "preto" passava trivialmente e o frame entregue
+  // tambem dava zero pixel. Measure EXACTLY antes do layout, como
+  // na janela real (e no RainStripTest).
+  view.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),
+   View.MeasureSpec.makeMeasureSpec(380,View.MeasureSpec.EXACTLY));
   view.layout(0,0,960,380);
   handle.startPresentation(android.os.SystemClock.uptimeMillis()-10000L,false);
   handle.setReveal(1f);
