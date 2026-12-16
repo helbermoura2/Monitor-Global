@@ -60,7 +60,7 @@ public class BrazilNationalBannerViewTest {
   assertFalse(BrazilNationalBannerView.isBrazilAlert(context,tsunami));
  }
  @Test public void mapModelsShareTheSameRedAndBlackStrip(){
-  Alert br=brazil();BrazilNationalBannerView approved=new BrazilNationalBannerView(context,br,false,false);
+  Alert br=brazil();BrazilNationalBannerView approved=new BrazilNationalBannerView(context,br,false,false,TvBannerHost.config(context,br));
   assertFalse(approved.isBackup());
   assertEquals("Brazil detail map uses the shared seismic viewport",Banner.insetDp(context),approved.mapSpace);
   assertTrue(approved.mapSpace>0);
@@ -75,7 +75,7 @@ public class BrazilNationalBannerViewTest {
   }finally{image.recycle();}
   Prefs.get(context).edit().putInt(BrazilNationalBannerView.PREF_MODEL,
      BrazilNationalBannerView.MODEL_BACKUP).commit();
-  BrazilNationalBannerView backup=new BrazilNationalBannerView(context,br,false,false);
+  BrazilNationalBannerView backup=new BrazilNationalBannerView(context,br,false,false,TvBannerHost.config(context,br));
   assertTrue(backup.isBackup());
   Bitmap sample=image(backup);
   try{
@@ -96,9 +96,9 @@ public class BrazilNationalBannerViewTest {
  }
  @Test public void replayAndSimulationNeverImplyNewRealAlert(){
   Alert br=brazil();
-  BrazilNationalBannerView historical=new BrazilNationalBannerView(context,br,false,true);
+  BrazilNationalBannerView historical=new BrazilNationalBannerView(context,br,false,true,TvBannerHost.config(context,br));
   assertTrue(historical.getContentDescription().toString().contains("Replay histórico"));
-  BrazilNationalBannerView demo=new BrazilNationalBannerView(context,br,true,false);
+  BrazilNationalBannerView demo=new BrazilNationalBannerView(context,br,true,false,TvBannerHost.config(context,br));
   assertTrue(demo.getContentDescription().toString().contains("Simulação"));
   assertFalse(demo.getContentDescription().toString().contains("novo alerta"));
  }

@@ -40,9 +40,24 @@ promoted whole with its pure dependencies (`RainBannerContent`,
 Mosaico TV draw the exact same strip, host decisions injected through
 `ArgosBannerConfig`, map frames converted by the app (`ArgosMapFrames`).
 Public factories: `ArgosTarja.civil/rain/storm` over pure
-`CivilData`/`RainData`/`StormData`. Still in the Argos TV app: the Brazil
-strip (`BrazilNationalBannerView`). Country flags also
-stay in the TV/mobile assets; without them the strip simply draws no flag.
+`CivilData`/`RainData`/`StormData`. Country flags stay in the
+TV/mobile assets; without them the strip simply draws no flag.
+
+## Brazil strip
+
+The Brazil national strip also lives here, promoted whole with its
+drawing unchanged: `BrazilNationalBannerView` (SISMO NO BRASIL:
+magnitude plate, state map with epicenter, headline/place/depth/time,
+seismic ticker, detail map) + `BrazilGeoStates` and the library asset
+`maps/br-states-broadcast.json` (27 state outlines), which merges into
+every consuming app and is no longer duplicated in the TV assets.
+Public factory: `ArgosTarja.brazil` (+ `ArgosTarja.isBrazilAlert`).
+Host decisions are injected through `ArgosBannerConfig` (effects mode,
+map area/below/right edge, map drawer, frame diagnostics and
+`brazilBackupModel`, the Argos TV "brazilBannerModel" preference;
+default is the approved model). Argos TV consumes it through
+`TvBannerHost`, so its overlay is identical; Mosaico TV draws the same
+strip for `brazil_earthquake` events.
 
 ## Official map (Fase 3, rodada 1)
 

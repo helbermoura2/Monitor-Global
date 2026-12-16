@@ -15,7 +15,12 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
 
-/** National seismic bulletin on the shared Argos Orbis TV strip. */
+/** National seismic bulletin on the shared Argos Orbis TV strip,
+ * promoted whole to the android-core: Argos TV overlay and Mosaico TV
+ * draw this exact strip. Host decisions (effects mode, map area/below,
+ * backup model, frame diagnostics, map drawer) arrive injected via
+ * {@link ArgosBannerConfig}; the core never reads host prefs. The
+ * state outlines ship as the library asset maps/br-states-broadcast.json. */
 final class BrazilNationalBannerView extends View implements BannerScene {
  static final int MODEL_BACKUP=1, MODEL_APPROVED=2;
  static final String PREF_MODEL="brazilBannerModel";
@@ -33,20 +38,24 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  final TvEffectsController effects;
  final int mapSpace;
  private final boolean mapBelow;
- private MapInset detailMap;
+ private final ArgosBannerConfig config;
+ private ArgosBannerMapHost detailMap;
  private final RectF stateArea=new RectF();
  private Bitmap mapArtwork;private float[] epicenter;
 
  private boolean running;private long started;private boolean animated;
  private long clockMinute=-1;private String clock="--:--";
 
- BrazilNationalBannerView(Context context,Alert event,boolean demonstration,boolean repeated){
+ BrazilNationalBannerView(Context context,Alert event,boolean demonstration,boolean repeated,
+                          ArgosBannerConfig config){
   super(context);
+  this.config=config==null?ArgosBannerConfig.defaults(context):config;
   alert=event;demo=demonstration;replay=repeated;
-  mapSpace=Banner.insetDp(context);mapBelow=Prefs.get(context).getBoolean("themeTop",false);
-  effects=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,replay,demo,TvEffectsPrefs.selected(context));
+  mapSpace=this.config.mapSpace();mapBelow=this.config.mapBelow();
+  effects=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,replay,demo,
+   TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener());
   if(!event.revision.isEmpty()||event.companion!=null)effects.disableOpening();
-  backup=Prefs.get(context).getInt(PREF_MODEL,MODEL_APPROVED)==MODEL_BACKUP;
+  backup=this.config.brazilBackupModel();
   geography=BrazilGeoStates.load(context);
   state=geography==null?null:geography.locate(event);
   prepareMapArtwork();
@@ -115,7 +124,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   }
   return "—";
  }
- private static String place(Alert a,BrazilGeoStates.State s){
+ static String place(Alert a,BrazilGeoStates.State s){
   if(a.title==null||a.title.trim().isEmpty())return s==null?"Brasil":"Localização · "+s.uf;
   String location=a.title.replaceFirst("(?i)^M[0-9]+[,.][0-9]+\\s*[·:-]\\s*","").trim();
   if(location.equals(a.title)&&location.startsWith("M"))return s==null?"Brasil":s.name+" ("+s.uf+")";
@@ -173,8 +182,8 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   float fade=Math.max(0,Math.min(1,(seismicTailMs-tailAge)/350f));
   int outer=c.save();c.scale(getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace));
   c.translate(0,HEIGHT*slide);
-  int placement=MapInset.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,false,1f,false);
-  int layer=c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*fade));
+  int placement=BannerMapPlacement.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,false,1f,false,config.mapRightEdge());
+  int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*fade));
   detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO");
   c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
   if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
@@ -195,15 +204,15 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   drawFooter(canvas,elapsed);
   canvas.restore();drawDetailMap(canvas);
   canvas.restore();
-  RuntimeDiagnostics.frame(drawStarted,SystemClock.elapsedRealtimeNanos()-drawStarted,animated);
+  if(config.frameListener()!=null)config.frameListener().frame(drawStarted,SystemClock.elapsedRealtimeNanos()-drawStarted,animated);
   if(running){if(animated)postInvalidateOnAnimation();else postInvalidateDelayed(60000-Math.floorMod(System.currentTimeMillis(),60000));}
  }
  private float mapReveal=1;
  @Override public void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
  private void drawDetailMap(Canvas c){
   if(mapSpace<=0||detailMap==null||mapReveal<=0)return;
-  int placement=MapInset.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,mapBelow,mapReveal,effects.full());
-  int layer=mapReveal<1?c.saveLayerAlpha(0,0,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
+  int placement=BannerMapPlacement.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,mapBelow,mapReveal,effects.full(),config.mapRightEdge());
+  int layer=mapReveal<1?c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
   detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(Math.max(0,SystemClock.uptimeMillis()-started)));
   c.restoreToCount(layer);c.restoreToCount(placement);
  }
@@ -265,6 +274,6 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   OledNewsChrome.fadeTickerEdges(c,left,right);
   c.restoreToCount(layer);
  }
- @Override protected void onAttachedToWindow(){super.onAttachedToWindow();prepareMapArtwork();if(mapSpace>0){detailMap=new MapInset(getContext(),this::invalidate);detailMap.prepare(alert);}running=true;invalidate();}
+ @Override protected void onAttachedToWindow(){super.onAttachedToWindow();prepareMapArtwork();if(mapSpace>0&&config.mapHostFactory()!=null){detailMap=config.mapHostFactory().create(getContext(),this::invalidate);detailMap.prepare(alert,true);}running=true;invalidate();}
  @Override protected void onDetachedFromWindow(){running=false;effects.stop();if(detailMap!=null){detailMap.close();detailMap=null;}if(mapArtwork!=null){mapArtwork.recycle();mapArtwork=null;}epicenter=null;super.onDetachedFromWindow();}
 }

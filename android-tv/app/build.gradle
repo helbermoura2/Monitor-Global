@@ -21,8 +21,9 @@ android {
   // Fase 3 rodada 1: mapa oficial promovido ao android-core + campos do mapa no protocolo Mosaico (CAP_OFFICIAL_MAP), sem ducking.
   // Fase 3 rodada 2: radar civil na lateral do L + inset storm (CAP_RADAR_FRAME/EVENT_FRAME, meta no SHOW_EVENT), sem ducking.
   // Pendencia chuva: frame do supplier vivo no inset (frameExpected + EVENT_FRAME tardio), sem ducking.
-  versionCode 10222
-  versionName '1.0.222'
+  // Pendencia tarja Brasil: BrazilNationalBannerView + BrazilGeoStates promovidos ao android-core (ArgosTarja.brazil), sem ducking.
+  versionCode 10223
+  versionName '1.0.223'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
