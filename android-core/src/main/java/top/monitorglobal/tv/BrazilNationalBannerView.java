@@ -228,6 +228,11 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   float textX=mapArtwork==null?124:mapRight+12;
   int alpha=animated?effects.opacity(elapsed):255;
   int layer=alpha==255?c.save():c.saveLayerAlpha(20,31,829,94,alpha);
+  // Animated epicenter rings behind the magnitude; number drawn after,
+  // always visible (Brazil magnitude floor is 0, no near-you framing).
+  BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.QUAKE,42f,34f,52f,
+   BroadcastIcons.TINT_QUAKE,elapsed,effects.entranceMs(),effects.mode(),
+   false,0);
   centered(c,"MAGNITUDE",68,50,13,0xffecb8bf,bold,99);
   centered(c,magnitude.equals("—")?magnitude:"M"+magnitude,68,76,32,0xffff7687,bold,99);
   // Reserve a few pixels for the permanent red rule before the official logo.

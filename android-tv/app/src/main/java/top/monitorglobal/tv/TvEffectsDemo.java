@@ -37,6 +37,31 @@ final class TvEffectsDemo {
    default:return TvBroadcastInfoView.voiceStatus(c,"SIMULAÇÃO · CONSULTA POR VOZ","Teste visual sem consulta nem alerta real",TvBannerHost.config(c));
   }
  }
+ /** Extra icon fixtures for the Laboratório sequence: the three new
+  *  symbols (storm bolt, hail, voice already in VOICE) and the extreme
+  *  variant, all visibly fictitious, judged in FULL/SOFT/OFF. */
+ static View createIconFixture(Context c,int fixture){
+  long now=System.currentTimeMillis();
+  switch(fixture){
+   case 0:{ // Tempestade: raio, nao chuva
+    WeatherForecast.Summary storm=new WeatherForecast.Summary("24°C",
+     "Trovoadas · SIMULAÇÃO","Vento 30 km/h","Umidade 90%","SIMULAÇÃO",
+     now+600000,true,"24°C","25°C","90%","30 km/h","55 km/h",
+     "Thunderstorms");
+    return TvBroadcastInfoView.weather(c,null,storm,true,TvBannerHost.config(c));}
+   case 1: // Granizo
+    return TvBroadcastInfoView.hailForecast(c,-23.55,-46.63,
+     "Modelo fictício · SIMULAÇÃO",now,null,null,TvBannerHost.config(c));
+   default: // Defesa Civil EXTREMO (variante cheia, régua dupla)
+    return TvBroadcastInfoView.civilAlert(c,
+     new DefesaCivilSp.Notice("EFFECTS-CIVIL-EXTREME-DEMO",
+      "ARGOS ORBIS · TESTE FICTÍCIO",
+      "SIMULAÇÃO DE ALERTA EXTREMO da Defesa Civil. Não é uma emergência real.",
+      "Extreme",now,now+20000),true,TvBannerHost.config(c));
+  }
+ }
+ static long iconFixtureDuration(int fixture){return fixture==1?15000:20000;}
+ static final int ICON_FIXTURES=3;
  static long duration(TvEffectsController.EffectsCategory category){
   switch(category){case REGIONAL:case WEATHER:case SATELLITE:return 15000;
    case RAIN:case MARKET:return 12000;case VOICE:return 6000;
