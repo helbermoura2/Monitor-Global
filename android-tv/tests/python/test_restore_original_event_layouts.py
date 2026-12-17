@@ -18,9 +18,9 @@ class OriginalEventLayoutsTest(unittest.TestCase):
     def test_temperature_has_four_separate_information_columns(self):
         for piece in (
             'eventCategory(c,"TEMPO","LIBERDADE · SP")',
-            'primary(c,weather==null?"—":weather.temperatureValue,124,39,',
+            'primary(c,weather==null?"—":counted(weather.temperatureValue,elapsed),124,39,',
             'categoryIcon(c,0,251,42,30,elapsed)',
-            'label(c,sky,290,58,',
+            'stagger(c,sky,290,58,',
             'label(c,detail,290,84,',
             'metric(c,1,weather==null?"—":weather.humidityValue,"UMIDADE",492,elapsed)',
             'metric(c,2,weather==null?"—":weather.windValue,weather==null?"VENTO · N/D":"VENTO · "+weather.windDirection,603,elapsed)',
@@ -32,8 +32,8 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         for piece in (
             'eventCategory(c,facts.topic,"LIBERDADE · SP")',
             'categoryIcon(c,0,127,41,28,elapsed)',
-            'label(c,facts.headline,165,60,23,',
-            'label(c,facts.end,127,86,16,',
+            'stagger(c,facts.headline,165,60,23,',
+            'label(c,counted(facts.end,elapsed),127,86,16,',
             'metric(c,1,facts.amount,"PRÓXIMOS 60 MIN",430,elapsed)',
             'metric(c,2,facts.rate,"INTENSIDADE ESTIMADA",558,elapsed)',
             'metric(c,3,facts.duration,',
@@ -42,10 +42,10 @@ class OriginalEventLayoutsTest(unittest.TestCase):
 
     def test_market_retains_independent_quote_columns(self):
         for piece in (
-            'fitted(c,"BRENT",20,71',
-            'fitted(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48',
-            'brent==null?"US$ —":"US$ "+amount(brent.price)',
-            'dollar==null?"R$ —":"R$ "+fxAmount(dollar.price)',
+            'stagger(c,"BRENT",20,71',
+            'stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48',
+            'brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed)',
+            'dollar==null?"R$ —":counted("R$ "+fxAmount(dollar.price),elapsed)',
             'marketHeaderStatus(brentSession)',
             'marketHeaderStatus(dollarSession)',
             'BrentQuote.reference(brent.at)',
@@ -56,9 +56,9 @@ class OriginalEventLayoutsTest(unittest.TestCase):
     def test_satellite_and_voice_restore_prior_display_order(self):
         for piece in (
             'eventCategory(c,"SATÉLITE","GOES-EAST")',
-            'primary(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,28,',
+            'stagger(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,',
             'eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ")',
-            'primary(c,voiceTitle,170,27,',
+            'stagger(c,voiceTitle,170,',
             'label(c,voiceDetail,170,88,16,',
         ):
             self.assertIn(piece, WEATHER)
@@ -69,7 +69,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         self.assertIn('drawHeadline(c,p,elapsed,width,size)', SEISMIC)
         self.assertIn('drawPage(c,pages[index],elapsed,255,0)', SEISMIC)
         self.assertIn('else if(a.kind.equals("tsunami"))', SEISMIC)
-        self.assertIn('else centerText(c,p.magnitude,BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,', SEISMIC)
+        self.assertIn('else centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,', SEISMIC)
         self.assertIn('OledNewsChrome.tab(c,paint,badgeLabel(),false)', SEISMIC)
 
     def test_shared_vertical_alignment_is_used_for_weather_rain_market_satellite_voice(self):
