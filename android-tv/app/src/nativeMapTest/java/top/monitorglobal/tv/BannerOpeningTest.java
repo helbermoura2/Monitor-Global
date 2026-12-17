@@ -191,4 +191,73 @@ public class BannerOpeningTest {
    assertEquals(category+" SOFT duration",750,soft.duration());
   }
  }
+
+ @Test public void civilOpeningHasRingsAndBarsNeverTriangleBehindTitle(){
+  // Extremo: aneis triplos + barra dupla. Severo: anel/barra
+  // simples. Nenhum dos dois desenha triangulo/exclamacao atras
+  // do titulo (FULL e SOFT usam o mesmo drawMotif).
+  assertEquals(3,BannerOpening.civilRingCount(BannerOpening.Variant.EXTREME));
+  assertEquals(2,BannerOpening.civilBarCount(BannerOpening.Variant.EXTREME));
+  assertEquals(1,BannerOpening.civilRingCount(BannerOpening.Variant.SEVERE));
+  assertEquals(1,BannerOpening.civilBarCount(BannerOpening.Variant.SEVERE));
+  assertEquals(0,BannerOpening.civilRingCount(BannerOpening.Variant.BREAKING));
+  // Tint/motivo/sweep param no limite do conteudo: logo intocado.
+  assertEquals(812f,BannerOpening.CONTENT_RIGHT,0f);
+  assertEquals(812f,480f+BannerOpening.SWEEP_EXTENT,0f);
+  // Render: a direita de 812 nao avermelha no corpo do extremo.
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.FULL);
+  BannerOpening opening=new BannerOpening(new TvEffectsController(
+   TvEffectsController.EffectsCategory.CIVIL,false,
+   TvEffectsPrefs.selected(c)),15000,"ALERTA EXTREMO","AO VIVO");
+  Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
+  try{
+   opening.draw(new Canvas(image),1800,126);
+   int pixel=image.getPixel(825,45);
+   assertTrue("no civil tint past x=812, pixel="+Integer.toHexString(pixel),
+    Color.red(pixel)-Color.green(pixel)<40);
+   // E o tint existe dentro do conteudo (extremo bem mais forte).
+   int inside=image.getPixel(120,40);
+   assertTrue(Color.red(inside)-Color.green(inside)>40);
+  }finally{opening.stop();image.recycle();}
+ }
+ @Test public void civilPlateIsOneCenteredEmblem(){
+  float center=TvBroadcastInfoView.CIVIL_PLATE_CENTER_X;
+  assertEquals(97f,center,0f);
+  assertEquals(20f,TvBroadcastInfoView.CIVIL_ICON_SIZE,0f);
+  assertEquals(center,TvBroadcastInfoView.CIVIL_ICON_X
+   +TvBroadcastInfoView.CIVIL_ICON_SIZE/2f,0f);
+  // Regua dividida simetrica dos dois lados do icone, mesmo centro.
+  assertEquals(center,(TvBroadcastInfoView.CIVIL_RULE_LEFT
+   +TvBroadcastInfoView.CIVIL_RULE_RIGHT)/2f,0f);
+  assertTrue(TvBroadcastInfoView.CIVIL_RULE_LEFT<center);
+  assertTrue(TvBroadcastInfoView.CIVIL_RULE_RIGHT>center);
+ }
+ @Test public void bodyIconSettlesExactlyAtOpeningEnd(){
+  // O relogio do corpo comeca no transitionStart; lead+delay tem
+  // que fechar no fim da abertura: FULL 3350, SOFT 750, OFF 0.
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.FULL);
+  BannerOpening full=new BannerOpening(new TvEffectsController(
+   TvEffectsController.EffectsCategory.CIVIL,false,
+   TvEffectsPrefs.selected(c)),20000,"ALERTA EXTREMO","AO VIVO");
+  assertEquals(3350,full.presentationSettleMs());
+  assertEquals(3350,full.transitionStart()+full.bodyIconDelayMs());
+  assertEquals(750,full.bodyIconDelayMs());
+  // Na revelacao completa o pulso nasce do repouso, sem meio ciclo.
+  assertEquals(0f,BroadcastIcons.alertPulse(true,
+   full.bodyIconDelayMs(),full.bodyIconDelayMs(),
+   TvEffectsController.EffectsMode.FULL),0f);
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.SOFT);
+  BannerOpening soft=new BannerOpening(new TvEffectsController(
+   TvEffectsController.EffectsCategory.CIVIL,false,
+   TvEffectsPrefs.selected(c)),20000,"ALERTA SEVERO","AO VIVO");
+  assertEquals(750,soft.presentationSettleMs());
+  assertEquals(750,soft.transitionStart()+soft.bodyIconDelayMs());
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);
+  BannerOpening off=new BannerOpening(new TvEffectsController(
+   TvEffectsController.EffectsCategory.CIVIL,false,
+   TvEffectsPrefs.selected(c)),20000,"ALERTA EXTREMO","AO VIVO");
+  assertFalse(off.visible(0));
+  assertEquals(0,off.presentationSettleMs());
+  assertEquals(0,off.bodyIconDelayMs());
+ }
 }

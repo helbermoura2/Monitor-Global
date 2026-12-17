@@ -164,7 +164,15 @@ public class TarjaVivaTest {
   // (barra civil termina em y=90) nem salto na costura.
   assertEquals(11f,TarjaViva.ACCENT_LEFT,0f);
   assertEquals(812f,TarjaViva.ACCENT_RIGHT,0f);
-  assertEquals(92.4f,TarjaViva.ACCENT_Y,0f);
+  assertEquals(92.0f,TarjaViva.ACCENT_Y,0f);
   assertTrue(TarjaViva.ACCENT_Y>90f);
+  // Acento + espessura nunca invade o rodape (y=94), nem no
+  // extremo; a validade da Defesa Civil usa esta mesma caixa.
+  assertTrue(TarjaViva.ACCENT_Y
+   +TarjaViva.accentThickness(true)<94f);
+  assertTrue(TarjaViva.ACCENT_Y
+   +TarjaViva.accentThickness(false)<94f);
+  assertTrue(TarjaViva.accentThickness(true)
+   >TarjaViva.accentThickness(false));
  }
 }
