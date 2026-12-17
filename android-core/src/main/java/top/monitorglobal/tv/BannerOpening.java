@@ -14,7 +14,13 @@ import android.graphics.Typeface;
  * Breaking News (GLOBAL_M6, unchanged) differentiates inside the strip only,
  * centered in the strip: accent-colored symmetric sweep from the center, giant
  * title settling at the center with its keyword in the accent color, a centered
- * motif behind the title and a bar growing from the center under it. Timing is
+ * motif framing the title and a bar growing from the center under it.
+ * Civil alerts (SEVERE/EXTREME, FULL and SOFT alike) never draw a
+ * triangle/exclamation behind the title: EXTREME gets triple rings
+ * plus a double bar, SEVERE one ring plus a single bar, both born
+ * legible and never strobing. Tint, motif and sweep stop at the
+ * content limit x=812 so the official logo is never reddened
+ * (Breaking News entrance itself is unchanged). Timing is
  * the existing Breaking News grammar for all of them (FULL: sweep 0-700ms, title
  * 700-1060ms, hold to 2600ms, seam 2600-3350ms; SOFT 750ms; OFF none), so no
  * data is delayed. ALERTA EXTREMO is much stronger than ALERTA SEVERO: dark-red
@@ -22,6 +28,14 @@ import android.graphics.Typeface;
  */
 final class BannerOpening {
  private static final float CENTER_X=480f, TITLE_WIDTH=750f;
+ // Limite do conteudo: tint/motivo/sweep nunca passam daqui; a
+ // direita mora o logo oficial intocado.
+ static final float CONTENT_RIGHT=812f;
+ static final float SWEEP_EXTENT=CONTENT_RIGHT-CENTER_X; // 332
+ static int civilRingCount(Variant v){
+  return v==Variant.EXTREME?3:v==Variant.SEVERE?1:0;}
+ static int civilBarCount(Variant v){
+  return v==Variant.EXTREME?2:v==Variant.SEVERE?1:0;}
  private static final Typeface BOLD=Typeface.create("sans-serif",Typeface.BOLD);
 
  enum Variant { BREAKING, BRAZIL, REGIONAL, TSUNAMI, WEATHER, RAIN, MARKET,
@@ -121,6 +135,15 @@ final class BannerOpening {
    case VOICE:return "CONSULTA POR VOZ";case CIVIL:return "DEFESA CIVIL";default:return "BREAKING NEWS";}
  }
  long duration(){return effects.full()?GlobalM6Intro.END_MS:750;}
+ /** Atraso do icone do corpo, no relogio DO CORPO: o corpo comeca
+  * em transitionStart() (FULL 2600, SOFT 450), entao o settle cai
+  * exatamente no fim da abertura na apresentacao (FULL 3350,
+  * SOFT 750) -- nunca meio pulso na revelacao, nunca parado
+  * depois dela. Sem abertura (OFF/curto/desligada): 0. */
+ long bodyIconDelayMs(){
+  return visible(0)?Math.max(0,duration()-transitionStart()):0;}
+ /** Settle do corpo no relogio da apresentacao inteira. */
+ long presentationSettleMs(){return visible(0)?duration():0;}
  /** Opt-in (marketHeadline route): keep this opening scene up for the
   * whole slot -- visible until the host ends the slot, never seaming
   * into the strip body. Only the MARKET variant can hold; every other
@@ -166,7 +189,7 @@ final class BannerOpening {
    TarjaViva.OPENING_SHINE_SETTLE_MS);
   if(variant==Variant.EXTREME||variant==Variant.SEVERE)
    drawTabShine(c,elapsed);
-  rect(c,8,footer-1,925,footer,accent);
+  rect(c,8,footer-1,CONTENT_RIGHT,footer,accent);
   c.restore();resetPaint();
  }
 
@@ -201,6 +224,9 @@ final class BannerOpening {
   int line=variant==Variant.BREAKING?Color.argb(opacity,217,39,77)
    :Color.argb(opacity,Color.red(accent),Color.green(accent),Color.blue(accent));
   rect(c,CENTER_X-half,center+23,CENTER_X+half,center+25,line);
+  if(variant==Variant.EXTREME)
+   rect(c,CENTER_X-half*.72f,center+27.5f,CENTER_X+half*.72f,
+    center+29,line);
   c.restore();
   paint.setTextAlign(Paint.Align.LEFT);paint.setAlpha(255);
  }
@@ -208,7 +234,7 @@ final class BannerOpening {
  /** Symmetric sweep born at the strip center, in the event accent color. */
  private void drawSweep(Canvas c,float center,float progress,float opacity){
   int lines=variant==Variant.EXTREME?3:intensity>=.8f?2:1;
-  float extent=372f*progress;
+  float extent=SWEEP_EXTENT*progress;
   for(int k=0;k<lines;k++){
    float y=center-7+(k-(lines-1)/2f)*7f;
    paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
@@ -227,9 +253,9 @@ final class BannerOpening {
   if(variant!=Variant.EXTREME&&variant!=Variant.SEVERE)return;
   int alpha=Math.round((variant==Variant.EXTREME?150:55)*amount);
   if(alpha<=0)return;
-  rect(c,11,30,925,footer,Color.argb(alpha,90,4,10));
+  rect(c,11,30,CONTENT_RIGHT,footer,Color.argb(alpha,90,4,10));
   if(variant==Variant.EXTREME)
-   rect(c,11,30,925,footer,Color.argb(Math.round(70*amount),150,8,18));
+   rect(c,11,30,CONTENT_RIGHT,footer,Color.argb(Math.round(70*amount),150,8,18));
  }
 
  /** Bar growing from the center under the title; SUMMARY keeps three calm dots. */
@@ -249,12 +275,21 @@ final class BannerOpening {
    return;
   }
   float half=(60+90*intensity)*hold;
-  // Civil: barra fina o bastante para nao encostar na linha de
-  // acento (y=92,4) -- nada de fatia sobre fatia.
-  float thick=variant==Variant.EXTREME||variant==Variant.SEVERE
-   ?4f:2+5*intensity;
-  rect(c,CENTER_X-half,center+24,CENTER_X+half,center+24+thick,
-   Color.argb(alpha,Color.red(accent),Color.green(accent),Color.blue(accent)));
+  int bar=Color.argb(alpha,Color.red(accent),Color.green(accent),
+   Color.blue(accent));
+  if(variant==Variant.EXTREME){
+   // Barra dupla: principal + secundaria mais curta, ambas acima
+   // da linha de acento (y=92,0) -- nada de fatia sobre fatia.
+   rect(c,CENTER_X-half,center+21,CENTER_X+half,center+24.5f,bar);
+   rect(c,CENTER_X-half*.72f,center+27,CENTER_X+half*.72f,center+28.5f,bar);
+   return;
+  }
+  if(variant==Variant.SEVERE){
+   rect(c,CENTER_X-half,center+22,CENTER_X+half,center+25,bar);
+   return;
+  }
+  float thick=2+5*intensity;
+  rect(c,CENTER_X-half,center+24,CENTER_X+half,center+24+thick,bar);
  }
 
  /** Continuous shine across the left tab, inside the strip:
@@ -285,7 +320,7 @@ final class BannerOpening {
  private void drawMotif(Canvas c,long elapsed,float center,float amount){
   if(amount<=0||variant==Variant.SUMMARY)return;
   int base=Math.round((35+55*intensity)*amount);
-  c.save();c.clipRect(11,30,925,94);
+  c.save();c.clipRect(11,30,CONTENT_RIGHT,94);
   paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
   paint.setStrokeCap(Paint.Cap.ROUND);
   switch(variant){
@@ -371,13 +406,26 @@ final class BannerOpening {
      paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
      c.drawRoundRect(CENTER_X+i*22-4,center-h/2,CENTER_X+i*22+4,center+h/2,4,4,paint);
     }break;}
-   case SEVERE:{
-    float pulse=BroadcastIcons.alertPulse(false,elapsed,700,effects.mode());
-    paint.setStrokeWidth(3f);
-    paint.setColor(Color.argb(Math.round(base*(.85f+.15f*pulse)),
-     Color.red(accent),Color.green(accent),Color.blue(accent)));
-    path.reset();path.moveTo(CENTER_X,center-27);path.lineTo(CENTER_X+52,center+24);
-    path.lineTo(CENTER_X-52,center+24);path.close();c.drawPath(path,paint);
+   case SEVERE:case EXTREME:{
+    // Aneis emoldurando o titulo, nunca triangulo/exclamacao
+    // atras das letras: extremo triplo e muito mais forte,
+    // severo simples. Respiracao lenta no mesmo pulso do corpo,
+    // sem strobe; SOFT (amount 70%) idem, so mais contido.
+    boolean extreme=variant==Variant.EXTREME;
+    float pulse=BroadcastIcons.alertPulse(extreme,elapsed,
+     effects.full()?GlobalM6Intro.TITLE_START_MS:0,effects.mode());
+    int rings=civilRingCount(variant);
+    paint.setStyle(Paint.Style.STROKE);
+    for(int i=0;i<rings;i++){
+     float rx=(extreme?235f+47f*i:282f)*(1f+(extreme?.012f:.006f)*pulse);
+     float ry=(extreme?23f+4f*i:27f)*(1f+(extreme?.02f:.01f)*pulse);
+     paint.setStrokeWidth(extreme?2.6f-.55f*i:2f);
+     float strength=extreme?1f-.22f*i:.8f;
+     paint.setColor(Color.argb(Math.round(base*strength
+      *(.85f+.15f*pulse)),Color.red(accent),Color.green(accent),
+      Color.blue(accent)));
+     c.drawOval(CENTER_X-rx,center-ry,CENTER_X+rx,center+ry,paint);
+    }
     break;}
    case STORM:{
     // Cloud + bolt: thunderstorm is not rain (semantic fix).
@@ -409,26 +457,6 @@ final class BannerOpening {
     paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
     c.drawLine(CENTER_X-190,center+18,CENTER_X+190,center+18,paint);
     c.drawArc(CENTER_X-26,center-8,CENTER_X+26,center+44,180,180,false,paint);
-    break;}
-   case EXTREME:{
-    // Aneis concentricos em traco, dentro do corpo da tarja: sem
-    // faixas achatadas cortadas pelo clip atras do titulo.
-    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.2f);
-    for(int i=3;i>=1;i--){
-     paint.setColor(Color.argb(Math.round(base*.55f),255,30,45));
-     c.drawOval(CENTER_X-95*i,center-9*i,CENTER_X+95*i,center+9*i,paint);
-    }
-    paint.setStyle(Paint.Style.FILL);
-    // Filled triangle (severe is outline): weight distinguishes even
-    // without color, breathing stronger than severe, never strobing.
-    float pulse=BroadcastIcons.alertPulse(true,elapsed,700,effects.mode());
-    paint.setColor(Color.argb(Math.round((95+60*pulse)*amount),253,0,21));
-    path.reset();path.moveTo(CENTER_X,center-29);
-    path.lineTo(CENTER_X+56,center+25);path.lineTo(CENTER_X-56,center+25);
-    path.close();c.drawPath(path,paint);
-    paint.setColor(Color.argb(Math.round(220*amount),255,255,255));
-    c.drawRoundRect(CENTER_X-4,center-12,CENTER_X+4,center+12,4,4,paint);
-    c.drawCircle(CENTER_X,center+19,4.4f,paint);
     break;}
    default:break;
   }

@@ -31,7 +31,10 @@ final class TarjaViva {
  static final long SHINE_CYCLE_MS=4800L, SHINE_EXTREME_CYCLE_MS=3000L;
  // Geometria unica da linha de acento: abertura e corpo desenham na
  // MESMA linha, sem salto nem fatia na costura abertura->corpo.
- static final float ACCENT_LEFT=11f, ACCENT_RIGHT=812f, ACCENT_Y=92.4f;
+ static final float ACCENT_LEFT=11f, ACCENT_RIGHT=812f, ACCENT_Y=92.0f;
+ // Espessura unica do acento: 92,0+1,8=93,8, nunca invade o
+ // rodape (y=94); a validade da Defesa Civil usa a mesma caixa.
+ static float accentThickness(boolean extreme){return extreme?1.8f:1.2f;}
  // Brilhos da abertura so entram depois que o titulo assenta
  // (700+360ms): um gesto principal por vez, critico nasce legivel.
  static final long OPENING_SHINE_SETTLE_MS=1060L;
@@ -108,7 +111,7 @@ final class TarjaViva {
   p.setShader(null);p.setStyle(Paint.Style.FILL);
   // Linha de acento permanente, discreta: existe tambem em OFF.
   p.setColor(Color.argb(extreme?90:52,233,185,73));
-  c.drawRect(left,y,right,y+(extreme?1.8f:1.2f),p);
+  c.drawRect(left,y,right,y+accentThickness(extreme),p);
   float center=shineCenter(elapsedMs,left,right,mode,extreme);
   if(Float.isNaN(center))return;
   float half=extreme?130f:95f;
@@ -124,7 +127,7 @@ final class TarjaViva {
    float bell=Math.max(0f,1f-d*d);
    p.setColor(Color.argb(Math.round(peak*bell),245,206,107));
    c.drawRect(Math.max(left,x0),y,Math.min(right,x1),
-    y+(extreme?1.8f:1.2f),p);
+    y+accentThickness(extreme),p);
   }
  }
 

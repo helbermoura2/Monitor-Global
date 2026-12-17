@@ -623,11 +623,16 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     remaining=civilRemainingFrozen;
    }
    p.setShader(null);p.setStyle(Paint.Style.FILL);
+   float accentBottom=TarjaViva.ACCENT_Y
+    +TarjaViva.accentThickness(extreme);
    p.setColor(Color.argb(46,255,255,255));
-   c.drawRect(11f,92.4f,812f,94f,p);
+   c.drawRect(TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_Y,
+    TarjaViva.ACCENT_RIGHT,accentBottom,p);
    p.setColor(extreme?BroadcastIcons.TINT_EXTREME
     :BroadcastIcons.TINT_SEVERE);
-   c.drawRect(11f,92.4f,11f+(812f-11f)*remaining,94f,p);
+   c.drawRect(TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_Y,
+    TarjaViva.ACCENT_LEFT+(TarjaViva.ACCENT_RIGHT
+     -TarjaViva.ACCENT_LEFT)*remaining,accentBottom,p);
   }
   TarjaViva.drawShineLine(c,p,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,effects.mode(),
    extreme);
@@ -777,32 +782,56 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(!civilFromPhone)return "São Paulo – SP";
   return "Localidade não informada";
  }
+ // Placa-emblema da Defesa Civil: UM centro optico (x=97, entre a
+ // borda e a divisoria civil em x=178) para DEFESA CIVIL no topo,
+ // icone de 20 centrado, regua dividida dos dois lados do icone e
+ // legenda embaixo. Nada fora de centro, nada minusculo no canto.
+ static final float CIVIL_PLATE_CENTER_X=97f;
+ static final float CIVIL_ICON_SIZE=20f;
+ static final float CIVIL_ICON_X=CIVIL_PLATE_CENTER_X-CIVIL_ICON_SIZE/2f;
+ static final float CIVIL_ICON_Y=52f;
+ static final float CIVIL_RULE_LEFT=38f,CIVIL_RULE_RIGHT=156f;
+ static final float CIVIL_RULE_INNER_GAP=9f;
  private void drawCivilAlert(Canvas c,long elapsed){
   String caption=civilReplay?(civilFromPhone?"REPLAY • CELULAR":"REGISTRO HISTÓRICO"):
    demo?(civilFromPhone?"TESTE • CELULAR":"TESTE • TV"):
    civilFromPhone?"CELULAR • NÃO É CAP":civilNotice.area.isEmpty()?"SÃO PAULO • CAPITAL":"CAP • OFICIAL";
-  // Plate x=20..171: source and subtitle share the same optical center.
-  civilCentered(c,"DEFESA CIVIL",97f,54.7f,19.5f,16f,144f,brand,Color.WHITE);
+  civilCentered(c,"DEFESA CIVIL",CIVIL_PLATE_CENTER_X,42f,19.5f,16f,144f,brand,Color.WHITE);
   // Explicit severe/extreme variant (EffectsCategory.CIVIL collapses
   // both): outline triangle + single rule breathing slowly, filled
-  // triangle + double rule breathing stronger, in sync. Born legible:
-  // nothing moves before the entrance settles.
+  // triangle + double rule breathing stronger, in sync -- icone e
+  // regua compartilham o mesmo pulso. Born legible: nothing moves
+  // before the entrance settles (fim da abertura; ver
+  // BannerOpening.bodyIconDelayMs). FULL loop, SOFT um gesto,
+  // OFF repouso final. Vale p/ CAP, cell/celular e replay: todos
+  // passam por esta mesma placa.
   boolean extreme=civilIsExtreme();
   long settle=Math.max(iconOpeningDelay,effects.entranceMs());
   float pulse=BroadcastIcons.alertPulse(extreme,elapsed,settle,effects.mode());
   BroadcastIcons.drawAnimated(c,extreme?BroadcastIcons.Icon.ALERT_EXTREME
-   :BroadcastIcons.Icon.ALERT_SEVERE,20f,58f,15f,
+   :BroadcastIcons.Icon.ALERT_SEVERE,CIVIL_ICON_X,CIVIL_ICON_Y,
+   CIVIL_ICON_SIZE,
    extreme?BroadcastIcons.TINT_EXTREME:BroadcastIcons.TINT_SEVERE,
    elapsed,settle,effects.mode(),false,0);
+  int tint=extreme?BroadcastIcons.TINT_EXTREME
+   :BroadcastIcons.TINT_SEVERE;
   int rule=Color.argb(Math.round(255*((extreme?.8f:.85f)
-   +(extreme?.2f:.15f)*pulse)),Color.red(extreme?BroadcastIcons.TINT_EXTREME
-   :BroadcastIcons.TINT_SEVERE),Color.green(extreme?BroadcastIcons.TINT_EXTREME
-   :BroadcastIcons.TINT_SEVERE),Color.blue(extreme?BroadcastIcons.TINT_EXTREME
-   :BroadcastIcons.TINT_SEVERE));
-  fill(c,38f,65.9f,128f,extreme?1.8f:1.2f,rule);
-  if(extreme)fill(c,38f,69.6f,128f,1.1f,rule);
-  civilCentered(c,caption,97f,77.1f,11.5f,9.5f,144f,data,0xffdae2e8);
-  // The shared renderer paints the exact same Civil Defense source rule.
+   +(extreme?.2f:.15f)*pulse)),Color.red(tint),Color.green(tint),
+   Color.blue(tint));
+  float centerY=CIVIL_ICON_Y+CIVIL_ICON_SIZE/2f;
+  float innerLeft=CIVIL_ICON_X-CIVIL_RULE_INNER_GAP;
+  float innerRight=CIVIL_ICON_X+CIVIL_ICON_SIZE+CIVIL_RULE_INNER_GAP;
+  if(extreme){
+   // Regua dupla dos dois lados, simetrica no centro do icone.
+   fill(c,CIVIL_RULE_LEFT,centerY-3.1f,innerLeft-CIVIL_RULE_LEFT,1.7f,rule);
+   fill(c,innerRight,centerY-3.1f,CIVIL_RULE_RIGHT-innerRight,1.7f,rule);
+   fill(c,CIVIL_RULE_LEFT,centerY+1.4f,innerLeft-CIVIL_RULE_LEFT,1.7f,rule);
+   fill(c,innerRight,centerY+1.4f,CIVIL_RULE_RIGHT-innerRight,1.7f,rule);
+  }else{
+   fill(c,CIVIL_RULE_LEFT,centerY-.7f,innerLeft-CIVIL_RULE_LEFT,1.4f,rule);
+   fill(c,innerRight,centerY-.7f,CIVIL_RULE_RIGHT-innerRight,1.4f,rule);
+  }
+  civilCentered(c,caption,CIVIL_PLATE_CENTER_X,82f,11.5f,9.5f,144f,data,0xffdae2e8);
   // Location and two-line message use the wider newsroom column, leaving a safe
   // separation from the official animated eye at the far right.
   fitted(c,civilLocation(),190f,52f,25f,16f,0xffffb49c,brand,622f);

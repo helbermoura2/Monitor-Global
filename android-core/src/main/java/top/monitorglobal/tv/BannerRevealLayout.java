@@ -32,7 +32,7 @@ final class BannerRevealLayout extends FrameLayout {
  void startPresentation(long when){
   sceneStart=when;sceneStarted=true;
   if(getChildAt(0) instanceof BannerScene){
-   long openingMs=opening!=null&&opening.visible(0)?Math.max(0,opening.duration()-opening.transitionStart()):0;
+   long openingMs=opening!=null?opening.bodyIconDelayMs():0;
    ((BannerScene)getChildAt(0)).iconOpeningDelay(openingMs);
   }
   invalidate();
