@@ -45,6 +45,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private final LinearGradient civilFadeLeading=new LinearGradient(190f,0f,209f,0f,new int[]{0x00ffffff,0xffffffff},null,Shader.TileMode.CLAMP);
  private final LinearGradient civilFadeTrailing=new LinearGradient(793f,0f,812f,0f,new int[]{0xffffffff,0x00ffffff},null,Shader.TileMode.CLAMP);
  private boolean marketPending;private String voiceTitle="",voiceDetail="";
+ // Voice bars move only while narration really plays (host-injected).
+ private java.util.function.BooleanSupplier narrating=()->false;
+ void narratingSource(java.util.function.BooleanSupplier source){if(source!=null)narrating=source;}
  // Cotacao no L: tarja inferior so "COTAÇÕES" (valores na lateral).
  private boolean marketHeadlineOnly;
  boolean marketHeadlineOnly(){return marketHeadlineOnly;}
@@ -603,7 +606,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   else if(kind==BRENT)drawBrent(c,elapsed);
   else if(kind==VOICE_STATUS||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)drawVoiceStatus(c,elapsed);
   else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed);
-  else drawSatelliteNews(c,frame);
+  else drawSatelliteNews(c,frame,elapsed);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,TvEffectsController.wet(rain),TvEffectsController.storm(rain,weather));
   // Shared source / content / logo divisions in every information banner.
   BroadcastVisuals.newsroomDividers(c,p,kind==CIVIL_ALERT
@@ -615,18 +618,34 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   drawIdentity(c,elapsed,frame);
  }
  private void icon(Canvas c,int index,float x,float y,float size){c.save();c.translate(x,y);c.scale(size/24,size/24);weatherIcons[index].draw(c);c.restore();}
+ // The hero icon is the ONE animated icon of the strip, premium finish
+ // inside its existing box; metric icons stay still. With ambient rain
+ // on, the rain hero rests (plano §6.3: no duplicated rain).
  private void categoryIcon(Canvas c,int index,float x,float y,float size,long elapsed){
-  long visibleElapsed=elapsed-iconOpeningDelay;
-  long duration=effects.full()?900:500;
-  if(!motionEnabled()||visibleElapsed<0||visibleElapsed>=duration){
-   icon(c,index,x,y,size);return;
+  int hero=weatherIcons[index].kind;
+  if(kind==RAIN&&TvEffectsController.storm(rain,weather))hero=BroadcastIcons.Icon.STORM;
+  TvEffectsController.EffectsMode mode=effects.mode();
+  if(rainAmbientActive(kind,config,motionEnabled()))
+   mode=TvEffectsController.EffectsMode.OFF;
+  BroadcastIcons.drawAnimated(c,hero,x,y,size,heroTint(hero),elapsed,
+   iconOpeningDelay,mode,false,0);
+ }
+ private static int heroTint(int hero){
+  switch(hero){
+   case BroadcastIcons.Icon.STORM:case BroadcastIcons.Icon.HAIL:
+    return BroadcastIcons.TINT_STORM;
+   case BroadcastIcons.Icon.SUN:case BroadcastIcons.Icon.SUN_CLOUD:
+    return BroadcastIcons.TINT_TEMP;
+   case BroadcastIcons.Icon.RAIN:return BroadcastIcons.TINT_RAIN;
+   default:return BroadcastIcons.TINT_SATELLITE;
   }
-  float progress=TvEffectsController.phase(visibleElapsed,duration);
-  float lift=(float)Math.sin(Math.PI*progress);
-  float scale=1f+(effects.full()?.16f:.09f)*lift;
-  c.save();c.translate(x+size/2f,y+size/2f-5f*lift);
-  c.scale(scale,scale);
-  icon(c,index,-size/2f,-size/2f,size);c.restore();
+ }
+ // Event icon for routes whose plate has no hero slot: drawn in the free
+ // column between the category plate and the title, moving no text.
+ private void eventIcon(Canvas c,int hero,int tint,float x,float y,float size,
+                        long elapsed,TvEffectsController.EffectsMode mode){
+  BroadcastIcons.drawAnimated(c,hero,x,y,size,tint,elapsed,iconOpeningDelay,
+   mode,narrating.getAsBoolean(),0);
  }
  private void metric(Canvas c,int index,String value,String caption,float x,long elapsed){
   // Every value/icon shares the same center as TEMPO, CHUVA and BRENT.
@@ -701,7 +720,24 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    civilFromPhone?"CELULAR • NÃO É CAP":civilNotice.area.isEmpty()?"SÃO PAULO • CAPITAL":"CAP • OFICIAL";
   // Plate x=20..171: source and subtitle share the same optical center.
   civilCentered(c,"DEFESA CIVIL",97f,54.7f,19.5f,16f,144f,brand,Color.WHITE);
-  fill(c,28f,65.9f,138f,1.2f,0xffc52943);
+  // Explicit severe/extreme variant (EffectsCategory.CIVIL collapses
+  // both): outline triangle + single rule breathing slowly, filled
+  // triangle + double rule breathing stronger, in sync. Born legible:
+  // nothing moves before the entrance settles.
+  boolean extreme=civilIsExtreme();
+  long settle=Math.max(iconOpeningDelay,effects.entranceMs());
+  float pulse=BroadcastIcons.alertPulse(extreme,elapsed,settle,effects.mode());
+  BroadcastIcons.drawAnimated(c,extreme?BroadcastIcons.Icon.ALERT_EXTREME
+   :BroadcastIcons.Icon.ALERT_SEVERE,20f,58f,15f,
+   extreme?BroadcastIcons.TINT_EXTREME:BroadcastIcons.TINT_SEVERE,
+   elapsed,settle,effects.mode(),false,0);
+  int rule=Color.argb(Math.round(255*((extreme?.8f:.85f)
+   +(extreme?.2f:.15f)*pulse)),Color.red(extreme?BroadcastIcons.TINT_EXTREME
+   :BroadcastIcons.TINT_SEVERE),Color.green(extreme?BroadcastIcons.TINT_EXTREME
+   :BroadcastIcons.TINT_SEVERE),Color.blue(extreme?BroadcastIcons.TINT_EXTREME
+   :BroadcastIcons.TINT_SEVERE));
+  fill(c,38f,65.9f,128f,extreme?1.8f:1.2f,rule);
+  if(extreme)fill(c,38f,69.6f,128f,1.1f,rule);
   civilCentered(c,caption,97f,77.1f,11.5f,9.5f,144f,data,0xffdae2e8);
   // The shared renderer paints the exact same Civil Defense source rule.
   // Location and two-line message use the wider newsroom column, leaving a safe
@@ -733,6 +769,35 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private void drawVoiceStatus(Canvas c,long elapsed){
   if(kind==WEATHER_OBSERVATION)eventCategory(c,"OBSERVADO",satelliteLightning?"GOES-19":"METAR");
   else eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
+  // One animated icon in the free column before the title. Potential
+  // severe and bulletin play a single gesture and rest (plano §6.3);
+  // voice bars move only while narration really plays.
+  String head=voiceTitle==null?"":voiceTitle.toUpperCase(Locale.ROOT);
+  TvEffectsController.EffectsMode mode=effects.mode();
+  if(kind==WEATHER_OBSERVATION)
+   eventIcon(c,satelliteLightning?BroadcastIcons.Icon.STORM
+    :BroadcastIcons.Icon.SATELLITE,satelliteLightning
+    ?BroadcastIcons.TINT_STORM:BroadcastIcons.TINT_SATELLITE,
+    128f,40f,32f,elapsed,mode);
+  else if(head.contains("TEMPESTADE")||head.contains("RAIOS"))
+   eventIcon(c,BroadcastIcons.Icon.STORM,BroadcastIcons.TINT_STORM,
+    128f,40f,32f,elapsed,mode);
+  else if(head.contains("GRANIZO"))
+   eventIcon(c,BroadcastIcons.Icon.HAIL,BroadcastIcons.TINT_STORM,
+    128f,40f,32f,elapsed,mode);
+  else if(head.contains("POTENCIAL SEVERO")){
+   if(mode==TvEffectsController.EffectsMode.FULL)
+    mode=TvEffectsController.EffectsMode.SOFT;
+   eventIcon(c,BroadcastIcons.Icon.ALERT_SEVERE,BroadcastIcons.TINT_SEVERE,
+    128f,40f,32f,elapsed,mode);
+  }else if(dailyWeatherText!=null){
+   if(mode==TvEffectsController.EffectsMode.FULL)
+    mode=TvEffectsController.EffectsMode.SOFT;
+   eventIcon(c,BroadcastIcons.Icon.SUN,BroadcastIcons.TINT_TEMP,
+    128f,40f,32f,elapsed,mode);
+  }else
+   eventIcon(c,BroadcastIcons.Icon.VOICE,BroadcastIcons.TINT_VOICE,
+    128f,40f,32f,elapsed,mode);
   if(dailyWeatherText!=null){
    label(c,voiceTitle,170,52,23,foreground,brand,650);
    c.save();c.translate(170,56);dailyWeatherText.draw(c);c.restore();
@@ -748,11 +813,20 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  static final float MARKET_DIVIDER_X=485f, MARKET_DOLLAR_X=502f, MARKET_DOLLAR_STATUS_X=711f;
  private void drawBrent(Canvas c,long elapsed){
   refreshMarket();
+  int direction=brent==null||brent.percent==null?0
+   :brent.percent>0?1:brent.percent<0?-1:0;
   if(marketHeadlineOnly){
    // So "COTAÇÕES" no corpo da tarja; valores na lateral do L.
    fitted(c,"COTAÇÕES",20,73,40,24,Color.WHITE,brand,700);
+   BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.MARKET,262f,38f,34f,
+    BroadcastIcons.TINT_MARKET,elapsed,iconOpeningDelay,effects.mode(),
+    false,direction);
    return;
   }
+  // One animated market icon; its arrow follows the real Brent sign.
+  BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.MARKET,22f,31f,20f,
+   BroadcastIcons.TINT_MARKET,elapsed,iconOpeningDelay,effects.mode(),
+   false,direction);
   final int ink=Color.WHITE, muted=0xffc5d6df;
   fitted(c,"BRENT",20,71,25,19,0xffff7687,brand,100);
   fitted(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48,18,15,ink,brand,199);
@@ -787,7 +861,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return time.format(java.time.Instant.ofEpochMilli(frame.stormPreviousAt))+" → "+
    time.format(java.time.Instant.ofEpochMilli(frame.at))+" BRT";
  }
- private void drawSatelliteNews(Canvas c,ArgosMapFrame frame){
+ private void drawSatelliteNews(Canvas c,ArgosMapFrame frame,long elapsed){
+  eventIcon(c,frame!=null&&frame.isStorm()?BroadcastIcons.Icon.STORM
+   :BroadcastIcons.Icon.SATELLITE,frame!=null&&frame.isStorm()
+   ?BroadcastIcons.TINT_STORM:BroadcastIcons.TINT_SATELLITE,
+   121f,48f,18f,elapsed,effects.mode());
   if(frame!=null&&frame.isStorm()){
    eventCategory(c,"OBSERVADO",frame.radarSource());
    fitted(c,stormHeadline(frame)+" · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),

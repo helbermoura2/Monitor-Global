@@ -234,7 +234,7 @@ public final class MainActivity extends Activity {
    TvEffectsPrefs.select(this,modes[(TvEffectsPrefs.selected(this).ordinal()+1)%modes.length]);
    ((Button)v).setText("Efeitos das tarjas: "+TvEffectsPrefs.label(this));
   });
-  label("Completo, Suave ou Sem efeitos. A redução de movimento do Android/Fire TV tem prioridade. Alertas, sons e duração permanecem iguais.",14,false);
+  label("Completo (FULL, padrão), Suave (SOFT: um gesto e para) ou Sem efeitos (OFF: ícone parado no estado final). Vale também para os ícones animados premium. A redução de movimento do Android/Fire TV tem prioridade. Alertas, sons e duração permanecem iguais.",14,false);
   section("TESTES · EFEITOS DAS TARJAS");
   button("Testar todos os efeitos (simulações em 10 s)",v->launch(MonitorService.TEST+"_EFFECTS"));
   button("Cancelar teste de efeitos",v->launch(MonitorService.TEST+"_EFFECTS_CANCEL"));

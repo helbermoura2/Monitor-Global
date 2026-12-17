@@ -273,9 +273,31 @@ final class NewsBannerView extends View implements BannerScene {
  private void drawIdentity(Canvas c,long elapsed){
   OledNewsChrome.brandFooter(c,paint,elapsed,motionEnabled());
  }
+ // One animated premium icon behind the magnitude column; the magnitude
+ // itself is drawn after, always visible. Breaking News (M6+) gets NO
+ // new icon: its entrance, color and timing stay untouched. Critical
+ // tsunami rests legible until the entrance settles.
+ private void eventIcon(Canvas c,Alert a,long elapsed){
+  boolean breaking=!summary&&!regional&&"earthquake".equals(a.kind)
+   &&Double.isFinite(a.magnitude)&&a.magnitude>=6;
+  if(breaking)return;
+  if(summary){
+   BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.SUMMARY,58f,72f,20f,
+    BroadcastIcons.TINT_SUMMARY,elapsed,0,effects.mode(),false,0);
+  }else if("tsunami".equals(a.kind)){
+   BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.TSUNAMI,42f,32f,52f,
+    0x99e7b643,elapsed,Math.max(900,effects.entranceMs()),
+    effects.mode(),false,0);
+  }else{
+   BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.QUAKE,42f,34f,52f,
+    regional?0xffeb8656:BroadcastIcons.TINT_QUAKE,elapsed,
+    effects.entranceMs(),effects.mode(),false,0);
+  }
+ }
  private void drawPage(Canvas c,Page p,long elapsed,int opacity,float shift){
   if(opacity<=0)return; int layer=opacity<255?c.saveLayerAlpha(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP,opacity):c.save();c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP);c.translate(0,shift);
   Alert a=p.alert;
+  eventIcon(c,a,elapsed);
   if(regional){
    drawRegionalPage(c,p,elapsed);
    c.restoreToCount(layer);

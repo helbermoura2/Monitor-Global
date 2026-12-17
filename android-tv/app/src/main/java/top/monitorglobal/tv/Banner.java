@@ -278,7 +278,7 @@ final class Banner {
   return narrated(showView(TvBroadcastInfoView.dailyWeather(context,title,detail,TvBannerHost.config(context)),duration,0,finished),"Previsão do tempo.",TvNarration.forecastSummary(title,detail,"Previsão do tempo."));
  }
  boolean showVoiceStatus(String title,String detail,long duration,Runnable finished){
-  return showView(TvBroadcastInfoView.voiceStatus(context,title,detail,TvBannerHost.config(context)),duration,0,finished);
+  {TvBroadcastInfoView view=TvBroadcastInfoView.voiceStatus(context,title,detail,TvBannerHost.config(context));view.narratingSource(TvNarration::speaking);return showView(view,duration,0,finished);}
  }
  private WeatherSatelliteClient.Frame ownedCivilRadar;
  boolean showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
@@ -436,6 +436,7 @@ final class Banner {
    attachment);
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){return showView(TvEffectsDemo.create(context,category),TvEffectsDemo.duration(category),category==TvEffectsController.EffectsCategory.SUMMARY?2:0,null);}
+ boolean showIconFixtureDemo(int fixture){return showView(TvEffectsDemo.createIconFixture(context,fixture),TvEffectsDemo.iconFixtureDuration(fixture),0,null);}
  boolean applyCinemaMode(){
   if(mosaicoEventId!=null&&!mosaicoCinemaAllowed){hideMosaico();return true;}
   if(current==null||cinemaAllowed)return false;hide();return true;

@@ -586,6 +586,8 @@ final class TvNarration {
   session.begin();
  }
  static void cancel(Object owner){if(active!=null&&active.owner==owner)active.close();}
+ /** Real playback state for the voice icon bars: true only while audio plays. */
+ static boolean speaking(){Session s=active;return s!=null&&!s.closed&&s.spoken;}
  static void stop(){if(active!=null)active.close();}
  static String clip(String text){
   if(text==null)return "";

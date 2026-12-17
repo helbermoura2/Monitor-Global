@@ -25,7 +25,7 @@ final class BannerOpening {
  private static final Typeface BOLD=Typeface.create("sans-serif",Typeface.BOLD);
 
  enum Variant { BREAKING, BRAZIL, REGIONAL, TSUNAMI, WEATHER, RAIN, MARKET,
-  SUMMARY, SATELLITE, VOICE, HAIL, SEVERE_POTENTIAL, BULLETIN, SEVERE, EXTREME }
+  SUMMARY, SATELLITE, VOICE, HAIL, STORM, SEVERE_POTENTIAL, BULLETIN, SEVERE, EXTREME }
 
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Path path=new Path();
@@ -74,6 +74,7 @@ final class BannerOpening {
    case CIVIL:return h.contains("EXTREMO")?Variant.EXTREME:Variant.SEVERE;
    case VOICE:
     if(h.contains("GRANIZO"))return Variant.HAIL;
+    if(h.contains("TEMPESTADE")||h.contains("RAIOS"))return Variant.STORM;
     if(h.contains("POTENCIAL SEVERO"))return Variant.SEVERE_POTENTIAL;
     if(h.contains("BOLETIM"))return Variant.BULLETIN;
     return Variant.VOICE;
@@ -86,7 +87,7 @@ final class BannerOpening {
    case TSUNAMI:return 0xffffc56b;
    case MARKET:return 0xff3166b4;
    case SUMMARY:return 0xff8fa3b8;
-   case HAIL:return 0xffbfe3ff;
+   case HAIL:case STORM:return 0xffa9a6fa;
    case SEVERE_POTENTIAL:return 0xffffaa3c;
    case SEVERE:return 0xffff526b;
    case EXTREME:return 0xffff1e2d;
@@ -97,7 +98,7 @@ final class BannerOpening {
  static float intensity(Variant v){
   switch(v){
    case EXTREME:case TSUNAMI:return 1f;
-   case SEVERE:case HAIL:case SEVERE_POTENTIAL:return .85f;
+   case SEVERE:case HAIL:case STORM:case SEVERE_POTENTIAL:return .85f;
    case BRAZIL:return .8f;
    case REGIONAL:return .65f;
    case RAIN:return .55f;
@@ -222,8 +223,13 @@ final class BannerOpening {
   int alpha=Math.round(255*textArrival);
   if(variant==Variant.SUMMARY){
    paint.setShader(null);paint.setStyle(Paint.Style.FILL);
-   paint.setColor(Color.argb(alpha,Color.red(accent),Color.green(accent),Color.blue(accent)));
-   for(int i=-1;i<=1;i++)c.drawCircle(CENTER_X+i*22,center+26,3.5f,paint);
+   for(int i=-1;i<=1;i++){
+    float seq=.35f+.65f*(float)Math.sin(Math.PI*
+     ((elapsed/900f-(i+1)*.22f)%1f+1f)%1f);
+    paint.setColor(Color.argb(Math.round(alpha*seq),
+     Color.red(accent),Color.green(accent),Color.blue(accent)));
+    c.drawCircle(CENTER_X+i*22,center+26,3.5f,paint);
+   }
    return;
   }
   float half=(60+90*intensity)*hold;
@@ -296,17 +302,18 @@ final class BannerOpening {
       c.drawLine(CENTER_X+i*34,center-28+fall,CENTER_X+i*34-3,center-17+fall,paint);}}
     break;}
    case MARKET:{
+    // No invented market series in the opening: baseline + level arrow.
+    // The body icon arrow follows the real Brent sign.
     paint.setStrokeWidth(3f);
     paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
-    float[] ys={16,8,12,-2,-8,-16};
-    path.reset();
-    for(int i=0;i<ys.length;i++){
-     float x=CENTER_X-150+i*60;
-     if(i==0)path.moveTo(x,center+ys[i]);else path.lineTo(x,center+ys[i]);
-    }
-    c.drawPath(path,paint);
+    c.drawLine(CENTER_X-170,center+20,CENTER_X+170,center+20,paint);
     paint.setStyle(Paint.Style.FILL);
-    for(int i=0;i<ys.length;i++)c.drawCircle(CENTER_X-150+i*60,center+ys[i],3.4f,paint);
+    path.reset();
+    path.moveTo(CENTER_X-60,center-8);path.lineTo(CENTER_X+30,center-8);
+    path.lineTo(CENTER_X+30,center-20);path.lineTo(CENTER_X+70,center);
+    path.lineTo(CENTER_X+30,center+20);path.lineTo(CENTER_X+30,center+8);
+    path.lineTo(CENTER_X-60,center+8);path.close();
+    c.drawPath(path,paint);
     break;}
    case SATELLITE:{
     paint.setStrokeWidth(2.4f);
@@ -318,17 +325,38 @@ final class BannerOpening {
     c.drawCircle(CENTER_X,center,4,paint);
     break;}
    case VOICE:{
+    // Bars rest in the opening: they move only while narration really
+    // plays, in the strip body icon.
     paint.setStyle(Paint.Style.FILL);
     for(int i=-4;i<=4;i++){
-     float h=8+16*Math.abs((float)Math.sin(elapsed*.006+i*.9))*(1-Math.abs(i)*.13f);
+     float h=10+12*(1-Math.abs(i)*.16f);
      paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
      c.drawRoundRect(CENTER_X+i*22-4,center-h/2,CENTER_X+i*22+4,center+h/2,4,4,paint);
     }break;}
    case SEVERE:{
+    float pulse=BroadcastIcons.alertPulse(false,elapsed,700,effects.mode());
     paint.setStrokeWidth(3f);
-    paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
+    paint.setColor(Color.argb(Math.round(base*(.85f+.15f*pulse)),
+     Color.red(accent),Color.green(accent),Color.blue(accent)));
     path.reset();path.moveTo(CENTER_X,center-27);path.lineTo(CENTER_X+52,center+24);
     path.lineTo(CENTER_X-52,center+24);path.close();c.drawPath(path,paint);
+    break;}
+   case STORM:{
+    // Cloud + bolt: thunderstorm is not rain (semantic fix).
+    paint.setStyle(Paint.Style.FILL);
+    paint.setColor(Color.argb(base,247,243,234));
+    c.drawOval(CENTER_X-70,center-24,CENTER_X+10,center+6,paint);
+    c.drawOval(CENTER_X-40,center-34,CENTER_X+50,center+4,paint);
+    c.drawOval(CENTER_X+10,center-20,CENTER_X+74,center+6,paint);
+    float glow=.45f+.55f*(float)Math.sin(Math.PI*
+     Math.min(1f,(elapsed%2400)/1400f));
+    paint.setColor(Color.argb(Math.round((120+135*glow)*amount),
+     245,206,107));
+    path.reset();
+    path.moveTo(CENTER_X+12,center-2);path.lineTo(CENTER_X-20,center+22);
+    path.lineTo(CENTER_X-2,center+22);path.lineTo(CENTER_X-12,center+34);
+    path.lineTo(CENTER_X+24,center+8);path.lineTo(CENTER_X+4,center+8);
+    path.close();c.drawPath(path,paint);
     break;}
    case SEVERE_POTENTIAL:{
     paint.setStyle(Paint.Style.FILL);
@@ -349,7 +377,18 @@ final class BannerOpening {
     for(int i=3;i>=1;i--){
      paint.setColor(Color.argb(Math.round(base*.32f),255,30,45));
      c.drawOval(CENTER_X-95*i,center-13*i,CENTER_X+95*i,center+13*i,paint);
-    }break;}
+    }
+    // Filled triangle (severe is outline): weight distinguishes even
+    // without color, breathing stronger than severe, never strobing.
+    float pulse=BroadcastIcons.alertPulse(true,elapsed,700,effects.mode());
+    paint.setColor(Color.argb(Math.round((150+105*pulse)*amount),253,0,21));
+    path.reset();path.moveTo(CENTER_X,center-29);
+    path.lineTo(CENTER_X+56,center+25);path.lineTo(CENTER_X-56,center+25);
+    path.close();c.drawPath(path,paint);
+    paint.setColor(Color.argb(Math.round(220*amount),255,255,255));
+    c.drawRoundRect(CENTER_X-4,center-12,CENTER_X+4,center+12,4,4,paint);
+    c.drawCircle(CENTER_X,center+19,4.4f,paint);
+    break;}
    default:break;
   }
   c.restore();

@@ -139,8 +139,13 @@ public final class MonitorService extends Service {
     Runnable task=new Runnable(){public void run(){demoTasks.remove(this);if(!destroyed&&effectsDemoActive&&!draining&&queue.isEmpty()&&screenReady())banner.showEffectsDemo(category);}};
     demoTasks.add(task);main.postDelayed(task,delay);delay+=TvEffectsDemo.duration(category)+1000;
    }
+   for(int fixture=0;fixture<TvEffectsDemo.ICON_FIXTURES;fixture++){
+    final int iconFixture=fixture;
+    Runnable task=new Runnable(){public void run(){demoTasks.remove(this);if(!destroyed&&effectsDemoActive&&!draining&&queue.isEmpty()&&screenReady())banner.showIconFixtureDemo(iconFixture);}};
+    demoTasks.add(task);main.postDelayed(task,delay);delay+=TvEffectsDemo.iconFixtureDuration(fixture)+1000;
+   }
    Runnable end=new Runnable(){public void run(){demoTasks.remove(this);effectsDemoActive=false;activeUntil=0;stopIfIdle();tryTarget();tryDaily();}};
-   demoTasks.add(end);main.postDelayed(end,delay);Prefs.status(this,"Onze simulações silenciosas em sequência; canceláveis, com prioridade dos alertas reais.");
+   demoTasks.add(end);main.postDelayed(end,delay);Prefs.status(this,"Simulações silenciosas em sequência (inclui tempestade, granizo e extremo fictícios); canceláveis, com prioridade dos alertas reais.");
    if(Prefs.get(this).getBoolean("enabled",false))ensurePolling();return Prefs.get(this).getBoolean("enabled",false)?START_STICKY:START_NOT_STICKY;
   }
   if(REPLAY_TSUNAMI.equals(action)){Alert saved=Prefs.lastTsunamiReplay(this);if(saved==null||localBusy()||daily.displaying()||!screenReady()||!android.provider.Settings.canDrawOverlays(this)){Prefs.status(this,"Replay tsunami indisponível: sem registro, alerta prioritário ou sobreposição indisponível.");stopIfIdle();}else scheduleLocal(List.of(saved),false,true);return START_NOT_STICKY;}
