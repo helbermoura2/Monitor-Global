@@ -173,6 +173,8 @@ final class PhoneClimateForecast {
  }
  static int icon(int code,long at){
   if(code==0||code==1||code==2)return PhoneDaylight.isDay(at)?PhoneIcons.SUN:PhoneIcons.MOON;
+  if(code==96||code==99)return PhoneIcons.HAIL;
+  if(code==95)return PhoneIcons.STORM;
   if(code>=71&&code<=77||code==85||code==86)return PhoneIcons.SNOW;
   if(code>=51)return PhoneIcons.RAIN;
   if(code>=0)return PhoneIcons.CLOUD;
