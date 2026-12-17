@@ -29,8 +29,8 @@ android {
   // Cotacao: opt-in do core segura a abertura centralizada COTAÇÕES ate o fim do slot (so marketHeadline, Mosaico liga via pin); narracao Camila fala valores dolar e Brent; Defesa Civil fala cidade + UF.
   // Defesa Civil/cell Severo+Extremo criticos: L sem exigir overlay, fallback overlay sem confirmacao, replay com expires futuro no fio (data real nos details), shown so confirmado, retencao cell 2h e preempcao de rotina; sender do celular no protocolo (civilSender).
   // CAPPI civil: gate frescor ~20min (47min rejeitado), RainViewer/GOES frescos, nunca scan antigo procurando eco, selecao por cobertura dos municipios, escopo municipalities, STAC ordenado (sortby + ordenacao local).
-  versionCode 10228
-  versionName '1.0.228'
+  versionCode 10229
+  versionName '1.0.229'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

@@ -171,7 +171,7 @@ final class NewsBannerView extends View implements BannerScene {
   // Permanent newsroom structure, outside the page fade: source | story | logo.
   BroadcastVisuals.newsroomDividers(c,paint,BroadcastVisuals.SOURCE_DIVIDER_X);
   if(!breakingPage(pages[index].alert))
-   TarjaViva.drawShineLine(c,paint,11f,812f,92.4f,elapsed,
+   TarjaViva.drawShineLine(c,paint,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
     effects.mode(),false);
   if(summary&&summaryTotals!=null)drawSummaryTotals(c,contentElapsed);
   else{

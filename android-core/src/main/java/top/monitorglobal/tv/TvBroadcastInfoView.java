@@ -629,7 +629,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     :BroadcastIcons.TINT_SEVERE);
    c.drawRect(11f,92.4f,11f+(812f-11f)*remaining,94f,p);
   }
-  TarjaViva.drawShineLine(c,p,11f,812f,92.4f,elapsed,effects.mode(),
+  TarjaViva.drawShineLine(c,p,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,effects.mode(),
    extreme);
  }
  /** Titulo com stagger de letras (nunca em critico: civil nao usa). */

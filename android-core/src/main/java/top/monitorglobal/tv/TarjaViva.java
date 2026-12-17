@@ -29,6 +29,12 @@ final class TarjaViva {
  private TarjaViva(){}
  static final int GOLD=0xffe9b949, GOLD_BRIGHT=0xfff5ce6b;
  static final long SHINE_CYCLE_MS=4800L, SHINE_EXTREME_CYCLE_MS=3000L;
+ // Geometria unica da linha de acento: abertura e corpo desenham na
+ // MESMA linha, sem salto nem fatia na costura abertura->corpo.
+ static final float ACCENT_LEFT=11f, ACCENT_RIGHT=812f, ACCENT_Y=92.4f;
+ // Brilhos da abertura so entram depois que o titulo assenta
+ // (700+360ms): um gesto principal por vez, critico nasce legivel.
+ static final long OPENING_SHINE_SETTLE_MS=1060L;
  static final long COUNT_MS=900L, CHART_DRAW_MS=1100L;
  static final long STAGGER_START_MS=80L, STAGGER_STEP_MS=18L,
   STAGGER_LETTER_MS=240L;
@@ -65,12 +71,40 @@ final class TarjaViva {
   if(!full(mode)&&elapsedMs>cycle/3)return Float.NaN;
   float travel=full(mode)?phase
    :Math.min(1f,elapsedMs/(float)(cycle/3));
-  return left-90f+(right-left+180f)*easeOutCubic(travel*.92f+.04f);
+  // Smoothstep: nasce fora da faixa visivel e pousa fora dela; o
+  // envelope senoidal (shineAlpha) apaga as pontas do ciclo, sem
+  // pop de nascimento nem sumico no fim. Extremo segue mais
+  // rapido/forte pelo ciclo menor e pico maior.
+  float smooth=travel*travel*(3f-2f*travel);
+  return left-90f+(right-left+180f)*smooth;
+ }
+ /** Envelope 0..1 do brilho: zero nas pontas do ciclo, pico no
+  *  meio; com settleMs, fade-in suave depois do titulo assentar
+  *  (fase continua a do corpo, sem salto na costura). */
+ static float shineAlpha(long elapsedMs,
+                         TvEffectsController.EffectsMode mode,
+                         boolean extreme,long settleMs){
+  long cycle=extreme?SHINE_EXTREME_CYCLE_MS:SHINE_CYCLE_MS;
+  float phase=loopPhase(elapsedMs,0,cycle,mode);
+  if(phase<0)return 0f;
+  float travel=full(mode)?phase
+   :Math.min(1f,elapsedMs/(float)(cycle/3));
+  if(!full(mode)&&elapsedMs>cycle/3)return 0f;
+  float envelope=(float)Math.sin(Math.PI*travel);
+  float fade=settleMs<=0?1f
+   :easeOutCubic((elapsedMs-settleMs)/440f);
+  return envelope*fade;
  }
  static void drawShineLine(Canvas c,Paint p,float left,float right,
                            float y,long elapsedMs,
                            TvEffectsController.EffectsMode mode,
                            boolean extreme){
+  drawShineLine(c,p,left,right,y,elapsedMs,mode,extreme,0L);
+ }
+ static void drawShineLine(Canvas c,Paint p,float left,float right,
+                           float y,long elapsedMs,
+                           TvEffectsController.EffectsMode mode,
+                           boolean extreme,long settleMs){
   p.setShader(null);p.setStyle(Paint.Style.FILL);
   // Linha de acento permanente, discreta: existe tambem em OFF.
   p.setColor(Color.argb(extreme?90:52,233,185,73));
@@ -78,7 +112,9 @@ final class TarjaViva {
   float center=shineCenter(elapsedMs,left,right,mode,extreme);
   if(Float.isNaN(center))return;
   float half=extreme?130f:95f;
-  int peak=extreme?235:170;
+  int peak=Math.round((extreme?235:170)
+   *shineAlpha(elapsedMs,mode,extreme,settleMs));
+  if(peak<=0)return;
   int segments=28;
   for(int i=0;i<segments;i++){
    float x0=center-half+2*half*i/segments;
