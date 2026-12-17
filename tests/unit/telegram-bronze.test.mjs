@@ -93,3 +93,24 @@ test('Brazil below M6 and worldwide M6 use matching Tual artwork with different 
   globalThis.fetch=saved;
  }
 });
+
+test('Tual v3: severity seal, honest missing depth, flag and no decorative rings',async()=>{
+ const {tualLayout}=await import('../../worker/telegram-tual-layout.mjs');
+ const rec=()=>{const texts=[],flags=[],arcs=[];
+  return {texts,flags,arcs,p:{measure:(s,z)=>String(s).length*z*.52,
+   text:(s,x,y,size)=>texts.push({s:String(s),x,y,size}),
+   flag:(kind,code)=>flags.push({kind,code}),rect(){},roundRect(){},dot(){},gradient(){},
+   arc:(x,y,r)=>arcs.push(r)}};};
+ const small=rec();tualLayout.draw(small.p,{...quake,mag:2.4,place:'Nova Lima/MG, Brasil',imageCountryCode:'BR',depth:0});
+ assert(small.texts.some(t=>t.s==='LEVE'),'M2.4 seal is LEVE');
+ assert(small.texts.some(t=>t.s==='Não informada'),'depth 0 sentinel is shown as missing, not 0 km');
+ assert(!small.texts.some(t=>t.s==='0 km'));
+ assert.deepEqual(small.flags,[{kind:'country',code:'BR'}],'country flag beside the place');
+ const big=rec();tualLayout.draw(big.p,{...quake,mag:6.1,place:'Sul da Elevação do Pacífico Leste',imageCountryCode:'',depth:10});
+ assert(big.texts.some(t=>t.s==='FORTE'),'M6.1 seal is FORTE');
+ assert.equal(big.flags.length,0,'oceanic event gets no invented flag');
+ assert(big.arcs.every(r=>r<=24),'no decorative reach rings, only medallion/epicenter arcs');
+ const missing=rec();tualLayout.draw(missing.p,{...quake,imageMapAvailable:false});
+ assert(missing.texts.some(t=>t.s==='Mapa indisponível na fonte'));
+ assert.equal(TUAL_CARD_VERSION,'telegram-imperial-bronze-tual-v3');
+});
