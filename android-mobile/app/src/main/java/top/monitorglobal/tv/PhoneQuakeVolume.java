@@ -335,8 +335,8 @@ final class PhoneQuakeVolume extends View {
   }
   label(canvas,"0",x,y+24*u,0xffa6c3d3,11*u);
   String max=String.format(Locale.forLanguageTag("pt-BR"),"%.1f m",finite.maxSlip);
-  paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));paint.setTextSize(11*u);
-  label(canvas,max,x+120*u-paint.measureText(max),y+24*u,0xffa6c3d3,11*u);
+  paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));paint.setTextSize(11*u);paint.setColor(0xffa6c3d3);
+  canvas.drawText(max,x+120*u-paint.measureText(max),y+24*u,paint);
  }
  private void drawRuptureClock(Canvas canvas,double eventT){
   float u=unit(),t=(float)Math.min(eventT,finite.duration);
@@ -345,8 +345,8 @@ final class PhoneQuakeVolume extends View {
   canvas.drawRoundRect(12*u,50*u,372*u,108*u,8*u,8*u,paint);paint.setStyle(Paint.Style.FILL);
   label(canvas,"COMO FOI A RUPTURA",24*u,74*u,GOLD,15*u);
   String clock=String.format(Locale.forLanguageTag("pt-BR"),"t = %.1f s",t);
-  paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize(26*u);
-  label(canvas,clock,360*u-paint.measureText(clock),80*u,0xfff5f0e1,26*u);
+  paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize(26*u);paint.setColor(0xfff5f0e1);
+  canvas.drawText(clock,360*u-paint.measureText(clock),80*u,paint);
   label(canvas,"visualização do modelo USGS",24*u,94*u,0xffbed2dc,12*u);
   paint.setColor(0xff465a64);canvas.drawRoundRect(24*u,100*u,360*u,104*u,2*u,2*u,paint);
   paint.setColor(0xffff963c);
