@@ -98,8 +98,10 @@ public class TvEffectsControllerTest {
    Prefs.get(service).edit().putBoolean("enabled",false).commit();
    service.onStartCommand(new android.content.Intent().setAction(MonitorService.TEST+"_EFFECTS"),0,1);
    java.lang.reflect.Field tasks=MonitorService.class.getDeclaredField("demoTasks");tasks.setAccessible(true);
-   // One task per category plus the final sequence-completion task.
-   assertEquals(TvEffectsController.EffectsCategory.values().length+1,((java.util.List<?>)tasks.get(service)).size());
+   // One task per category, the icon fixtures (tempestade, granizo,
+   // extremo) plus the final sequence-completion task.
+   assertEquals(TvEffectsController.EffectsCategory.values().length
+    +TvEffectsDemo.ICON_FIXTURES+1,((java.util.List<?>)tasks.get(service)).size());
    service.onStartCommand(new android.content.Intent().setAction(MonitorService.TEST+"_EFFECTS_CANCEL"),0,2);
    assertTrue(((java.util.List<?>)tasks.get(service)).isEmpty());
    assertFalse(Prefs.get(service).getBoolean("enabled",false));
@@ -114,7 +116,19 @@ public class TvEffectsControllerTest {
     TvEffectsPrefs.select(c,mode);Bitmap next=render(TvEffectsDemo.create(c,category),settled);
     try{int top=category==TvEffectsController.EffectsCategory.BRAZIL?31:category==TvEffectsController.EffectsCategory.MARKET||category==TvEffectsController.EffectsCategory.VOICE||category==TvEffectsController.EffectsCategory.CIVIL?31:Banner.insetDp(c)+31;
      int bottom=top+60;
-     for(int y=top;y<bottom;y++)for(int x=category==TvEffectsController.EffectsCategory.BRAZIL?272:223;x<812;x++)assertEquals("settled content layout: "+category+" / "+mode,baseline.getPixel(x,y),next.getPixel(x,y));
+     int heroDifferences=0;
+     for(int y=top;y<bottom;y++)for(int x=category==TvEffectsController.EffectsCategory.BRAZIL?272:223;x<812;x++){
+      // The premium hero icon intentionally animates in FULL/SOFT and
+      // rests in OFF; its box is the only allowed difference. Every
+      // other settled pixel keeps the exact same layout across modes.
+      boolean heroBox=category==TvEffectsController.EffectsCategory.WEATHER
+       &&x>=246&&x<286&&y>=top+5&&y<top+46;
+      if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
+      assertEquals("settled content layout: "+category+" / "+mode,baseline.getPixel(x,y),next.getPixel(x,y));
+     }
+     if(category==TvEffectsController.EffectsCategory.WEATHER
+      &&mode==TvEffectsController.EffectsMode.FULL)
+      assertTrue("FULL hero icon animates inside its box",heroDifferences>0);
     }finally{next.recycle();}
    }}finally{baseline.recycle();}
   }
