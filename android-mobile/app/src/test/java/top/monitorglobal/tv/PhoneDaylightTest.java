@@ -12,7 +12,7 @@ public class PhoneDaylightTest {
  @Test public void at0329InSaoPauloItIsNightEvenWhenSkyIsPartlyCloudy(){
   long at=brazil(2026,11,15,3,29);
   assertFalse(PhoneDaylight.isDay(at));
-  assertEquals(PhoneIcons.MOON,PhoneIcons.condition("PartlyCloudy",at));
+  assertEquals(PhoneIcons.PARTLY_NIGHT,PhoneIcons.condition("PartlyCloudy",at));
   assertEquals(PhoneIcons.MOON,PhoneIcons.condition("Clear",at));
   assertEquals(PhoneIcons.MOON,PhoneIcons.condition("MostlyClear",at));
  }
@@ -20,7 +20,7 @@ public class PhoneDaylightTest {
   long at=brazil(2026,11,15,12,0);
   assertTrue(PhoneDaylight.isDay(at));
   assertEquals(PhoneIcons.SUN,PhoneIcons.condition("Clear",at));
-  assertEquals(PhoneIcons.SUN,PhoneIcons.condition("PartlyCloudy",at));
+  assertEquals(PhoneIcons.PARTLY,PhoneIcons.condition("PartlyCloudy",at));
   assertEquals(PhoneIcons.CLOUD,PhoneIcons.condition("Cloudy",at));
  }
  @Test public void noSunWellAfterSunsetOrBeforeWinterSunrise(){
@@ -31,8 +31,8 @@ public class PhoneDaylightTest {
  @Test public void hourlySymbolsUseTheSpecificForecastHour(){
   long tomorrowNight=brazil(2026,11,16,2,0);
   long tomorrowDay=brazil(2026,11,16,14,0);
-  assertEquals(PhoneIcons.MOON,PhoneIcons.condition("PartlyCloudy",tomorrowNight));
-  assertEquals(PhoneIcons.SUN,PhoneIcons.condition("PartlyCloudy",tomorrowDay));
+  assertEquals(PhoneIcons.PARTLY_NIGHT,PhoneIcons.condition("PartlyCloudy",tomorrowNight));
+  assertEquals(PhoneIcons.PARTLY,PhoneIcons.condition("PartlyCloudy",tomorrowDay));
   assertEquals(PhoneIcons.CLOUD,PhoneIcons.condition("MostlyCloudy",tomorrowNight));
   assertEquals(PhoneIcons.RAIN,PhoneIcons.condition("Rain",tomorrowDay));
  }
