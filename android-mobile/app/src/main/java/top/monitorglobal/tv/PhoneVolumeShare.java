@@ -44,16 +44,22 @@ final class PhoneVolumeShare implements AutoCloseable {
    canvas.drawRoundRect(22,22,1058,1898,20,20,paint);paint.setStyle(Paint.Style.FILL);
    label(canvas,"ARGOS ORBIS",66,44,56,GOLD,serif,1,940);
   }
+  // Soft vignette over the engraved shell; the stage keeps its own.
+  paint.setShader(new RadialGradient(WIDTH/2f,HEIGHT/2f,HEIGHT*.62f,new int[]{0x00000000,0x59000000},new float[]{.55f,1},Shader.TileMode.CLAMP));
+  canvas.save();canvas.clipOutRect(STAGE);canvas.drawRect(0,0,WIDTH,HEIGHT,paint);canvas.restore();paint.setShader(null);
   paint.setShader(new LinearGradient(0,176,0,345,new int[]{
    0xff73502d,0xffdfbd88,0xffa27a4b,0xff634226,0xffc39863,0xff39271b
   },new float[]{0,.19f,.4f,.62f,.82f,1},Shader.TileMode.CLAMP));
   canvas.drawRect(53,176,60,345,paint);
   paint.setShader(new LinearGradient(701,170,1025,266,new int[]{0xff936b35,0xffe6c783,0xff9e7540},null,Shader.TileMode.CLAMP));
-  canvas.drawRoundRect(701,172,1025,268,16,16,paint);paint.setShader(null);
+  paint.setShadowLayer(14,0,7,0xaa000000);
+  canvas.drawRoundRect(701,172,1025,268,16,16,paint);paint.setShader(null);paint.clearShadowLayer();
   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xffedd09a);
   canvas.drawRoundRect(706,177,1020,263,13,13,paint);paint.setStyle(Paint.Style.FILL);
   String mag=PhoneActivity.magnitude(event);
+  centered(canvas,mag,863,226,70,0x5521170f,magnitudeFont);
   centered(canvas,mag,863,222,70,0xff21170f,magnitudeFont);
+  centered(canvas,"SUBSOLO 3D",95,226,68,0xaa000000,serif,Paint.Align.LEFT);
   centered(canvas,"SUBSOLO 3D",95,222,68,GOLD,serif,Paint.Align.LEFT);
   label(canvas,"OBSERVATÓRIO SISMOLÓGICO",97,256,17,MUTED,interBold,1,570);
   drawLocation(canvas,PhoneActivity.location(event),locality,countryFont);
@@ -73,7 +79,7 @@ final class PhoneVolumeShare implements AutoCloseable {
   paint.setColor(0xffffce77);canvas.drawCircle(80,1645,6,paint);label(canvas,"Selecionado",94,1635,19,MUTED,inter,1,240);
   paint.setColor(0xff4ae3f5);canvas.drawCircle(335,1645,6,paint);label(canvas,"Posteriores",349,1635,19,MUTED,inter,1,245);
   paint.setColor(0xff89a9c1);canvas.drawCircle(590,1645,6,paint);label(canvas,"Anteriores",604,1635,19,MUTED,inter,1,220);
-  label(canvas,"Proximidade não confirma réplicas"+(volume.hasRupture()?" · Ruptura USGS":""),70,1657,14,MUTED,inter,1,940);
+  label(canvas,"Proximidade não confirma réplicas"+(volume.hasFiniteFault()?" · Fonte finita USGS · visualização do modelo":volume.hasRupture()?" · Ruptura USGS":""),70,1657,14,MUTED,inter,1,940);
   rule(canvas,paint,69,1674,1008,1676);
   label(canvas,"argosorbis.com.br",78,1711,29,TEXT,interBold,1,400);
   rule(canvas,paint,485,1699,487,1762);
@@ -148,7 +154,7 @@ final class PhoneVolumeShare implements AutoCloseable {
   paint.setShader(new LinearGradient(0,282,0,282+size,
    new int[]{0xfff7e3b6,0xffe3bf7d,0xfff8df9c,0xffb68750},
    new float[]{0,.37f,.46f,1},Shader.TileMode.CLAMP));
-  paint.setShadowLayer(3,0,2,0xe6080c0b);
+  paint.setShadowLayer(6,0,3,0xe6080c0b);
   canvas.drawText(locality,95,baseline,paint);
   paint.setShader(null);paint.setColor(0xffddbf8d);
   paint.setTypeface(countryFont);paint.setTextSize(Math.round(size*.83f));

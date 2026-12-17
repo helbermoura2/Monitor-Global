@@ -16,9 +16,10 @@ final class PhoneQuakeData {
    Math.cos(Math.toRadians(otherLat))*Math.pow(Math.sin(Math.toRadians(otherLon-lon)/2),2);
   return 12742*Math.asin(Math.sqrt(Math.min(1,a)));
  }
- static byte[] read(String url,int limit)throws IOException{
+ static byte[] read(String url,int limit)throws IOException{return read(url,limit,5000);}
+ static byte[] read(String url,int limit,int timeoutMs)throws IOException{
   HttpURLConnection connection=(HttpURLConnection)new URL(url).openConnection();
-  connection.setConnectTimeout(5000);connection.setReadTimeout(5000);connection.setInstanceFollowRedirects(false);connection.setRequestProperty("User-Agent","MonitorGlobalMobile");connection.setRequestProperty("Accept","application/json,text/plain");
+  connection.setConnectTimeout(timeoutMs);connection.setReadTimeout(timeoutMs);connection.setInstanceFollowRedirects(false);connection.setRequestProperty("User-Agent","MonitorGlobalMobile");connection.setRequestProperty("Accept","application/json,text/plain");
   try{
    if(connection.getResponseCode()!=200||connection.getContentLength()>limit)throw new IOException("Fonte indisponível");
    try(InputStream input=connection.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
@@ -158,20 +159,30 @@ final class PhoneQuakeData {
   if(!a.provider.isEmpty()&&a.provider.equalsIgnoreCase(b.provider))return false;
   return Math.abs(a.eventTime-b.eventTime)<=30000L&&Math.abs(a.magnitude-b.magnitude)<=.6&&distance(a.originLatitude,a.originLongitude,b.originLatitude,b.originLongitude)<=50;
  }
- // ShakeMap rupture files encode depth in kilometres, positive down.
- static List<List<double[]>> rupture(Alert origin,List<Alert> matches)throws IOException,JSONException{
+ private static String resolveUsgsId(Alert origin,List<Alert> matches){
   String id=origin.officialEventId;
-  if(!id.matches("[a-zA-Z0-9]{3,40}")||!"USGS".equalsIgnoreCase(origin.source)){
+  if(id==null||!id.matches("[a-zA-Z0-9]{3,40}")||!"USGS".equalsIgnoreCase(origin.source)){
    id=matches.stream().filter(a->Math.abs(a.eventTime-origin.eventTime)<90000L&&
     Math.abs(a.magnitude-origin.magnitude)<.6&&distance(origin.originLatitude,origin.originLongitude,a.originLatitude,a.originLongitude)<80)
     .min(Comparator.comparingLong(a->Math.abs(a.eventTime-origin.eventTime))).map(a->a.id).orElse("");
   }
-  if(id.isEmpty())return Collections.emptyList();
+  return id==null?"":id;
+ }
+ private static JSONObject usgsDetail(Alert origin,String id)throws IOException,JSONException{
   JSONObject detail=json(USGS+"/fdsnws/event/1/query?format=geojson&eventid="+id);
   JSONArray point=detail.getJSONObject("geometry").getJSONArray("coordinates");
   JSONObject properties=detail.getJSONObject("properties");
   if(!detail.getString("id").equals(id)||Math.abs(properties.getLong("time")-origin.eventTime)>90000L||
-    distance(origin.originLatitude,origin.originLongitude,point.getDouble(1),point.getDouble(0))>=80)return Collections.emptyList();
+    distance(origin.originLatitude,origin.originLongitude,point.getDouble(1),point.getDouble(0))>=80)return null;
+  return detail;
+ }
+ // ShakeMap rupture files encode depth in kilometres, positive down.
+ static List<List<double[]>> rupture(Alert origin,List<Alert> matches)throws IOException,JSONException{
+  String id=resolveUsgsId(origin,matches);
+  if(id.isEmpty())return Collections.emptyList();
+  JSONObject detail=usgsDetail(origin,id);
+  if(detail==null)return Collections.emptyList();
+  JSONObject properties=detail.getJSONObject("properties");
   JSONArray maps=properties.getJSONObject("products").optJSONArray("shakemap");
   if(maps==null)return Collections.emptyList();
   for(int i=0;i<maps.length();i++){
@@ -205,6 +216,36 @@ final class PhoneQuakeData {
    return rings;
   }
   return Collections.emptyList();
+ }
+ // Finite-fault models are large and slow to publish; cache per event so
+ // reopening the share never refetches, and never block sharing on it: the
+ // caller loads it in background and any failure keeps the honest fallback.
+ private static final java.util.concurrent.ConcurrentHashMap<String,Object[]> FINITE_CACHE=new java.util.concurrent.ConcurrentHashMap<>();
+ static PhoneFiniteFault finiteFault(Alert origin,List<Alert> matches){
+  String id=resolveUsgsId(origin,matches);
+  if(id.isEmpty())return null;
+  long now=System.currentTimeMillis();
+  Object[] cached=FINITE_CACHE.get(id);
+  if(cached!=null&&now-(Long)cached[1]<(cached[0]==null?600_000L:1_800_000L))return (PhoneFiniteFault)cached[0];
+  PhoneFiniteFault model=null;
+  try{
+   JSONObject detail=usgsDetail(origin,id);
+   JSONArray products=detail==null?null:detail.getJSONObject("properties").getJSONObject("products").optJSONArray("finite-fault");
+   JSONObject best=null;
+   if(products!=null)for(int i=0;i<products.length();i++){
+    JSONObject product=products.optJSONObject(i);
+    if(product==null||"DELETE".equals(product.optString("status"))||!"us".equals(product.optString("source")))continue;
+    if(best==null||product.optLong("updateTime")>best.optLong("updateTime"))best=product;
+   }
+   JSONObject asset=best==null?null:best.getJSONObject("contents").optJSONObject("FFM.geojson");
+   String url=asset==null?"":asset.optString("url");
+   if(url.matches("https://earthquake\\.usgs\\.gov/(archive/)?product/finite-fault/[a-zA-Z0-9_-]+/us/[0-9]+/FFM\\.geojson")){
+    JSONObject root=new JSONObject(new String(read(url,4_000_000,6000),StandardCharsets.UTF_8));
+    model=PhoneFiniteFault.parse(root,origin.originLatitude,origin.originLongitude);
+   }
+  }catch(Exception ignored){model=null;}
+  FINITE_CACHE.put(id,new Object[]{model,now});
+  return model;
  }
  static Bitmap terrain(MapFrame frame)throws IOException{
   byte[] bytes=read("https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/export?bbox="+
