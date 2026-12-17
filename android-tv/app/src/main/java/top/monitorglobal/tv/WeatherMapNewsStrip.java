@@ -56,7 +56,7 @@ final class WeatherMapNewsStrip extends View {
    27,11,Color.WHITE,OledNewsChrome.titleFont(null),675,
    SystemClock.uptimeMillis()-tickerStarted,mode,false);
   text(c,detail,142,88,16,675,OledNewsChrome.regularFont());
-  TarjaViva.drawShineLine(c,p,11f,812f,92.4f,elapsed,mode,false);
+  TarjaViva.drawShineLine(c,p,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,mode,false);
   BroadcastVisuals.radar(c,p,elapsed,animate);
   OledNewsChrome.clockPlate(c,p,
    NewsBannerView.formatClock(System.currentTimeMillis()),elapsed,mode);

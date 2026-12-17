@@ -134,4 +134,37 @@ public class TarjaVivaTest {
   assertEquals(0,empty.brentSeries.length);
   assertEquals(0,empty.brentDirection());
  }
+
+ @Test public void shineEnvelopeHasNoPopAndOpeningGeometryMatchesBody(){
+  // Envelope senoidal: zero nas pontas do ciclo, pico no meio --
+  // o brilho nao nasce aceso nem some de repente (entrada extremo
+  // lascada, 2026-12-17), em nenhum dos dois ciclos.
+  assertEquals(0f,TarjaViva.shineAlpha(0,FULL,true,0),.001f);
+  assertEquals(0f,TarjaViva.shineAlpha(
+   TarjaViva.SHINE_EXTREME_CYCLE_MS-1,FULL,true,0),.01f);
+  assertTrue(TarjaViva.shineAlpha(
+   TarjaViva.SHINE_EXTREME_CYCLE_MS/2,FULL,true,0)>.95f);
+  assertEquals(0f,TarjaViva.shineAlpha(0,FULL,false,0),.001f);
+  assertTrue(TarjaViva.shineAlpha(
+   TarjaViva.SHINE_CYCLE_MS/2,FULL,false,0)>.95f);
+  assertEquals(0f,TarjaViva.shineAlpha(1500,OFF,true,0),0f);
+  // Centro nasce fora da faixa visivel e pousa fora dela.
+  assertTrue(TarjaViva.shineCenter(0,11,812,FULL,true)<11);
+  assertTrue(TarjaViva.shineCenter(
+   TarjaViva.SHINE_EXTREME_CYCLE_MS-1,11,812,FULL,true)>812);
+  // Abertura: brilho segurado ate o titulo assentar (1060ms) e
+  // fade-in depois, sem competir com sweep/titulo.
+  assertEquals(0f,TarjaViva.shineAlpha(700,FULL,true,
+   TarjaViva.OPENING_SHINE_SETTLE_MS),0f);
+  assertEquals(0f,TarjaViva.shineAlpha(1060,FULL,true,
+   TarjaViva.OPENING_SHINE_SETTLE_MS),.001f);
+  assertTrue(TarjaViva.shineAlpha(1500,FULL,true,
+   TarjaViva.OPENING_SHINE_SETTLE_MS)>0);
+  // Geometria unica abertura=corpo: sem fatia na barra vermelha
+  // (barra civil termina em y=90) nem salto na costura.
+  assertEquals(11f,TarjaViva.ACCENT_LEFT,0f);
+  assertEquals(812f,TarjaViva.ACCENT_RIGHT,0f);
+  assertEquals(92.4f,TarjaViva.ACCENT_Y,0f);
+  assertTrue(TarjaViva.ACCENT_Y>90f);
+ }
 }

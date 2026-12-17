@@ -155,11 +155,15 @@ final class BannerOpening {
   if(sweepOpacity>0)drawSweep(c,center,sweepIn,sweepOpacity);
   drawTitle(c,center,Math.round(255*textArrival),textArrival,elapsed);
   drawBar(c,center,elapsed,textArrival);
-  // Brilho dourado viajando enquanto a cena esta na tela (na
-  // abertura segurada de COTAÇÕES, o tempo todo); extremo mais
-  // rapido/forte que severo, tambem no brilho da aba.
-  TarjaViva.drawShineLine(c,paint,110f,850f,90f,elapsed,
-   effects.mode(),variant==Variant.EXTREME);
+  // Brilho dourado na MESMA geometria do corpo (sem fatiar a barra
+  // vermelha nem saltar na costura), so depois que o titulo
+  // assenta: um gesto principal por vez. Na abertura segurada de
+  // COTAÇÕES segue vivo o tempo todo; extremo mais rapido/forte
+  // que severo, tambem no brilho da aba.
+  TarjaViva.drawShineLine(c,paint,TarjaViva.ACCENT_LEFT,
+   TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
+   effects.mode(),variant==Variant.EXTREME,
+   TarjaViva.OPENING_SHINE_SETTLE_MS);
   if(variant==Variant.EXTREME||variant==Variant.SEVERE)
    drawTabShine(c,elapsed);
   rect(c,8,footer-1,925,footer,accent);
@@ -245,7 +249,10 @@ final class BannerOpening {
    return;
   }
   float half=(60+90*intensity)*hold;
-  float thick=2+5*intensity;
+  // Civil: barra fina o bastante para nao encostar na linha de
+  // acento (y=92,4) -- nada de fatia sobre fatia.
+  float thick=variant==Variant.EXTREME||variant==Variant.SEVERE
+   ?4f:2+5*intensity;
   rect(c,CENTER_X-half,center+24,CENTER_X+half,center+24+thick,
    Color.argb(alpha,Color.red(accent),Color.green(accent),Color.blue(accent)));
  }
@@ -254,12 +261,21 @@ final class BannerOpening {
   *  EXTREME fast/strong, SEVERE slow/contained. */
  private void drawTabShine(Canvas c,long elapsed){
   boolean extreme=variant==Variant.EXTREME;
+  // Segura ate o titulo assentar e entra/sai com envelope
+  // senoidal: nada de paralelogramo de borda dura cortando o
+  // texto da aba a cada ciclo. Extremo mais rapido/forte.
+  long t=elapsed-TarjaViva.OPENING_SHINE_SETTLE_MS;
+  if(t<0)return;
   long period=extreme?1100L:2600L;
-  float cycle=(elapsed%period)/(float)period;
+  float cycle=(t%period)/(float)period;
+  float envelope=(float)Math.sin(Math.PI*cycle)
+   *TvEffectsController.ease(TvEffectsController.phase(t,440));
+  if(envelope<=0.01f)return;
   float x=8+246*cycle;
   c.save();c.clipRect(8,0,254,30);
   paint.setShader(null);paint.setStyle(Paint.Style.FILL);
-  paint.setColor(Color.argb(extreme?70:34,255,255,255));
+  paint.setColor(Color.argb(Math.round((extreme?70:34)*envelope),
+   255,255,255));
   path.reset();path.moveTo(x-28,30);path.lineTo(x,0);path.lineTo(x+22,0);path.lineTo(x-6,30);path.close();
   c.drawPath(path,paint);
   c.restore();
@@ -395,15 +411,18 @@ final class BannerOpening {
     c.drawArc(CENTER_X-26,center-8,CENTER_X+26,center+44,180,180,false,paint);
     break;}
    case EXTREME:{
-    paint.setStyle(Paint.Style.FILL);
+    // Aneis concentricos em traco, dentro do corpo da tarja: sem
+    // faixas achatadas cortadas pelo clip atras do titulo.
+    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.2f);
     for(int i=3;i>=1;i--){
-     paint.setColor(Color.argb(Math.round(base*.32f),255,30,45));
-     c.drawOval(CENTER_X-95*i,center-13*i,CENTER_X+95*i,center+13*i,paint);
+     paint.setColor(Color.argb(Math.round(base*.55f),255,30,45));
+     c.drawOval(CENTER_X-95*i,center-9*i,CENTER_X+95*i,center+9*i,paint);
     }
+    paint.setStyle(Paint.Style.FILL);
     // Filled triangle (severe is outline): weight distinguishes even
     // without color, breathing stronger than severe, never strobing.
     float pulse=BroadcastIcons.alertPulse(true,elapsed,700,effects.mode());
-    paint.setColor(Color.argb(Math.round((150+105*pulse)*amount),253,0,21));
+    paint.setColor(Color.argb(Math.round((95+60*pulse)*amount),253,0,21));
     path.reset();path.moveTo(CENTER_X,center-29);
     path.lineTo(CENTER_X+56,center+25);path.lineTo(CENTER_X-56,center+25);
     path.close();c.drawPath(path,paint);
@@ -435,6 +454,23 @@ final class BannerOpening {
   float headWidth=paint.measureText(head);
   float totalWidth=headWidth+paint.measureText(keyword);
   float x=CENTER_X-totalWidth/2f;
+  // Critico/Breaking: string inteira, kerning preservado, nasce
+  // legivel. EXTREMO: palavra-chave em dourado oficial sobre o
+  // vermelho profundo (contraste), severo segue no acento.
+  if(critical){
+   if(opacity>0){
+    paint.setColor(Color.argb(opacity,245,250,255));
+    if(!head.isEmpty())c.drawText(head,x,baseline,paint);
+    int rgb=variant==Variant.EXTREME?TarjaViva.GOLD_BRIGHT
+     :variant==Variant.BREAKING||variant==Variant.SUMMARY
+     ?0xf5faff:accent;
+    paint.setColor(Color.argb(opacity,Color.red(rgb),
+     Color.green(rgb),Color.blue(rgb)));
+    c.drawText(keyword,x+headWidth,baseline,paint);
+   }
+   paint.setTextAlign(Paint.Align.LEFT);
+   return;
+  }
   int index=0;
   for(int part=0;part<2;part++){
    String text=part==0?head:keyword;

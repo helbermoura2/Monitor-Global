@@ -200,7 +200,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   TarjaViva.drawLiveDot(canvas,p,demo?"TESTE FICTÍCIO":replay?"REPLAY":"AO VIVO",
    elapsed,effects.mode());
   drawBody(canvas,elapsed);
-  TarjaViva.drawShineLine(canvas,p,11f,812f,92.4f,elapsed,
+  TarjaViva.drawShineLine(canvas,p,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
    effects.mode(),false);
   // The state map begins at x124, safely after the shared source divider.
   BroadcastVisuals.newsroomDividers(canvas,p,BroadcastVisuals.SOURCE_DIVIDER_X);
