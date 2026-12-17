@@ -68,19 +68,27 @@ public class BannerOpeningTest {
    host.startPresentation(SystemClock.uptimeMillis()-3350);b.eraseColor(Color.TRANSPARENT);host.draw(canvas);assertEquals(Color.MAGENTA,b.getPixel(800,Banner.insetDp(c)+60));
   }finally{b.recycle();}
  }
- @Test public void weatherIconMovesAfterTheOpeningAndSettlesInItsSlot(){
+ @Test public void weatherIconLoopsPremiumInFullInsideItsSlot(){
   WeatherForecast.Summary weather=new WeatherForecast.Summary(
    "28°C","Nublado","Vento 11 km/h","Umidade 60%","Modelo horário",
    System.currentTimeMillis()+600000,false,"28°C","29°C","60%","11 km/h","19 km/h","Cloudy");
   TvBroadcastInfoView row=TvBroadcastInfoView.weather(c,null,weather,false);
   Bitmap moving=scene(c,row,3750), settled=scene(c,row,4400), later=scene(c,row,5000);
   try{
-   int changes=0;
+   int changes=0,loopChanges=0;
    for(int y=row.mapSpace+35;y<row.mapSpace+76;y++)for(int x=246;x<285;x++){
     if(moving.getPixel(x,y)!=settled.getPixel(x,y))changes++;
-    assertEquals("settled category icon must stay fixed",settled.getPixel(x,y),later.getPixel(x,y));
+    if(settled.getPixel(x,y)!=later.getPixel(x,y))loopChanges++;
    }
    assertTrue("visible weather icon must move after the opening",changes>25);
+   // FULL premium loop (demo aprovada): the hero keeps moving gently
+   // inside its box instead of freezing after the entrance.
+   assertTrue("FULL icon keeps looping inside its slot",loopChanges>0);
+   // Containment: nothing of the icon leaks outside its slot.
+   for(int y=row.mapSpace+35;y<row.mapSpace+76;y++)
+    for(int x:new int[]{240,241,242,243,244,245,282,283,284,285,286,287,288,289})
+     assertEquals("icon movement stays inside its slot",
+      settled.getPixel(x,y),later.getPixel(x,y));
   }finally{moving.recycle();settled.recycle();later.recycle();}
  }
  @Test public void urgentAndShortPresentationsNeverWaitForOpening(){
