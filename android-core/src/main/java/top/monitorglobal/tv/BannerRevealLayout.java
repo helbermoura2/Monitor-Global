@@ -15,6 +15,7 @@ final class BannerRevealLayout extends FrameLayout {
   // Opt-in marketHeadline hold: only that strip, only with the host
   // flag; the full market strip and every other category keep the
   // normal opening -> body seam.
+  if(scene!=null)opening.marketSeries(scene.marketSeries());
   opening.holdUntilSlotEnd(config.marketOpeningHold()
    &&row instanceof TvBroadcastInfoView
    &&((TvBroadcastInfoView)row).marketHeadlineOnly());

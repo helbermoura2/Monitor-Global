@@ -197,7 +197,11 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   OledNewsChrome.base(canvas,p);
   OledNewsChrome.tab(canvas,p,"SISMO NO BRASIL",true);
   OledNewsChrome.tab(canvas,p,demo?"TESTE FICTÍCIO":replay?"REPLAY":"AO VIVO",false);
+  TarjaViva.drawLiveDot(canvas,p,demo?"TESTE FICTÍCIO":replay?"REPLAY":"AO VIVO",
+   elapsed,effects.mode());
   drawBody(canvas,elapsed);
+  TarjaViva.drawShineLine(canvas,p,11f,812f,92.4f,elapsed,
+   effects.mode(),false);
   // The state map begins at x124, safely after the shared source divider.
   BroadcastVisuals.newsroomDividers(canvas,p,BroadcastVisuals.SOURCE_DIVIDER_X);
   BroadcastVisuals.radar(canvas,p,SystemClock.uptimeMillis(),animated);
@@ -234,10 +238,13 @@ final class BrazilNationalBannerView extends View implements BannerScene {
    BroadcastIcons.TINT_QUAKE,elapsed,effects.entranceMs(),effects.mode(),
    false,0);
   centered(c,"MAGNITUDE",68,50,13,0xffecb8bf,bold,99);
-  centered(c,magnitude.equals("—")?magnitude:"M"+magnitude,68,76,32,0xffff7687,bold,99);
+  centered(c,magnitude.equals("—")?magnitude
+   :TarjaViva.countText("M"+magnitude,elapsed,0,effects.mode()),
+   68,76,32,0xffff7687,bold,99);
   // Reserve a few pixels for the permanent red rule before the official logo.
   float storyWidth=BroadcastVisuals.BRAND_DIVIDER_X-8f-textX;
-  ink(c,headline,textX,55,24,WHITE,bold,storyWidth);
+  TarjaViva.drawStaggerText(c,p,headline,textX,55,24,11,WHITE,bold,
+   storyWidth,elapsed,effects.mode(),false);
   ink(c,place,textX,73,16,0xffd8e4ee,bold,storyWidth);
   ink(c,depth+"  ·  "+time,textX,89,14,0xffd8e4ee,regular,storyWidth);
   c.restoreToCount(layer);
@@ -265,8 +272,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   if(minute!=clockMinute){
    clockMinute=minute;clock=NewsBannerView.formatClock(System.currentTimeMillis());
   }
-  fill(c,8,94,106,126,OledNewsChrome.RED_DARK);
-  centered(c,clock,57,118,18,WHITE,OledNewsChrome.clockFont(),90);
+  OledNewsChrome.clockPlate(c,p,clock,elapsed,effects.mode());
   OledNewsChrome.brandFooter(c,p,elapsed,animated);
   float left=112,right=OledNewsChrome.BRAND_PLATE_LEFT-8;
   int layer=c.saveLayer(left,95,right,124,null);

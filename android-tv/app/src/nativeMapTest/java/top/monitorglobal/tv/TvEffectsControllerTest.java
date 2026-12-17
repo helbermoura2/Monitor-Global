@@ -118,11 +118,17 @@ public class TvEffectsControllerTest {
      int bottom=top+60;
      int heroDifferences=0;
      for(int y=top;y<bottom;y++)for(int x=category==TvEffectsController.EffectsCategory.BRAZIL?272:223;x<812;x++){
-      // The premium hero icon intentionally animates in FULL/SOFT and
-      // rests in OFF; its box is the only allowed difference. Every
-      // other settled pixel keeps the exact same layout across modes.
+      // Tarjas vivas: hero icon, market percent pills (bobbing in
+      // the real direction) and the live chart endpoint intentionally
+      // animate in FULL/SOFT and rest in OFF; those boxes are the
+      // only allowed differences. Every other settled pixel keeps
+      // the exact same layout across modes.
       boolean heroBox=category==TvEffectsController.EffectsCategory.WEATHER
-       &&x>=246&&x<286&&y>=top+5&&y<top+46;
+       &&x>=246&&x<286&&y>=top+5&&y<top+46
+       ||category==TvEffectsController.EffectsCategory.MARKET
+       &&((x>=336&&x<488&&y>=top+17&&y<top+51)
+        ||(x>=468&&x<488&&y>=top+7&&y<top+60)
+        ||(x>=709&&y>=top+17&&y<top+51));
       if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
       assertEquals("settled content layout: "+category+" / "+mode,baseline.getPixel(x,y),next.getPixel(x,y));
      }

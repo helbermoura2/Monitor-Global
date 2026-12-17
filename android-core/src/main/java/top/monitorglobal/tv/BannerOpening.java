@@ -37,6 +37,12 @@ final class BannerOpening {
  private final float intensity; // 0 calm .. 1 maximum urgency
  private boolean stopped;
  private boolean holdUntilSlotEnd;
+ // Serie real do dolar p/ grafico atras do titulo COTAÇÕES (L);
+ // vazia = motivo baseline/seta existente, nenhum dado inventado.
+ private double[] marketSeries=new double[0];
+ void marketSeries(double[] series){
+  marketSeries=DollarQuote.cleanSeries(series);
+ }
  private Bitmap chrome;
  private long clockMinute=Long.MIN_VALUE;
  private String clock;
@@ -147,9 +153,15 @@ final class BannerOpening {
   drawBodyTint(c,textArrival,footer);
   drawMotif(c,elapsed,center,textArrival);
   if(sweepOpacity>0)drawSweep(c,center,sweepIn,sweepOpacity);
-  drawTitle(c,center,Math.round(255*textArrival),textArrival);
+  drawTitle(c,center,Math.round(255*textArrival),textArrival,elapsed);
   drawBar(c,center,elapsed,textArrival);
-  if(variant==Variant.EXTREME)drawTabShine(c,elapsed);
+  // Brilho dourado viajando enquanto a cena esta na tela (na
+  // abertura segurada de COTAÇÕES, o tempo todo); extremo mais
+  // rapido/forte que severo, tambem no brilho da aba.
+  TarjaViva.drawShineLine(c,paint,110f,850f,90f,elapsed,
+   effects.mode(),variant==Variant.EXTREME);
+  if(variant==Variant.EXTREME||variant==Variant.SEVERE)
+   drawTabShine(c,elapsed);
   rect(c,8,footer-1,925,footer,accent);
   c.restore();resetPaint();
  }
@@ -164,7 +176,7 @@ final class BannerOpening {
    c.drawLine(Math.max(CENTER_X-372,sweep-65-k*9),center-7,Math.min(CENTER_X+372,sweep+24+k*8),center-7,paint);
   }
   float textArrival=TvEffectsController.ease(TvEffectsController.phase(elapsed-GlobalM6Intro.TITLE_START_MS,360));
-  drawTitle(c,center,Math.round(255*textArrival),1f);
+  drawTitle(c,center,Math.round(255*textArrival),1f,elapsed);
   rect(c,8,footer-1,925,footer,0xfffa5260);
  }
 
@@ -180,7 +192,7 @@ final class BannerOpening {
    drawBodyTint(c,appear*(1-leave),footer);
    drawMotif(c,elapsed,center,appear*(1-leave)*.7f);
   }
-  drawTitle(c,center+8*(1-appear)-6*leave,opacity,1f);
+  drawTitle(c,center+8*(1-appear)-6*leave,opacity,1f,elapsed);
   float half=44*appear;
   int line=variant==Variant.BREAKING?Color.argb(opacity,217,39,77)
    :Color.argb(opacity,Color.red(accent),Color.green(accent),Color.blue(accent));
@@ -238,13 +250,16 @@ final class BannerOpening {
    Color.argb(alpha,Color.red(accent),Color.green(accent),Color.blue(accent)));
  }
 
- /** Continuous shine across the left tab, EXTREME only, inside the strip. */
+ /** Continuous shine across the left tab, inside the strip:
+  *  EXTREME fast/strong, SEVERE slow/contained. */
  private void drawTabShine(Canvas c,long elapsed){
-  float cycle=(elapsed%1100)/1100f;
+  boolean extreme=variant==Variant.EXTREME;
+  long period=extreme?1100L:2600L;
+  float cycle=(elapsed%period)/(float)period;
   float x=8+246*cycle;
   c.save();c.clipRect(8,0,254,30);
   paint.setShader(null);paint.setStyle(Paint.Style.FILL);
-  paint.setColor(Color.argb(70,255,255,255));
+  paint.setColor(Color.argb(extreme?70:34,255,255,255));
   path.reset();path.moveTo(x-28,30);path.lineTo(x,0);path.lineTo(x+22,0);path.lineTo(x-6,30);path.close();
   c.drawPath(path,paint);
   c.restore();
@@ -302,8 +317,15 @@ final class BannerOpening {
       c.drawLine(CENTER_X+i*34,center-28+fall,CENTER_X+i*34-3,center-17+fall,paint);}}
     break;}
    case MARKET:{
-    // No invented market series in the opening: baseline + level arrow.
-    // The body icon arrow follows the real Brent sign.
+    // Serie real entregue pelo host: grafico de area vivo atras do
+    // titulo, ponta pulsando. Sem serie: baseline + seta, nenhum
+    // dado inventado; a seta do corpo segue o sinal real do Brent.
+    if(marketSeries.length>=2){
+     TarjaViva.drawAreaChart(c,paint,marketSeries,CENTER_X-300,
+      center-26,CENTER_X+300,center+26,0xff6aa7f4,elapsed,700,
+      effects.mode());
+     break;
+    }
     paint.setStrokeWidth(3f);
     paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
     c.drawLine(CENTER_X-170,center+20,CENTER_X+170,center+20,paint);
@@ -395,27 +417,44 @@ final class BannerOpening {
   paint.setStrokeCap(Paint.Cap.BUTT);
  }
 
- private void drawTitle(Canvas c,float centerY,int opacity,float arrival){
+ private void drawTitle(Canvas c,float centerY,int opacity,float arrival,
+                        long elapsed){
   paint.setTypeface(BOLD);paint.setTextAlign(Paint.Align.LEFT);paint.setTextScaleX(1);
   // EXTREME lands with a slight impact scale, settling at the center.
   float scale=variant==Variant.EXTREME?1f+.14f*(1-arrival):1f;
   paint.setTextSize(titleSize*scale);paint.setShader(null);paint.setStyle(Paint.Style.FILL);
   float baseline=centerY+titleBaselineOffset*scale;
-  if(variant==Variant.BREAKING||variant==Variant.SUMMARY){
-   paint.setTextAlign(Paint.Align.CENTER);
-   paint.setColor(Color.argb(opacity,245,250,255));
-   c.drawText(title,CENTER_X,baseline,paint);
-  }else{
-   // Keyword (last word) in the accent color, the rest white, centered as one.
-   int split=title.lastIndexOf(' ');
-   String head=split<0?"":title.substring(0,split+1);
-   String keyword=split<0?title:title.substring(split+1);
-   float headWidth=paint.measureText(head),keywordWidth=paint.measureText(keyword);
-   float x=CENTER_X-(headWidth+keywordWidth)/2f;
-   paint.setColor(Color.argb(opacity,245,250,255));
-   if(!head.isEmpty())c.drawText(head,x,baseline,paint);
-   paint.setColor(Color.argb(opacity,Color.red(accent),Color.green(accent),Color.blue(accent)));
-   c.drawText(keyword,x+headWidth,baseline,paint);
+  // Stagger de letras na entrada, exceto critico (severo/extremo/
+  // tsunami nascem legiveis) e Breaking News intocado.
+  boolean critical=variant==Variant.BREAKING||variant==Variant.SEVERE
+   ||variant==Variant.EXTREME||variant==Variant.TSUNAMI;
+  int split=title.lastIndexOf(' ');
+  String head=variant==Variant.BREAKING||variant==Variant.SUMMARY||split<0
+   ?"":title.substring(0,split+1);
+  String keyword=head.isEmpty()?title:title.substring(split+1);
+  float headWidth=paint.measureText(head);
+  float totalWidth=headWidth+paint.measureText(keyword);
+  float x=CENTER_X-totalWidth/2f;
+  int index=0;
+  for(int part=0;part<2;part++){
+   String text=part==0?head:keyword;
+   int rgb=part==0||variant==Variant.SUMMARY||variant==Variant.BREAKING
+    ?0xf5faff:accent;
+   for(int i=0;i<text.length();){
+    int next=text.offsetByCodePoints(i,1);
+    String glyph=text.substring(i,next);
+    // Stagger comeca quando o titulo chega (FULL 700ms, SOFT 65ms).
+    float progress=TarjaViva.letterProgress(index,
+     elapsed-(effects.full()?GlobalM6Intro.TITLE_START_MS:65),
+     effects.mode(),critical);
+    if(progress>0&&opacity>0){
+     paint.setColor(Color.argb(Math.round(opacity*progress),
+      Color.red(rgb),Color.green(rgb),Color.blue(rgb)));
+     c.drawText(glyph,x,baseline+(1f-progress)*5f,paint);
+    }
+    x+=paint.measureText(glyph);
+    i=next;index++;
+   }
   }
   paint.setTextAlign(Paint.Align.LEFT);
  }
@@ -433,7 +472,9 @@ final class BannerOpening {
   c.drawBitmap(chrome,0f,0f,null);
   long now=System.currentTimeMillis(),minute=now/60000;
   if(minute!=clockMinute){clockMinute=minute;clock=NewsBannerView.formatClock(now);}
-  OledNewsChrome.clockPlate(c,paint,clock);
+  OledNewsChrome.clockPlate(c,paint,clock,elapsed,effects.mode());
+  if(variant!=Variant.BREAKING)
+   TarjaViva.drawLiveDot(c,paint,status,elapsed,effects.mode());
   OledNewsChrome.brandFooter(c,paint,elapsed,true);
   BroadcastVisuals.radar(c,paint,android.os.SystemClock.uptimeMillis(),true);
  }
