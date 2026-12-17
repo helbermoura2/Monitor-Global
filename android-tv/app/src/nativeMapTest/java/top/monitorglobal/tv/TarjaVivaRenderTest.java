@@ -43,14 +43,14 @@ public class TarjaVivaRenderTest {
    Bitmap image=render(TvEffectsDemo.create(c,category),2500);
    try{
     assertTrue(category+" body lit",
-     litPixels(image,8,30,925,126)>200);
+     litPixels(image,8,image.getHeight()-96,925,image.getHeight())>200);
    }finally{image.recycle();}
   }
   for(int fixture=0;fixture<TvEffectsDemo.ICON_FIXTURES;fixture++){
    Bitmap image=render(TvEffectsDemo.createIconFixture(c,fixture),2500);
    try{
     assertTrue("fixture "+fixture+" body lit",
-     litPixels(image,8,30,925,126)>200);
+     litPixels(image,8,image.getHeight()-96,925,image.getHeight())>200);
    }finally{image.recycle();}
   }
  }
@@ -92,12 +92,12 @@ public class TarjaVivaRenderTest {
    TvEffectsController.EffectsCategory.WEATHER),2500);
   try{
    int different=0;
-   for(int y=0;y<126;y++)for(int x=0;x<960;x++)
+   for(int y=0;y<Math.min(full.getHeight(),off.getHeight());y++)for(int x=0;x<960;x++)
     if(full.getPixel(x,y)!=off.getPixel(x,y))different++;
    assertTrue("FULL vivo difere do OFF parado: "+different,
     different>100);
    // OFF continua legivel: corpo aceso com os campos reais.
-   assertTrue(litPixels(off,8,30,925,126)>200);
+   assertTrue(litPixels(off,8,off.getHeight()-96,925,off.getHeight())>200);
   }finally{
    full.recycle();off.recycle();
    Prefs.get(c).edit().clear().commit();

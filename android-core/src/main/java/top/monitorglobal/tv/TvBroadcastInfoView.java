@@ -608,6 +608,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  /** Linha de acento viva no pe do corpo. Defesa Civil com validade
   *  real: a parte acesa e o tempo restante de verdade, com shimmer
   *  viajando por cima; sem validade informada, so o brilho. */
+ private float civilRemainingFrozen=-1f;
  private void drawAccentLine(Canvas c,long elapsed){
   boolean extreme=civilIsExtreme();
   if(kind==CIVIL_ALERT&&civilNotice!=null&&civilNotice.expires>civilNotice.sent
@@ -615,6 +616,12 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    long now=System.currentTimeMillis();
    float remaining=Math.max(0f,Math.min(1f,
     (civilNotice.expires-now)/(float)(civilNotice.expires-civilNotice.sent)));
+   // OFF/reduced-motion: quadro parado de verdade, validade
+   // congelada no primeiro desenho (o texto continua exato).
+   if(effects.mode()==TvEffectsController.EffectsMode.OFF){
+    if(civilRemainingFrozen<0)civilRemainingFrozen=remaining;
+    remaining=civilRemainingFrozen;
+   }
    p.setShader(null);p.setStyle(Paint.Style.FILL);
    p.setColor(Color.argb(46,255,255,255));
    c.drawRect(11f,92.4f,812f,94f,p);

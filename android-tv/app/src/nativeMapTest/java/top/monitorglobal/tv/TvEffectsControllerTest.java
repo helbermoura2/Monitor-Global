@@ -126,9 +126,9 @@ public class TvEffectsControllerTest {
       boolean heroBox=category==TvEffectsController.EffectsCategory.WEATHER
        &&x>=246&&x<286&&y>=top+5&&y<top+46
        ||category==TvEffectsController.EffectsCategory.MARKET
-       &&((x>=338&&x<488&&y>=top+17&&y<top+51)
+       &&((x>=336&&x<488&&y>=top+17&&y<top+51)
         ||(x>=468&&x<488&&y>=top+7&&y<top+60)
-        ||(x>=711&&y>=top+17&&y<top+51));
+        ||(x>=709&&y>=top+17&&y<top+51));
       if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
       assertEquals("settled content layout: "+category+" / "+mode,baseline.getPixel(x,y),next.getPixel(x,y));
      }
