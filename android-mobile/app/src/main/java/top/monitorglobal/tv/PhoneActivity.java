@@ -25,6 +25,7 @@ public class PhoneActivity extends Activity {
  private LinearLayout root,header,navigation;private FrameLayout content;private TextView status;private String shownSection="";
  private SiteEventImage siteImage;
  private Button severeOfficialStatus;
+ private PhoneIcons refreshIcon;
  private boolean hourlyRainExpanded,severeRequested,radarRequested,severeModeOpen;
  private PhoneLocalWeather.City homeCity=PhoneLocalWeather.DEFAULT;
  private List<PhoneLocalWeather.City> municipalityCatalog;
@@ -74,7 +75,7 @@ public class PhoneActivity extends Activity {
   TextView title=text("ARGOS ORBIS",20,TEXT,1);title.setTypeface(brand);title.setLetterSpacing(.05f);brandTitles.addView(title);
   TextView brandLink=text("argosorbis.com.br",11,CYAN,1);brandTitles.addView(brandLink);
   FrameLayout bell=new FrameLayout(this);bell.setContentDescription("Abrir avisos e notificações");bell.setBackground(ripple(BODY));bell.addView(new PhoneIcons(this,PhoneIcons.BELL,CYAN),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));header.addView(bell,new LinearLayout.LayoutParams(dp(48),dp(48)));bell.setOnClickListener(v->{selected=null;tab="notices";render();});
-  FrameLayout reload=new FrameLayout(this);reload.setTag("refresh");reload.setContentDescription("Atualizar dados");reload.setBackground(ripple(BODY));PhoneIcons refreshIcon=new PhoneIcons(this,PhoneIcons.REFRESH,CYAN);FrameLayout.LayoutParams iconParams=new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER);reload.addView(refreshIcon,iconParams);header.addView(reload,new LinearLayout.LayoutParams(dp(48),dp(48)));reload.setOnClickListener(v->{refresh(true);if(tab.equals("notices")&&selected==null)refreshCivilAlerts(true);});
+  FrameLayout reload=new FrameLayout(this);reload.setTag("refresh");reload.setContentDescription("Atualizar dados");reload.setBackground(ripple(BODY));refreshIcon=new PhoneIcons(this,PhoneIcons.REFRESH,CYAN);FrameLayout.LayoutParams iconParams=new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER);reload.addView(refreshIcon,iconParams);header.addView(reload,new LinearLayout.LayoutParams(dp(48),dp(48)));reload.setOnClickListener(v->{refresh(true);if(tab.equals("notices")&&selected==null)refreshCivilAlerts(true);});
   status=text("Aguardando consulta",12,MUTED,3);status.setPadding(dp(12),dp(3),dp(12),dp(3));root.addView(status,new LinearLayout.LayoutParams(-1,-2));
   content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
   navigation=new LinearLayout(this);navigation.setGravity(Gravity.CENTER);navigation.setBackground(surface(0xff11232f,BACK,0xff233744,0));navigation.setMinimumHeight(dp(60));root.addView(navigation,new LinearLayout.LayoutParams(-1,-2));
@@ -93,15 +94,15 @@ public class PhoneActivity extends Activity {
  private Typeface loadBrand(){try{return Typeface.createFromAsset(getAssets(),"fonts/Rajdhani-Bold.ttf");}catch(RuntimeException ignored){return Typeface.DEFAULT_BOLD;}}
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();}
  @Override protected void onStart(){super.onStart();PhonePlaceAlerts.sync(this);PhoneWeatherBriefJob.sync(this);active=true;generation++;if(map!=null&&selected==null&&tab.equals("map"))map.resume();if(rainMap!=null&&selected==null&&tab.equals("rain"))rainMap.resume();if(brazilMap!=null&&selected==null&&tab.equals("brazil"))brazilMap.resume();PhoneWidgetProvider.refreshAll(this);if(automaticRefresh())main.post(pulse);}
- @Override protected void onStop(){if(quakeVolumeDialog!=null)quakeVolumeDialog.dismiss();rememberScroll();if(siteImage!=null){siteImage.cancel();siteImage=null;}active=false;generation++;refreshing=false;detailLoading=false;nextDetailAttempt=nextDailyAttempt=0;main.removeCallbacks(pulse);if(repository!=null)repository.cancel();if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();if(briefing!=null)briefing.pause();super.onStop();}
+ @Override protected void onStop(){if(quakeVolumeDialog!=null)quakeVolumeDialog.dismiss();rememberScroll();if(siteImage!=null){siteImage.cancel();siteImage=null;}active=false;generation++;refreshing=false;if(refreshIcon!=null)refreshIcon.setSpinning(false);detailLoading=false;nextDetailAttempt=nextDailyAttempt=0;main.removeCallbacks(pulse);if(repository!=null)repository.cancel();if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();if(briefing!=null)briefing.pause();super.onStop();}
  @Override protected void onDestroy(){destroyed=true;active=false;if(cinemaControl!=null)cinemaControl.close();if(updater!=null)updater.close();if(briefing!=null)briefing.close();generation++;main.removeCallbacksAndMessages(null);if(repository!=null)repository.close();if(worker!=null)worker.shutdownNow();if(localityWorker!=null)localityWorker.shutdownNow();if(map!=null){map.close();map=null;}if(rainMap!=null){rainMap.close();rainMap=null;}if(brazilMap!=null){brazilMap.close();brazilMap=null;}clearFlags();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle out){rememberScroll();out.putString("weatherBriefDate",weatherBriefDate);out.putString("weatherBriefMessage",weatherBriefMessage);out.putBoolean("hourlyRainExpanded",hourlyRainExpanded);out.putString("tab",tab);out.putString("returnTab",returnTab);out.putString("mapFilter",mapFilter);out.putString("quakeRegion",quakeRegion);out.putString("mapReturnTab",mapReturnTab);out.putString("settingsReturnTab",settingsReturnTab);out.putString("advancedReturnTab",advancedReturnTab);if(mappedEvent!=null)try{out.putString("mappedEvent",AlertCodec.write(mappedEvent).toString());}catch(org.json.JSONException ignored){}out.putStringArrayList("scrollKeys",new ArrayList<>(scrollPositions.keySet()));out.putIntegerArrayList("scrollPositions",new ArrayList<>(scrollPositions.values()));if(selected!=null)try{out.putString("selected",AlertCodec.write(selected).toString());}catch(org.json.JSONException ignored){}super.onSaveInstanceState(out);}
  private void refresh(boolean force){
   if(force&&selected==null&&(tab.equals("home")||tab.equals("weather"))){refreshLocalForecast(true);if(tab.equals("weather"))refreshClimateForecast(true);}
-  if(!active||destroyed||refreshing)return;refreshing=true;status.setText("Atualizando dados…");final int token=generation;
+  if(!active||destroyed||refreshing)return;refreshing=true;if(refreshIcon!=null)refreshIcon.setSpinning(true);status.setText("Atualizando dados…");final int token=generation;
   if(worker==null)worker=Executors.newSingleThreadExecutor();worker.execute(()->{
-   try{PhoneRepository.Snapshot next=force?repository.refresh(System.currentTimeMillis(),true):repository.refresh(System.currentTimeMillis());String raw=repository.exportCache();main.post(()->{if(!active||destroyed||generation!=token)return;refreshing=false;if(force)nextDetailAttempt=0;cache.edit().putString("snapshot",raw).apply();applySnapshot(next);});}
-   catch(RuntimeException e){main.post(()->{if(!active||destroyed||generation!=token)return;refreshing=false;applySnapshot(repository.snapshot(System.currentTimeMillis()));status.setText("Não foi possível atualizar agora. Tente novamente.");});}
+   try{PhoneRepository.Snapshot next=force?repository.refresh(System.currentTimeMillis(),true):repository.refresh(System.currentTimeMillis());String raw=repository.exportCache();main.post(()->{if(!active||destroyed||generation!=token)return;refreshing=false;if(refreshIcon!=null)refreshIcon.setSpinning(false);if(force)nextDetailAttempt=0;cache.edit().putString("snapshot",raw).apply();applySnapshot(next);});}
+   catch(RuntimeException e){main.post(()->{if(!active||destroyed||generation!=token)return;refreshing=false;if(refreshIcon!=null)refreshIcon.setSpinning(false);applySnapshot(repository.snapshot(System.currentTimeMillis()));status.setText("Não foi possível atualizar agora. Tente novamente.");});}
   });
  }
  private enum LiveData { SNAPSHOT, LOCAL, CIVIL, DAILY_RAIN, BRIEFING, CLIMATE }
@@ -178,7 +179,14 @@ public class PhoneActivity extends Activity {
      indicator.animate().translationX(0).alpha(1f).setDuration(170).start();
     }
    }
-   indicator.addView(new PhoneIcons(this,icons[i],color),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));
+   PhoneIcons navIcon=new PhoneIcons(this,icons[i],color);
+   indicator.addView(navIcon,new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));
+   if(current&&previous>=0&&previous!=i&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+    // One short gesture on the tapped tab; no loop in the navigation.
+    navIcon.setScaleX(.9f);navIcon.setScaleY(.9f);
+    navIcon.animate().scaleX(1.12f).scaleY(1.12f).setDuration(110)
+     .withEndAction(()->navIcon.animate().scaleX(1f).scaleY(1f).setDuration(110).start()).start();
+   }
    item.addView(indicator,new LinearLayout.LayoutParams(dp(44),dp(27)));
    TextView label=text(labels[i],12,color,1);label.setGravity(Gravity.CENTER);
    item.addView(label,new LinearLayout.LayoutParams(-1,-2));
@@ -399,8 +407,11 @@ public class PhoneActivity extends Activity {
   readings.addView(text(PhoneClimateForecast.rounded(current.temperature)+"°",68,TEXT,1));
   space(readings,text("Máx "+PhoneClimateForecast.rounded(today.max)+"° · Mín "+
    PhoneClimateForecast.rounded(today.min)+"° · Chuva "+PhoneClimateForecast.rounded(today.rainChance)+"%",16,AMBER,2),2);
-  hero.addView(new PhoneIcons(this,PhoneClimateForecast.icon(current.code,now),
-   current.code>=51?CYAN:AMBER),new LinearLayout.LayoutParams(dp(76),dp(76)));
+  // Featured condition icon: the one animated glyph of the weather card.
+  PhoneIcons climateIcon=new PhoneIcons(this,PhoneClimateForecast.icon(current.code,now),
+   current.code>=51?CYAN:AMBER).featured(2);
+  climateIcon.setTag("climate-hero-icon");
+  hero.addView(climateIcon,new LinearLayout.LayoutParams(dp(76),dp(76)));
   space(body,text("Sensação "+PhoneClimateForecast.rounded(current.feels)+"° · Vento "+
    PhoneClimateForecast.number(current.wind)+" km/h · Umidade "+
    PhoneClimateForecast.rounded(current.humidity)+"%",15,MUTED,3),10);
@@ -772,8 +783,8 @@ public class PhoneActivity extends Activity {
    footer(card,(r.level.equals("gauge")?"Medição · ":"Consulta · ")+WeatherForecast.time(r.at));
    return;
   }
-  if(!detail){LinearLayout preview=new LinearLayout(this);preview.setGravity(Gravity.CENTER_VERTICAL);body.addView(preview,new LinearLayout.LayoutParams(-1,-2));preview.addView(new PhoneIcons(this,r.state.equals("dry")?PhoneIcons.CLOUD:PhoneIcons.RAIN,CYAN),new LinearLayout.LayoutParams(dp(26),dp(26)));TextView message=text(r.title,r.state.equals("dry")?19:22,TEXT,4);LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,-2,1);mp.setMarginStart(dp(10));preview.addView(message,mp);if(!r.state.equals("dry")){PhoneRainChart.Series interval=snapshot==null?null:snapshot.rainSeries;space(body,text("Próximos 60 min · "+RainForecast.number(interval==null?r.amount:interval.accumulated(60))+" mm previstos",15,MUTED,3),8);}space(body,text("Estimativa por minuto · "+WeatherForecast.time(r.at),12,MUTED,3),6);return;}
-  LinearLayout hero=new LinearLayout(this);hero.setGravity(Gravity.CENTER_VERTICAL);body.addView(hero,new LinearLayout.LayoutParams(-1,-2));hero.addView(new PhoneIcons(this,r.title.startsWith("Neve")?PhoneIcons.SNOW:r.state.equals("dry")?PhoneIcons.CLOUD:PhoneIcons.RAIN,TEXT),new LinearLayout.LayoutParams(dp(36),dp(36)));TextView title=text(r.title,25,TEXT,4);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.setMarginStart(dp(10));hero.addView(title,hp);
+  if(!detail){LinearLayout preview=new LinearLayout(this);preview.setGravity(Gravity.CENTER_VERTICAL);body.addView(preview,new LinearLayout.LayoutParams(-1,-2));preview.addView(new PhoneIcons(this,r.state.equals("dry")?PhoneIcons.CLOUD:PhoneIcons.RAIN,CYAN).featured(1),new LinearLayout.LayoutParams(dp(30),dp(30)));TextView message=text(r.title,r.state.equals("dry")?19:22,TEXT,4);LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,-2,1);mp.setMarginStart(dp(10));preview.addView(message,mp);if(!r.state.equals("dry")){PhoneRainChart.Series interval=snapshot==null?null:snapshot.rainSeries;space(body,text("Próximos 60 min · "+RainForecast.number(interval==null?r.amount:interval.accumulated(60))+" mm previstos",15,MUTED,3),8);}space(body,text("Estimativa por minuto · "+WeatherForecast.time(r.at),12,MUTED,3),6);return;}
+  LinearLayout hero=new LinearLayout(this);hero.setGravity(Gravity.CENTER_VERTICAL);body.addView(hero,new LinearLayout.LayoutParams(-1,-2));hero.addView(new PhoneIcons(this,r.title.startsWith("Neve")?PhoneIcons.SNOW:r.state.equals("dry")?PhoneIcons.CLOUD:PhoneIcons.RAIN,TEXT).featured(1),new LinearLayout.LayoutParams(dp(40),dp(40)));TextView title=text(r.title,25,TEXT,4);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.setMarginStart(dp(10));hero.addView(title,hp);
   PhoneRainChart.Series series=snapshot==null?null:snapshot.rainSeries;LinearLayout totals=metricRow(body);if(series!=null)metric(totals,PhoneIcons.DROP,RainForecast.number(series.accumulated(30))+" mm","Previsto · próximos 30 min");metric(totals,PhoneIcons.DROP,RainForecast.number(series==null?r.amount:series.accumulated(60))+" mm","Previsto · próximos 60 min");
   space(body,text("Agora: "+(r.rate>0&&r.rate<.1?"<0,1 mm/h estimados":r.rateText),15,TEXT,3),12);
   if(!r.state.equals("dry")){if(r.durationMinutes>0)space(body,text(r.durationLabel+": ~"+r.durationMinutes+" min",16,MUTED,3),7);else space(body,text("Duração ainda indefinida",16,MUTED,3),7);if(detail){space(body,text(r.forecastRateText,16,MUTED,3),6);if(series!=null&&Double.isFinite(series.peakRate))space(body,text("Maior intensidade nos próximos 60 min: "+RainForecast.number(series.peakRate)+" mm/h",16,MUTED,3),5);space(body,text(r.stopText,16,MUTED,4),5);}}
@@ -819,7 +830,15 @@ public class PhoneActivity extends Activity {
   headingSpace.setMargins(0,dp(12),0,dp(9));page.addView(detailHeading,headingSpace);
   if(a.kind.equals("earthquake")){
    LinearLayout hero=section(card(page,"SISMO"));
-   TextView mag=text(magnitude(a),56,AMBER,1);mag.setTypeface(brand);hero.addView(mag);
+   LinearLayout magRow=new LinearLayout(this);magRow.setGravity(Gravity.CENTER_VERTICAL);
+   TextView mag=text(magnitude(a),56,AMBER,1);mag.setTypeface(brand);
+   magRow.addView(mag,new LinearLayout.LayoutParams(0,-2,1));
+   // Epicentre rings live only in this detail hero; the map marker and
+   // its magnitude label stay fixed at the epicentre, untouched.
+   PhoneIcons seismicIcon=new PhoneIcons(this,PhoneIcons.SEISMIC,CYAN).featured(2);
+   seismicIcon.setTag("quake-hero-icon");
+   magRow.addView(seismicIcon,new LinearLayout.LayoutParams(dp(52),dp(52)));
+   hero.addView(magRow);
    LinearLayout locationRow=new LinearLayout(this);locationRow.setGravity(Gravity.CENTER_VERTICAL);
    addFlag(locationRow,a,30);
    TextView place=text(location(a),25,TEXT,5);place.setAccessibilityHeading(true);
@@ -863,7 +882,13 @@ public class PhoneActivity extends Activity {
  private static int tsunamiColor(String state){switch(state){case "warning":return 0xffdc2626;case "advisory":return 0xfffb923c;case "watch":return 0xfffbbf24;default:return MUTED;}}
  private void tsunamiDetails(LinearLayout page,Alert a){
   LinearLayout official=section(card(page,"SITUAÇÃO OFICIAL"));
-  space(official,text(tsunamiState(a.state),22,tsunamiColor(a.state),4),0);
+  LinearLayout tsunamiRow=new LinearLayout(this);tsunamiRow.setGravity(Gravity.CENTER_VERTICAL);
+  tsunamiRow.addView(new PhoneIcons(this,PhoneIcons.TSUNAMI,tsunamiColor(a.state)).featured(2),
+   new LinearLayout.LayoutParams(dp(44),dp(44)));
+  TextView tsunamiTitle=text(tsunamiState(a.state),22,tsunamiColor(a.state),4);
+  LinearLayout.LayoutParams tsunamiParams=new LinearLayout.LayoutParams(0,-2,1);
+  tsunamiParams.setMarginStart(dp(10));tsunamiRow.addView(tsunamiTitle,tsunamiParams);
+  official.addView(tsunamiRow);
   detail(official,PhoneIcons.CLOCK,BrDates.dateTime(a.issuedAt));
   space(official,text(source(a),16,TEXT,4),8);
   if(!a.detail.isEmpty())copy(official,a.detail);
@@ -1289,6 +1314,25 @@ public class PhoneActivity extends Activity {
    });
   });
  }
+ /**
+  * Severity heading with its glyph: severe outlined, extreme filled.
+  * Only the first notice of each card is a featured candidate and the
+  * icon coordinator lets a single one animate (extreme outranks
+  * severe), so the list itself never pulses.
+  */
+ private void severityHeading(LinearLayout body,String severity,String title,int size,boolean candidate){
+  boolean extreme="Extreme".equals(severity);
+  int tint=extreme?0xffff777f:AMBER;
+  LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+  PhoneIcons icon=new PhoneIcons(this,extreme?PhoneIcons.EXTREME:PhoneIcons.SEVERE,tint);
+  if(candidate)icon.featured(extreme?3:2);
+  icon.setTag(extreme?"notice-extreme-icon":"notice-severe-icon");
+  row.addView(icon,new LinearLayout.LayoutParams(dp(30),dp(30)));
+  TextView heading=text(title,size,tint,3);
+  LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+  params.setMarginStart(dp(8));row.addView(heading,params);
+  body.addView(row);
+ }
  private void civilAlertsCard(LinearLayout page){
   LinearLayout card=card(page,"DEFESA CIVIL · SÃO PAULO CAPITAL"),body=section(card);
   long now=System.currentTimeMillis();
@@ -1299,7 +1343,7 @@ public class PhoneActivity extends Activity {
    for(DefesaCivilSp.Notice notice:civilAlerts.notices){
     if(notice.expires<=now)continue;
     if(++shown>5)break;
-    body.addView(text(notice.level(),18,AMBER,2));
+    severityHeading(body,notice.severity,notice.level(),18,shown==1);
     body.addView(text(notice.message,16,TEXT,12));
     space(body,text(notice.issuer+" · "+BrDates.dateTime(notice.sent)+" · válido até "+BrDates.dateTime(notice.expires),12,MUTED,4),6);
    }
@@ -1324,8 +1368,7 @@ public class PhoneActivity extends Activity {
    for(DefesaCivilBr.Notice notice:nationalCapAlerts.alerts){
     if(notice.expires<=now)continue;
     if(++shown>6)break;
-    body.addView(text(notice.level()+" · "+notice.area,16,
-      "Extreme".equals(notice.severity)?0xffff777f:AMBER,3));
+    severityHeading(body,notice.severity,notice.level()+" · "+notice.area,16,shown==1);
     body.addView(text(notice.message,14,TEXT,8));
     space(body,text(notice.issuer+" · "+BrDates.dateTime(notice.sent)+
       " · válido até "+BrDates.dateTime(notice.expires),12,MUTED,4),5);

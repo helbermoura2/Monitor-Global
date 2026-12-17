@@ -172,9 +172,15 @@ final class PhoneClimateForecast {
   }
  }
  static int icon(int code,long at){
-  if(code==0||code==1||code==2)return PhoneDaylight.isDay(at)?PhoneIcons.SUN:PhoneIcons.MOON;
+  // WMO codes keep their own glyph: storm and hail never fall back to
+  // plain rain, fog never falls back to a generic cloud.
+  if(code==95)return PhoneIcons.STORM;
+  if(code==96||code==99)return PhoneIcons.HAIL;
+  if(code==45||code==48)return PhoneIcons.FOG;
+  if(code==0)return PhoneDaylight.isDay(at)?PhoneIcons.SUN:PhoneIcons.MOON;
+  if(code==1||code==2)return PhoneDaylight.isDay(at)?PhoneIcons.PARTLY:PhoneIcons.PARTLY_NIGHT;
   if(code>=71&&code<=77||code==85||code==86)return PhoneIcons.SNOW;
-  if(code>=51)return PhoneIcons.RAIN;
+  if(code>=51&&code<=82)return PhoneIcons.RAIN;
   if(code>=0)return PhoneIcons.CLOUD;
   return PhoneIcons.UNKNOWN;
  }
