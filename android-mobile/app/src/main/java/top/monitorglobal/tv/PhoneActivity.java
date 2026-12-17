@@ -955,7 +955,7 @@ public class PhoneActivity extends Activity {
   reliefStatus.setVisibility(View.GONE);space(body,reliefStatus,4);
   Runnable refreshNearby=()->{
    facts.setText(BrDates.dateTime(eventTime(event))+" · "+source(event)+"\n"+PhoneVolumeShare.coordinates(event)
-    +"\n"+(volume.hasRupture()?"Ruptura publicada · USGS":"Dourado: selecionado. Ciano: posteriores. Azul-acinzentado: anteriores."));
+    +"\n"+(volume.hasFiniteFault()?"Fonte finita USGS · visualização do modelo (deslizamento e tempos do modelo)":volume.hasRupture()?"Ruptura publicada · USGS":"Dourado: selecionado. Ciano: posteriores. Azul-acinzentado: anteriores."));
    List<Alert> points=volume.nearby();
    List<String> labels=new ArrayList<>();
    for(Alert a:points)labels.add((a.eventTime>=event.eventTime?"Posterior":"Anterior")+" · "+magnitude(a)+" · "+depth(a)+" · "+BrDates.dateTime(a.eventTime));
@@ -1022,6 +1022,12 @@ public class PhoneActivity extends Activity {
      +"&endtime="+java.time.Instant.ofEpochMilli(Math.min(System.currentTimeMillis(),event.eventTime+7*86400000L));
     List<Alert> more=PhoneQuakeData.catalog(url);
     main.post(()->{if(dialog.isShowing()){MapFrame before=volume.frame();volume.addNearby(more);refreshNearby.run();if(before!=volume.frame())loadTerrain.accept(volume.frame());}});
+    // Finite fault first (slip + onset); the ShakeMap contour is the fallback
+    // when USGS has not published a model. Neither blocks sharing.
+    PhoneFiniteFault finite=PhoneQuakeData.finiteFault(event,more);
+    if(finite!=null){main.post(()->{
+     if(dialog.isShowing()){volume.setFiniteFault(finite);volume.addNearby(more);refreshNearby.run();loadTerrain.accept(volume.frame());}
+    });return;}
     List<List<double[]>> rupture=PhoneQuakeData.rupture(event,more);
     if(!rupture.isEmpty())main.post(()->{
      if(dialog.isShowing()){volume.setRupture(rupture);volume.addNearby(more);refreshNearby.run();loadTerrain.accept(volume.frame());}
