@@ -70,8 +70,8 @@ public class BannerOpeningTest {
  }
  @Test public void weatherIconLoopsPremiumInFullInsideItsSlot(){
   WeatherForecast.Summary weather=new WeatherForecast.Summary(
-   "28°C","Nublado","Vento 11 km/h","Umidade 60%","Modelo horário",
-   System.currentTimeMillis()+600000,false,"28°C","29°C","60%","11 km/h","19 km/h","Cloudy");
+   "28°C","Chuva","Vento 11 km/h","Umidade 60%","Modelo horário",
+   System.currentTimeMillis()+600000,false,"28°C","29°C","60%","11 km/h","19 km/h","Rain");
   TvBroadcastInfoView row=TvBroadcastInfoView.weather(c,null,weather,false);
   Bitmap moving=scene(c,row,3750), settled=scene(c,row,4400), later=scene(c,row,5000);
   try{

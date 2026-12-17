@@ -107,7 +107,7 @@ final class BroadcastIcons {
    case Icon.SUN_CLOUD:sunSmall(c,phase);cloud(c,11.5f,14.5f);break;
    case Icon.MOON:moon(c,phase);break;
    case Icon.MOON_CLOUD:moon(c,phase);cloud(c,11.5f,15.5f);break;
-   case Icon.CLOUD:cloud(c,12+(phase<0?0:(float)Math.sin(phase*2*Math.PI)*.7f),12);break;
+   case Icon.CLOUD:cloud(c,12+(phase<0?0:(float)Math.sin(phase*2*Math.PI)*1.2f),12+(phase<0?0:(float)Math.cos(phase*2*Math.PI)*.5f));break;
    case Icon.SNOW:cloud(c,12,10.5f);snow(c,phase,tint);break;
    case Icon.FOG:cloud(c,12,10f);fog(c,phase,tint);break;
    case Icon.QUAKE:quake(c,phase,tint);break;
