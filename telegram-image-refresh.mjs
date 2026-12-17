@@ -1,6 +1,6 @@
 import {telegramIsBrazil} from './worker/brazil-boundary.mjs';
 
-export const TUAL_CARD_VERSION = 'telegram-imperial-bronze-tual-v2';
+export const TUAL_CARD_VERSION = 'telegram-imperial-bronze-tual-v3';
 
 export function telegramCardVersion(event) {
  const {mag,lat,lon} = typeof event === 'object' && event ? event : {mag:event};

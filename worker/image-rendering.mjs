@@ -1,5 +1,5 @@
 import {TUAL_ART_BASE64} from './telegram-tual-art.mjs';
-import {tualLayout,TUAL_WIDTH,TUAL_HEIGHT,TUAL_TSUNAMI_ROWS} from './telegram-tual-layout.mjs';
+import {tualLayout,TUAL_WIDTH,TUAL_HEIGHT,TUAL_TSUNAMI_ROWS,TUAL_MAP_RECT} from './telegram-tual-layout.mjs';
 import {telegramCardVersion,TUAL_CARD_VERSION} from '../telegram-image-refresh.mjs';
 import {queryImageTsunami} from '../image-tsunami-status.mjs';
 import {contextFrame,referencePlaces,drawMapReferences} from './alert-cartography.mjs';
@@ -7,7 +7,7 @@ import '../js/argos-eye-brand.js';
 import '../js/quake-telegram-layout.js';
 import '../js/quake-telegram-glass.js';
 import '../js/quake-telegram-bronze.js';
-import {tintBronzeMap} from './telegram-bronze-tone.mjs';
+import {bronzeMapPixels,pasteBronzeMap,pasteBronzeGrid} from './telegram-bronze-tone.mjs';
 import {STATE_FLAGS} from './telegram-state-flags.mjs';
 import {captureBackground,attachBackground,restoreBackground} from './telegram-glass-background.mjs';
 import {paintGlass} from './telegram-glass-painter.mjs';
@@ -880,7 +880,7 @@ function getTualAssets() {
 
 export async function patchAlertTsunami(png,status,version=globalThis.QuakeTelegramLayout.version) {
     const image=await decodePng(png);
-    const tual=version===TUAL_CARD_VERSION;
+    const tual=version===TUAL_CARD_VERSION||version==='telegram-imperial-bronze-tual-v2';
     if (image.width!==(tual?TUAL_WIDTH:1080)||image.height!==(tual?TUAL_HEIGHT:1920)) throw Error('Original incompatível');
     const bronze=version===globalThis.QuakeTelegramBronzeLayout.version;
     const rows=tual?TUAL_TSUNAMI_ROWS:undefined;
@@ -904,17 +904,40 @@ async function renderAlertPixels(ev) {
     const frame={...logicalFrame,width:W,height:Math.round(logicalFrame.height*sy),anchorX:logicalFrame.anchorX*sx,anchorY:logicalFrame.anchorY*sy};
     if(!bronze)fillRect(rgba,W,0,0,W,H,9,33,48);
     const cf=contextFrame(ev);
-    const [mapImg,contextImg,places]=await Promise.all([
-      fetchEpicenterMap(ev.lat,ev.lon,frame.zoom,W,frame.height,frame.anchorY,[frame.minLon,frame.minLat,frame.maxLon,frame.maxLat],true),
-      bronze?Promise.resolve(null):fetchEpicenterMap(ev.lat,ev.lon,3,cf.width,cf.height,cf.height/2,[cf.minLon,cf.minLat,cf.maxLon,cf.maxLat],true),referencePlaces(ev)
+    const mapRect=bronze?{x:Math.round(TUAL_MAP_RECT.x*sx),y:Math.round(TUAL_MAP_RECT.y*sy),
+      width:Math.round(TUAL_MAP_RECT.width*sx),height:Math.round(TUAL_MAP_RECT.height*sy)}:null;
+    const bbox=[frame.minLon,frame.minLat,frame.maxLon,frame.maxLat].join(',');
+    const esri=async(service,transparent=false)=>{try{return await decodePng(await fetchBinaryWithTimeout(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/'+service+'/MapServer/export?bbox='+
+      encodeURIComponent(bbox)+'&bboxSR=4326&imageSR=4326&size='+mapRect.width+','+mapRect.height+
+      '&format='+(transparent?'png32&transparent=true':'png')+'&f=image',5000));}catch{return null;}};
+    const [mapImg,contextImg,places,hillshade,mapLabels]=await Promise.all([
+      bronze?fetchEpicenterMap(ev.lat,ev.lon,frame.zoom,mapRect.width,mapRect.height,mapRect.height/2,[frame.minLon,frame.minLat,frame.maxLon,frame.maxLat],true)
+        :fetchEpicenterMap(ev.lat,ev.lon,frame.zoom,W,frame.height,frame.anchorY,[frame.minLon,frame.minLat,frame.maxLon,frame.maxLat],true),
+      bronze?Promise.resolve(null):fetchEpicenterMap(ev.lat,ev.lon,3,cf.width,cf.height,cf.height/2,[cf.minLon,cf.minLat,cf.maxLon,cf.maxLat],true),referencePlaces(ev),
+      bronze?esri('Elevation/World_Hillshade'):Promise.resolve(null),
+      bronze?esri('Reference/World_Boundaries_and_Places',true):Promise.resolve(null)
     ]);
     const imageContours=[];
+    if(bronze&&!mapImg)pasteBronzeGrid(rgba,W,mapRect);
     if(mapImg){
         if(bronze) {
-            const mapPixels=new Uint8Array(W*frame.height*4);
-            drawImageCover(mapPixels,W,frame.height,mapImg,0,0,W,frame.height);
-            const mapTop=Math.round(telegramLayout.MAP_Y*sy);
-            tintBronzeMap(mapPixels,W,frame.height,rgba,mapTop);
+            const pixels=bronzeMapPixels(mapImg,hillshade,mapLabels,mapRect.width,mapRect.height);
+            await overlayImageIntensity(pixels,{...frame,width:mapRect.width,height:mapRect.height},ev,imageContours);
+            if(!imageContours.length&&globalThis.SeismicImpactModel){
+                // Oceanic events have no land-clipped isolines; show the
+                // estimated model radii instead, labelled as estimate.
+                const levels=[[1,'II','#4a9adc'],[2.1,'III','#66c0ef'],[5,'IV','#82d6ff'],[11,'V','#55f20f'],[26,'VI','#ffff00'],[60,'VII','#ffc800'],[140,'VIII','#ff7800']];
+                const widthKm=(frame.maxLon-frame.minLon)*111.32*Math.max(.05,Math.cos(Number(ev.lat)*Math.PI/180));
+                for(const [threshold,roman,color] of levels){
+                    const km=globalThis.SeismicImpactModel.extent(Number(ev.mag),Number(ev.depth)||0,threshold);
+                    const radius=km/widthKm*TUAL_MAP_RECT.width;
+                    if(radius>36&&radius<TUAL_MAP_RECT.width*.62)
+                        imageContours.push({roman,color,radius:radius*sx/sy,x:(400+radius*.72-TUAL_MAP_RECT.x)*sx,y:(414+572*348/711-radius*.72-TUAL_MAP_RECT.y)*sy});
+                }
+                imageContours.splice(0,imageContours.length,...imageContours.slice(-3));
+            }
+            pasteBronzeMap(rgba,W,pixels,mapRect);
         } else {
         drawImageCover(rgba,W,H,mapImg,0,0,W,frame.height);
         fillRect(rgba,W,0,0,W,frame.height,255,255,255,10);
@@ -939,7 +962,8 @@ async function renderAlertPixels(ev) {
     drawMapReferences(painter,frame,ev,places,telegramLayout);
     const mmi=estimarMercalliCard(Number(ev.mag),Number(ev.depth)||0);
     const cleanBackground=captureBackground(rgba,W,bronze?TUAL_TSUNAMI_ROWS:undefined);
-    telegramLayout.draw(painter,{...ev,imageCountryCode:country,imageStateCode:state,brazil:telegramIsBrazil(Number(ev.lat),Number(ev.lon)),imageMapAvailable:!!mapImg,imageRegion:places[0]?[places[0].region,places[0].country].filter(Boolean).join(' · '):null,imageContours:imageContours.map(a=>({...a,x:a.x/sx,y:a.y/sy+telegramLayout.MAP_Y})),
+    telegramLayout.draw(painter,{...ev,imageCountryCode:country,imageStateCode:state,brazil:telegramIsBrazil(Number(ev.lat),Number(ev.lon)),imageMapAvailable:!!mapImg,imageRegion:places[0]?[places[0].region,places[0].country].filter(Boolean).join(' · '):null,imageContours:imageContours.map(a=>bronze?{...a,x:TUAL_MAP_RECT.x+a.x/sx,y:TUAL_MAP_RECT.y+a.y/sy}:{...a,x:a.x/sx,y:a.y/sy+telegramLayout.MAP_Y}),
+        imageFrame:logicalFrame,
         color:'#'+getHexColorFromMag(Number(ev.mag)).map(v=>v.toString(16).padStart(2,'0')).join(''),
         when:ev.timeIso?new Date(ev.timeIso).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' BRT':'--',
         sourceLabel:(ev.source||'USGS')+' · '+(ev.reviewed?'revisado':ev.reviewStatus==='unknown'?'revisão não informada':'automático'),
