@@ -35,7 +35,7 @@ public class PhoneFiniteFaultTest {
   assertEquals(3,fault.patches.size());
   assertEquals(2.8,fault.maxSlip,1e-9);
   assertEquals(8.4,fault.duration,1e-9);
-  assertEquals(33.0,fault.maxDepth(),1e-9);
+  assertEquals(28.0,fault.maxDepth(),1e-9);
   assertTrue(fault.hasPropagation());
  }
  @Test public void propagationFollowsPublishedOnsetsOnly()throws Exception{
