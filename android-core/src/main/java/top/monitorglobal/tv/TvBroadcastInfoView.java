@@ -51,6 +51,12 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  // Cotacao no L: tarja inferior so "COTAÇÕES" (valores na lateral).
  private boolean marketHeadlineOnly;
  boolean marketHeadlineOnly(){return marketHeadlineOnly;}
+ // Serie real (dolar) atras do titulo COTAÇÕES e sinal real do
+ // Brent p/ seta do icone: nenhum valor repetido na tarja do L.
+ private double[] headlineSeries=new double[0];
+ private int headlineDirection;
+ @Override public double[] marketSeries(){return headlineSeries;}
+ int marketDirection(){return headlineDirection;}
  // Mutavel desde a Fase 3 r2: o placeholder reserva o inset e
  // setMapFrame troca a imagem quando o frame real chega, sem re-entrada.
  private ArgosMapFrame satellite;
@@ -179,8 +185,21 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   * mesma view de mercado sem as colunas de preco.
   */
  static TvBroadcastInfoView marketHeadline(Context c,boolean demo,ArgosBannerConfig config){
+  return marketHeadline(c,demo,config,null,0);
+ }
+ /** Mesma tarja minima, com a serie real do dolar desenhando o
+  *  grafico de area vivo atras do titulo e o sinal real do Brent
+  *  na seta; valores continuam so na lateral do L. Serie vazia =
+  *  nenhum grafico (vazio honesto). */
+ static TvBroadcastInfoView marketHeadline(Context c,boolean demo,
+                                           ArgosBannerConfig config,
+                                           double[] dollarSeries,
+                                           int brentDirection){
   TvBroadcastInfoView v=new TvBroadcastInfoView(c,BRENT,null,null,null,null,null,null,demo,config);
-  v.marketHeadlineOnly=true;v.marketSecond=Long.MIN_VALUE;v.refreshMarket();return v;
+  v.marketHeadlineOnly=true;v.marketSecond=Long.MIN_VALUE;
+  v.headlineSeries=DollarQuote.cleanSeries(dollarSeries);
+  v.headlineDirection=brentDirection>0?1:brentDirection<0?-1:0;
+  v.refreshMarket();return v;
  }
  static TvBroadcastInfoView dailyWeather(Context c,String title,String detail){
   return dailyWeather(c,title,detail,ArgosBannerConfig.defaults(c));
@@ -499,7 +518,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   // Same one-at-a-time site/Telegram fade used by seismic and daily summary banners.
   long now=System.currentTimeMillis(),minute=now/60000;
   if(minute!=clockMinute){clockMinute=minute;clockText=NewsBannerView.formatClock(now);}
-  drawClockPlate(c,p,clockText);
+  OledNewsChrome.clockPlate(c,p,clockText,elapsed,effects.mode());
   OledNewsChrome.brandFooter(c,p,elapsed,motionEnabled());
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
@@ -586,6 +605,37 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   }
   c.restore();p.setAlpha(255);
  }
+ /** Linha de acento viva no pe do corpo. Defesa Civil com validade
+  *  real: a parte acesa e o tempo restante de verdade, com shimmer
+  *  viajando por cima; sem validade informada, so o brilho. */
+ private void drawAccentLine(Canvas c,long elapsed){
+  boolean extreme=civilIsExtreme();
+  if(kind==CIVIL_ALERT&&civilNotice!=null&&civilNotice.expires>civilNotice.sent
+   &&civilNotice.sent>0){
+   long now=System.currentTimeMillis();
+   float remaining=Math.max(0f,Math.min(1f,
+    (civilNotice.expires-now)/(float)(civilNotice.expires-civilNotice.sent)));
+   p.setShader(null);p.setStyle(Paint.Style.FILL);
+   p.setColor(Color.argb(46,255,255,255));
+   c.drawRect(11f,92.4f,812f,94f,p);
+   p.setColor(extreme?BroadcastIcons.TINT_EXTREME
+    :BroadcastIcons.TINT_SEVERE);
+   c.drawRect(11f,92.4f,11f+(812f-11f)*remaining,94f,p);
+  }
+  TarjaViva.drawShineLine(c,p,11f,812f,92.4f,elapsed,effects.mode(),
+   extreme);
+ }
+ /** Titulo com stagger de letras (nunca em critico: civil nao usa). */
+ private void stagger(Canvas c,String text,float x,float baseline,
+                      float size,float minimum,int color,Typeface face,
+                      float maxWidth,long elapsed){
+  TarjaViva.drawStaggerText(c,p,text,x,baseline,size,minimum,color,face,
+   maxWidth,elapsed,effects.mode(),false);
+ }
+ /** Valor real contando ate ele mesmo e parando nele. */
+ private String counted(String value,long elapsed){
+  return TarjaViva.countText(value,elapsed,0,effects.mode());
+ }
  private void drawHeader(Canvas c,long elapsed,ArgosMapFrame frame){
   OledNewsChrome.base(c,p);
   // Chuva ambiente ATRAS de tudo: sobre o fundo opaco da tarja,
@@ -596,6 +646,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    drawAmbientRain(c,elapsed);
   OledNewsChrome.tab(c,p,bannerHeadline(),true);
   OledNewsChrome.tab(c,p,bannerStatus(),false);
+  TarjaViva.drawLiveDot(c,p,bannerStatus(),elapsed,effects.mode());
   // Retain every event-specific native metric, status, timestamp and dynamic value.
   c.save();c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP);
   int alpha=effects.opacity(elapsed);
@@ -614,6 +665,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   // Brent and USD/BRL have two distinct market columns within the content.
   if(kind==BRENT&&!marketHeadlineOnly)BroadcastVisuals.sectionDivider(c,p,BroadcastVisuals.MARKET_DIVIDER_X);
   c.restore();
+  // Brilho dourado viajando na linha de acento, sempre enquanto na
+  // tela (FULL); extremo mais rapido/forte que severo. Na Defesa
+  // Civil a linha tambem e a validade real restante (sent->expires).
+  drawAccentLine(c,elapsed);
   drawRadar(c,elapsed); // One official eye in every informational strip.
   drawIdentity(c,elapsed,frame);
  }
@@ -650,26 +705,27 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private void metric(Canvas c,int index,String value,String caption,float x,long elapsed){
   // Every value/icon shares the same center as TEMPO, CHUVA and BRENT.
   icon(c,index,x,51,20);
-  primary(c,value,x+27,19,effects.valueInk(foreground,0xff92e4ff,elapsed),Math.min(95,BroadcastVisuals.CONTENT_RIGHT_LIMIT-x-31));
+  primary(c,counted(value,elapsed),x+27,19,effects.valueInk(foreground,0xff92e4ff,elapsed),Math.min(95,BroadcastVisuals.CONTENT_RIGHT_LIMIT-x-31));
   fitted(c,caption,x,86,13,10,0xffd8e4ee,brand,Math.min(112,BroadcastVisuals.CONTENT_RIGHT_LIMIT-x-4));
  }
  private void drawRain(Canvas c,long elapsed){
   RainBannerContent facts=rainFacts;
   eventCategory(c,facts.topic,"LIBERDADE · SP");
-  categoryIcon(c,0,127,41,28,elapsed);label(c,facts.headline,165,60,23,rain==null||!rainStateChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),brand,235);
-  label(c,facts.end,127,86,16,0xffb8d2df,brand,275);
+  categoryIcon(c,0,127,41,28,elapsed);
+  stagger(c,facts.headline,165,60,23,11,rain==null||!rainStateChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),brand,235,elapsed);
+  label(c,counted(facts.end,elapsed),127,86,16,0xffb8d2df,brand,275);
   metric(c,1,facts.amount,"PRÓXIMOS 60 MIN",430,elapsed);
   metric(c,2,facts.rate,"INTENSIDADE ESTIMADA",558,elapsed);
   metric(c,3,facts.duration,facts.durationLabel.contains("JANELA")?"JANELA ESTIMADA":rain!=null&&rain.state.equals("now")?"DURAÇÃO RESTANTE":"DURAÇÃO PREVISTA",704,elapsed);
  }
  private void drawWeather(Canvas c,long elapsed){
   eventCategory(c,"TEMPO","LIBERDADE · SP");
-  primary(c,weather==null?"—":weather.temperatureValue,124,39,weather==null||!temperatureChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),112);
+  primary(c,weather==null?"—":counted(weather.temperatureValue,elapsed),124,39,weather==null||!temperatureChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),112);
   categoryIcon(c,0,251,42,30,elapsed);
   // Do not present an hourly MODEL rain code as rain observed right now.
   String sky=WeatherConditionDisplay.headline(weather,rain);
-  label(c,sky,290,58,sky.length()>19?18:21,foreground,brand,190);
-  String detail=WeatherConditionDisplay.detail(weather,rain);
+  stagger(c,sky,290,58,sky.length()>19?18:21,11,foreground,brand,190,elapsed);
+  String detail=counted(WeatherConditionDisplay.detail(weather,rain),elapsed);
   p.setTypeface(brand);float detailSize=16;p.setTextSize(detailSize);
   while(detailSize>11&&p.measureText(detail)>190){detailSize-=.5f;p.setTextSize(detailSize);}
   label(c,detail,290,84,detailSize,0xffb8d2df,brand,190);
@@ -769,9 +825,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private void drawVoiceStatus(Canvas c,long elapsed){
   if(kind==WEATHER_OBSERVATION)eventCategory(c,"OBSERVADO",satelliteLightning?"GOES-19":"METAR");
   else eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
-  // One animated icon in the free column before the title. Potential
-  // severe and bulletin play a single gesture and rest (plano §6.3);
-  // voice bars move only while narration really plays.
+  // One animated icon in the free column before the title, FULL
+  // continuo em todas as categorias (tarjas vivas); voice bars move
+  // only while narration really plays.
   String head=voiceTitle==null?"":voiceTitle.toUpperCase(Locale.ROOT);
   TvEffectsController.EffectsMode mode=effects.mode();
   if(kind==WEATHER_OBSERVATION)
@@ -785,62 +841,101 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   else if(head.contains("GRANIZO"))
    eventIcon(c,BroadcastIcons.Icon.HAIL,BroadcastIcons.TINT_STORM,
     128f,40f,32f,elapsed,mode);
-  else if(head.contains("POTENCIAL SEVERO")){
-   if(mode==TvEffectsController.EffectsMode.FULL)
-    mode=TvEffectsController.EffectsMode.SOFT;
+  else if(head.contains("POTENCIAL SEVERO"))
    eventIcon(c,BroadcastIcons.Icon.ALERT_SEVERE,BroadcastIcons.TINT_SEVERE,
     128f,40f,32f,elapsed,mode);
-  }else if(dailyWeatherText!=null){
-   if(mode==TvEffectsController.EffectsMode.FULL)
-    mode=TvEffectsController.EffectsMode.SOFT;
+  else if(dailyWeatherText!=null)
    eventIcon(c,BroadcastIcons.Icon.SUN,BroadcastIcons.TINT_TEMP,
     128f,40f,32f,elapsed,mode);
-  }else
+  else
    eventIcon(c,BroadcastIcons.Icon.VOICE,BroadcastIcons.TINT_VOICE,
     128f,40f,32f,elapsed,mode);
   if(dailyWeatherText!=null){
-   label(c,voiceTitle,170,52,23,foreground,brand,650);
+   stagger(c,voiceTitle,170,52,23,11,foreground,brand,650,elapsed);
    c.save();c.translate(170,56);dailyWeatherText.draw(c);c.restore();
    if(!severePotential.isEmpty())label(c,severePotential,170,95,12,0xffffd778,data,650);
    return;
   }
-  primary(c,voiceTitle,170,27,voiceChanged?effects.valueInk(foreground,0xff92e4ff,elapsed):foreground,680);
+  stagger(c,voiceTitle,170,BroadcastVisuals.centeredBodyBaseline(p,brand,27),
+   27,16,voiceChanged?effects.valueInk(foreground,0xff92e4ff,elapsed)
+   :foreground,brand,680,elapsed);
   label(c,voiceDetail,170,88,16,0xffbdcfdd,data,680);
  }
  // Dedicated, balanced Brent and USD/BRL panels sharing the full OLED band.
  // Always keep state and variation inside their own columns.
  static final float MARKET_BRENT_PRICE_X=130f, MARKET_BRENT_STATUS_X=338f;
  static final float MARKET_DIVIDER_X=485f, MARKET_DOLLAR_X=502f, MARKET_DOLLAR_STATUS_X=711f;
+ /** Pilula de percentual: fundo de vidro na cor do sinal real,
+  *  balancando na direcao real (FULL), valor contando ate o real.
+  *  Sem percentual real, texto honesto sem pilula. */
+ private void percentPill(Canvas c,String text,Double percent,float x,
+                          float baseline,float maxWidth,long elapsed){
+  int direction=percent==null?0:percent>0?1:percent<0?-1:0;
+  int color=percent==null?0xffc5d6df:percent>=0?0xff75edb2:0xffff7687;
+  String shown=counted(text,elapsed);
+  if(percent==null){fitted(c,shown,x,baseline,25,16,color,brand,maxWidth);return;}
+  float bob=TarjaViva.pillBob(elapsed,effects.mode(),direction);
+  p.setTypeface(brand);p.setTextScaleX(1f);
+  float size=25;p.setTextSize(size);
+  while(size>16&&p.measureText(shown)>maxWidth-16){size-=.5f;p.setTextSize(size);}
+  float width=Math.min(maxWidth,p.measureText(shown)+16);
+  p.setShader(null);p.setStyle(Paint.Style.FILL);
+  p.setColor(Color.argb(46,Color.red(color),Color.green(color),
+   Color.blue(color)));
+  c.drawRoundRect(x,baseline-size+2+bob,x+width,baseline+7+bob,9,9,p);
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.1f);
+  p.setColor(Color.argb(170,Color.red(color),Color.green(color),
+   Color.blue(color)));
+  c.drawRoundRect(x,baseline-size+2+bob,x+width,baseline+7+bob,9,9,p);
+  p.setStyle(Paint.Style.FILL);
+  fitted(c,shown,x+8,baseline+bob,size,16,color,brand,maxWidth-16);
+ }
  private void drawBrent(Canvas c,long elapsed){
   refreshMarket();
   int direction=brent==null||brent.percent==null?0
    :brent.percent>0?1:brent.percent<0?-1:0;
   if(marketHeadlineOnly){
    // So "COTAÇÕES" no corpo da tarja; valores na lateral do L.
-   fitted(c,"COTAÇÕES",20,73,40,24,Color.WHITE,brand,700);
+   // Grafico de area vivo da serie real do dolar atras do titulo;
+   // sem serie, nenhum grafico (vazio honesto).
+   TarjaViva.drawAreaChart(c,p,headlineSeries,300f,38f,812f,90f,
+    0xff6aa7f4,elapsed,iconOpeningDelay,effects.mode());
+   stagger(c,"COTAÇÕES",20,73,40,24,Color.WHITE,brand,700,elapsed);
    BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.MARKET,262f,38f,34f,
     BroadcastIcons.TINT_MARKET,elapsed,iconOpeningDelay,effects.mode(),
-    false,direction);
+    false,headlineDirection);
    return;
   }
+  // Grafico de area vivo atras de cada coluna, so com serie real da
+  // fonte (closes de 1 min); cor pelo sinal real do percentual.
+  if(brent!=null)TarjaViva.drawAreaChart(c,p,brent.series,
+   MARKET_BRENT_PRICE_X,38f,478f,90f,
+   direction<0?0xffff7687:0xff75edb2,elapsed,iconOpeningDelay,
+   effects.mode());
+  int dollarDirection=dollar==null||dollar.percent==null?0
+   :dollar.percent>0?1:dollar.percent<0?-1:0;
+  if(dollar!=null)TarjaViva.drawAreaChart(c,p,dollar.series,
+   MARKET_DOLLAR_X,38f,824f,90f,
+   dollarDirection<0?0xffff7687:0xff75edb2,elapsed,iconOpeningDelay,
+   effects.mode());
   // One animated market icon; its arrow follows the real Brent sign.
   BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.MARKET,22f,31f,20f,
    BroadcastIcons.TINT_MARKET,elapsed,iconOpeningDelay,effects.mode(),
    false,direction);
   final int ink=Color.WHITE, muted=0xffc5d6df;
-  fitted(c,"BRENT",20,71,25,19,0xffff7687,brand,100);
-  fitted(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48,18,15,ink,brand,199);
+  stagger(c,"BRENT",20,71,25,19,0xffff7687,brand,100,elapsed);
+  stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48,18,15,ink,brand,199,elapsed);
   // Red Brent / USD divider is drawn by the shared newsroom template.
-  fitted(c,brent==null?"US$ —":"US$ "+amount(brent.price),MARKET_BRENT_PRICE_X,73,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
+  fitted(c,brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed),MARKET_BRENT_PRICE_X,73,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
   fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(brentSession),MARKET_BRENT_STATUS_X,48,16,12,demo?muted:brentStateChanged?effects.valueInk(sessionColor(brentSession),Color.WHITE,elapsed):sessionColor(brentSession),brand,135);
   String oil=brent==null||brent.percent==null?"VAR. —":(brent.percent>=0?"▲ +":"▼ ")+amount(brent.percent)+"%";
-  fitted(c,oil,MARKET_BRENT_STATUS_X,73,25,16,brent==null||brent.percent==null?muted:brent.percent>=0?0xff75edb2:0xffff7687,brand,135);
+  percentPill(c,oil,brent==null?null:brent.percent,MARKET_BRENT_STATUS_X,73,135,elapsed);
   fitted(c,marketReference("NYMEX",brentSession,brent==null?null:brent.at),MARKET_BRENT_PRICE_X,90,14,12,muted,data,340);
-  fitted(c,dollar==null?"R$ —":"R$ "+fxAmount(dollar.price),MARKET_DOLLAR_X,73,32,19,dollar==null||!dollarChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
+  fitted(c,dollar==null?"R$ —":counted("R$ "+fxAmount(dollar.price),elapsed),MARKET_DOLLAR_X,73,32,19,dollar==null||!dollarChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
   fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(dollarSession),MARKET_DOLLAR_STATUS_X,48,16,12,demo?muted:dollarStateChanged?effects.valueInk(sessionColor(dollarSession),Color.WHITE,elapsed):sessionColor(dollarSession),brand,113);
   Double change=dollar==null?null:dollar.percent;
   String fx=change==null?"VAR. —":(change>=0?"▲ +":"▼ ")+amount(change)+"%";
-  fitted(c,fx,MARKET_DOLLAR_STATUS_X,73,25,16,change==null?muted:change>=0?0xff75edb2:0xffff7687,brand,113);
+  percentPill(c,fx,change,MARKET_DOLLAR_STATUS_X,73,113,elapsed);
   fitted(c,marketReference("YAHOO",dollarSession,dollar==null?null:dollar.at),MARKET_DOLLAR_X,90,14,12,muted,data,322);
  }
  private String marketReference(String source,MarketState session,Long at){
@@ -868,9 +963,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    121f,48f,18f,elapsed,effects.mode());
   if(frame!=null&&frame.isStorm()){
    eventCategory(c,"OBSERVADO",frame.radarSource());
-   fitted(c,stormHeadline(frame)+" · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),
-    170f,52f,24f,18f,foreground,brand,650f);
-   String evidence="Pico "+Math.round(frame.stormPeakDbz)+" dBZ · "+stormMovement(frame);
+   stagger(c,stormHeadline(frame)+" · "+frame.stormPlace.toUpperCase(java.util.Locale.ROOT),
+    170f,52f,24f,18f,foreground,brand,650f,elapsed);
+   String evidence=counted("Pico "+Math.round(frame.stormPeakDbz)+" dBZ",elapsed)
+    +" · "+stormMovement(frame);
    if(frame.hasHailSignal())evidence+=" · Granizo possível";
 
    label(c,evidence,170,74,15,0xffb8d2df,data,650);
@@ -878,9 +974,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    else label(c,severePotential,170,91,13,0xffffd778,data,650);
    return;
   }
-  if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());primary(c,"RADAR OBSERVADO · "+frame.scope.name,142,28,foreground,705);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
+  if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());stagger(c,"RADAR OBSERVADO · "+frame.scope.name,142,BroadcastVisuals.centeredBodyBaseline(p,brand,28),28,16,foreground,brand,705,elapsed);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
   eventCategory(c,"SATÉLITE","GOES-EAST");
-  primary(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,28,foreground,705);
+  stagger(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,BroadcastVisuals.centeredBodyBaseline(p,brand,28),28,16,foreground,brand,705,elapsed);
   label(c,frame==null?(satellite==null?satelliteStatus:"Imagem indisponível"):InfraredPlan.timing(frame.at,System.currentTimeMillis())+
     " · IMAGEM INFRAVERMELHA · NÃO É RADAR DE CHUVA",142,88,16,0xffb8d2df,data,705);
  }

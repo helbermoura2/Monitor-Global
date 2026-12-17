@@ -11,4 +11,7 @@ interface BannerScene {
  default String openingHeadline(){return null;}
  default String openingStatus(){return null;}
  default void iconOpeningDelay(long delayMs){}
+ /** Serie real de closes p/ grafico da abertura de COTAÇÕES;
+  *  vazia = sem grafico (nunca sintetizada). */
+ default double[] marketSeries(){return new double[0];}
 }

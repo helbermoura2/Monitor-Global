@@ -27,41 +27,99 @@ final class TvEffectsDemo {
    case TSUNAMI:return new NewsBannerView(c,DemoAlerts.create("tsunami",now).get(0),true,false,TvBannerHost.config(c));
    case WEATHER:return TvBroadcastInfoView.weather(c,null,weather,true,TvBannerHost.config(c));
    case RAIN:return TvBroadcastInfoView.rain(c,rain,weather,true,TvBannerHost.config(c));
-   case MARKET:return TvBroadcastInfoView.market(c,new BrentQuote(78.35,77.5,.85,1.1,now,"SIMULAÇÃO"),new DollarQuote(5.32,.02,.38,now,"SIMULAÇÃO"),true,TvBannerHost.config(c));
+   case MARKET:return TvBroadcastInfoView.market(c,
+     new BrentQuote(87.34,84.60,2.74,3.24,now,"SIMULAÇÃO",MarketState.unknown(),
+      new double[]{84.6,85.1,84.9,85.8,86.2,85.9,86.7,87.0,86.8,87.34}),
+     new DollarQuote(5.6733,-.088,-1.53,now,"SIMULAÇÃO",MarketState.unknown(),
+      new double[]{5.76,5.74,5.75,5.71,5.72,5.69,5.70,5.68,5.69,5.6733}),
+     true,TvBannerHost.config(c));
    case SUMMARY:return NewsBannerView.simulationSummary(c,Arrays.asList(quake(false,false),quake(true,false)),TvBannerHost.config(c));
    case SATELLITE:return TvBroadcastInfoView.satelliteDemo(c,TvBannerHost.config(c));
    case CIVIL:return TvBroadcastInfoView.civilAlert(c,
      new DefesaCivilSp.Notice("EFFECTS-CIVIL-DEMO","ARGOS ORBIS · TESTE FICTÍCIO",
        "SIMULAÇÃO DE ALERTA SEVERO da Defesa Civil. Não é uma emergência real.",
        "Severe",now,now+20000),true,TvBannerHost.config(c));
-   default:return TvBroadcastInfoView.voiceStatus(c,"SIMULAÇÃO · CONSULTA POR VOZ","Teste visual sem consulta nem alerta real",TvBannerHost.config(c));
+   default:{
+    // Narracao SIMULADA e rotulada: barras vivas p/ julgamento;
+    // fora do laboratorio, barra so com narracao de verdade.
+    TvBroadcastInfoView voice=TvBroadcastInfoView.voiceStatus(c,
+     "SIMULAÇÃO · CONSULTA POR VOZ",
+     "Narração simulada do laboratório · sem consulta nem alerta real",
+     TvBannerHost.config(c));
+    voice.narratingSource(()->true);
+    return voice;}
   }
  }
- /** Extra icon fixtures for the Laboratório sequence: the three new
-  *  symbols (storm bolt, hail, voice already in VOICE) and the extreme
-  *  variant, all visibly fictitious, judged in FULL/SOFT/OFF. */
+ /** Fixtures extras do Laboratorio (tarjas vivas): todas as
+  *  categorias reais julgaveis em FULL/SOFT/OFF, sempre ficticias
+  *  e rotuladas, fora da fila real. */
  static View createIconFixture(Context c,int fixture){
   long now=System.currentTimeMillis();
   switch(fixture){
    case 0:{ // Tempestade: raio, nao chuva
     WeatherForecast.Summary storm=new WeatherForecast.Summary("24°C",
      "Trovoadas · SIMULAÇÃO","Vento 30 km/h","Umidade 90%","SIMULAÇÃO",
-     now+600000,true,"24°C","25°C","90%","30 km/h","55 km/h",
+     now+600000,true,"24°C","25°C","90%","30 km/h","72 km/h",
      "Thunderstorms");
     return TvBroadcastInfoView.weather(c,null,storm,true,TvBannerHost.config(c));}
    case 1: // Granizo
     return TvBroadcastInfoView.hailForecast(c,-23.55,-46.63,
      "Modelo fictício · SIMULAÇÃO",now,null,null,TvBannerHost.config(c));
-   default: // Defesa Civil EXTREMO (variante cheia, régua dupla)
+   case 2: // Defesa Civil EXTREMO (variante cheia, régua dupla)
     return TvBroadcastInfoView.civilAlert(c,
      new DefesaCivilSp.Notice("EFFECTS-CIVIL-EXTREME-DEMO",
       "ARGOS ORBIS · TESTE FICTÍCIO",
       "SIMULAÇÃO DE ALERTA EXTREMO da Defesa Civil. Não é uma emergência real.",
       "Extreme",now,now+20000),true,TvBannerHost.config(c));
+   case 3: // Boletim do tempo
+    return TvBroadcastInfoView.dailyWeather(c,
+     "BOLETIM DO TEMPO · SIMULAÇÃO",
+     "Liberdade · São Paulo – SP · 31°C, sensação 33°C\n"
+      +"Umidade 58% · vento 14 km/h · rajadas 29 km/h · dados fictícios",
+     TvBannerHost.config(c));
+   case 4: // Potencial severo
+    return TvBroadcastInfoView.potentialForecast(c,-23.55,-46.63,
+     "Modelo fictício · SIMULAÇÃO",now,null,null,TvBannerHost.config(c));
+   case 5: // Observado: raios GOES-19
+    return TvBroadcastInfoView.weatherObservation(c,true,
+     "RAIOS OBSERVADOS · SIMULAÇÃO","SP","",now-600000,now,42,
+     null,null,TvBannerHost.config(c));
+   case 6:{ // Nucleo de chuva observado (storm, sem imagem real)
+    ArgosMapFrame frame=new ArgosMapFrame(null,null,now,
+     InfraredPlan.SOUTHEAST,ArgosMapFrame.Source.STORM,"SIMULAÇÃO",
+     false,null,0,0);
+    frame.stormPeakDbz=54;frame.stormPreviousAt=now-600000;
+    frame.stormMovementText="deslocamento fictício p/ leste";
+    frame.stormHailSignal=true;frame.stormPlace="São Paulo · SIMULAÇÃO";
+    return TvBroadcastInfoView.satellite(c,frame,"",TvBannerHost.config(c));}
+   case 7: // Cotações no L: titulo vivo + grafico da serie ficticia
+    return TvBroadcastInfoView.marketHeadline(c,true,
+     TvBannerHost.config(c),
+     new double[]{5.76,5.74,5.75,5.71,5.72,5.69,5.70,5.68,5.69,5.6733},1);
+   case 8:{ // Resumo com totais do dia contando no rodape
+    String day=new java.text.SimpleDateFormat("yyyy-MM-dd",
+     java.util.Locale.ROOT).format(new java.util.Date(now));
+    try{
+     return NewsBannerView.simulationSummaryTotals(c,
+      Arrays.asList(quake(false,false),quake(true,false)),day,
+      new DailySeismicTotals(day,128,1,4,37,86,false),
+      TvBannerHost.config(c));
+    }catch(org.json.JSONException e){
+     return NewsBannerView.simulationSummary(c,
+      Arrays.asList(quake(false,false),quake(true,false)),
+      TvBannerHost.config(c));}}
+   default:{ // Chuva ambiente da tarja (rota chuva do L)
+    RainForecast.Summary rain=new RainForecast.Summary("now","moderada",
+     "Chuva estimada · SIMULAÇÃO",8.0,18.0,"Término estimado em ~40 min",
+     now,now+600000,true,0,40,40,12.5,"Duração estimada: ~40 min");
+    return TvBroadcastInfoView.rain(c,rain,null,true,
+     TvBannerHost.config(c).toBuilder().rainAmbient(true).build());}
   }
  }
- static long iconFixtureDuration(int fixture){return fixture==1?15000:20000;}
- static final int ICON_FIXTURES=3;
+ static long iconFixtureDuration(int fixture){
+  return fixture==1||fixture==4?15000:fixture==8?20000:15000;
+ }
+ static final int ICON_FIXTURES=10;
  static long duration(TvEffectsController.EffectsCategory category){
   switch(category){case REGIONAL:case WEATHER:case SATELLITE:return 15000;
    case RAIN:case MARKET:return 12000;case VOICE:return 6000;

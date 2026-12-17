@@ -58,8 +58,16 @@ final class NewsBannerView extends View implements BannerScene {
  NewsBannerView(Context context,java.util.List<Alert> alerts,String day,boolean repeated,boolean complete,ArgosBannerConfig config){this(context,alerts,day,repeated,complete,null,config);}
   NewsBannerView(Context context,java.util.List<Alert> alerts,String day,boolean repeated,boolean complete,DailySeismicTotals totals,ArgosBannerConfig config){this(context,alerts.get(0),false,repeated,alerts,day,complete,totals,false,config);}
  static NewsBannerView simulationSummary(Context c,java.util.List<Alert> alerts,ArgosBannerConfig config){return new NewsBannerView(c,alerts.get(0),true,false,alerts,"SIMULAÇÃO",true,null,false,config);}
+ /** Laboratorio: resumo ficticio COM totais do dia (rotulados
+  *  SIMULAÇÃO no cabecalho), p/ julgar contagem e bandas vivas. */
+ static NewsBannerView simulationSummaryTotals(Context c,
+   java.util.List<Alert> alerts,String day,DailySeismicTotals totals,
+   ArgosBannerConfig config){
+  return new NewsBannerView(c,alerts.get(0),true,false,alerts,day,true,
+   totals,false,config);
+ }
  private NewsBannerView(Context context,Alert a,boolean demonstration,boolean repeated,java.util.List<Alert> daily,String day,boolean complete,DailySeismicTotals totals,boolean isRegional,ArgosBannerConfig config){
-  super(context);this.config=config==null?ArgosBannerConfig.defaults(context):config;OfficialArgosLogo.prepare(context);mapSpace=this.config.mapSpace();mapBelow=this.config.mapBelow();summary=daily!=null;completedSummary=summary&&complete&&!demonstration;summaryTotals=summary&&totals!=null&&!totals.partial&&totals.day.equals(day)?totals:null;summaryDay=BrDates.day(day);pageMillis=summary?BannerTimeline.SUMMARY_PAGE_MS:BannerTimeline.PAGE_MS;root=a;demo=demonstration;replay=repeated;regional=isRegional&&!summary;globalM6Intro=GlobalM6Intro.eligible(a,demo,replay,summary,regional,this.config.cinemaModeEnabled(),this.config.globalM6IntroEnabled(),this.config.brazilAlert());
+  super(context);this.config=config==null?ArgosBannerConfig.defaults(context):config;OfficialArgosLogo.prepare(context);mapSpace=this.config.mapSpace();mapBelow=this.config.mapBelow();summary=daily!=null;completedSummary=summary&&complete;summaryTotals=summary&&totals!=null&&!totals.partial&&totals.day.equals(day)?totals:null;summaryDay=BrDates.day(day);pageMillis=summary?BannerTimeline.SUMMARY_PAGE_MS:BannerTimeline.PAGE_MS;root=a;demo=demonstration;replay=repeated;regional=isRegional&&!summary;globalM6Intro=GlobalM6Intro.eligible(a,demo,replay,summary,regional,this.config.cinemaModeEnabled(),this.config.globalM6IntroEnabled(),this.config.brazilAlert());
   effects=new TvEffectsController(summary?TvEffectsController.EffectsCategory.SUMMARY:regional?TvEffectsController.EffectsCategory.REGIONAL:"tsunami".equals(a.kind)||a.companion!=null?TvEffectsController.EffectsCategory.TSUNAMI:TvEffectsController.EffectsCategory.GLOBAL_M6,replay||!a.revision.isEmpty(),demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener());
   if(!summary&&(!a.revision.isEmpty()||a.companion!=null||urgentTsunami(a)||effects.category==TvEffectsController.EffectsCategory.GLOBAL_M6&&!globalM6Intro))effects.disableOpening();
   animate=effects.animated();
@@ -143,6 +151,11 @@ final class NewsBannerView extends View implements BannerScene {
   OledNewsChrome.base(c,paint);
   breaking(c,elapsed);
   OledNewsChrome.tab(c,paint,badgeLabel(),false);
+  if(!breakingPage(pages[summary?BannerTimeline.summaryPage(
+   BannerTimeline.summaryElapsed(elapsed,presentationAnimated),
+   pages.length,presentationAnimated)
+   :BannerTimeline.page(elapsed,pages.length)].alert))
+   TarjaViva.drawLiveDot(c,paint,badgeLabel(),elapsed,effects.mode());
   BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled());
   drawClock(c);
   drawIdentity(c,elapsed);
@@ -157,6 +170,9 @@ final class NewsBannerView extends View implements BannerScene {
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,false,false);
   // Permanent newsroom structure, outside the page fade: source | story | logo.
   BroadcastVisuals.newsroomDividers(c,paint,BroadcastVisuals.SOURCE_DIVIDER_X);
+  if(!breakingPage(pages[index].alert))
+   TarjaViva.drawShineLine(c,paint,11f,812f,92.4f,elapsed,
+    effects.mode(),false);
   if(summary&&summaryTotals!=null)drawSummaryTotals(c,contentElapsed);
   else{
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
@@ -211,13 +227,26 @@ final class NewsBannerView extends View implements BannerScene {
   c.restoreToCount(mapLayer);c.restoreToCount(placement);
  }
  String badgeLabel(){return demo?"TESTE":replay?"REPLAY":"AO VIVO";}
+ /** Breaking News (M6+) intocado: sem brilho novo, sem stagger, sem
+  *  contagem. Tsunami critico tambem nasce legivel, sem stagger. */
+ private boolean breakingPage(Alert a){
+  return !summary&&!regional&&"earthquake".equals(a.kind)
+   &&Double.isFinite(a.magnitude)&&a.magnitude>=6;
+ }
+ private boolean staggerEligible(Alert a){
+  return !breakingPage(a)&&!"tsunami".equals(a.kind);
+ }
+ private String countedMagnitude(Page page,long elapsed){
+  if(breakingPage(page.alert))return page.magnitude;
+  return TarjaViva.countText(page.magnitude,elapsed,0,effects.mode());
+ }
  static String formatClock(long at){return date(at,"HH:mm");}
  private void drawClock(Canvas c){
   long now=System.currentTimeMillis(),minute=now/60000;
   if(minute!=clockMinute){clockMinute=minute;clockText=formatClock(now);}
   c.save();c.clipRect(OledNewsChrome.LEFT,94,106,126);
-  rect(c,OledNewsChrome.LEFT,94,106,126,OledNewsChrome.RED_DARK);
-  centerText(c,clockText,58,118,18,Color.WHITE,OledNewsChrome.clockFont(),90);
+  OledNewsChrome.clockPlate(c,paint,clockText,
+   Math.max(0,SystemClock.uptimeMillis()-started),effects.mode());
   c.restore();
  }
  static boolean urgentTsunami(Alert alert){
@@ -308,7 +337,7 @@ final class NewsBannerView extends View implements BannerScene {
    else if(elapsed<BannerTimeline.REVISION_AT_MS)magnitude(c,p.oldMagnitude,"ANTERIOR",255,-1);
    else{float t=BannerTimeline.progress(elapsed-BannerTimeline.REVISION_AT_MS);magnitude(c,p.oldMagnitude,"ANTERIOR",(int)(255*(1-t)),-1);magnitude(c,p.magnitude,"ATUAL",(int)(255*t),elapsed-BannerTimeline.REVISION_AT_MS);}
   }else if(a.kind.equals("tsunami")){BroadcastVisuals.eventCategory(c,paint,brand,"TSUNAMI","BOLETIM",eventInk(a));}
-  else centerText(c,p.magnitude,BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,eventInk(a),brand,85);
+  else centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,eventInk(a),brand,85);
   fitText(c,p.caption,HEADLINE_X,45,13,demo?Color.rgb(255,214,119):foreground,brand,HEADLINE_WIDTH);
   float width=p.flag==null?HEADLINE_WIDTH:HEADLINE_WIDTH-FLAG_RESERVE,size=BannerTimeline.magnitudeChanged(a)?26:31;drawHeadline(c,p,elapsed,width,size);
   if(p.flag!=null){paint.setTypeface(brand);paint.setTextSize(size);float x=HEADLINE_X+Math.min(paint.measureText(p.headline),width)+10;paint.setAlpha(255);c.drawBitmap(p.flag,null,new RectF(x,50,x+32,74),paint);}
@@ -330,7 +359,7 @@ final class NewsBannerView extends View implements BannerScene {
     magnitude(c,page.oldMagnitude,"ANTERIOR",(int)(255*(1-t)),-1);
     magnitude(c,page.magnitude,"ATUAL",(int)(255*t),elapsed-BannerTimeline.REVISION_AT_MS);
    }
-  }else centerText(c,page.magnitude,BroadcastVisuals.EVENT_CENTER_X,
+  }else centerText(c,countedMagnitude(page,elapsed),BroadcastVisuals.EVENT_CENTER_X,
     BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,eventInk(a),brand,85);
   String area=a.targetArea==null||a.targetArea.trim().isEmpty()
     ?"REGIÃO SELECIONADA":a.targetArea.trim();
@@ -352,7 +381,8 @@ final class NewsBannerView extends View implements BannerScene {
   if(end<page.headline.length()&&split>0){
    fitText(c,page.headline.substring(0,split),locationX,61,19,Color.WHITE,brand,available);
    fitText(c,page.headline.substring(split+1),locationX,76,19,Color.WHITE,brand,available);
-  }else fitText(c,page.headline,locationX,72,27,Color.WHITE,brand,available);
+  }else TarjaViva.drawStaggerText(c,paint,page.headline,locationX,72,27,11,
+   Color.WHITE,brand,available,elapsed,effects.mode(),false);
   String depth=Double.isFinite(a.depth)&&a.depth>=0
     ?String.format(java.util.Locale.forLanguageTag("pt-BR"),"PROF. %.0f KM",a.depth)
     :"PROF. NÃO INFORMADA";
@@ -367,7 +397,13 @@ final class NewsBannerView extends View implements BannerScene {
  }
  private void drawHeadline(Canvas c,Page p,long elapsed,float width,float size){
   paint.setTypeface(brand);paint.setTextSize(size);float length=paint.measureText(p.headline);
-  if(length<=width||!motionEnabled()){fitText(c,p.headline,HEADLINE_X,HEADLINE_Y,size,foreground,brand,width);return;}
+  if(length<=width||!motionEnabled()){
+   if(staggerEligible(p.alert))
+    TarjaViva.drawStaggerText(c,paint,p.headline,HEADLINE_X,HEADLINE_Y,
+     size,11,foreground,brand,width,elapsed,effects.mode(),false);
+   else fitText(c,p.headline,HEADLINE_X,HEADLINE_Y,size,foreground,brand,width);
+   return;
+  }
   long local=elapsed%pageMillis;if(summary){long content=BannerTimeline.summaryElapsed(elapsed,presentationAnimated);int index=0;for(int i=0;i<pages.length;i++)if(pages[i]==p){index=i;break;}local=Math.max(0,content-index*(pageMillis+(presentationAnimated?BannerTimeline.PAGE_FADE_MS:0)));}
   float offset=HeadlineMotion.offset(length-width,local,pageMillis);c.save();c.clipRect(HEADLINE_X,HEADLINE_TOP,HEADLINE_X+width,HEADLINE_BOTTOM);text(c,p.headline,HEADLINE_X-offset,HEADLINE_Y,size,foreground,brand,Float.MAX_VALUE);c.restore();
  }

@@ -43,15 +43,23 @@ final class WeatherMapNewsStrip extends View {
   super.onDraw(c);if(getWidth()==0||getHeight()==0)return;
   long elapsed=SystemClock.uptimeMillis()-started;
   boolean animate=TvEffectsPrefs.enabled(getContext());
+  TvEffectsController.EffectsMode mode=animate
+   ?TvEffectsPrefs.selected(getContext())
+   :TvEffectsController.EffectsMode.OFF;
   c.save();c.scale(getWidth()/960f,getHeight()/126f);
   OledNewsChrome.base(c,p);OledNewsChrome.tab(c,p,"METEOROLOGIA",true);OledNewsChrome.tab(c,p,badge,false);
   BroadcastVisuals.newsroomDividers(c,p,BroadcastVisuals.SOURCE_DIVIDER_X);
   BroadcastVisuals.eventCategory(c,p,OledNewsChrome.titleFont(null),category,sourceLabel,0xffff6d7f);
   // Identical optical center, divider and safe content bounds as the live TV strip.
-  text(c,headline,142,BroadcastVisuals.centeredBodyBaseline(p,OledNewsChrome.titleFont(null),27),27,675,OledNewsChrome.titleFont(null));
+  TarjaViva.drawStaggerText(c,p,headline,142,
+   BroadcastVisuals.centeredBodyBaseline(p,OledNewsChrome.titleFont(null),27),
+   27,11,Color.WHITE,OledNewsChrome.titleFont(null),675,
+   SystemClock.uptimeMillis()-tickerStarted,mode,false);
   text(c,detail,142,88,16,675,OledNewsChrome.regularFont());
+  TarjaViva.drawShineLine(c,p,11f,812f,92.4f,elapsed,mode,false);
   BroadcastVisuals.radar(c,p,elapsed,animate);
-  TvBroadcastInfoView.drawClockPlate(c,p,NewsBannerView.formatClock(System.currentTimeMillis()));
+  OledNewsChrome.clockPlate(c,p,
+   NewsBannerView.formatClock(System.currentTimeMillis()),elapsed,mode);
   // Same ticker rails, typography and identity plate as the automatic newsroom.
   float left=112f,right=OledNewsChrome.BRAND_PLATE_LEFT-8f;
   c.save();c.clipRect(left,95,right,124);

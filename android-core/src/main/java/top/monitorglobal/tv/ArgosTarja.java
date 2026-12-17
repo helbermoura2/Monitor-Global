@@ -340,8 +340,61 @@ public final class ArgosTarja {
   */
  public static Handle marketHeadline(Context context,boolean demo,
                                      long durationMs,ArgosBannerConfig config){
+  return marketHeadline(context,demo,durationMs,config,null);
+ }
+
+ /**
+  * Pure market data for the L side cards (Dolar/Brent) and for the
+  * live area chart behind the COTAÇÕES title. Every field is the
+  * real quote the Argos already holds: formatted value, signed
+  * percent text ("" = unavailable) and the real 1-minute close
+  * series (at most 48 points, empty when the source delivered no
+  * series -- never synthesized from the price, never interpolated).
+  * The host draws each card from label+value+change+series; an
+  * absent quote is an absent card, not a zero.
+  */
+ public static final class MarketData {
+  public final String dollarValue,dollarChange,brentValue,brentChange;
+  public final double[] dollarSeries,brentSeries;
+  public final long asOfEpochMs;
+  public final String source;
+  public MarketData(String dollarValue,String dollarChange,
+                    double[] dollarSeries,String brentValue,
+                    String brentChange,double[] brentSeries,
+                    long asOfEpochMs,String source){
+   this.dollarValue=dollarValue==null?"":dollarValue;
+   this.dollarChange=dollarChange==null?"":dollarChange;
+   this.dollarSeries=DollarQuote.cleanSeries(dollarSeries);
+   this.brentValue=brentValue==null?"":brentValue;
+   this.brentChange=brentChange==null?"":brentChange;
+   this.brentSeries=BrentQuote.cleanSeries(brentSeries);
+   this.asOfEpochMs=asOfEpochMs;
+   this.source=source==null?"":source;
+  }
+  /** Sinal real do Brent (-1/0/1) a partir do percentual formatado. */
+  int brentDirection(){
+   String change=brentChange.trim();
+   if(change.startsWith("+"))return 1;
+   if(change.startsWith("-")||change.startsWith("−"))return -1;
+   return 0;
+  }
+ }
+
+ /**
+  * Same COTAÇÕES strip with the real dollar series drawing the
+  * live area chart behind the title (opening scene and body) and
+  * the real Brent sign on the icon arrow. Values are NOT repeated
+  * in the strip: they belong to the host side cards, fed by the
+  * same {@link MarketData}. Null data = previous behaviour.
+  */
+ public static Handle marketHeadline(Context context,boolean demo,
+                                     long durationMs,
+                                     ArgosBannerConfig config,
+                                     MarketData data){
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
-  TvBroadcastInfoView row=TvBroadcastInfoView.marketHeadline(context,demo,cfg);
+  TvBroadcastInfoView row=TvBroadcastInfoView.marketHeadline(context,demo,
+   cfg,data==null?null:data.dollarSeries,
+   data==null?0:data.brentDirection());
   return wrapInfo(context,row,durationMs,cfg);
  }
 

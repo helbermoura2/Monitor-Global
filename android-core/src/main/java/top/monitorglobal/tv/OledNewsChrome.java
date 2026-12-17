@@ -151,10 +151,30 @@ final class OledNewsChrome {
  static Typeface clockFont(){return titleFont(null);}
  /** Dark-red clock plate in the footer, shared by every strip/opening. */
  static void clockPlate(Canvas c,Paint p,String clock){
+  clockPlate(c,p,clock,0L,TvEffectsController.EffectsMode.OFF);
+ }
+ /** Relogio vivo: dois-pontos respirando e barra de segundos reais
+  *  sob a placa; OFF = placa parada com a hora certa. */
+ static void clockPlate(Canvas c,Paint p,String clock,long elapsed,
+                        TvEffectsController.EffectsMode mode){
   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(RED_DARK);
   c.drawRect(LEFT,BroadcastVisuals.FOOTER_TOP,106,BroadcastVisuals.FOOTER_TOP+BroadcastVisuals.FOOTER_HEIGHT,p);
   p.setTypeface(clockFont());p.setTextAlign(Paint.Align.LEFT);p.setTextScaleX(1f);p.setTextSize(18f);p.setColor(Color.WHITE);
-  c.drawText(clock,58-p.measureText(clock)/2f,118,p);
+  float x=58-p.measureText(clock)/2f;
+  int colon=clock.indexOf(':');
+  if(colon<0||mode==null||mode==TvEffectsController.EffectsMode.OFF){
+   c.drawText(clock,x,118,p);
+  }else{
+   String head=clock.substring(0,colon),tail=clock.substring(colon+1);
+   c.drawText(head,x,118,p);
+   float colonX=x+p.measureText(head);
+   p.setColor(Color.argb(
+    Math.round(255*TarjaViva.colonAlpha(elapsed,mode)),255,255,255));
+   c.drawText(":",colonX,118,p);
+   p.setColor(Color.WHITE);
+   c.drawText(tail,colonX+p.measureText(":"),118,p);
+  }
+  TarjaViva.drawSecondsBar(c,p,System.currentTimeMillis(),mode);
  }
  static Typeface tickerFont(){
   return regularFont();
