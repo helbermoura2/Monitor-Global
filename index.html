@@ -75,7 +75,7 @@
 <link rel="stylesheet" href="css/audio-controls.css?v=20261001-audio-controls">
 <link rel="stylesheet" href="css/weather-evidence.css?v=20261001-evidence">
 <link rel="stylesheet" href="css/official-weather-alerts.css?v=20261001-world-alerts">
-<style>.wave-front-status,.seismic-impact-status{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:40;max-width:calc(100% - 24px);padding:5px 10px;border:1px solid #4b819880;border-radius:8px;background:#071d2d;color:#c4deee;font:11px/1.4 system-ui;pointer-events:none;white-space:nowrap}</style>
+<style>.city-intensity-legend{position:absolute;left:12px;bottom:28px;z-index:40;display:flex;flex-direction:column;gap:3px;max-width:260px;padding:8px 10px;border:1px solid #4b819880;border-radius:8px;background:rgba(7,29,45,.92);color:#c4deee;font:11px/1.4 system-ui;pointer-events:none}.city-intensity-bar{display:block;height:8px;border-radius:4px}.city-intensity-scale{display:flex;justify-content:space-between}.wave-front-status,.seismic-impact-status{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:40;max-width:calc(100% - 24px);padding:5px 10px;border:1px solid #4b819880;border-radius:8px;background:#071d2d;color:#c4deee;font:11px/1.4 system-ui;pointer-events:none;white-space:nowrap}</style>
 <link rel="stylesheet" href="css/mobile-event-search.css?v=20261016-mobile-magnitude">
 </head>
 <body>
@@ -384,7 +384,9 @@
 <script defer src="js/seismic-impact-model.js?v=20261023-data-followups"></script>
 <script defer src="js/seismic-contours-model.js?v=20261023-data-followups"></script>
 <script defer src="js/seismic-contour-labels.js?v=20261026-site-stability-v10"></script>
-<script defer src="js/seismic-impact.js?v=20261027-memory-security"></script>
+<script defer src="js/city-intensity-model.js?v=20261218-cidades-intensidade"></script>
+<script defer src="js/city-intensity.js?v=20261218-cidades-intensidade"></script>
+<script defer src="js/seismic-impact.js?v=20261218-cidades-intensidade"></script>
 <link rel="stylesheet" href="css/seismic-final-summary.css?v=20261010-1">
 <script defer src="js/seismic-final-summary.js?v=20261010-1"></script>
 <script defer src="js/seismic-focus.js?v=20261023-epicenter-words"></script>
