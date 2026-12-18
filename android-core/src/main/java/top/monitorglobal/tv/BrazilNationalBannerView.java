@@ -271,9 +271,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
    10.5f,0xffecb8bf,bold,99);
   // Reserve a few pixels for the permanent red rule before the official logo.
   float storyWidth=BroadcastVisuals.BRAND_DIVIDER_X-8f-textX;
-  // Brilho atras do headline: viaja na caixa sem tingir as letras.
-  TarjaViva.drawTextShine(c,p,textX,36,textX+storyWidth,60,
-   elapsed,bodySettle,bodyMode());
+  // Fundo limpo atras do headline: movimento nas letras.
   TarjaViva.drawStaggerText(c,p,headline,textX,55,24,18,WHITE,bold,
    storyWidth,bodyElapsed,bodyMode(),false);
   float placeWidth=TarjaViva.drawStaggerText(c,p,place,textX,73,16,13,
@@ -315,8 +313,6 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(WHITE);
   p.setAlpha(animated?effects.imageOpacity(elapsed):255);
   c.drawBitmap(mapArtwork,area.left,area.top,p);p.setAlpha(255);
-  TarjaViva.drawTextShine(c,p,area.left,area.top,area.right,area.bottom,
-   elapsed,bodySettle,bodyMode());
   if(epicenter==null)return;
   float x=area.left+epicenter[0],y=area.top+epicenter[1];
   // Epicentro vivo no mapa do estado: aneis pulsando em volta

@@ -4,27 +4,27 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
 
 /** One introductory scene, followed by the existing data scene in the SAME window.
  * The host partitions the canvas during the wipe; it never crossfades two banners.
  *
- * Per-event entrance variants (approved models, 2026-12-15): every event except
- * Breaking News (GLOBAL_M6, unchanged) differentiates inside the strip only,
- * centered in the strip: accent-colored symmetric sweep from the center, giant
- * title settling at the center with its keyword in the accent color, a centered
- * motif framing the title and a bar growing from the center under it.
- * Civil alerts (SEVERE/EXTREME, FULL and SOFT alike) never draw a
- * triangle/exclamation behind the title: EXTREME gets triple rings
- * plus a double bar, SEVERE one ring plus a single bar, both born
- * legible and never strobing. Tint, motif and sweep stop at the
- * content limit x=812 so the official logo is never reddened
- * (Breaking News entrance itself is unchanged). Timing is
- * the existing Breaking News grammar for all of them (FULL: sweep 0-700ms, title
- * 700-1060ms, hold to 2600ms, seam 2600-3350ms; SOFT 750ms; OFF none), so no
- * data is delayed. ALERTA EXTREMO is much stronger than ALERTA SEVERO: dark-red
- * body, larger title with impact scale, triple thick sweep, glowing tab shine.
+ * Fundo limpo, movimento nas letras (Helber, 2026-12-18, demo v3
+ * aprovada): nenhum efeito, grafico, tint, anel, sweep ou motivo
+ * atras das letras em nenhuma categoria -- a area atras da chamada
+ * fica limpa pra enxergar legal, inclusive sem o grafico azul atras
+ * do COTACOES. O movimento e das letras: a chamada entra de um
+ * lado, do outro ou de baixo pra cima, sob mascara, letra a letra
+ * com o espacamento natural da palavra (avanco medido na string
+ * inteira, kerning preservado: ALERTA SEVERO nunca um longe do
+ * outro). EXTREMO entra com impacto e pisca duas vezes ao assentar;
+ * SEVERO entra macio, sem piscar -- extremo bem mais forte que
+ * severo. Chamada primeiro, informacoes depois atras dela na
+ * costura; tarja oficial inteira intocada, efeito so dentro da
+ * tarja, Breaking News (GLOBAL_M6) intocado. Tempos da gramatica
+ * existentes (FULL hold ate 2600ms, costura 2600-3350ms; SOFT
+ * 750ms; OFF nenhuma), so as letras comecam cedo (FULL 120ms) em
+ * vez de esperar o sweep que saiu.
  */
 final class BannerOpening {
  private static final float CENTER_X=480f, TITLE_WIDTH=750f;
@@ -32,17 +32,12 @@ final class BannerOpening {
  // direita mora o logo oficial intocado.
  static final float CONTENT_RIGHT=812f;
  static final float SWEEP_EXTENT=CONTENT_RIGHT-CENTER_X; // 332
- static int civilRingCount(Variant v){
-  return v==Variant.EXTREME?3:v==Variant.SEVERE?1:0;}
- static int civilBarCount(Variant v){
-  return v==Variant.EXTREME?2:v==Variant.SEVERE?1:0;}
  private static final Typeface BOLD=Typeface.create("sans-serif",Typeface.BOLD);
 
  enum Variant { BREAKING, BRAZIL, REGIONAL, TSUNAMI, WEATHER, RAIN, MARKET,
   SUMMARY, SATELLITE, VOICE, HAIL, STORM, SEVERE_POTENTIAL, BULLETIN, SEVERE, EXTREME }
 
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
- private final Path path=new Path();
  private final TvEffectsController effects;
  private final long slot;
  private final String title,status;
@@ -51,12 +46,11 @@ final class BannerOpening {
  private final float intensity; // 0 calm .. 1 maximum urgency
  private boolean stopped;
  private boolean holdUntilSlotEnd;
- // Serie real do dolar p/ grafico atras do titulo COTAÇÕES (L);
- // vazia = motivo baseline/seta existente, nenhum dado inventado.
- private double[] marketSeries=new double[0];
- void marketSeries(double[] series){
-  marketSeries=DollarQuote.cleanSeries(series);
- }
+ // Fundo limpo: a serie real NAO desenha grafico atras do titulo
+ // COTACOES (Helber, 2026-12-18). O grafico vive no painel proprio
+ // do overlay e nos cards da lateral do L; aqui a chamada entra
+ // sobre fundo preto limpo. Metodo mantido p/ o host nao mudar.
+ void marketSeries(double[] series){}
  private Bitmap chrome;
  private long clockMinute=Long.MIN_VALUE;
  private String clock;
@@ -170,14 +164,8 @@ final class BannerOpening {
   c.save();c.clipRect(8,0,925,height);
   drawChrome(c,elapsed);
   if(variant==Variant.BREAKING){drawBreaking(c,elapsed,center,footer);c.restore();resetPaint();return;}
-  float sweepIn=TvEffectsController.ease(TvEffectsController.phase(elapsed,GlobalM6Intro.TITLE_START_MS));
-  float sweepOpacity=1-TvEffectsController.ease(TvEffectsController.phase(elapsed-(GlobalM6Intro.TITLE_START_MS-180),180));
-  float textArrival=TvEffectsController.ease(TvEffectsController.phase(elapsed-GlobalM6Intro.TITLE_START_MS,360));
-  drawBodyTint(c,textArrival,footer);
-  drawMotif(c,elapsed,center,textArrival);
-  if(sweepOpacity>0)drawSweep(c,center,sweepIn,sweepOpacity);
-  drawTitle(c,center,Math.round(255*textArrival),textArrival,elapsed);
-  drawBar(c,center,elapsed,textArrival);
+  float textArrival=TvEffectsController.ease(TvEffectsController.phase(elapsed-120,360));
+  drawTitle(c,center,255,textArrival,elapsed);
   // Brilho dourado na MESMA geometria do corpo (sem fatiar a barra
   // vermelha nem saltar na costura), so depois que o titulo
   // assenta: um gesto principal por vez. Na abertura segurada de
@@ -187,8 +175,6 @@ final class BannerOpening {
    TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
    effects.mode(),variant==Variant.EXTREME,
    TarjaViva.OPENING_SHINE_SETTLE_MS);
-  if(variant==Variant.EXTREME||variant==Variant.SEVERE)
-   drawTabShine(c,elapsed);
   rect(c,8,footer-1,CONTENT_RIGHT,footer,accent);
   c.restore();resetPaint();
  }
@@ -215,311 +201,96 @@ final class BannerOpening {
   float appear=TvEffectsController.ease(TvEffectsController.phase(elapsed-in,fade));
   float leave=holding()?0f:TvEffectsController.ease(TvEffectsController.phase(elapsed-(transitionStart()-fade),fade));
   int opacity=Math.round(255*appear*(1-leave));
-  if(variant!=Variant.BREAKING){
-   drawBodyTint(c,appear*(1-leave),footer);
-   drawMotif(c,elapsed,center,appear*(1-leave)*.7f);
-  }
-  drawTitle(c,center+8*(1-appear)-6*leave,opacity,1f,elapsed);
-  float half=44*appear;
-  int line=variant==Variant.BREAKING?Color.argb(opacity,217,39,77)
-   :Color.argb(opacity,Color.red(accent),Color.green(accent),Color.blue(accent));
-  rect(c,CENTER_X-half,center+23,CENTER_X+half,center+25,line);
-  if(variant==Variant.EXTREME)
-   rect(c,CENTER_X-half*.72f,center+27.5f,CENTER_X+half*.72f,
-    center+29,line);
+  drawTitle(c,center-6*leave,opacity,appear,elapsed);
   c.restore();
   paint.setTextAlign(Paint.Align.LEFT);paint.setAlpha(255);
  }
 
- /** Symmetric sweep born at the strip center, in the event accent color. */
- private void drawSweep(Canvas c,float center,float progress,float opacity){
-  int lines=variant==Variant.EXTREME?3:intensity>=.8f?2:1;
-  float extent=SWEEP_EXTENT*progress;
-  for(int k=0;k<lines;k++){
-   float y=center-7+(k-(lines-1)/2f)*7f;
-   paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
-   paint.setStrokeCap(Paint.Cap.ROUND);
-   paint.setStrokeWidth((2.5f+5f*intensity)*(k==0?1.4f:1f));
-   int alpha=Math.round((120+110*intensity)*opacity*(k==0?1f:.6f));
-   paint.setColor(k==lines-1&&lines>1?Color.argb(alpha,255,255,255)
-    :Color.argb(alpha,Color.red(accent),Color.green(accent),Color.blue(accent)));
-   c.drawLine(CENTER_X-extent,y,CENTER_X+extent,y,paint);
+ /** Direcao de entrada das letras por variante: -1 da esquerda,
+  *  +1 da direita, 0 de baixo pra cima. */
+ static int letterDirection(Variant v){
+  switch(v){
+   case EXTREME:case SUMMARY:case VOICE:case BULLETIN:return -1;
+   case BRAZIL:case REGIONAL:case TSUNAMI:case SATELLITE:return 1;
+   default:return 0; // SEVERE, MARKET, WEATHER, RAIN, HAIL, STORM, SEVERE_POTENTIAL
   }
-  paint.setStrokeCap(Paint.Cap.BUTT);
  }
-
- /** Dark-red body for the civil alerts; EXTREME much deeper than SEVERE. */
- private void drawBodyTint(Canvas c,float amount,float footer){
-  if(variant!=Variant.EXTREME&&variant!=Variant.SEVERE)return;
-  int alpha=Math.round((variant==Variant.EXTREME?150:55)*amount);
-  if(alpha<=0)return;
-  rect(c,11,30,CONTENT_RIGHT,footer,Color.argb(alpha,90,4,10));
-  if(variant==Variant.EXTREME)
-   rect(c,11,30,CONTENT_RIGHT,footer,Color.argb(Math.round(70*amount),150,8,18));
+ /** EXTREMO pisca duas vezes ao assentar (palavra-chave); severo
+  *  e os demais nunca piscam. Fator de alpha 0..1 no relogio da
+  *  abertura; fora da janela, 1. */
+ static float extremeBlinkAlpha(Variant v,long elapsed,boolean full){
+  if(v!=Variant.EXTREME)return 1f;
+  long start=full?620L:420L;
+  long t=elapsed-start;
+  if(t<0||t>=560)return 1f;
+  // Dois mergulhos curtos e legiveis, sem strobe: 140ms cada.
+  long cycle=t%280;
+  if(cycle>=140)return 1f;
+  float dip=(float)Math.sin(Math.PI*cycle/140f);
+  return 1f-.72f*dip;
  }
-
- /** Bar growing from the center under the title; SUMMARY keeps three calm dots. */
- private void drawBar(Canvas c,float center,long elapsed,float textArrival){
-  float hold=TvEffectsController.ease(TvEffectsController.phase(
-   elapsed-GlobalM6Intro.TITLE_START_MS,GlobalM6Intro.HOLD_END_MS-GlobalM6Intro.TITLE_START_MS));
-  int alpha=Math.round(255*textArrival);
-  if(variant==Variant.SUMMARY){
-   paint.setShader(null);paint.setStyle(Paint.Style.FILL);
-   for(int i=-1;i<=1;i++){
-    float seq=.35f+.65f*(float)Math.sin(Math.PI*
-     ((elapsed/900f-(i+1)*.22f)%1f+1f)%1f);
-    paint.setColor(Color.argb(Math.round(alpha*seq),
-     Color.red(accent),Color.green(accent),Color.blue(accent)));
-    c.drawCircle(CENTER_X+i*22,center+26,3.5f,paint);
-   }
-   return;
-  }
-  float half=(60+90*intensity)*hold;
-  int bar=Color.argb(alpha,Color.red(accent),Color.green(accent),
-   Color.blue(accent));
-  if(variant==Variant.EXTREME){
-   // Barra dupla: principal + secundaria mais curta, ambas acima
-   // da linha de acento (y=92,0) -- nada de fatia sobre fatia.
-   rect(c,CENTER_X-half,center+21,CENTER_X+half,center+24.5f,bar);
-   rect(c,CENTER_X-half*.72f,center+27,CENTER_X+half*.72f,center+28.5f,bar);
-   return;
-  }
-  if(variant==Variant.SEVERE){
-   rect(c,CENTER_X-half,center+22,CENTER_X+half,center+25,bar);
-   return;
-  }
-  float thick=2+5*intensity;
-  rect(c,CENTER_X-half,center+24,CENTER_X+half,center+24+thick,bar);
- }
-
- /** Continuous shine across the left tab, inside the strip:
-  *  EXTREME fast/strong, SEVERE slow/contained. */
- private void drawTabShine(Canvas c,long elapsed){
-  boolean extreme=variant==Variant.EXTREME;
-  // Segura ate o titulo assentar e entra/sai com envelope
-  // senoidal: nada de paralelogramo de borda dura cortando o
-  // texto da aba a cada ciclo. Extremo mais rapido/forte.
-  long t=elapsed-TarjaViva.OPENING_SHINE_SETTLE_MS;
-  if(t<0)return;
-  long period=extreme?1100L:2600L;
-  float cycle=(t%period)/(float)period;
-  float envelope=(float)Math.sin(Math.PI*cycle)
-   *TvEffectsController.ease(TvEffectsController.phase(t,440));
-  if(envelope<=0.01f)return;
-  float x=8+246*cycle;
-  c.save();c.clipRect(8,0,254,30);
-  paint.setShader(null);paint.setStyle(Paint.Style.FILL);
-  paint.setColor(Color.argb(Math.round((extreme?70:34)*envelope),
-   255,255,255));
-  path.reset();path.moveTo(x-28,30);path.lineTo(x,0);path.lineTo(x+22,0);path.lineTo(x-6,30);path.close();
-  c.drawPath(path,paint);
-  c.restore();
- }
-
- /** Centered motif behind the title, clipped to the strip body. */
- private void drawMotif(Canvas c,long elapsed,float center,float amount){
-  if(amount<=0||variant==Variant.SUMMARY)return;
-  int base=Math.round((35+55*intensity)*amount);
-  c.save();c.clipRect(11,30,CONTENT_RIGHT,94);
-  paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
-  paint.setStrokeCap(Paint.Cap.ROUND);
-  switch(variant){
-   case BRAZIL:case REGIONAL:{
-    for(int i=0;i<3;i++){
-     float phase=((elapsed+i*460)%1380)/1380f;
-     float r=18+95*phase;
-     paint.setStrokeWidth(2.5f);
-     paint.setColor(Color.argb(Math.round(base*(1-phase)),Color.red(accent),Color.green(accent),Color.blue(accent)));
-     c.drawOval(CENTER_X-r*1.9f,center-r*.42f,CENTER_X+r*1.9f,center+r*.42f,paint);
-    }break;}
-   case TSUNAMI:{
-    paint.setStrokeWidth(3f);
-    for(int row=-1;row<=1;row++){
-     path.reset();
-     for(float x=-260;x<=260;x+=13){
-      float y=center+row*15+(float)Math.sin((x+elapsed*.25f)/38f)*6f;
-      if(x==-260)path.moveTo(CENTER_X+x,y);else path.lineTo(CENTER_X+x,y);
-     }
-     paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
-     c.drawPath(path,paint);
-    }break;}
-   case WEATHER:{
-    paint.setStrokeWidth(3f);
-    paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
-    c.drawCircle(CENTER_X,center,17,paint);
-    double rot=elapsed*.00035;
-    for(int i=0;i<8;i++){
-     double a=rot+i*Math.PI/4;
-     c.drawLine(CENTER_X+(float)Math.cos(a)*24,center+(float)Math.sin(a)*11,
-      CENTER_X+(float)Math.cos(a)*34,center+(float)Math.sin(a)*16,paint);
-    }break;}
-   case RAIN:case HAIL:{
-    paint.setStyle(Paint.Style.FILL);
-    for(int i=-6;i<=6;i++){
-     if(i==0)continue;
-     float fall=((elapsed*.09f)+Math.abs(i)*17)%58;
-     float x=CENTER_X+i*34,y=center-28+fall;
-     paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
-     if(variant==Variant.HAIL)c.drawCircle(x,y,3.6f,paint);
-    }
-    if(variant==Variant.RAIN){paint.setStrokeWidth(2.6f);
-     for(int i=-6;i<=6;i++){if(i==0)continue;
-      float fall=((elapsed*.09f)+Math.abs(i)*17)%58;
-      c.drawLine(CENTER_X+i*34,center-28+fall,CENTER_X+i*34-3,center-17+fall,paint);}}
-    break;}
-   case MARKET:{
-    // Serie real entregue pelo host: grafico de area vivo atras do
-    // titulo, ponta pulsando. Sem serie: baseline + seta, nenhum
-    // dado inventado; a seta do corpo segue o sinal real do Brent.
-    if(marketSeries.length>=2){
-     TarjaViva.drawAreaChart(c,paint,marketSeries,CENTER_X-300,
-      center-26,CENTER_X+300,center+26,0xff6aa7f4,elapsed,700,
-      effects.mode());
-     break;
-    }
-    paint.setStrokeWidth(3f);
-    paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
-    c.drawLine(CENTER_X-170,center+20,CENTER_X+170,center+20,paint);
-    paint.setStyle(Paint.Style.FILL);
-    path.reset();
-    path.moveTo(CENTER_X-60,center-8);path.lineTo(CENTER_X+30,center-8);
-    path.lineTo(CENTER_X+30,center-20);path.lineTo(CENTER_X+70,center);
-    path.lineTo(CENTER_X+30,center+20);path.lineTo(CENTER_X+30,center+8);
-    path.lineTo(CENTER_X-60,center+8);path.close();
-    c.drawPath(path,paint);
-    break;}
-   case SATELLITE:{
-    paint.setStrokeWidth(2.4f);
-    paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
-    c.drawOval(CENTER_X-170,center-24,CENTER_X+170,center+24,paint);
-    double a=elapsed*.0011;
-    float x=CENTER_X+(float)Math.cos(a)*170,y=center+(float)Math.sin(a)*24;
-    paint.setStyle(Paint.Style.FILL);c.drawCircle(x,y,5,paint);
-    c.drawCircle(CENTER_X,center,4,paint);
-    break;}
-   case VOICE:{
-    // Bars rest in the opening: they move only while narration really
-    // plays, in the strip body icon.
-    paint.setStyle(Paint.Style.FILL);
-    for(int i=-4;i<=4;i++){
-     float h=10+12*(1-Math.abs(i)*.16f);
-     paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
-     c.drawRoundRect(CENTER_X+i*22-4,center-h/2,CENTER_X+i*22+4,center+h/2,4,4,paint);
-    }break;}
-   case SEVERE:case EXTREME:{
-    // Aneis emoldurando o titulo, nunca triangulo/exclamacao
-    // atras das letras: extremo triplo e muito mais forte,
-    // severo simples. Respiracao lenta no mesmo pulso do corpo,
-    // sem strobe; SOFT (amount 70%) idem, so mais contido.
-    boolean extreme=variant==Variant.EXTREME;
-    float pulse=BroadcastIcons.alertPulse(extreme,elapsed,
-     effects.full()?GlobalM6Intro.TITLE_START_MS:0,effects.mode());
-    int rings=civilRingCount(variant);
-    paint.setStyle(Paint.Style.STROKE);
-    for(int i=0;i<rings;i++){
-     float rx=(extreme?235f+47f*i:282f)*(1f+(extreme?.012f:.006f)*pulse);
-     float ry=(extreme?23f+4f*i:27f)*(1f+(extreme?.02f:.01f)*pulse);
-     paint.setStrokeWidth(extreme?2.6f-.55f*i:2f);
-     float strength=extreme?1f-.22f*i:.8f;
-     paint.setColor(Color.argb(Math.round(base*strength
-      *(.85f+.15f*pulse)),Color.red(accent),Color.green(accent),
-      Color.blue(accent)));
-     c.drawOval(CENTER_X-rx,center-ry,CENTER_X+rx,center+ry,paint);
-    }
-    break;}
-   case STORM:{
-    // Cloud + bolt: thunderstorm is not rain (semantic fix).
-    paint.setStyle(Paint.Style.FILL);
-    paint.setColor(Color.argb(base,247,243,234));
-    c.drawOval(CENTER_X-70,center-24,CENTER_X+10,center+6,paint);
-    c.drawOval(CENTER_X-40,center-34,CENTER_X+50,center+4,paint);
-    c.drawOval(CENTER_X+10,center-20,CENTER_X+74,center+6,paint);
-    float glow=.45f+.55f*(float)Math.sin(Math.PI*
-     Math.min(1f,(elapsed%2400)/1400f));
-    paint.setColor(Color.argb(Math.round((120+135*glow)*amount),
-     245,206,107));
-    path.reset();
-    path.moveTo(CENTER_X+12,center-2);path.lineTo(CENTER_X-20,center+22);
-    path.lineTo(CENTER_X-2,center+22);path.lineTo(CENTER_X-12,center+34);
-    path.lineTo(CENTER_X+24,center+8);path.lineTo(CENTER_X+4,center+8);
-    path.close();c.drawPath(path,paint);
-    break;}
-   case SEVERE_POTENTIAL:{
-    paint.setStyle(Paint.Style.FILL);
-    paint.setColor(Color.argb(base+25,Color.red(accent),Color.green(accent),Color.blue(accent)));
-    path.reset();path.moveTo(CENTER_X+8,center-29);path.lineTo(CENTER_X-14,center+3);
-    path.lineTo(CENTER_X-1,center+3);path.lineTo(CENTER_X-9,center+29);
-    path.lineTo(CENTER_X+15,center-4);path.lineTo(CENTER_X+2,center-4);path.close();
-    c.drawPath(path,paint);
-    break;}
-   case BULLETIN:{
-    paint.setStrokeWidth(2.6f);
-    paint.setColor(Color.argb(base,Color.red(accent),Color.green(accent),Color.blue(accent)));
-    c.drawLine(CENTER_X-190,center+18,CENTER_X+190,center+18,paint);
-    c.drawArc(CENTER_X-26,center-8,CENTER_X+26,center+44,180,180,false,paint);
-    break;}
-   default:break;
-  }
-  c.restore();
-  paint.setStrokeCap(Paint.Cap.BUTT);
- }
-
  private void drawTitle(Canvas c,float centerY,int opacity,float arrival,
                         long elapsed){
   paint.setTypeface(BOLD);paint.setTextAlign(Paint.Align.LEFT);paint.setTextScaleX(1);
-  // EXTREME lands with a slight impact scale, settling at the center.
-  float scale=variant==Variant.EXTREME?1f+.14f*(1-arrival):1f;
+  float scale=variant==Variant.EXTREME?1f+.08f*(1-arrival):1f;
   paint.setTextSize(titleSize*scale);paint.setShader(null);paint.setStyle(Paint.Style.FILL);
   float baseline=centerY+titleBaselineOffset*scale;
-  // Stagger de letras na entrada, exceto critico (severo/extremo/
-  // tsunami nascem legiveis) e Breaking News intocado.
-  boolean critical=variant==Variant.BREAKING||variant==Variant.SEVERE
-   ||variant==Variant.EXTREME||variant==Variant.TSUNAMI;
   int split=title.lastIndexOf(' ');
   String head=variant==Variant.BREAKING||variant==Variant.SUMMARY||split<0
    ?"":title.substring(0,split+1);
   String keyword=head.isEmpty()?title:title.substring(split+1);
   float headWidth=paint.measureText(head);
   float totalWidth=headWidth+paint.measureText(keyword);
-  float x=CENTER_X-totalWidth/2f;
-  // Critico/Breaking: string inteira, kerning preservado, nasce
-  // legivel. EXTREMO: palavra-chave em dourado oficial sobre o
-  // vermelho profundo (contraste), severo segue no acento.
-  if(critical){
+  float startX=CENTER_X-totalWidth/2f;
+  if(variant==Variant.BREAKING){
+   // Breaking News intocado: string inteira, kerning preservado.
    if(opacity>0){
     paint.setColor(Color.argb(opacity,245,250,255));
-    if(!head.isEmpty())c.drawText(head,x,baseline,paint);
-    int rgb=variant==Variant.EXTREME?TarjaViva.GOLD_BRIGHT
-     :variant==Variant.BREAKING||variant==Variant.SUMMARY
-     ?0xf5faff:accent;
-    paint.setColor(Color.argb(opacity,Color.red(rgb),
-     Color.green(rgb),Color.blue(rgb)));
-    c.drawText(keyword,x+headWidth,baseline,paint);
+    if(!head.isEmpty())c.drawText(head,startX,baseline,paint);
+    paint.setColor(Color.argb(opacity,250,82,96));
+    c.drawText(keyword,startX+headWidth,baseline,paint);
    }
    paint.setTextAlign(Paint.Align.LEFT);
    return;
   }
-  int index=0;
-  for(int part=0;part<2;part++){
-   String text=part==0?head:keyword;
-   int rgb=part==0||variant==Variant.SUMMARY||variant==Variant.BREAKING
-    ?0xf5faff:accent;
-   for(int i=0;i<text.length();){
-    int next=text.offsetByCodePoints(i,1);
-    String glyph=text.substring(i,next);
-    // Stagger comeca quando o titulo chega (FULL 700ms, SOFT 65ms).
-    float progress=TarjaViva.letterProgress(index,
-     elapsed-(effects.full()?GlobalM6Intro.TITLE_START_MS:65),
-     effects.mode(),critical);
-    if(progress>0&&opacity>0){
-     paint.setColor(Color.argb(Math.round(opacity*progress),
-      Color.red(rgb),Color.green(rgb),Color.blue(rgb)));
-     c.drawText(glyph,x,baseline+(1f-progress)*5f,paint);
-    }
-    x+=paint.measureText(glyph);
-    i=next;index++;
+  // Letras entrando sob mascara, fundo limpo atras. O avanco de
+  // cada letra e medido na string inteira (measureText do prefixo),
+  // entao o espaco entre palavras e o natural da fonte -- nada de
+  // ALERTA longe do SEVERO. EXTREMO: ALERTA da esquerda, EXTREMO
+  // de baixo pra cima em dourado e piscando ao assentar; SEVERO:
+  // tudo de baixo pra cima, macio, sem piscar.
+  boolean full=effects.full();
+  long startMs=full?120L:65L;
+  long stagger=variant==Variant.EXTREME?26L:variant==Variant.SEVERE?38L:32L;
+  long letterMs=variant==Variant.EXTREME?240L:300L;
+  int direction=letterDirection(variant);
+  int length=title.length();
+  c.save();c.clipRect(8,30,CONTENT_RIGHT,94);
+  for(int i=0;i<length;){
+   int next=title.offsetByCodePoints(i,1);
+   String glyph=title.substring(i,next);
+   boolean inKeyword=i>=head.length();
+   int order=direction>0?length-1-i:i;
+   float progress=TvEffectsController.ease(TvEffectsController.phase(
+    elapsed-startMs-order*stagger,letterMs));
+   if(progress>0&&opacity>0&&!glyph.equals(" ")){
+    int rgb=!inKeyword||variant==Variant.SUMMARY?0xf5faff
+     :variant==Variant.EXTREME?TarjaViva.GOLD_BRIGHT:accent;
+    float alpha=opacity*progress;
+    if(inKeyword)alpha*=extremeBlinkAlpha(variant,elapsed,full);
+    paint.setColor(Color.argb(Math.round(alpha),
+     Color.red(rgb),Color.green(rgb),Color.blue(rgb)));
+    float x=startX+paint.measureText(title.substring(0,i));
+    float dx=0f,dy=0f;
+    int dir=variant==Variant.EXTREME&&inKeyword?0:direction;
+    if(dir<0)dx=-46f*(1-progress);
+    else if(dir>0)dx=46f*(1-progress);
+    else dy=34f*(1-progress);
+    c.drawText(glyph,x+dx,baseline+dy,paint);
    }
+   i=next;
   }
+  c.restore();
   paint.setTextAlign(Paint.Align.LEFT);
  }
  private void resetPaint(){paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);}
