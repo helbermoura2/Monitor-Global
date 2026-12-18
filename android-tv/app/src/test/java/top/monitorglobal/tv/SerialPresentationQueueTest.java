@@ -89,6 +89,19 @@ public class SerialPresentationQueueTest {
   q.completeActive();
   assertEquals(Arrays.asList("segundo"),drainAll(q));
  }
+ @Test public void explicitOwnerCancelRemovesOnlyItsPending(){
+  SerialPresentationQueue<String> q=new SerialPresentationQueue<>();
+  q.enqueue("alert:q1:v1",null,"sismo");
+  q.enqueue(null,"rain","chuva");
+  q.enqueue("civil:c1:1",null,"civil");
+  assertEquals("sismo",q.startNext().value);
+  // Produtor da chuva retira so o pendente dele; civil mantem a vez.
+  assertTrue(q.removePending("chuva"));
+  assertFalse(q.removePending("chuva"));
+  assertEquals(1,q.pendingCount());
+  q.completeActive();
+  assertEquals(Arrays.asList("civil"),drainAll(q));
+ }
  @Test public void advanceOnlyOnConfirmedEnd(){
   SerialPresentationQueue<String> q=new SerialPresentationQueue<>();
   q.enqueue("a:1",null,"a");

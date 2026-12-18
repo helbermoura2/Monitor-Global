@@ -22,19 +22,27 @@ final class Banner {
  private static final SerialPresentationQueue<GateItem> GATE=
   new SerialPresentationQueue<>();
  private static final class GateItem {
-  final Banner owner;final String label,tag;final long durationMs;
+  final Banner owner;final String label,tag,coalesceKey;final long durationMs;
   final java.util.function.BooleanSupplier start;
   final Runnable finished;
   boolean started,completed,showingConfirmed;
   Runnable watchdog;
   GateItem(Banner owner,String label,String tag,long durationMs,
            java.util.function.BooleanSupplier start,Runnable finished){
-   this.owner=owner;this.label=label;this.tag=tag;
+   this(owner,label,tag,null,durationMs,start,finished);
+  }
+  GateItem(Banner owner,String label,String tag,String coalesceKey,long durationMs,
+           java.util.function.BooleanSupplier start,Runnable finished){
+   this.owner=owner;this.label=label;this.tag=tag;this.coalesceKey=coalesceKey;
    this.durationMs=Math.max(0,durationMs);this.start=start;
    this.finished=finished;
   }
  }
  private GateItem activeGateItem;
+ private Runnable gateStartedListener;
+ /** Produtor periodico acompanha a vez real do seu item na fila
+  *  (current local so existe quando o item comeca, nao no enqueue). */
+ void setGateStartedListener(Runnable listener){gateStartedListener=listener;}
  static boolean gateBusy(){return GATE.busy();}
  static boolean gateContainsExact(String exactKey){
   return GATE.containsExact(exactKey);
@@ -67,7 +75,13 @@ final class Banner {
                              Runnable finished,boolean cinemaAllowed){
   // Cinema ligado: apresentacao nao permitida nem entra na fila.
   if(CinemaMode.enabled(context)&&!cinemaAllowed)return false;
-  GateItem item=new GateItem(this,exactKey,tag,durationMs,start,finished);
+  // Periodico ja apresentando: tick repetido nao enfileira o
+  // mesmo card atras do ativo (repetiria apos o fim). O proximo
+  // ciclo, apos o fim confirmado, decide de novo pela elegibilidade.
+  if(coalesceKey!=null&&!coalesceKey.isEmpty()
+   &&GATE.active()!=null
+   &&coalesceKey.equals(GATE.active().value.coalesceKey))return true;
+  GateItem item=new GateItem(this,exactKey,tag,coalesceKey,durationMs,start,finished);
   SerialPresentationQueue.Admission admission=
    GATE.enqueue(exactKey,coalesceKey,item);
   if(admission==SerialPresentationQueue.Admission.DUPLICATE_EXACT){
@@ -107,6 +121,8 @@ final class Banner {
     // Encerrou sincrono (suprimido pelo toggle): proximo da fila.
     continue;
    }
+   if(shown&&item.owner.gateStartedListener!=null)
+    item.owner.gateStartedListener.run();
    if(!shown){
     // Nada exibiu na vez (sem host/overlay impossivel): encerra
     // este item sem marcar exibido e avanca; o produtor decide
@@ -312,13 +328,18 @@ final class Banner {
  boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished,
                   java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
                   java.util.function.BooleanSupplier frameLoading){
+  return showWeather(rain,weather,demo,duration,finished,frameSupplier,frameLoading,null);
+ }
+ boolean showWeather(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished,
+                  java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                  java.util.function.BooleanSupplier frameLoading,Runnable onDisplayed){
   // Periodico: coalesce 1 pendente com dado refrescado.
   return enqueueGate(null,demo?null:"weather",null,duration,
-   ()->showWeatherNow(rain,weather,demo,duration,finished,frameSupplier,frameLoading),finished);
+   ()->showWeatherNow(rain,weather,demo,duration,finished,frameSupplier,frameLoading,onDisplayed),finished);
  }
  private boolean showWeatherNow(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished,
                   java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
-                  java.util.function.BooleanSupplier frameLoading){
+                  java.util.function.BooleanSupplier frameLoading,Runnable onDisplayed){
   String phrase=TvNarration.category("Temperatura.",demo,false);
   java.util.List<String> summary=TvNarration.weatherSummary(weather,demo,phrase);
   java.util.function.BooleanSupplier overlay=()->{
@@ -361,7 +382,7 @@ final class Banner {
    weather==null?"":weather.temperature+" · "+weather.condition,
    "","weather",mode,duration,expires,details);
   boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
-   attachment,TvSoundPattern.WEATHER);
+   attachment,TvSoundPattern.WEATHER,onDisplayed);
   if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId))
    startRainFramePoll(event.eventId,frameSupplier,duration,
     attachment!=null&&initial!=null?initial.at:0,
@@ -711,12 +732,12 @@ final class Banner {
    ()->showView(TvBroadcastInfoView.satellite(context,ArgosMapFrames.from(usable),detail,TvBannerHost.config(context)),duration,0,finished),
    "",null,usable);
  }
- boolean showHailForecast(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
+ boolean showHailForecast(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished,Runnable onDisplayed){
   // Storm periodico: coalesce 1 pendente com dado refrescado.
   return enqueueGate(null,"storm",null,duration,
-   ()->showHailForecastNow(risk, state, scope, radar, duration, finished),finished);
+   ()->showHailForecastNow(risk, state, scope, radar, duration, finished, onDisplayed),finished);
  }
- private boolean showHailForecastNow(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
+ private boolean showHailForecastNow(NationalStormClient.Risk risk,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished,Runnable onDisplayed){
   String phrase=TvNarration.category("Possibilidade de granizo.",false,false);
   java.util.List<String> summary=TvNarration.stormPointSummary(context,"frag_civil_granizo",state,risk.lat,risk.lon,phrase);
   java.util.function.BooleanSupplier overlay=()->{
@@ -733,14 +754,14 @@ final class Banner {
    "hail","storm_hail",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
    details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
-   attachment);
+   attachment,null,onDisplayed);
  }
- boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
+ boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished,Runnable onDisplayed){
   // Storm periodico: coalesce 1 pendente com dado refrescado.
   return enqueueGate(null,"storm",null,duration,
-   ()->showPotentialForecastNow(point, state, scope, radar, duration, finished),finished);
+   ()->showPotentialForecastNow(point, state, scope, radar, duration, finished, onDisplayed),finished);
  }
- private boolean showPotentialForecastNow(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished){
+ private boolean showPotentialForecastNow(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished,Runnable onDisplayed){
   String phrase=TvNarration.category("Storm Tracker.",false,false);
   java.util.List<String> summary=TvNarration.stormPointSummary(context,"frag_potencial_severo",state,point.lat,point.lon,phrase);
   java.util.function.BooleanSupplier overlay=()->{
@@ -757,14 +778,14 @@ final class Banner {
    "severe_potential","storm_potential",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
    details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
-   attachment);
+   attachment,null,onDisplayed);
  }
- boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
+ boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished,Runnable onDisplayed){
   // Storm periodico: coalesce 1 pendente com dado refrescado.
   return enqueueGate(null,"storm",null,duration,
-   ()->showStormObservationNow(frame, potential, duration, finished),finished);
+   ()->showStormObservationNow(frame, potential, duration, finished, onDisplayed),finished);
  }
- private boolean showStormObservationNow(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished){
+ private boolean showStormObservationNow(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished,Runnable onDisplayed){
   String phrase=TvNarration.category("Storm Tracker.",false,false);
   java.util.List<String> summary=frame!=null&&frame.storm!=null?TvNarration.stormTrackSummary(context,frame.storm,phrase):TvNarration.stormSummary("frag_nucleo_tempestade",null,phrase);
   java.util.function.BooleanSupplier overlay=()->{
@@ -786,14 +807,14 @@ final class Banner {
    detail,hail?"hail":"storm","storm_observation",MosaicoProtocol.stormMode(),duration,
    System.currentTimeMillis()+duration,details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
-   attachment);
+   attachment,null,onDisplayed);
  }
- boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished){
+ boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished,Runnable onDisplayed){
   // Storm periodico: coalesce 1 pendente com dado refrescado.
   return enqueueGate(null,"storm",null,duration,
-   ()->showWeatherObservationNow(point, scope, radar, potential, duration, finished),finished);
+   ()->showWeatherObservationNow(point, scope, radar, potential, duration, finished, onDisplayed),finished);
  }
- private boolean showWeatherObservationNow(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished){
+ private boolean showWeatherObservationNow(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished,Runnable onDisplayed){
   String phrase=TvNarration.category("Storm Tracker.",false,false);
   java.util.List<String> summary=TvNarration.observationSummary(context,point,phrase);
   java.util.function.BooleanSupplier overlay=()->{
@@ -814,7 +835,7 @@ final class Banner {
    "storm_observation",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
    details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
-   attachment);
+   attachment,null,onDisplayed);
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){
   long duration=TvEffectsDemo.duration(category);
@@ -851,7 +872,7 @@ final class Banner {
   if(row instanceof BrazilNationalBannerView)return ((BrazilNationalBannerView)row).updateContext(update);
   return false;
  }
- boolean mosaicoActive(){return mosaicoEventId!=null||GATE.busy();}
+ boolean mosaicoActive(){return mosaicoEventId!=null||gateOwnsActiveOrPending();}
  boolean gateOwnsActiveOrPending(){
   if(activeGateItem!=null&&!activeGateItem.completed)return true;
   for(GateItem item:GATE.pendingValues())if(item.owner==this)return true;
@@ -1144,13 +1165,33 @@ final class Banner {
   clearExit();exitDeadline=()->finish(host,row);main.postDelayed(exitDeadline,EXIT_MS);animateWipe(host,1,0);
  }
  /**
-  * Produtor pedindo para esconder: NAO preempta apresentacao
-  * ativa/pendente da fila serial (nem a propria esperando a vez).
-  * So limpa estado local quando nada desta instancia esta na fila.
+  * Cancelamento explicito do produtor DONO (modo desligado,
+  * cinema, cancel/close): retira so os itens desta instancia --
+  * pendentes e o ativo -- sem tocar em aviso de outro produtor
+  * nem mudar a ordem dos demais. Nao e preempcao: nenhum outro
+  * aviso corta este; e o proprio produtor retirando o seu card
+  * periodico. finished NAO roda: cancelado nao foi exibido o
+  * tempo inteiro, entao nao marca delivered/notice como exibido
+  * (chuva interrompida continua elegivel). A fila avanca para o
+  * proximo da vez.
   */
  void hide(){
-  if(gateOwnsActiveOrPending())return;
-  forceHideLocal();
+  for(GateItem item:new java.util.ArrayList<>(GATE.pendingValues())){
+   if(item.owner!=this)continue;
+   if(item.watchdog!=null)main.removeCallbacks(item.watchdog);
+   item.completed=true;
+   GATE.removePending(item);
+  }
+  GateItem active=activeGateItem;
+  if(active!=null&&!active.completed
+   &&GATE.active()!=null&&GATE.active().value==active){
+   if(active.watchdog!=null)main.removeCallbacks(active.watchdog);
+   hideMosaico();
+   forceHideLocal();
+   completeGate(active);
+  }else if(active==null){
+   forceHideLocal();
+  }
  }
  /** Encerramento explicito (destruicao/cinema/tela desligada). */
  void forceHide(){

@@ -70,7 +70,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   public void close(){stopped=true;radar.close();fallback.close();geography.close();fallbackGeography.close();client.close();}
  };});}
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Supplier<Loader> factory){this(c,allowed,hourly->factory.get());}
- private WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Function<Boolean,Loader> factory){context=c;this.allowed=allowed;this.factory=factory;banner=new Banner(c);}
+ private WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Function<Boolean,Loader> factory){context=c;this.allowed=allowed;this.factory=factory;banner=new Banner(c);banner.setGateStartedListener(()->current=(FrameLayout)banner.activeView());}
  void prepare(){prepare(false);}
  void prepare(boolean hourly){
   if(closed)return;

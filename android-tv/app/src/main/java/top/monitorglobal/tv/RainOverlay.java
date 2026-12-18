@@ -24,9 +24,7 @@ final class RainOverlay {
  // nem no redirect.
  private PreviewRain previewRain;
  private FrameLayout effectHost;
- private Runnable completed;
- private int generation;
- RainOverlay(Context c){context=c;banner=new Banner(c);}
+ RainOverlay(Context c){context=c;banner=new Banner(c);banner.setGateStartedListener(()->current=banner.activeView());}
  boolean showing(){return current!=null||banner.mosaicoActive();}
  void satelliteSource(java.util.function.Supplier<WeatherSatelliteClient.Frame> source,java.util.function.BooleanSupplier loading){if(current instanceof ViewGroup){ViewGroup group=(ViewGroup)current;for(int i=0;i<group.getChildCount();i++)if(group.getChildAt(i) instanceof TvBroadcastInfoView)((TvBroadcastInfoView)group.getChildAt(i)).satelliteSource(()->ArgosMapFrames.from(source.get()),loading);}}
  void refreshBriefing(){
@@ -48,15 +46,20 @@ final class RainOverlay {
  }
  boolean show(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,boolean stormPreview,
               Runnable onCompleted,BooleanSupplier satelliteReady){
-  return showCard(rain,weather,effect,demo,stormPreview,onCompleted,satelliteReady,true,null,null);
+  return showCard(rain,weather,effect,demo,stormPreview,onCompleted,satelliteReady,true,null,null,null);
  }
  /** Boletim de temperatura com o supplier vivo do frame: no L o
   *  frame vai contido na lateral; no overlay, no inset da tarja. */
  boolean showWeatherCard(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,
                          java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
                          BooleanSupplier frameLoading,Runnable onCompleted){
+  return showWeatherCard(rain,effect,demo,weather,frameSupplier,frameLoading,onCompleted,null);
+ }
+ boolean showWeatherCard(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,
+                         java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                         BooleanSupplier frameLoading,Runnable onCompleted,Runnable onDisplayed){
   return showCard(rain,weather,effect,demo,false,onCompleted,null,true,
-   frameSupplier,frameLoading);
+   frameSupplier,frameLoading,onDisplayed);
  }
  boolean showRain(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,boolean stormPreview,Runnable onCompleted){
   return showRain(rain,effect,demo,weather,stormPreview,onCompleted,null,null);
@@ -66,12 +69,12 @@ final class RainOverlay {
                   java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
                   BooleanSupplier frameLoading){
   return showCard(rain,weather,effect,demo,stormPreview,onCompleted,null,false,
-   frameSupplier,frameLoading);
+   frameSupplier,frameLoading,null);
  }
  private boolean showCard(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean effect,boolean demo,
                           boolean stormPreview,Runnable onCompleted,BooleanSupplier satelliteReady,boolean hourlyCard,
                           java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
-                          BooleanSupplier frameLoading){
+                          BooleanSupplier frameLoading,Runnable onDisplayed){
   // Fila serial: nao esconde apresentacao ativa/pendente; o
   // Banner enfileira/coalesce esta categoria.
   long expiry=!hourlyCard?(rain==null?0:rain.expiresAt):weather==null?(rain==null?0:rain.expiresAt):rain==null?weather.expiresAt:Math.min(weather.expiresAt,rain.expiresAt);
@@ -94,17 +97,15 @@ final class RainOverlay {
    try{context.getSystemService(WindowManager.class).addView(effectHost,screen);}
    catch(RuntimeException error){stopEffect();}
   }
-  completed=onCompleted;
   Runnable finished=()->{
    current=null;stopEffect();
    if(satelliteReady!=null)satelliteReady.getAsBoolean();
-   Runnable done=completed;completed=null;
-   if(done!=null)done.run();
+   if(onCompleted!=null)onCompleted.run();
   };
   // Som do boletim/chuva sai dentro do redirect do Banner (regra
   // atual, uma vez so); aqui nao toca de novo.
-  boolean shown=hourlyCard?banner.showWeather(rain,weather,demo,duration,finished,frameSupplier,frameLoading):banner.showRain(rain,weather,demo,duration,finished,frameSupplier,frameLoading);
-  if(!shown){completed=null;stopEffect();return false;}
+  boolean shown=hourlyCard?banner.showWeather(rain,weather,demo,duration,finished,frameSupplier,frameLoading,onDisplayed):banner.showRain(rain,weather,demo,duration,finished,frameSupplier,frameLoading);
+  if(!shown){stopEffect();return false;}
   current=banner.activeView();return true;
  }
  private void stopEffect(){
@@ -116,8 +117,9 @@ final class RainOverlay {
   }
  }
  void hide(){
-  // Nao preempta a fila serial; so limpa efeito local.
-  banner.hide();stopEffect();
+  // Cancelamento explicito do dono: retira so chuva/temperatura
+  // desta instancia da fila; aviso de outro produtor nao e tocado.
+  banner.hide();current=null;stopEffect();
  }
 }
 

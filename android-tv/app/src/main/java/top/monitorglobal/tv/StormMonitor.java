@@ -17,7 +17,7 @@ final class StormMonitor implements AutoCloseable {
  private ExecutorService worker;private NationalStormClient client;private RainViewerTvRadar localRadar,trackingRadar;private WeatherSatelliteClient.Frame frame;private boolean closed,started,busy;private int generation;private final Runnable pulse=()->tick();
  StormMonitor(Context c,BooleanSupplier allowed){this.c=c;this.allowed=allowed;banner=new Banner(c);}
  private boolean enabled(){PowerManager p=c.getSystemService(PowerManager.class);return !CinemaMode.enabled(c)&&Prefs.get(c).getBoolean("enabled",false)&&Prefs.get(c).getBoolean("weatherSatellite",true)&&(p==null||p.isInteractive());}
- boolean showing(){return banner.presenting();}
+ boolean showing(){return banner.gateOwnsActiveOrPending();}
  void tick(){
   if(closed)return;started=true;main.removeCallbacks(pulse);main.postDelayed(pulse,60000);
   if(!enabled()){hide();return;}
@@ -68,12 +68,12 @@ final class StormMonitor implements AutoCloseable {
     frame=ready.frame;
     NationalStormClient.Potential potential=ready.forecast==null?null:ready.forecast.nearbyPotential(frame.storm.lat,frame.storm.lon,current);
     WeatherSatelliteClient.Frame shownFrame=frame;
-    if(!banner.showStormObservation(frame,potential,DURATION,()->{
-      Prefs.get(c).edit().putString("stormNoticeKey",id)
+    if(!banner.showStormObservation(frame,potential,DURATION,
+     ()->finishFrame(shownFrame),
+     ()->Prefs.get(c).edit().putString("stormNoticeKey",id)
        .putLong("stormNoticeAt",System.currentTimeMillis())
-       .putLong(radarKey,System.currentTimeMillis()).apply();
-      finishFrame(shownFrame);
-     })){finishFrame(shownFrame);return;}
+       .putLong(radarKey,System.currentTimeMillis()).apply()))
+     {finishFrame(shownFrame);return;}
    });
   });
  }
@@ -131,11 +131,11 @@ final class StormMonitor implements AutoCloseable {
    if(!risk.hailInNextHour(current+DURATION)){if(radar!=null)radar.close();return;}
    frame=radar;
    WeatherSatelliteClient.Frame shownFrame=frame;
-   if(!banner.showHailForecast(risk,state,scope,frame,DURATION,()->{
-     prefs.edit().putLong("stormHailForecastAt:"+state.uf,System.currentTimeMillis())
-      .putLong("stormNoticeAt",System.currentTimeMillis()).apply();
-     finishFrame(shownFrame);
-    })){finishFrame(shownFrame);return;}
+   if(!banner.showHailForecast(risk,state,scope,frame,DURATION,
+     ()->finishFrame(shownFrame),
+     ()->prefs.edit().putLong("stormHailForecastAt:"+state.uf,System.currentTimeMillis())
+      .putLong("stormNoticeAt",System.currentTimeMillis()).apply()))
+     {finishFrame(shownFrame);return;}
   });
   return true;
  }
@@ -164,11 +164,11 @@ final class StormMonitor implements AutoCloseable {
    if(!point.nearTerm(current+DURATION)){if(radar!=null)radar.close();return;}
    frame=radar;
    WeatherSatelliteClient.Frame shownFrame=frame;
-   if(!banner.showPotentialForecast(point,state,scope,frame,DURATION,()->{
-     prefs.edit().putLong("stormPotentialAt:"+state.uf,System.currentTimeMillis())
-      .putLong("stormNoticeAt",System.currentTimeMillis()).apply();
-     finishFrame(shownFrame);
-    })){finishFrame(shownFrame);return;}
+   if(!banner.showPotentialForecast(point,state,scope,frame,DURATION,
+     ()->finishFrame(shownFrame),
+     ()->prefs.edit().putLong("stormPotentialAt:"+state.uf,System.currentTimeMillis())
+      .putLong("stormNoticeAt",System.currentTimeMillis()).apply()))
+     {finishFrame(shownFrame);return;}
   });
   return true;
  }
@@ -181,12 +181,12 @@ final class StormMonitor implements AutoCloseable {
    frame=radar;
    if(frame!=null&&Math.abs(frame.at-point.end)>15*60000L){frame.close();frame=null;}
    WeatherSatelliteClient.Frame shownFrame=frame;
-   if(!banner.showWeatherObservation(point,scope,frame,potential,DURATION,()->{
-     Prefs.get(c).edit().putLong("stormObservationAt:"+point.state.uf,System.currentTimeMillis())
+   if(!banner.showWeatherObservation(point,scope,frame,potential,DURATION,
+     ()->finishFrame(shownFrame),
+     ()->Prefs.get(c).edit().putLong("stormObservationAt:"+point.state.uf,System.currentTimeMillis())
       .putLong("stormObservationAtSource:"+point.state.uf,point.end)
-      .putLong("stormNoticeAt",System.currentTimeMillis()).apply();
-     finishFrame(shownFrame);
-    })){finishFrame(shownFrame);return;}
+      .putLong("stormNoticeAt",System.currentTimeMillis()).apply()))
+     {finishFrame(shownFrame);return;}
   });
  }
  private void loadLocalRadar(InfraredPlan.Scope scope,java.util.function.BiConsumer<WeatherSatelliteClient.Frame,Long> show){
@@ -216,8 +216,8 @@ final class StormMonitor implements AutoCloseable {
   if(shownFrame!=null)shownFrame.close();
  }
  void hide(){
-  // Nao preempta a fila serial nem fecha frame de item na fila.
-  if(banner.gateOwnsActiveOrPending())return;
+  // Cancelamento explicito do dono: banner.hide retira so o
+  // storm proprio (ativo/pendente); frame fecha aqui.
   generation++;if(client!=null){client.close();client=null;}if(localRadar!=null){localRadar.close();localRadar=null;}if(trackingRadar!=null){trackingRadar.close();trackingRadar=null;}busy=false;banner.hide();if(frame!=null){frame.close();frame=null;}
  }
  public void close(){closed=true;main.removeCallbacksAndMessages(null);hide();if(worker!=null)worker.shutdownNow();}

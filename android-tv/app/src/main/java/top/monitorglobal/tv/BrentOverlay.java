@@ -9,7 +9,7 @@ import android.view.View;
  */
 final class BrentOverlay {
  private final Banner banner;private View current;
- BrentOverlay(Context c){banner=new Banner(c);}
+ BrentOverlay(Context c){banner=new Banner(c);banner.setGateStartedListener(()->current=banner.activeView());}
  boolean showing(){return current!=null||banner.mosaicoActive();}
  boolean show(BrentQuote quote,boolean demo){return show(quote,null,demo);}
  boolean show(BrentQuote quote,DollarQuote dollar,boolean demo){
@@ -42,5 +42,5 @@ final class BrentOverlay {
       ()->{current=null;if(onFinished!=null)onFinished.run();}))return false;
   current=banner.activeView();return true;
  }
- void hide(){banner.hide();/* fila serial nao e preemptada */}
+ void hide(){banner.hide();current=null;/* cancela so o mercado proprio */}
 }

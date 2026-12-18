@@ -108,6 +108,11 @@ final class SerialPresentationQueue<T> {
   pending.addFirst(item);
   return item;
  }
+ /** Remove um pendente especifico (cancelamento explicito do
+  *  produtor dono; nunca remove item de outro produtor). */
+ boolean removePending(T value){
+  return pending.removeIf(item->item.value==value);
+ }
  /** Remove pendentes de uma categoria coalescida (cancelamento
   *  explicito do produtor periodico, nunca preempcao de outro). */
  int removePendingCoalesced(String coalesceKey){
