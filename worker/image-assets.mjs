@@ -2017,7 +2017,7 @@ const COUNTRY_KEYWORDS = [
 
   // Pacífico / Ásia
   ["japan", "JP"], ["taiwan", "TW"], ["philippines", "PH"],
-  ["indonesia", "ID"], ["papua new guinea", "PG"], ["solomon islands", "SB"],
+  ["indonesia", "ID"], ["savu sea", "ID"], ["mar de savu", "ID"], ["banda sea", "ID"], ["mar de banda", "ID"], ["papua new guinea", "PG"], ["solomon islands", "SB"],
   ["vanuatu", "VU"], ["fiji", "FJ"], ["tonga", "TO"], ["samoa", "WS"],
   ["new zealand", "NZ"], ["kermadec", "NZ"], ["australia", "AU"],
   ["china", "CN"], ["russia", "RU"], ["south korea", "KR"], ["korea", "KR"],

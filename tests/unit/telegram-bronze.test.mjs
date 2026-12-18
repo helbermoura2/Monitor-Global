@@ -32,17 +32,27 @@ test('approved bronze M6 layout uses one magnitude badge and a flag immediately 
  assert(a.texts.some(t=>t.s==='GEOFON'));
  assert(!a.texts.some(t=>t.s==='Tual'),'No frozen locality from sample imagery');
 });
-test('other countries and long source names remain dynamic; M5 image version stays glass',()=>{
+test('other countries and long source names remain dynamic; bronze is sticky below M6',()=>{
  const a=recorder();B.draw(a.p,{...quake,mag:7.1,place:'off the east coast of Honshu, Japan',imageCountryCode:'JP',source:'PROVIDER-TEST-LONG-STRING'});
  assert(a.flags.some(f=>f.code==='JP'));assert(a.texts.some(t=>t.s==='M7,1'));
  assert(!a.texts.some(t=>t.s==='Indonésia'));
  assert.equal(telegramCardVersion(6),TUAL_CARD_VERSION);
  assert.equal(telegramCardVersion({mag:3.2,lat:-15.8,lon:-47.9}),TUAL_CARD_VERSION);
  assert.equal(telegramCardVersion({mag:3.2,lat:-33.4,lon:-70.6}),'telegram-glass-v19');
- assert.equal(telegramCardVersion(5.9),'telegram-glass-v19');
+ assert.equal(telegramCardVersion(5.9),'telegram-glass-v19','a fresh sub-M6 outside Brazil never enters the channel');
+ // Helber 2026-12-18: nasceu M6+, rebaixado para 5,9 ou abaixo mantém o bronze.
+ assert.equal(telegramCardVersion({mag:5.9,initialMag:6.6,lat:-9.5,lon:119.5}),TUAL_CARD_VERSION);
+ assert.equal(telegramCardVersion({mag:5.8,initialMag:6.6,lat:-9.5,lon:119.5}),TUAL_CARD_VERSION,'Mar de Savu M6,6 -> M5,8 keeps bronze');
+ assert.equal(telegramCardVersion({mag:5.8,cardImageVersion:TUAL_CARD_VERSION,lat:-9.5,lon:119.5}),TUAL_CARD_VERSION);
  const now=Date.now(),record={id:'b',delivery:'sent',messageType:'photo',messageId:101,mag:6.7,timeIso:new Date(now-120000).toISOString(),imageShakingCheckedAt:now-5000,imageExposureCheckedAt:now-31000,cardImageVersion:TUAL_CARD_VERSION};
  assert.equal(imageRefreshDue(record,now),false,'Do not rerender every minute just because the bronze version differs from glass');
  assert.equal(imageRefreshDue({...record,cardImageVersion:'telegram-glass-v19'},now),true);
+ // Regressão Mar de Savu: registro nasceu M6,6, revisão derrubou para
+ // M5,8 e o card virou glass — o refresh regenera em bronze; já em
+ // bronze, a mesma revisão não troca a identidade nem força refresh.
+ const savu={...record,mag:6.6,initialMag:6.6,currentEvent:{mag:5.8,lat:-9.5,lon:119.5},cardImageVersion:'telegram-glass-v19'};
+ assert.equal(imageRefreshDue(savu,now),true,'glass card from a downgraded M6+ regenerates as bronze');
+ assert.equal(imageRefreshDue({...savu,cardImageVersion:TUAL_CARD_VERSION},now),false,'bronze stays bronze below M6');
 });
 test('only confirmed active tsunami warnings appear in the reserved bronze region',()=>{
  const missing=recorder();B.drawTsunami(missing.p,{state:'cancelled'});assert.equal(missing.texts.length,0);

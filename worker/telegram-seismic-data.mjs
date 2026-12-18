@@ -35,7 +35,7 @@ function telegramBrazilEvents(data, provider, format) {
             provider, brazil: true, mag, lat, lon, depth: e.depth != null && e.depth !== '' && Number.isFinite(Number(e.depth)) ? Math.round(Math.abs(Number(e.depth))) : null,
             place: (e.place || 'Local não informado') + (/brazil|brasil/i.test(e.place || '') ? '' : ', Brasil'),
             timeIso: date.toISOString(), source: e.source || provider, reviewed: provider === 'USP' || !!e.reviewed,
-            url: e.url || 'https://monitorglobal.top'});
+            url: e.url || 'https://argosorbis.com.br'});
     }
     return out;
 }
@@ -103,7 +103,7 @@ async function fetchUsgsM6Recent(eventId) {
             sourceUpdatedAt: p.updated!=null&&Number.isFinite(Number(p.updated))?Number(p.updated):null,
             magnitudeType: String(p.magType||'').toLowerCase(),
             sourceAliases: String(p.ids||'').split(',').map(id=>id.trim()).filter(Boolean),
-            url: p.url || 'https://monitorglobal.top'
+            url: p.url || 'https://argosorbis.com.br'
         });
     }
     return out;
