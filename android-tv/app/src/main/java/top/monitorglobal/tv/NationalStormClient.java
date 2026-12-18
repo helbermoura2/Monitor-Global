@@ -391,14 +391,37 @@ final class NationalStormClient implements AutoCloseable {
     double half=Math.max(1.5,Math.max(Math.abs(t.lon-t.previousLon),Math.abs(t.lat-t.previousLat))+1);
     InfraredPlan.Scope scope=new InfraredPlan.Scope(state.uf,t.lon-half,t.lat-half*1.1,t.lon+half,t.lat+half*1.1);
     try(WeatherSatelliteClient geo=new WeatherSatelliteClient(context)){
-     Bitmap image=RadarMapRender.render(geo,scope,b::sample);
+     // Base satelite do mesmo escopo sob o eco do nucleo; sem
+     // GOES fresco, fundo escuro premium -- nunca cinza.
+     WeatherSatelliteClient.Frame satellite=null;
+     long left=deadline-SystemClock.elapsedRealtime();
+     if(left>1500&&!closed){
+      try{satellite=geo.latest(scope,System.currentTimeMillis(),
+       Math.min(6000,left-1000));}
+      catch(Exception|OutOfMemoryError unavailable){satellite=null;}
+     }
+     Bitmap image;
+     try{
+      image=RadarMapRender.render(geo,scope,b::sample,
+       satellite==null?null:satellite.image,java.util.Collections.emptyList());
+     }catch(Exception|OutOfMemoryError e){
+      if(satellite!=null)satellite.close();throw e;
+     }
      t.projection=StormLocation.project(context,t);
      try{Canvas c=new Canvas(image);WeatherBroadcastCartography.states(context,c,scope);drawTrack(c,scope,t);
       StormLocation location=StormLocation.near(context,state,t);
       if(location!=null)location.draw(c,geo,scope);
-      if(closed||!t.fresh(System.currentTimeMillis())){image.recycle();return new Scan(pair.key(),"Observação vencida",null);}
-      return new Scan(pair.key(),"Núcleo intenso observado · "+state.uf,WeatherSatelliteClient.Frame.storm(image,t,scope,pair.owner,pair.radar,"Liberdade · São Paulo – SP"));
-     }catch(Exception|OutOfMemoryError e){image.recycle();throw e;}
+      if(closed||!t.fresh(System.currentTimeMillis())){
+       image.recycle();if(satellite!=null)satellite.close();
+       return new Scan(pair.key(),"Observação vencida",null);
+      }
+      WeatherSatelliteClient.Frame frame=WeatherSatelliteClient.Frame.storm(
+       image,t,scope,pair.owner,pair.radar,"Liberdade · São Paulo – SP",satellite);
+      if(satellite!=null)satellite.close();
+      return new Scan(pair.key(),"Núcleo intenso observado · "+state.uf,frame);
+     }catch(Exception|OutOfMemoryError e){
+      image.recycle();if(satellite!=null)satellite.close();throw e;
+     }
     }
    }
    return new Scan(pair.key(),"Par analisado · nenhum núcleo elegível neste radar (cobertura parcial)",null);

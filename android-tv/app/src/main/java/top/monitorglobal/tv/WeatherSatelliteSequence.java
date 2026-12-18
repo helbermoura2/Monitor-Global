@@ -9,65 +9,163 @@ final class WeatherSatelliteSequence implements AutoCloseable {
  interface Loader {WeatherSatelliteClient.Frame load()throws Exception;void close();default void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){}}
  private final Context context;private final BooleanSupplier allowed;private final Banner banner;private final Handler main=new Handler(Looper.getMainLooper());private final Handler delivery=new Handler(Looper.getMainLooper());private final java.util.function.Function<Boolean,Loader> factory;private ExecutorService worker;private Loader reader;private WeatherSatelliteClient.Frame frame;private WeatherSatelliteCard card;private FrameLayout current;private int generation;private boolean hourlyCappi,closed,pending,armed,failed,rendered,flipExpected,waitingShown;private long showAt;
  static final long RADAR_BUDGET=14000,FALLBACK_BUDGET=12000,PARALLEL_BUDGET=30000;
+ /** Pins de referencia da regiao SP/RJ e do hourly. */
+ static java.util.List<StormLocation> regionPins(){
+  return java.util.Arrays.asList(
+   StormLocation.pin("São Paulo",-46.63,-23.55),
+   StormLocation.pin("Rio de Janeiro",-43.20,-22.90),
+   StormLocation.pin("Belo Horizonte",-43.94,-19.92));
+ }
+ static java.util.List<StormLocation> hourlyPins(){
+  return java.util.Collections.singletonList(
+   StormLocation.pin("São Paulo",-46.63,-23.55));
+ }
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed){this(c,allowed,hourly->{
   if(hourly){
+   // Hourly: satelite GOES + pin de Sao Paulo e o mapa padrao;
+   // eco CAPPI real entra translucido por cima. Sem eco, so
+   // satelite com pin -- nunca o CAPPI cinza vazio.
    RadarMapClient radar=new RadarMapClient();
    WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
+   WeatherSatelliteClient satelliteClient=new WeatherSatelliteClient(c);
    return new Loader(){
     public WeatherSatelliteClient.Frame load()throws Exception{
-     return radar.hourly(geography,HOURLY_CAPPI,System.currentTimeMillis(),RADAR_BUDGET);
+     WeatherSatelliteClient.Frame satellite=null;
+     try{satellite=satelliteClient.latest(HOURLY_CAPPI,
+      System.currentTimeMillis(),7000);}
+     catch(Exception|OutOfMemoryError unavailable){satellite=null;}
+     try{
+      WeatherSatelliteClient.Frame frame=radar.hourly(geography,HOURLY_CAPPI,
+       System.currentTimeMillis(),RADAR_BUDGET,satellite,hourlyPins());
+      if(frame!=null&&frame!=satellite&&satellite!=null)satellite.close();
+      return frame;
+     }catch(Exception|OutOfMemoryError failure){
+      if(satellite!=null)return satellite.withPins(hourlyPins());
+      throw failure;
+     }
     }
-    public void close(){radar.close();geography.close();}
+    public void close(){radar.close();geography.close();satelliteClient.close();}
    };
   }
-  WeatherSatelliteClient client=new WeatherSatelliteClient(c);WeatherSatelliteClient geography=new WeatherSatelliteClient(c),fallbackGeography=new WeatherSatelliteClient(c);RadarMapClient radar=new RadarMapClient();RainViewerTvRadar fallback=new RainViewerTvRadar(c);return new Loader(){
+  // Nao-hourly: CAPPI e satelite em paralelo, compostos num mapa
+  // so (eco translucido sobre o GOES + pins). RainViewer composto
+  // so entra se o CAPPI nao trouxer eco. Nada de alternar
+  // radar cinza / satelite na exibicao.
+  WeatherSatelliteClient client=new WeatherSatelliteClient(c);
+  WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
+  RadarMapClient radar=new RadarMapClient();
+  RainViewerTvRadar fallback=new RainViewerTvRadar(c);
+  return new Loader(){
   private volatile boolean stopped;
   private java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver;
   public void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){this.receiver=receiver;}
   public WeatherSatelliteClient.Frame load()throws Exception{
-   final Object gate=new Object();final boolean[] accepting={true};
-   final WeatherSatelliteClient.Frame[] results=new WeatherSatelliteClient.Frame[3];
-   final CountDownLatch complete=new CountDownLatch(3);
-   ExecutorService tasks=Executors.newFixedThreadPool(3);
-   java.util.function.BiConsumer<Integer,WeatherSatelliteClient.Frame> finish=(index,result)->{
-    synchronized(gate){if(accepting[0]&&!stopped){if(result!=null&&receiver!=null)receiver.accept(result);else results[index]=result;}else if(result!=null)result.close();}
-    complete.countDown();
-   };
+   final WeatherSatelliteClient.Frame[] satelliteBox=new WeatherSatelliteClient.Frame[1];
+   final RadarMapClient.Frame[] observedBox=new RadarMapClient.Frame[1];
+   final boolean[] done=new boolean[2];
+   final boolean[] finished={false};
+   ExecutorService tasks=Executors.newFixedThreadPool(2);
    try{
-    tasks.execute(()->{WeatherSatelliteClient.Frame primary=null;
-     try{long now=System.currentTimeMillis();RadarMapClient.Frame observed=radar.latestWithin(now,RADAR_BUDGET);
-      if(!stopped&&observed.at<=now&&now-observed.at<=60*60000L){
-       Bitmap image=RadarMapRender.render(c,geography,RADAR_REGION,observed);
-       if(stopped)image.recycle();else primary=WeatherSatelliteClient.Frame.radar(image,observed,RADAR_REGION);
+    tasks.execute(()->{
+     try{long now=System.currentTimeMillis();
+      RadarMapClient.Frame observed=radar.latestWithin(now,RADAR_BUDGET);
+      if(!stopped&&observed.at<=now&&now-observed.at<=60*60000L)
+       synchronized(done){if(!finished[0])observedBox[0]=observed;}
+     }catch(Exception|OutOfMemoryError error){
+      if(!stopped)android.util.Log.w("ArgosRadar","Radar automático indisponível",error);
+     }finally{synchronized(done){done[0]=true;done.notifyAll();}}
+    });
+    tasks.execute(()->{
+     try{if(!stopped){
+      WeatherSatelliteClient.Frame fetched=client.latest(RADAR_REGION,
+       System.currentTimeMillis(),12000);
+      synchronized(done){
+       if(!finished[0]&&!stopped)satelliteBox[0]=fetched;
+       else if(fetched!=null)fetched.close();
       }
-     }catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Radar automático indisponível",error);}
-     finally{radar.close();geography.close();finish.accept(0,primary);}
+     }
+     }catch(Exception|OutOfMemoryError error){
+      if(!stopped)android.util.Log.w("ArgosRadar","Infravermelho indisponível",error);
+     }finally{synchronized(done){done[1]=true;done.notifyAll();}}
     });
-    tasks.execute(()->{WeatherSatelliteClient.Frame alternate=null;
-     try{if(!stopped)alternate=fallback.latest(fallbackGeography,RADAR_REGION,FALLBACK_BUDGET);}
-     catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Radar alternativo RainViewer indisponível",error);}
-     finally{fallback.close();fallbackGeography.close();finish.accept(2,alternate);}
-    });
-    tasks.execute(()->{WeatherSatelliteClient.Frame satellite=null;
-     try{if(!stopped){satellite=client.latest(RADAR_REGION,System.currentTimeMillis());
-     }}catch(Exception|OutOfMemoryError error){if(!stopped)android.util.Log.w("ArgosRadar","Infravermelho indisponível",error);}
-     finally{client.close();finish.accept(1,satellite);}
-    });
-    complete.await(PARALLEL_BUDGET,TimeUnit.MILLISECONDS);
-    synchronized(gate){
-     accepting[0]=false;
-     if(stopped)return null;
-     WeatherSatelliteClient.Frame primary=results[0],satellite=results[1],alternative=results[2];results[0]=null;results[1]=null;results[2]=null;
-     if(primary==null)primary=alternative;else if(alternative!=null)alternative.close();
-     if(primary==null)return satellite;
-     primary.alternate=satellite;return primary;
+    long deadline=SystemClock.elapsedRealtime()+PARALLEL_BUDGET;
+    synchronized(done){
+     while(!(done[0]&&done[1])&&!stopped){
+      long left=deadline-SystemClock.elapsedRealtime();
+      if(left<=0)break;
+      try{done.wait(Math.min(left,500));}
+      catch(InterruptedException interrupted){
+       Thread.currentThread().interrupt();break;
+      }
+     }
+    }
+    WeatherSatelliteClient.Frame satellite;
+    synchronized(done){satellite=satelliteBox[0];satelliteBox[0]=null;}
+    RadarMapClient.Frame observed=observedBox[0];
+    try{
+     return compose(satellite,observed,deadline);
+    }catch(Exception|OutOfMemoryError failure){
+     if(satellite!=null)satellite.close();
+     throw failure;
     }
    }finally{
-    synchronized(gate){accepting[0]=false;for(WeatherSatelliteClient.Frame result:results)if(result!=null)result.close();}
-    tasks.shutdownNow();radar.close();fallback.close();geography.close();fallbackGeography.close();client.close();
+    synchronized(done){
+     finished[0]=true;
+     if(satelliteBox[0]!=null){satelliteBox[0].close();satelliteBox[0]=null;}
+    }
+    tasks.shutdownNow();radar.close();fallback.close();
+    geography.close();client.close();
    }
   }
-  public void close(){stopped=true;radar.close();fallback.close();geography.close();fallbackGeography.close();client.close();}
+  private WeatherSatelliteClient.Frame compose(
+      WeatherSatelliteClient.Frame satellite,RadarMapClient.Frame observed,
+      long deadline)throws Exception{
+    if(stopped){if(satellite!=null)satellite.close();return null;}
+    java.util.List<StormLocation> pins=regionPins();
+    // Eco CAPPI real: composto sobre o satelite (ou fundo escuro
+    // premium se o GOES falhou), com pins.
+    if(observed!=null&&observed.hasEcho(RADAR_REGION)){
+     Bitmap image=RadarMapRender.render(geography,RADAR_REGION,observed::sample,
+      satellite==null?null:satellite.image,pins);
+     WeatherSatelliteClient.Frame frame=
+      WeatherSatelliteClient.Frame.radar(image,observed,RADAR_REGION,satellite);
+     if(satellite!=null)satellite.close();
+     return deliver(frame);
+    }
+    // Sem eco CAPPI: RainViewer composto se houver eco; senao
+    // satelite puro com pins.
+    long left=deadline-SystemClock.elapsedRealtime();
+    if(left>1000&&!stopped){
+     try{
+      WeatherSatelliteClient.Frame alternative=fallback.latest(
+       geography,RADAR_REGION,Math.min(FALLBACK_BUDGET,left),satellite,pins);
+      if(alternative!=null){
+       if(satellite!=null)satellite.close();
+       return deliver(alternative);
+      }
+     }catch(Exception|OutOfMemoryError error){
+      if(!stopped)android.util.Log.w("ArgosRadar","Radar alternativo RainViewer indisponível",error);
+     }
+    }
+    if(satellite!=null)return deliver(satellite.withPins(pins));
+    // Sem satelite e sem eco: scan CAPPI fresco sobre fundo
+    // escuro com pins ainda e observacao honesta.
+    if(observed!=null){
+     Bitmap image=RadarMapRender.render(geography,RADAR_REGION,observed::sample,
+      null,pins);
+     return deliver(WeatherSatelliteClient.Frame.radar(
+      image,observed,RADAR_REGION,null));
+    }
+    return null;
+  }
+  private WeatherSatelliteClient.Frame deliver(WeatherSatelliteClient.Frame frame){
+   if(frame==null)return null;
+   if(stopped){frame.close();return null;}
+   // Entrega imediata a apresentacao; load() nao devolve de novo.
+   if(receiver!=null){receiver.accept(frame);return null;}
+   return frame;
+  }
+  public void close(){stopped=true;radar.close();fallback.close();geography.close();client.close();}
  };});}
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Supplier<Loader> factory){this(c,allowed,hourly->factory.get());}
  private WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Function<Boolean,Loader> factory){context=c;this.allowed=allowed;this.factory=factory;banner=new Banner(c);banner.setGateStartedListener(()->current=(FrameLayout)banner.activeView());}
@@ -83,15 +181,15 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   if(pending&&hourlyCappi==hourly&&(armed||loading()||hasValidFrame(frame,System.currentTimeMillis())))return;
   if(pending)cancel();
   hourlyCappi=hourly;
-  pending=true;failed=false;flipExpected=false;waitingShown=false;int token=++generation;Prefs.get(context).edit().putString("satelliteStatus",hourly?"CAPPI 3 km: consultando radar de São Paulo":"Mapa: consultando radar e satélite do Sudeste").apply();
+  pending=true;failed=false;flipExpected=false;waitingShown=false;int token=++generation;Prefs.get(context).edit().putString("satelliteStatus",hourly?"Satélite + radar: consultando São Paulo":"Mapa: consultando satélite e radar do Sudeste").apply();
   main.postDelayed(()->{if(token==generation&&pending&&!armed)cancel();},PREPARE_TTL);
   try{reader=factory.apply(hourly);}catch(RuntimeException e){reader=null;failed=true;return;}Loader operation=reader;operation.onFrame(value->delivery.post(()->acceptFrame(token,value)));if(worker==null)worker=Executors.newSingleThreadExecutor();
   worker.execute(()->{WeatherSatelliteClient.Frame result=null;try{result=operation.load();}catch(Exception|OutOfMemoryError ignored){}WeatherSatelliteClient.Frame ready=result;delivery.post(()->{
    if(closed||token!=generation||failed){if(ready!=null)ready.close();return;}
    if(reader==operation){operation.close();reader=null;}
    if(ready!=null)acceptFrame(token,ready);
-   if(frame==null){failed=true;Prefs.get(context).edit().putString("satelliteStatus",hourly?"CAPPI 3 km: sem imagem recente para São Paulo":"Radar e infravermelho: sem imagem recente disponível nesta consulta").apply();}
-   else if(!frame.isRadar())Prefs.get(context).edit().putString("satelliteStatus","Radares indisponíveis · infravermelho disponível · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())).apply();
+   if(frame==null){failed=true;Prefs.get(context).edit().putString("satelliteStatus",hourly?"Satélite e radar: sem imagem recente para São Paulo":"Satélite e radar: sem imagem recente disponível nesta consulta").apply();}
+   else if(!frame.isRadar())Prefs.get(context).edit().putString("satelliteStatus","Sem eco de radar · satélite disponível · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())).apply();
    if(armed&&SystemClock.uptimeMillis()>=showAt)show(token);
   });});
  }
@@ -101,7 +199,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   if(frame==null)frame=incoming;
   else if(incoming.isRadar()&&!frame.isRadar()){incoming.alternate=frame;frame=incoming;}
   else if(preferPrimary(frame,incoming)&&!rendered){WeatherSatelliteClient.Frame old=frame;incoming.alternate=old.alternate;old.alternate=null;frame=incoming;old.close();}
-  else if(frame.isRadar()&&!incoming.isRadar()&&frame.alternate==null)frame.alternate=incoming;
+  else if(frame.isRadar()&&!frame.satelliteBase&&!incoming.isRadar()&&frame.alternate==null)frame.alternate=incoming;
   else{incoming.close();return;}
   Prefs.get(context).edit().putString("satelliteStatus",InfraredPlan.timing(frame.at,System.currentTimeMillis())).apply();
   if(armed&&SystemClock.uptimeMillis()>=showAt&&!waitForRadar(frame,reader!=null,failed,System.currentTimeMillis()))show(token);
@@ -142,6 +240,8 @@ final class WeatherSatelliteSequence implements AutoCloseable {
  }
  static WeatherSatelliteClient.Frame displayFrame(WeatherSatelliteClient.Frame root,long elapsed,long now){
   if(root==null)return null;
+  // Composto satelite+radar ja e o mapa inteiro: sem alternancia.
+  if(root.satelliteBase&&root.validAt(now))return root;
   WeatherSatelliteClient.Frame satellite=root.isRadar()?root.alternate:root;
   boolean radarValid=root.isRadar()&&root.validAt(now),satValid=satellite!=null&&satellite.validAt(now);
   if(radarValid&&(!satValid||elapsed<5000))return root;

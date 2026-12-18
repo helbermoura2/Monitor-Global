@@ -73,7 +73,23 @@ final class RainViewerStormTrack {
      if(state==null)continue;
      InfraredPlan.Scope scope=new InfraredPlan.Scope(state.uf,track.lon-1.15,track.lat-1,track.lon+1.15,track.lat+1);
      try(WeatherSatelliteClient geography=new WeatherSatelliteClient(context)){
-      Bitmap image=RadarMapRender.render(geography,scope,mosaic(radar,latest,scope,x,y,b,deadline));
+      // Base satelite do mesmo escopo sob o eco; sem GOES
+      // fresco, fundo escuro premium -- nunca cinza.
+      WeatherSatelliteClient.Frame satellite=null;
+      long left=deadline-SystemClock.elapsedRealtime();
+      if(left>1500){
+       try{satellite=geography.latest(scope,System.currentTimeMillis(),
+        Math.min(6000,left-1000));}
+       catch(Exception|OutOfMemoryError unavailable){satellite=null;}
+      }
+      Bitmap image;
+      try{
+       image=RadarMapRender.render(geography,scope,
+        mosaic(radar,latest,scope,x,y,b,deadline),
+        satellite==null?null:satellite.image,java.util.Collections.emptyList());
+      }catch(Exception|OutOfMemoryError failure){
+       if(satellite!=null)satellite.close();throw failure;
+      }
       try{
        Canvas canvas=new Canvas(image);
        WeatherBroadcastCartography.states(context,canvas,scope);
@@ -82,8 +98,14 @@ final class RainViewerStormTrack {
        StormLocation location=StormLocation.near(context,state,track);
        if(location!=null)location.draw(canvas,geography,scope);
        radar.check(deadline);
-       return new Result(cursor,compared,key,WeatherSatelliteClient.Frame.rainViewerStorm(image,track,scope,"Liberdade · São Paulo – SP"));
-      }catch(Exception|OutOfMemoryError failure){image.recycle();throw failure;}
+       WeatherSatelliteClient.Frame frame=
+        WeatherSatelliteClient.Frame.rainViewerStorm(
+         image,track,scope,"Liberdade · São Paulo – SP",satellite);
+       if(satellite!=null)satellite.close();
+       return new Result(cursor,compared,key,frame);
+      }catch(Exception|OutOfMemoryError failure){
+       image.recycle();if(satellite!=null)satellite.close();throw failure;
+      }
      }
     }
    }catch(java.io.IOException unavailable){

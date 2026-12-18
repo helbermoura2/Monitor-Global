@@ -6,22 +6,73 @@ final class WeatherSatelliteClient implements AutoCloseable {
  enum Source {NASA,REALEARTH,RADAR,RAINVIEWER,STORM}
  static final class Frame implements AutoCloseable {
   final Bitmap image,legend;final long at;final InfraredPlan.Scope scope;final List<Long> times;final Source source;final String radarCredit;final boolean partialRadarCoverage;SatelliteMotion.Result motion;StormTrack storm;String stormPlace="";Frame alternate,previousObserved;
+  /** Composto: base satelite sob o eco; satelliteAt = horario da base (at = radar). */
+  boolean satelliteBase;long satelliteAt;
   Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times){this(image,legend,at,scope,times,Source.NASA);}
   Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times,Source source){this(image,legend,at,scope,times,source,"");}
   private Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times,Source source,String radarCredit){
    this(image,legend,at,scope,times,source,radarCredit,false);
   }
   private Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times,Source source,String radarCredit,boolean partialRadarCoverage){this.partialRadarCoverage=partialRadarCoverage;this.image=image;this.legend=legend;this.at=at;this.scope=scope;this.times=new ArrayList<>(times);this.source=source;this.radarCredit=radarCredit;}
-  static Frame radar(Bitmap image,RadarMapClient.Frame radar,InfraredPlan.Scope scope){return new Frame(image,null,radar.at,scope,Collections.singletonList(radar.at),Source.RADAR,radar.credit());}
-  static Frame cappi(Bitmap image,long at,InfraredPlan.Scope scope,String owner,String radar,boolean partialCoverage){
-   return new Frame(image,null,at,scope,Collections.singletonList(at),Source.RADAR,
-    "INPE / "+owner.toUpperCase(Locale.ROOT)+" · "+radar+" · CAPPI 3 km",partialCoverage);
+  /** Credito honesto do composto: nomeia satelite (com horario) E
+   *  radar; sem base, so o radar. Nunca rotula eco como satelite
+   *  nem satelite puro como radar. */
+  static String compositeCredit(Frame satellite,String radarCredit){
+   if(satellite==null)return radarCredit;
+   String provider=satellite.source==Source.REALEARTH
+    ?"GOES-East · SSEC RealEarth / NOAA":"GOES-East · NASA GIBS / NOAA";
+   return provider+" (satélite "+clock(satellite.at)+" BRT) + radar "+radarCredit;
   }
-  static Frame rainViewer(Bitmap image,long at,InfraredPlan.Scope scope){return new Frame(image,null,at,scope,Collections.singletonList(at),Source.RAINVIEWER,"RainViewer · rainviewer.com · cobertura parcial possível");}
-  static Frame storm(Bitmap image,StormTrack t,InfraredPlan.Scope scope,String owner,String radar,String state){Frame f=new Frame(image,null,t.at,scope,Arrays.asList(t.previousAt,t.at),Source.STORM,"INPE / "+owner.toUpperCase(Locale.ROOT)+" · "+radar+" · CAPPI 3 km");f.storm=t;f.stormPlace=state;return f;}
+  static String clock(long at){
+   return java.time.format.DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT)
+    .withZone(java.time.ZoneId.of("America/Sao_Paulo"))
+    .format(java.time.Instant.ofEpochMilli(at));
+  }
+  private Frame markSatellite(Frame satellite){
+   if(satellite!=null){satelliteBase=true;satelliteAt=satellite.at;}
+   return this;
+  }
+  static Frame radar(Bitmap image,RadarMapClient.Frame radar,InfraredPlan.Scope scope){
+   return radar(image,radar,scope,null);
+  }
+  static Frame radar(Bitmap image,RadarMapClient.Frame radar,InfraredPlan.Scope scope,Frame satellite){
+   return new Frame(image,null,radar.at,scope,Collections.singletonList(radar.at),Source.RADAR,
+    compositeCredit(satellite,radar.credit())).markSatellite(satellite);
+  }
+  static Frame cappi(Bitmap image,long at,InfraredPlan.Scope scope,String owner,String radar,boolean partialCoverage){
+   return cappi(image,at,scope,owner,radar,partialCoverage,null);
+  }
+  static Frame cappi(Bitmap image,long at,InfraredPlan.Scope scope,String owner,String radar,boolean partialCoverage,Frame satellite){
+   return new Frame(image,null,at,scope,Collections.singletonList(at),Source.RADAR,
+    compositeCredit(satellite,"INPE / "+owner.toUpperCase(Locale.ROOT)+" · "+radar+" · CAPPI 3 km"),partialCoverage).markSatellite(satellite);
+  }
+  static Frame rainViewer(Bitmap image,long at,InfraredPlan.Scope scope){
+   return rainViewer(image,at,scope,null);
+  }
+  static Frame rainViewer(Bitmap image,long at,InfraredPlan.Scope scope,Frame satellite){
+   return new Frame(image,null,at,scope,Collections.singletonList(at),Source.RAINVIEWER,
+    compositeCredit(satellite,"RainViewer · rainviewer.com · cobertura parcial possível")).markSatellite(satellite);
+  }
+  static Frame storm(Bitmap image,StormTrack t,InfraredPlan.Scope scope,String owner,String radar,String state){
+   return storm(image,t,scope,owner,radar,state,null);
+  }
+  static Frame storm(Bitmap image,StormTrack t,InfraredPlan.Scope scope,String owner,String radar,String state,Frame satellite){
+   Frame f=new Frame(image,null,t.at,scope,Arrays.asList(t.previousAt,t.at),Source.STORM,
+    compositeCredit(satellite,"INPE / "+owner.toUpperCase(Locale.ROOT)+" · "+radar+" · CAPPI 3 km")).markSatellite(satellite);
+   f.storm=t;f.stormPlace=state;return f;
+  }
   static Frame rainViewerStorm(Bitmap image,StormTrack track,InfraredPlan.Scope scope,String state){
-   Frame f=new Frame(image,null,track.at,scope,Arrays.asList(track.previousAt,track.at),Source.RAINVIEWER,"RainViewer · mosaico de radar observado · cobertura parcial");
+   return rainViewerStorm(image,track,scope,state,null);
+  }
+  static Frame rainViewerStorm(Bitmap image,StormTrack track,InfraredPlan.Scope scope,String state,Frame satellite){
+   Frame f=new Frame(image,null,track.at,scope,Arrays.asList(track.previousAt,track.at),Source.RAINVIEWER,
+    compositeCredit(satellite,"RainViewer · mosaico de radar observado · cobertura parcial")).markSatellite(satellite);
    f.storm=track;f.stormPlace=state;return f;
+  }
+  /** Pins das cidades do aviso sobre o satelite puro (sem eco).
+   *  O bitmap do frame e exclusivo; desenha uma vez, na producao. */
+  Frame withPins(java.util.List<StormLocation> pins){
+   RadarMapRender.drawPinsOn(image,scope,pins);return this;
   }
   boolean isStorm(){return storm!=null;}
   boolean hasHailSignal(){return source==Source.STORM&&storm!=null&&storm.hailPossible();}
@@ -29,7 +80,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
   boolean isRainViewer(){return source==Source.RAINVIEWER;}
   String radarSource(){return isRainViewer()?"RAINVIEWER":isStorm()?"INPE / CAPPI":"INPE / DECEA";}
   String radarUnits(){return isRainViewer()?"Refletividade · escala RainViewer · cobertura variável":"Refletividade dBZ, não mm/h";}
-  boolean validAt(long now){if(isStorm())return storm.fresh(now);return at>0&&at<=now&&now-at<=(isRadar()?60*60000L:InfraredPlan.MAX_AGE);}
+  boolean validAt(long now){if(satelliteBase&&(satelliteAt<=0||satelliteAt>now||now-satelliteAt>InfraredPlan.MAX_AGE))return false;if(isStorm())return storm.fresh(now);return at>0&&at<=now&&now-at<=(isRadar()?60*60000L:InfraredPlan.MAX_AGE);}
   String credit(){if(isRadar())return radarCredit;return source==Source.REALEARTH?"GOES-East · SSEC RealEarth / NOAA":"GOES-East · NASA GIBS / NOAA";}
   String legendDescription(){return source==Source.REALEARTH?"Legenda original infravermelha SSEC RealEarth":"Legenda original de temperatura infravermelha NASA";}
   public void close(){if(alternate!=null){alternate.close();alternate=null;}if(previousObserved!=null){previousObserved.close();previousObserved=null;}if(!image.isRecycled())image.recycle();if(legend!=null&&!legend.isRecycled())legend.recycle();}
@@ -37,12 +88,17 @@ final class WeatherSatelliteClient implements AutoCloseable {
  private final Context context;private final Reader reader;private volatile boolean closed;private final LinkedHashMap<String,byte[]> cache=new LinkedHashMap<>();private int cacheBytes;private final Map<Source,byte[]> legends=new EnumMap<>(Source.class);private List<Long> times=new ArrayList<>(),nasaTimes=new ArrayList<>(),realTimes=new ArrayList<>();private long queried;private final Set<String> rejected=new HashSet<>();
  WeatherSatelliteClient(Context c){this(c,new Network());}WeatherSatelliteClient(Context c,Reader r){context=c.getApplicationContext();reader=r;}
  List<Long> available(long now,boolean force)throws Exception{
+  return available(now,force,SystemClock.elapsedRealtime()+8000);
+ }
+ List<Long> available(long now,boolean force,long deadline)throws Exception{
   if(closed)return Collections.emptyList();
   if(force||times.isEmpty()||now-queried>60000){
    // A slow provider cannot prevent consulting the alternative. No polling outside a presentation.
+   // O deadline do chamador vale tambem nos metadados: orcamento
+   // civil curto nao pode estourar em duas leituras de 4 s.
    long start=SystemClock.elapsedRealtime();List<Long> real=new ArrayList<>(),nasa=new ArrayList<>();
-   try{real=RealEarthPlan.frames(new String(reader.read(RealEarthPlan.METADATA,131072,start+4000),StandardCharsets.UTF_8),now);}catch(Exception ignored){}
-   if(!closed&&!Thread.currentThread().isInterrupted())try{nasa=InfraredPlan.frames(new String(reader.read(InfraredPlan.domains(now),131072,SystemClock.elapsedRealtime()+4000),StandardCharsets.UTF_8),now);}catch(Exception ignored){}
+   try{real=RealEarthPlan.frames(new String(reader.read(RealEarthPlan.METADATA,131072,Math.min(deadline,start+4000)),StandardCharsets.UTF_8),now);}catch(Exception ignored){}
+   if(!closed&&!Thread.currentThread().isInterrupted()&&SystemClock.elapsedRealtime()<deadline)try{nasa=InfraredPlan.frames(new String(reader.read(InfraredPlan.domains(now),131072,Math.min(deadline,SystemClock.elapsedRealtime()+4000)),StandardCharsets.UTF_8),now);}catch(Exception ignored){}
    if(closed)return Collections.emptyList();realTimes=real;nasaTimes=nasa;times=new ArrayList<>(newest(real)>=newest(nasa)?real:nasa);queried=now;rejected.clear();
   }
   return new ArrayList<>(times);
@@ -53,7 +109,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
  }
  /** latest com orcamento proprio (fallback civil nao segura o alerta). */
  Frame latest(InfraredPlan.Scope scope,long now,long budgetMs)throws Exception{
-  long deadline=SystemClock.elapsedRealtime()+Math.max(1000,budgetMs);available(now,false);TreeSet<Long> candidates=new TreeSet<>(nasaTimes);candidates.addAll(realTimes);int tried=0;
+  long deadline=SystemClock.elapsedRealtime()+Math.max(1000,budgetMs);available(now,false,deadline);TreeSet<Long> candidates=new TreeSet<>(nasaTimes);candidates.addAll(realTimes);int tried=0;
   for(Iterator<Long> it=candidates.descendingIterator();it.hasNext()&&!closed&&tried<6&&SystemClock.elapsedRealtime()<deadline;tried++){
    long at=it.next();try{Frame f=frame(scope,at,now,deadline);if(f!=null){int index=f.times.indexOf(f.at);if(index>0&&SystemClock.elapsedRealtime()<deadline){Frame previous=null;try{previous=frame(scope,f.times.get(index-1),now,Math.min(deadline,SystemClock.elapsedRealtime()+4500));if(previous!=null&&previous.source==f.source)f.motion=rawMotion(previous,f,scope,Math.min(deadline,SystemClock.elapsedRealtime()+4500));}catch(Exception ignored){}finally{if(previous!=null)previous.close();}}return f;}}catch(IOException error){if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)break;rejected.add(key(scope,at));}
   }return null;
@@ -81,7 +137,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
    canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);canvas.save();canvas.clipPath(outline);canvas.drawBitmap(decoded,0,0,paint);canvas.restore();output.getPixels(pixels,0,output.getWidth(),0,0,output.getWidth(),output.getHeight());int covered=0;for(int i=0;i<pixels.length;i+=97)if(Color.alpha(pixels[i])>0)covered++;if(expected<20||covered<expected*.98){rejected.add(key);output.recycle();output=null;return null;}
    // Keep the entire RealEarth product, including its attribution watermark, after coverage validation.
    if(provider==Source.REALEARTH){canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);canvas.drawBitmap(decoded,0,0,paint);}
-   canvas.drawColor(scope==WeatherSatelliteSequence.RADAR_REGION?0xff101316:0xff102d40,PorterDuff.Mode.DST_OVER);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.1f*InfraredPlan.WIDTH/512f);paint.setColor(0xaae7f5ff);canvas.drawPath(outline,paint);if(scope==WeatherSatelliteSequence.RADAR_REGION)WeatherBroadcastCartography.states(context,canvas,scope);paint.setStyle(Paint.Style.FILL);paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize((scope==InfraredPlan.SOUTHEAST?18:15)*InfraredPlan.WIDTH/512f);paint.setShadowLayer(3,0,1,Color.BLACK);city(canvas,paint,scope,-46.63,-23.55,"São Paulo");if(scope!=InfraredPlan.BRAZIL){city(canvas,paint,scope,-43.20,-22.90,"Rio de Janeiro");city(canvas,paint,scope,-43.94,-19.92,"Belo Horizonte");}
+   canvas.drawColor(0xff0a2438,PorterDuff.Mode.DST_OVER);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.1f*InfraredPlan.WIDTH/512f);paint.setColor(0xaae7f5ff);canvas.drawPath(outline,paint);if(scope==WeatherSatelliteSequence.RADAR_REGION)WeatherBroadcastCartography.states(context,canvas,scope);paint.setStyle(Paint.Style.FILL);paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize((scope==InfraredPlan.SOUTHEAST?18:15)*InfraredPlan.WIDTH/512f);paint.setShadowLayer(3,0,1,Color.BLACK);city(canvas,paint,scope,-46.63,-23.55,"São Paulo");if(scope!=InfraredPlan.BRAZIL){city(canvas,paint,scope,-43.20,-22.90,"Rio de Janeiro");city(canvas,paint,scope,-43.94,-19.92,"Belo Horizonte");}
    if(fresh){synchronized(cache){if(!closed){cache.put(key,bytes);cacheBytes+=bytes.length;while(cache.size()>6||cacheBytes>4194304){String oldest=cache.keySet().iterator().next();cacheBytes-=cache.remove(oldest).length;}}}}
    String legendUrl=provider==Source.REALEARTH?RealEarthPlan.LEGEND:InfraredPlan.LEGEND;
    if(!legends.containsKey(provider)&&!closed)try{byte[] fetched=reader.read(legendUrl,150000,deadline);if(!closed)legends.put(provider,fetched);}catch(Exception ignored){}

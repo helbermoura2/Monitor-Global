@@ -32,6 +32,11 @@ final class ArgosMapFrame {
  String stormPlace = "";
  /** Sequence neighbour chosen by the producer; see displayFrame. */
  ArgosMapFrame alternate;
+ /** Composto satelite+radar: base GOES sob o eco translucido.
+  *  satelliteAt e o horario da base; at continua sendo o do radar.
+  *  O credito (radarCredit) nomeia as duas fontes e os horarios. */
+ boolean satelliteBase;
+ long satelliteAt;
 
  ArgosMapFrame(Bitmap image, Bitmap legend, long at, InfraredPlan.Scope scope,
                Source source, String radarCredit, boolean partialRadarCoverage,
@@ -57,12 +62,17 @@ final class ArgosMapFrame {
   if (isStorm()) return at <= now && now - at <= 45 * 60000L
    && stormPreviousAt > 0 && at - stormPreviousAt >= 3 * 60000L
    && at - stormPreviousAt <= 20 * 60000L;
+  if (satelliteBase && (satelliteAt <= 0 || satelliteAt > now
+      || now - satelliteAt > InfraredPlan.MAX_AGE)) return false;
   return at > 0 && at <= now && now - at <= (isRadar() ? 60 * 60000L : InfraredPlan.MAX_AGE);
  }
  /** Radar first, then the latest infrared observation (same rule the
   *  Argos TV sequence applied before the promotion). */
  static ArgosMapFrame displayFrame(ArgosMapFrame root, long elapsed, long now) {
   if (root == null) return null;
+  // Composto satelite+radar ja e o mapa inteiro: nao alterna com
+  // um satelite puro depois de 5 s (era o pisca cinza/satelite).
+  if (root.satelliteBase && root.validAt(now)) return root;
   ArgosMapFrame satellite = root.isRadar() ? root.alternate : root;
   boolean radarValid = root.isRadar() && root.validAt(now);
   boolean satValid = satellite != null && satellite.validAt(now);

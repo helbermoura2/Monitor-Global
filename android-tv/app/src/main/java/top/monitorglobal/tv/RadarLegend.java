@@ -29,7 +29,7 @@ final class RadarLegend extends LinearLayout {
   String validity=now<frame.at?"HORÁRIO INVÁLIDO":age>=60?"DADO VENCIDO":age>30?"DEFASADO":"DISPONÍVEL";
   if(compactSide){metadata.setText(validity+"\nCinza hachurado: sem dado confirmado\n<5 dBZ: abaixo da escala\n"+RadarIntensity.rainRate()+" · "+RadarIntensity.accumulation());return;}
   metadata.setText("OBSERVADO · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,now)+" · "+validity+
-    "\nCinza hachurado: sem dado confirmado · <5 dBZ: abaixo da escala · "+RadarIntensity.rainRate()+" · "+RadarIntensity.accumulation());
+    "\nEco sobre o satélite quando houver base · sem eco não confirma ausência de chuva · <5 dBZ: abaixo da escala · "+RadarIntensity.rainRate()+" · "+RadarIntensity.accumulation());
  }
  private TextView text(String value,int size){TextView v=new TextView(getContext());v.setText(value);v.setTextColor(Color.WHITE);v.setTextSize(size);return v;}
  private int dp(int n){return TvCardStyle.dp(getContext(),n);}

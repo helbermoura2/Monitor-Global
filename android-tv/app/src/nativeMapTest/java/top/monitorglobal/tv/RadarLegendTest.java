@@ -24,7 +24,8 @@ public class RadarLegendTest {
    assertEquals(RadarIntensity.color(i),RadarMapRender.color(edges[i],0,0));
    assertTrue(RadarIntensity.label(i).startsWith(String.valueOf(edges[i])));
   }
-  assertNotEquals(RadarMapRender.color(Float.NaN,0,0),RadarMapRender.color(0f,0,0));
+  assertEquals(0,android.graphics.Color.alpha(RadarMapRender.color(Float.NaN,0,0)));
+  assertEquals(0,android.graphics.Color.alpha(RadarMapRender.color(0f,0,0)));
   assertEquals("mm/h indisponível",RadarIntensity.rainRate());
   assertEquals("Acumulado indisponível",RadarIntensity.accumulation());
   assertEquals(2.5,RadarIntensity.accumulate(10,900000),0.00001);
@@ -38,7 +39,7 @@ public class RadarLegendTest {
   RadarMapClient.Frame f=new RadarMapClient.Frame(now-28*60000L,Collections.singletonList("São Roque"),Collections.emptyList());
   legend.update(f,now);String t=text(legend);
   assertTrue(t.contains("OBSERVADO"));assertTrue(t.contains("INPE / DECEA"));assertTrue(t.contains("São Roque"));
-  assertTrue(t.contains("há 28 min"));assertTrue(t.contains("mm/h indisponível"));assertTrue(t.contains("sem dado confirmado"));
+  assertTrue(t.contains("há 28 min"));assertTrue(t.contains("mm/h indisponível"));assertTrue(t.contains("sem eco não confirma ausência de chuva"));
   legend.update(f,now+40*60000L);assertTrue(text(legend).contains("DADO VENCIDO"));
   legend.update(null,now);assertTrue(text(legend).contains("indisponível"));assertTrue(text(legend).contains("Não equivale a ausência de chuva"));
  }

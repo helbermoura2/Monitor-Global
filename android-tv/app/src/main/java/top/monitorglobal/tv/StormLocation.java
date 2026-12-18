@@ -18,10 +18,22 @@ final class StormLocation {
  private static JSONArray municipalities;
  private final String name;
  private final double lon,lat;
+ /** Teto de pins no mapa: aviso com dezenas de municipios nao
+  *  polui a lateral; os primeiros da lista estruturada entram e
+  *  a lista completa continua no texto/detalhes do L. */
+ static final int MAX_PINS=6;
 
  private StormLocation(String name,double lon,double lat){
   this.name=name;this.lon=lon;this.lat=lat;
  }
+
+ /** Pin avulso (ex.: Sao Paulo no hourly, nucleo da tempestade). */
+ static StormLocation pin(String name,double lon,double lat){
+  return new StormLocation(name,lon,lat);
+ }
+ String pinName(){return name;}
+ double pinLon(){return lon;}
+ double pinLat(){return lat;}
 
  private static synchronized JSONArray catalogue(Context context)throws IOException,JSONException{
   if(municipalities==null){
@@ -108,22 +120,11 @@ final class StormLocation {
   * de um estado so nao representa area de dois.
   */
  static InfraredPlan.Scope civilScope(JSONArray catalogue,String area){
-  if(catalogue==null||area==null||area.isEmpty())return null;
-  Map<String,JSONArray> cities=new HashMap<>();
-  try{
-   for(int i=0;i<catalogue.length();i++){
-    JSONArray city=catalogue.getJSONArray(i);
-    cities.put(placeKey(city.getString(1)+"/"+city.getString(2)),city);
-   }
-  }catch(JSONException unavailable){return null;}
+  java.util.List<JSONArray> known=resolve(catalogue,area);
+  if(known.isEmpty())return null;
   double west=180,east=-180,south=90,north=-90;
   String uf=null;
-  for(String name:area.split("[,;]")){
-   String token=name.trim()
-    .replace("Sedes na área CAP: ","")
-    .replaceAll("\\s+\\+\\d+$","").trim();
-   JSONArray city=token.isEmpty()?null:cities.get(placeKey(token));
-   if(city==null)continue;
+  for(JSONArray city:known){
    if(uf!=null&&!uf.equals(city.optString(2)))return null;
    uf=city.optString(2);
    double lon=city.optDouble(3),lat=city.optDouble(4);
@@ -132,6 +133,64 @@ final class StormLocation {
   }
   if(uf==null||east-west>5||north-south>5)return null;
   return new InfraredPlan.Scope(uf,west-.65,south-.58,east+.65,north+.58);
+ }
+
+ /** Tokens exatos "Nome/UF" do catalogo, na ordem recebida e sem
+  *  repetir municipio. Token desconhecido (sufixo +N, texto livre,
+  *  corte de 350 chars) e ignorado, nunca derruba o conjunto. */
+ static java.util.List<JSONArray> resolve(JSONArray catalogue,String area){
+  java.util.List<JSONArray> out=new java.util.ArrayList<>();
+  if(catalogue==null||area==null||area.isEmpty())return out;
+  Map<String,JSONArray> cities=new HashMap<>();
+  try{
+   for(int i=0;i<catalogue.length();i++){
+    JSONArray city=catalogue.getJSONArray(i);
+    cities.put(placeKey(city.getString(1)+"/"+city.getString(2)),city);
+   }
+  }catch(JSONException unavailable){return out;}
+  java.util.Set<String> seen=new java.util.HashSet<>();
+  for(String name:area.split("[,;]")){
+   String token=name.trim()
+    .replace("Sedes na \u00e1rea CAP: ","")
+    .replaceAll("\\s+\\+\\d+$","").trim();
+   JSONArray city=token.isEmpty()?null:cities.get(placeKey(token));
+   if(city==null||!seen.add(placeKey(token)))continue;
+   out.add(city);
+  }
+  return out;
+ }
+
+ /** Pins das cidades/areas do aviso: municipios estruturados do
+  *  CAP primeiro, area textual como reserva. Nome sem UF quando
+  *  todos sao do mesmo estado; com UF quando mistura estados. */
+ static java.util.List<StormLocation> pins(Context context,
+                                           java.util.List<String> municipalities,
+                                           String area){
+  try{
+   JSONArray catalogue=catalogue(context);
+   java.util.List<JSONArray> known=java.util.Collections.emptyList();
+   if(municipalities!=null&&!municipalities.isEmpty())
+    known=resolve(catalogue,String.join(", ",municipalities));
+   if(known.isEmpty())known=resolve(catalogue,area);
+   return pins(known);
+  }catch(IOException|JSONException unavailable){
+   return java.util.Collections.emptyList();
+  }
+ }
+
+ static java.util.List<StormLocation> pins(java.util.List<JSONArray> known){
+  java.util.List<StormLocation> out=new java.util.ArrayList<>();
+  if(known==null||known.isEmpty())return out;
+  String uf=known.get(0).optString(2);
+  boolean mixed=false;
+  for(JSONArray city:known)if(!uf.equals(city.optString(2)))mixed=true;
+  for(JSONArray city:known){
+   if(out.size()>=MAX_PINS)break;
+   String label=mixed?city.optString(1)+"/"+city.optString(2)
+                     :city.optString(1);
+   out.add(new StormLocation(label,city.optDouble(3),city.optDouble(4)));
+  }
+  return out;
  }
 
  private static String placeKey(String name){
@@ -143,9 +202,6 @@ final class StormLocation {
  }
 
  void draw(Canvas canvas,WeatherSatelliteClient geography,InfraredPlan.Scope scope){
-  Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-  paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize(38);
-  paint.setShadowLayer(5,0,1,0xff000000);
-  geography.city(canvas,paint,scope,lon,lat,name);
+  RadarMapRender.drawPin(canvas,scope,this,38f);
  }
 }

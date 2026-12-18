@@ -14,10 +14,15 @@ final class RadarIntensity {
   int i=LEVELS.length-1;while(i>0&&dbz<LEVELS[i])i--;return i;
  }
  static int color(int band){return COLORS[band];}
+ /** Eco translucido sobre a base (satelite ou fundo escuro premium).
+  *  Sem dado confirmado e abaixo da escala sao transparentes: o
+  *  hatch cinza saiu -- nunca caixa cinza sobre o satelite. A
+  *  honestidade fica no rotulo (cobertura parcial/sem eco), nao
+  *  numa textura cinza que apagava o mapa. */
  static int pixel(float dbz,int x,int y){
   int i=band(dbz);
-  if(i==UNKNOWN)return ((x+y)%12<2)?0xff42464a:0xff24272a;
-  return i==BELOW_SCALE?0x00102024:color(i);
+  if(i==UNKNOWN||i==BELOW_SCALE)return 0x00000000;
+  return color(i);
  }
  static String label(int band){
   if(band==UNKNOWN)return "Sem dado confirmado";
