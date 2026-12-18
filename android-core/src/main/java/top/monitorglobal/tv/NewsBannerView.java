@@ -267,12 +267,11 @@ final class NewsBannerView extends View implements BannerScene {
   for(int i=0;i<5;i++){
    float x=left+i*width,center=x+width/2f;
    if(i>0){paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff315169);paint.setStrokeWidth(.75f);c.drawLine(x,105,x,123,paint);}
-   // Bandas vivas: respiro sequencial no numero, sem mudar o
-   // valor real nem esconder o rotulo.
+   // Bandas vivas: respiro sequencial na regua sob o numero e
+   // brilho viajando; o numero em si fica sempre na cor cheia
+   // da banda (dado nao apaga para animar).
    float pulse=TarjaViva.breathPulse(contentElapsed-i*260L,0,2600L,bodyMode());
-   int ink=Color.argb(215+Math.round(40*pulse),
-    Color.red(colors[i]),Color.green(colors[i]),Color.blue(colors[i]));
-   centerText(c,Integer.toString(values[i]),center,114,14,ink,brand,width-7f);
+   centerText(c,Integer.toString(values[i]),center,114,14,colors[i],brand,width-7f);
    centerText(c,labels[i],center,122.7f,8.5f,Color.WHITE,data,width-6f);
    if(pulse>0){
     paint.setStyle(Paint.Style.FILL);

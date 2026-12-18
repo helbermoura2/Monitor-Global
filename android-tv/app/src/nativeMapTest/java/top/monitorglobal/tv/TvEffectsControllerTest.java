@@ -133,11 +133,51 @@ public class TvEffectsControllerTest {
         ||(x>=468&&x<488&&y>=top+7&&y<top+60)
         ||(x>=709&&y>=top+17&&y<top+51));
       if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
+      // Sismo vivo premium (2026-12-18): em FULL o corpo sismico
+      // continua animado depois de assentado -- brilho dourado
+      // viajando sobre o headline, bandeira respirando com
+      // moldura pulsando e ponto do MMI EST. pulsando. Layout
+      // (posicao/texto) nao muda: fora da caixa da bandeira/MMI
+      // a diferenca e so o brilho (alpha <=34, delta <=40 por
+      // canal; deslocamento de glifo daria delta cheio). SOFT
+      // repousa depois de um gesto e segue pixel-identico ao OFF.
+      boolean seismic=category==TvEffectsController.EffectsCategory.GLOBAL_M6
+       ||category==TvEffectsController.EffectsCategory.BRAZIL
+       ||category==TvEffectsController.EffectsCategory.REGIONAL
+       ||category==TvEffectsController.EffectsCategory.TSUNAMI
+       ||category==TvEffectsController.EffectsCategory.SUMMARY;
+      int stripY=y-top+31;
+      boolean living=seismic
+       &&mode==TvEffectsController.EffectsMode.FULL
+       &&stripY>=36&&stripY<=90;
+      if(living&&x>=300&&x<600&&stripY>=48){
+       if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;
+       continue;
+      }
+      if(living){
+       int before=baseline.getPixel(x,y),after=next.getPixel(x,y);
+       if(before!=after)heroDifferences++;
+       assertTrue("settled seismic layout, living shine only: "
+        +category+" / "+mode+" at "+x+","+y,
+        Math.abs(Color.red(before)-Color.red(after))<=40
+        &&Math.abs(Color.green(before)-Color.green(after))<=40
+        &&Math.abs(Color.blue(before)-Color.blue(after))<=40
+        &&Color.alpha(before)==Color.alpha(after));
+       continue;
+      }
       assertEquals("settled content layout: "+category+" / "+mode,baseline.getPixel(x,y),next.getPixel(x,y));
      }
      if(category==TvEffectsController.EffectsCategory.WEATHER
       &&mode==TvEffectsController.EffectsMode.FULL)
       assertTrue("FULL hero icon animates inside its box",heroDifferences>0);
+     boolean seismicCategory=category==TvEffectsController.EffectsCategory.GLOBAL_M6
+      ||category==TvEffectsController.EffectsCategory.BRAZIL
+      ||category==TvEffectsController.EffectsCategory.REGIONAL
+      ||category==TvEffectsController.EffectsCategory.TSUNAMI
+      ||category==TvEffectsController.EffectsCategory.SUMMARY;
+     if(seismicCategory&&mode==TvEffectsController.EffectsMode.FULL)
+      assertTrue("FULL seismic body stays alive after settling: "
+       +category,heroDifferences>0);
     }finally{next.recycle();}
    }}finally{baseline.recycle();}
   }

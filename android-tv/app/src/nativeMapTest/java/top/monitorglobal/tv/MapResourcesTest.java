@@ -58,7 +58,11 @@ public class MapResourcesTest {
    // Include both sides of the transition and its exact boundary: no stale or blended tsunami map.
    long[] times={1000,7999,8000,8100,9000,16000};
    for(long offset:times){int page=(int)(offset/8000)%2;long target=start+offset,advance=target-android.os.SystemClock.uptimeMillis();if(advance>0)org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(advance));Bitmap actual=Bitmap.createBitmap(960,126+space,Bitmap.Config.ARGB_8888),expected=Bitmap.createBitmap(960,126+space,Bitmap.Config.ARGB_8888);
-    try{view.onDraw(new Canvas(actual));Canvas c=new Canvas(expected);int placement=MapInset.begin(c,1,1,space,126,false,1,true);inset.draw(c,page==0?quake.companion:quake,(Typeface)value(view,"brand"),(Integer)value(view,"accent"));c.restoreToCount(placement);int height=space-4,width=(int)(height*.8f),left=(int)(OledNewsChrome.RIGHT-height*.8f);int[] a=new int[width*height],b=new int[a.length];actual.getPixels(a,0,width,left,0,width,height);expected.getPixels(b,0,width,left,0,width,height);// Map contents remain pixel-identical inside the panel. The outer
+    // Mapa vivo tambem no pareado: pagina do sismo com faixas MMI
+    // em intensidade cheia (progresso 1), aneis/brilho/costas
+    // pulsando no relogio da apresentacao. O esperado desenha com
+    // os mesmos parametros vivos da view, nao o estatico antigo.
+    try{view.onDraw(new Canvas(actual));Canvas c=new Canvas(expected);int placement=MapInset.begin(c,1,1,space,126,false,1,true);inset.draw(c,page==0?quake.companion:quake,(Typeface)value(view,"brand"),(Integer)value(view,"accent"),1f,1f,"",offset,ArgosBannerMapHost.MOTION_FULL);c.restoreToCount(placement);int height=space-4,width=(int)(height*.8f),left=(int)(OledNewsChrome.RIGHT-height*.8f);int[] a=new int[width*height],b=new int[a.length];actual.getPixels(a,0,width,left,0,width,height);expected.getPixels(b,0,width,left,0,width,height);// Map contents remain pixel-identical inside the panel. The outer
     // 8px rounded-corner ring may blend differently over a transparent
     // background in Skia's composited scene; panel bounds are checked in
     // TvBroadcastInfoViewTest against the shared x615..925 anchor.
