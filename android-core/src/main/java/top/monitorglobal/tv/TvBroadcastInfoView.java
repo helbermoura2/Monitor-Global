@@ -159,7 +159,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
       (dollar!=null?" · "+(dollar.percent==null?"Variação indisponível":(dollar.percent>=0?"+":"")+amount(dollar.percent)+"%")+" · ref. "+BrentQuote.clock(dollar.at):"")+
       "     •     Variação sobre o fechamento anterior · Fonte: Yahoo Finance · dados podem sofrer atraso";
    }else{
-    ticker=(satellite!=null?(satellite.isStorm()?stormHeadline(satellite)+" · "+satellite.stormPlace+" · "+satellite.stormMovementText+" · ":satellite.isRadar()?"RADAR OBSERVADO · ":"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
+    ticker=(satellite!=null?(satellite.isStorm()?stormHeadline(satellite)+" · "+satellite.stormPlace+" · "+satellite.stormMovementText+" · ":satellite.isRadar()?(satellite.satelliteBase?"SATÉLITE + RADAR · ":"RADAR OBSERVADO · "):"SATÉLITE GOES-EAST · ")+satellite.credit()+" · "+InfraredPlan.timing(satellite.at,System.currentTimeMillis())+
       (satellite.isRadar()?" · "+satellite.radarUnits():" · Infravermelho não mede intensidade da chuva"):"MAPA METEOROLÓGICO · "+this.satelliteStatus);
    }
   }
@@ -527,7 +527,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private String satelliteMotionTicker(ArgosMapFrame frame){
   if(frame==null)return "";
   if(frame.isStorm())return " · "+frame.stormPlace+" · "+stormMovement(frame)+" · "+stormTime(frame)+" · Pico "+Math.round(frame.stormPeakDbz)+" dBZ · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · Deslocamento entre quadros; não é previsão ou alerta oficial";
-  if(frame.isRadar())return " · RADAR OBSERVADO · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+frame.radarUnits()+" · cinza: sem dado confirmado";
+  if(frame.isRadar())return " · "+(frame.satelliteBase?"SATÉLITE + RADAR":"RADAR OBSERVADO")+" · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+frame.radarUnits()+(frame.satelliteBase?" · eco translúcido sobre o satélite; sem eco não confirma ausência de chuva":" · fora da cobertura: sem dado confirmado");
   String motion=frame.motionText==null
     ?"MOVIMENTO DAS NUVENS: SEM ESTIMATIVA CONFIÁVEL"
     :frame.motionText+" · COMPARAÇÃO "+
@@ -545,7 +545,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
-  String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?stormHeadline(frame):frame.isRadar()?"RADAR OBSERVADO":"SATÉLITE GOES-EAST")):ticker;
+  String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?stormHeadline(frame):frame.isRadar()?(frame.satelliteBase?"SATÉLITE + RADAR":"RADAR OBSERVADO"):"SATÉLITE GOES-EAST")):ticker;
   if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
   if(!severePotential.isEmpty())visibleTicker=severePotential+" · "+visibleTicker;
   if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
@@ -587,11 +587,14 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   }
   return table;
  }
- /** Gate unico: so tarja de chuva, flag do host ligada e efeitos
-  * ligados (OFF nunca desenha; SOFT desenha metade, mais leve). */
+ /** Fundo limpo (Helber, 2026-12-18): a chuva ambiente atras das
+  * letras saiu da tarja -- area atras do texto limpa pra enxergar
+  * legal; o movimento e do icone/numero/letra. A flag do host
+  * continua aceita na config, mas nao pinta mais atras do conteudo
+  * (a chuva realista segue na lateral do L, contida nela). */
  static boolean rainAmbientActive(int kind,ArgosBannerConfig config,
                                   boolean motionEnabled){
-  return kind==RAIN&&config!=null&&config.rainAmbient()&&motionEnabled;
+  return false;
  }
  /** Posicao/profundidade da gota i no elapsed: {x,y,depth} no
   * canvas virtual; y recicla acima/abaixo do corpo e x deriva
@@ -672,12 +675,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  }
  private void drawHeader(Canvas c,long elapsed,ArgosMapFrame frame){
   OledNewsChrome.base(c,p);
-  // Chuva ambiente ATRAS de tudo: sobre o fundo opaco da tarja,
-  // antes das abas, do texto e do logo (o host nao consegue
-  // pintar atras do conteudo oficial). Contida no corpo da
-  // tarja dentro do canvas virtual 960x126.
-  if(rainAmbientActive(kind,config,motionEnabled()))
-   drawAmbientRain(c,elapsed);
+  // Fundo limpo: nada pintado atras das letras do corpo.
   OledNewsChrome.tab(c,p,bannerHeadline(),true);
   OledNewsChrome.tab(c,p,bannerStatus(),false);
   TarjaViva.drawLiveDot(c,p,bannerStatus(),elapsed,effects.mode());
@@ -992,11 +990,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   int direction=brent==null||brent.percent==null?0
    :brent.percent>0?1:brent.percent<0?-1:0;
   if(marketHeadlineOnly){
-   // So "COTAÇÕES" no corpo da tarja; valores na lateral do L.
-   // Grafico de area vivo da serie real do dolar atras do titulo;
-   // sem serie, nenhum grafico (vazio honesto).
-   TarjaViva.drawAreaChart(c,p,headlineSeries,300f,38f,812f,90f,
-    0xff6aa7f4,elapsed,iconOpeningDelay,effects.mode());
+   // So "COTAÇÕES" no corpo da tarja; valores/graficos na lateral
+   // do L. Fundo limpo atras do titulo (Helber, 2026-12-18: o
+   // grafico azul atras do COTACOES nao fica bom) -- letras
+   // entrando e icone animado, nada atras competindo.
    stagger(c,"COTAÇÕES",20,73,40,24,Color.WHITE,brand,700,elapsed);
    BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.MARKET,262f,38f,34f,
     BroadcastIcons.TINT_MARKET,elapsed,iconOpeningDelay,effects.mode(),

@@ -1,8 +1,8 @@
 package top.monitorglobal.tv;
 import android.content.Context;import android.graphics.*;import android.os.SystemClock;import android.view.View;import org.json.*;import org.junit.Test;import org.junit.runner.RunWith;import org.robolectric.*;import org.robolectric.annotation.*;import static org.junit.Assert.*;
-/** Chuva ambiente atras do conteudo da tarja oficial: flag do core
- *  (ArgosBannerConfig.rainAmbient), so na rota chuva, contida no
- *  corpo da tarja e nunca com efeitos OFF. */
+/** Fundo limpo (Helber, 2026-12-18): a chuva ambiente atras das
+ *  letras saiu da tarja oficial -- a flag do core continua aceita,
+ *  mas nada pinta atras do conteudo; movimento e do icone/letra. */
 @RunWith(RobolectricTestRunner.class) @Config(sdk=35,qualifiers="w1280dp-h720dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RainAmbientTest {
  private RainForecast.Summary rain()throws Exception{
@@ -42,7 +42,8 @@ public class RainAmbientTest {
   ArgosBannerConfig off=config(ArgosBannerConfig.EffectsMode.FULL,false);
   assertFalse(ArgosBannerConfig.defaults().rainAmbient());
   assertTrue(on.rainAmbient());
-  assertTrue(TvBroadcastInfoView.rainAmbientActive(TvBroadcastInfoView.RAIN,on,true));
+  assertFalse("fundo limpo: nem chuva com flag pinta atras das letras",
+   TvBroadcastInfoView.rainAmbientActive(TvBroadcastInfoView.RAIN,on,true));
   assertFalse("sem flag nao desenha",TvBroadcastInfoView.rainAmbientActive(TvBroadcastInfoView.RAIN,off,true));
   assertFalse("efeitos OFF nunca desenha",TvBroadcastInfoView.rainAmbientActive(TvBroadcastInfoView.RAIN,on,false));
   assertFalse("temperatura nao ganha chuva ambiente",TvBroadcastInfoView.rainAmbientActive(TvBroadcastInfoView.WEATHER,on,true));
@@ -70,9 +71,9 @@ public class RainAmbientTest {
   }
   assertTrue("camadas de profundidade variadas",maxDepth-minDepth>0.7f);
  }
- @Test public void ambientRainPaintsBehindStripContent()throws Exception{
-  assertTrue("gotas atras do conteudo",
-   dropPixels(config(ArgosBannerConfig.EffectsMode.FULL,true))>8);
+ @Test public void ambientRainNeverPaintsBehindStripContent()throws Exception{
+  assertEquals("fundo limpo mesmo com flag ligada",0,
+   dropPixels(config(ArgosBannerConfig.EffectsMode.FULL,true)));
   assertEquals("sem flag, faixa limpa",0,
    dropPixels(config(ArgosBannerConfig.EffectsMode.FULL,false)));
   assertEquals("efeitos OFF, faixa limpa mesmo com flag",0,

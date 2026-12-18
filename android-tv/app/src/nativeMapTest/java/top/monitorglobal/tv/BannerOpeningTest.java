@@ -148,19 +148,22 @@ public class BannerOpeningTest {
    BannerOpening.intensity(BannerOpening.Variant.SEVERE));
   assertNotEquals(BannerOpening.accent(BannerOpening.Variant.EXTREME),
    BannerOpening.accent(BannerOpening.Variant.SEVERE));
-  // The extreme body is visibly darker red than the severe body during the hold.
-  int severeBody=bodyRedness("ALERTA SEVERO"),extremeBody=bodyRedness("ALERTA EXTREMO");
-  assertTrue("extreme body redder: "+extremeBody+" vs "+severeBody,extremeBody>severeBody+20);
- }
- private int bodyRedness(String headline){
-  BannerOpening opening=new BannerOpening(new TvEffectsController(TvEffectsController.EffectsCategory.CIVIL,false,TvEffectsPrefs.selected(c)),
-   15000,headline,"AO VIVO");
-  Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
-  try{
-   opening.draw(new Canvas(image),1800,126);
-   int pixel=image.getPixel(120,40); // inside the body, away from title and motif center
-   return Color.red(pixel)-Color.green(pixel);
-  }finally{opening.stop();image.recycle();}
+  // Fundo limpo, movimento nas letras (demo v3): EXTREMO entra da
+  // esquerda e pisca duas vezes ao assentar; SEVERO sobe de baixo
+  // pra cima, macio, sem piscar nunca.
+  assertEquals(-1,BannerOpening.letterDirection(BannerOpening.Variant.EXTREME));
+  assertEquals(0,BannerOpening.letterDirection(BannerOpening.Variant.SEVERE));
+  assertEquals(0,BannerOpening.letterDirection(BannerOpening.Variant.MARKET));
+  assertEquals(1,BannerOpening.letterDirection(BannerOpening.Variant.TSUNAMI));
+  assertTrue("extremo pisca ao assentar",
+   BannerOpening.extremeBlinkAlpha(BannerOpening.Variant.EXTREME,690,true)<0.6f);
+  assertTrue("segunda piscada",
+   BannerOpening.extremeBlinkAlpha(BannerOpening.Variant.EXTREME,970,true)<0.6f);
+  assertEquals(1f,BannerOpening.extremeBlinkAlpha(
+   BannerOpening.Variant.EXTREME,1800,true),0f);
+  for(long t=0;t<3350;t+=70)
+   assertEquals("severo nunca pisca",1f,BannerOpening.extremeBlinkAlpha(
+    BannerOpening.Variant.SEVERE,t,true),0f);
  }
  @Test public void entranceNeverDrawsOutsideTheStrip(){
   for(String headline:new String[]{"ALERTA EXTREMO","TSUNAMI","POSSIBILIDADE DE GRANIZO"}){
@@ -192,33 +195,62 @@ public class BannerOpeningTest {
   }
  }
 
- @Test public void civilOpeningHasRingsAndBarsNeverTriangleBehindTitle(){
-  // Extremo: aneis triplos + barra dupla. Severo: anel/barra
-  // simples. Nenhum dos dois desenha triangulo/exclamacao atras
-  // do titulo (FULL e SOFT usam o mesmo drawMotif).
-  assertEquals(3,BannerOpening.civilRingCount(BannerOpening.Variant.EXTREME));
-  assertEquals(2,BannerOpening.civilBarCount(BannerOpening.Variant.EXTREME));
-  assertEquals(1,BannerOpening.civilRingCount(BannerOpening.Variant.SEVERE));
-  assertEquals(1,BannerOpening.civilBarCount(BannerOpening.Variant.SEVERE));
-  assertEquals(0,BannerOpening.civilRingCount(BannerOpening.Variant.BREAKING));
-  // Tint/motivo/sweep param no limite do conteudo: logo intocado.
-  assertEquals(812f,BannerOpening.CONTENT_RIGHT,0f);
-  assertEquals(812f,480f+BannerOpening.SWEEP_EXTENT,0f);
-  // Render: a direita de 812 nao avermelha no corpo do extremo.
+ @Test public void openingBackgroundIsCleanBehindLetters(){
+  // Fundo limpo sempre (Helber, 2026-12-18): sem tint, anel, sweep,
+  // motivo ou grafico atras das letras -- corpo preto OLED puro em
+  // volta da chamada, extremo e severo, e COTACOES sem grafico azul
+  // atras do titulo mesmo com serie real entregue ao host.
   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.FULL);
-  BannerOpening opening=new BannerOpening(new TvEffectsController(
-   TvEffectsController.EffectsCategory.CIVIL,false,
-   TvEffectsPrefs.selected(c)),15000,"ALERTA EXTREMO","AO VIVO");
+  for(String headline:new String[]{"ALERTA EXTREMO","ALERTA SEVERO"}){
+   BannerOpening opening=new BannerOpening(new TvEffectsController(
+    TvEffectsController.EffectsCategory.CIVIL,false,
+    TvEffectsPrefs.selected(c)),15000,headline,"AO VIVO");
+   Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
+   try{
+    opening.draw(new Canvas(image),1800,126);
+    for(int[] point:new int[][]{{120,40},{790,40},{120,86},{790,86},{480,36}}){
+     int pixel=image.getPixel(point[0],point[1]);
+     assertTrue(headline+" fundo limpo em "+point[0]+","+point[1]
+      +" pixel="+Integer.toHexString(pixel),
+      Math.max(Color.red(pixel),Math.max(Color.green(pixel),
+       Color.blue(pixel)))<40);
+    }
+    // Diagramacao: maior vazio entre letras e o espaco natural da
+    // palavra, nunca ALERTA longe do SEVERO/EXTREMO.
+    int left=960,right=-1,maxGap=0,gap=0;
+    for(int x=100;x<812;x++){
+     boolean ink=false;
+     for(int y=38;y<90;y++){
+      int pixel=image.getPixel(x,y);
+      if(Math.max(Color.red(pixel),Math.max(Color.green(pixel),
+       Color.blue(pixel)))>150){ink=true;break;}
+     }
+     if(ink){left=Math.min(left,x);right=Math.max(right,x);
+      maxGap=Math.max(maxGap,gap);gap=0;}
+     else if(right>=0)gap++;
+    }
+    assertTrue(headline+" titulo desenhado",right>left);
+    assertTrue(headline+" espacamento natural, maior vazio="+maxGap,
+     maxGap<45);
+   }finally{opening.stop();image.recycle();}
+  }
+  BannerOpening market=new BannerOpening(new TvEffectsController(
+   TvEffectsController.EffectsCategory.MARKET,false,
+   TvEffectsPrefs.selected(c)),12000,"COTAÇÕES","AO VIVO");
+  market.marketSeries(new double[]{5.1,5.2,5.15,5.3,5.25,5.4});
   Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
   try{
-   opening.draw(new Canvas(image),1800,126);
-   int pixel=image.getPixel(825,45);
-   assertTrue("no civil tint past x=812, pixel="+Integer.toHexString(pixel),
-    Color.red(pixel)-Color.green(pixel)<40);
-   // E o tint existe dentro do conteudo (extremo bem mais forte).
-   int inside=image.getPixel(120,40);
-   assertTrue(Color.red(inside)-Color.green(inside)>40);
-  }finally{opening.stop();image.recycle();}
+   market.draw(new Canvas(image),1800,126);
+   int chartBlue=0;
+   for(int y=34;y<92;y++)for(int x=40;x<812;x++){
+    int pixel=image.getPixel(x,y);
+    // Cor do grafico de area antigo (0xff6aa7f4), nao a do acento.
+    if(Math.abs(Color.red(pixel)-0x6a)<28
+     &&Math.abs(Color.green(pixel)-0xa7)<28
+     &&Math.abs(Color.blue(pixel)-0xf4)<28)chartBlue++;
+   }
+   assertEquals("sem grafico azul atras do COTACOES",0,chartBlue);
+  }finally{market.stop();image.recycle();}
  }
  @Test public void civilPlateIsOneCenteredEmblem(){
   float center=TvBroadcastInfoView.CIVIL_PLATE_CENTER_X;

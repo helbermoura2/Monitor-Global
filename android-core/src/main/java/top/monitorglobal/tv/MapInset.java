@@ -225,8 +225,6 @@ final class MapInset implements ArgosBannerMapHost {
       c.drawBitmap(d.shaking,null,area,paint);paint.setAlpha(255);
       c.restoreToCount(live);
      }
-     TarjaViva.drawTextShine(c,paint,area.left,area.top,area.right,
-      area.bottom,elapsedMs,0,motionMode(motion));
     }
    }
    for(Stroke s:d.shores){drawNeonCoast(c,s);}
@@ -265,14 +263,7 @@ final class MapInset implements ArgosBannerMapHost {
   c.restoreToCount(map);
   paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,23,paint);c.drawRect(0,204,FRAME_WIDTH,FRAME_HEIGHT,paint);
   paint.setColor(OledNewsChrome.RED_DARK);c.drawRect(0,0,4,23,paint);c.drawRect(0,22,FRAME_WIDTH,23,paint);
-  // Brilho atras dos textos/legenda do mapa: viaja nas faixas
-  // sem tingir rotulo, titulo nem fonte.
-  if(elapsedMs>=0&&motion!=MOTION_OFF){
-   TarjaViva.drawTextShine(c,paint,0,0,FRAME_WIDTH,23,elapsedMs,0,
-    motionMode(motion));
-   TarjaViva.drawTextShine(c,paint,0,204,FRAME_WIDTH,FRAME_HEIGHT,
-    elapsedMs,0,motionMode(motion));
-  }
+  // Fundo limpo atras dos textos/legenda do mapa.
   boolean intensity=shakingProgress>=0&&d!=null&&d.shaking!=null;
   fit(c,intensity?(d.official?(mode.isEmpty()?"USGS SHAKEMAP · MMI":mode+" · SHAKEMAP"):(mode.isEmpty()?"INTENSIDADE EST. · MMI":mode+" · MMI EST.")):d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
   String note=d==null?"Preparando mapa…":d.note;
