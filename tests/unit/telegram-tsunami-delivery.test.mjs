@@ -41,3 +41,19 @@ test('cancellation with no repeated geography retains only its previous product 
  let requests=0;s.options.request=async(url,o)=>{requests++;s.messages.push({url,form:o.body});if(requests===1)throw Error('edit timeout');return Response.json({ok:true,result:{message_id:71}});};
  await s.run();await s.run();await s.run();assert.equal(requests,2);assert(s.messages.slice(1).every(m=>m.form.get('message_id')==='71'));assert(s.models.at(-1).rows.some(r=>r.region==='Vanuatu'&&r.state==='ended'));assert(s.models.at(-1).rows.some(r=>r.region==='Alaska'&&r.state==='noThreat'));
 });
+
+test('verdict leads with named coasts; undetailed international threat never opens the card',()=>{
+ const threat=warning({id:'threat',hazardNature:'threat',warningLevel:'Ameaça internacional',affectedAreas:[]});
+ const model=bulletinModel([threat,safe]);
+ assert.equal(model.verdict.text,'Sem ameaça para as costas citadas');
+ assert.equal(model.verdict.tone,'noThreat');
+ assert.equal(model.title,model.verdict.text);
+ assert(model.groups.some(g=>g.state==='threat'));
+ const warned=bulletinModel([warning(),safe]);
+ assert.equal(warned.verdict.text,'Aviso de tsunami para as costas citadas');
+ assert.equal(warned.verdict.tone,'warning');
+ const onlyThreat=bulletinModel([threat]);
+ assert.equal(onlyThreat.verdict.text,'Ameaça internacional em avaliação');
+ const stale=bulletinModel([{...warning(),_tsunamiStale:true}]);
+ assert.equal(stale.verdict.tone,'unknown');
+});
