@@ -16,21 +16,12 @@ public final class SeismicSummaryMerge {
  private SeismicSummaryMerge(){}
 
  public static boolean real(String summary){
-  return summary!=null&&!summary.isEmpty()
-   &&!summary.endsWith("indisponível")&&!summary.endsWith("indisponíveis")
-   &&!summary.endsWith("em consulta");
+  return Alert.realSeismicSummary(summary);
  }
  /** Fill pending/missing fields of {@code incoming} from the last
   *  real summaries of the same event; returns true if it changed. */
  public static boolean mergeInto(Alert incoming,String lastPopulation,String lastNearby){
-  boolean changed=false;
-  if(!real(incoming.populationSummary)&&real(lastPopulation)){
-   incoming.populationSummary=lastPopulation;changed=true;
-  }
-  if(!real(incoming.nearbySummary)&&real(lastNearby)){
-   incoming.nearbySummary=lastNearby;changed=true;
-  }
-  return changed;
+  return incoming.mergeSeismicSummaries(lastPopulation,lastNearby);
  }
  /** Copy summaries from a silent context update into a displayed or
   *  queued alert of the same event; never downgrades real data. */
