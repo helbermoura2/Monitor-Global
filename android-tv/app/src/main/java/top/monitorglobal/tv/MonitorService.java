@@ -279,19 +279,19 @@ public final class MonitorService extends Service {
   */
  private void applyContextUpdates(List<Alert> updates){
   for(Alert update:updates){
-   for(Alert queued:queue)SeismicContext.applyUpdate(queued,update);
+   for(Alert queued:queue)SeismicSummaryMerge.applyUpdate(queued,update);
    // Banner first: the page may hold the very same Alert object,
    // and its ticker must be recomputed from the new summaries.
    if(activeReal!=null&&(activeReal.id.equals(update.id)
     ||activeReal.companion!=null&&activeReal.companion.id.equals(update.id))){
     banner.updateContext(update);
-    SeismicContext.applyUpdate(activeReal,update);
+    SeismicSummaryMerge.applyUpdate(activeReal,update);
     if(activeReal.companion!=null)
-     SeismicContext.applyUpdate(activeReal.companion,update);
+     SeismicSummaryMerge.applyUpdate(activeReal.companion,update);
    }
    Alert saved=Prefs.lastReal(this);
    if(saved!=null&&saved.id.equals(update.id)
-    &&SeismicContext.applyUpdate(saved,update))
+    &&SeismicSummaryMerge.applyUpdate(saved,update))
     Prefs.rememberReal(this,saved);
   }
  }

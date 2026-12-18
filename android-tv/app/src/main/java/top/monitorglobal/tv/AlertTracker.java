@@ -25,10 +25,10 @@ public final class AlertTracker {
    // Context cache by event id: a revision born "em consulta" (or a
    // failed retry) keeps the last real summaries of this event.
    String servedPopulation=old==null?"":old.populationSummary,servedNearby=old==null?"":old.nearbySummary;
-   if(quake&&old!=null)SeismicContext.mergeInto(a,old.populationSummary,old.nearbySummary);
+   if(quake&&old!=null)SeismicSummaryMerge.mergeInto(a,old.populationSummary,old.nearbySummary);
    boolean contextImproved=quake&&old!=null
     &&(!a.populationSummary.equals(servedPopulation)||!a.nearbySummary.equals(servedNearby))
-    &&(SeismicContext.real(a.populationSummary)||SeismicContext.real(a.nearbySummary)
+    &&(SeismicSummaryMerge.real(a.populationSummary)||SeismicSummaryMerge.real(a.nearbySummary)
      ||!a.contextVersion.isEmpty()&&!a.contextVersion.equals(old.contextVersion));
    boolean changed=old==null||!(old.version.equals(a.version)||!quake&&!a.legacyVersion.isEmpty()&&old.version.equals(a.legacyVersion))||!quake&&a.eligible&&!old.tracked,tracked=a.eligible||old!=null&&old.tracked;
    double notice=old==null?Double.NaN:Double.isFinite(old.noticeMagnitude)?old.noticeMagnitude:old.magnitude;
@@ -41,12 +41,12 @@ public final class AlertTracker {
    if(contextImproved&&!notify)contextUpdates.add(a);
    Seen next=new Seen(a.version,now,tracked);
    next.contextVersion=a.contextVersion;
-   next.populationSummary=SeismicContext.real(a.populationSummary)?a.populationSummary:servedPopulation;
-   next.nearbySummary=SeismicContext.real(a.nearbySummary)?a.nearbySummary:servedNearby;
+   next.populationSummary=SeismicSummaryMerge.real(a.populationSummary)?a.populationSummary:servedPopulation;
+   next.nearbySummary=SeismicSummaryMerge.real(a.nearbySummary)?a.nearbySummary:servedNearby;
    // What was last served for this id (real or honest pending/
    // missing), so the next improvement is detected exactly once.
-   if(!SeismicContext.real(next.populationSummary))next.populationSummary=a.populationSummary;
-   if(!SeismicContext.real(next.nearbySummary))next.nearbySummary=a.nearbySummary;if(!quake)next.bulletin=a.bulletinIdentity();next.provider=a.provider;next.magnitude=a.magnitude;next.noticeMagnitude=old==null||notify||sourceChanged?a.magnitude:notice;seen.put(a.id,next);
+   if(!SeismicSummaryMerge.real(next.populationSummary))next.populationSummary=a.populationSummary;
+   if(!SeismicSummaryMerge.real(next.nearbySummary))next.nearbySummary=a.nearbySummary;if(!quake)next.bulletin=a.bulletinIdentity();next.provider=a.provider;next.magnitude=a.magnitude;next.noticeMagnitude=old==null||notify||sourceChanged?a.magnitude:notice;seen.put(a.id,next);
   }
   for(Map.Entry<String,Boolean> entry:catalogs.entrySet())if(Boolean.TRUE.equals(entry.getValue()))readyCatalogs.add(entry.getKey());
   if(earthquakeOk){earthquakeReady=true;targetsReady=true;}if(tsunamiOk)tsunamiReady=true;

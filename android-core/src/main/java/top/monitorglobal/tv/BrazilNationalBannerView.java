@@ -94,7 +94,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  }
  /** Silent context refresh; see NewsBannerView.updateContext. */
  boolean updateContext(Alert update){
-  if(!SeismicContext.applyUpdate(alert,update))return false;
+  if(!SeismicSummaryMerge.applyUpdate(alert,update))return false;
   ticker=SeismicFooter.forEvent(alert,demo,replay,false,"",false);
   invalidate();return true;
  }

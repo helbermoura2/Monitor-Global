@@ -31,7 +31,7 @@ final class NewsBannerView extends View implements BannerScene {
  boolean updateContext(Alert update){
   boolean changed=false;
   for(int i=0;i<pages.length;i++){
-   if(!SeismicContext.applyUpdate(pages[i].alert,update))continue;
+   if(!SeismicSummaryMerge.applyUpdate(pages[i].alert,update))continue;
    String footer=SeismicFooter.forEvent(pages[i].alert,demo,replay,summary,summaryDay,completedSummary);
    pageTickerDisplays[i]=OledNewsChrome.tickerDisplay(footer);
    changed=true;
