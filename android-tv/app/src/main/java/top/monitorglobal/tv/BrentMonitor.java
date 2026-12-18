@@ -48,6 +48,10 @@ final class BrentMonitor {
   manualRequest=true;
   long now=System.currentTimeMillis();
   if(!screen()){status("Tela da TV desligada: verificação adiada.");manualRequest=false;return;}
+  // Cinema/destruido (allowed=false): recusa explicita sem
+  // consultar a fonte. Aviso prioritario na tela nao bloqueia:
+  // allowed continua true e a tarja espera a vez na fila serial.
+  if(!allowed.getAsBoolean()){status("Outro aviso tem prioridade sobre o Brent. Tente novamente após ele terminar.");manualRequest=false;return;}
   // Open the official hourly Brent/Dollar lower-third NOW, not the obsolete
   // "Consulta por voz" corner card. Replace this very same view on result.
   if(!overlay.showPending()){

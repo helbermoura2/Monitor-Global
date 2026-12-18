@@ -118,9 +118,23 @@ public class MapResourcesTest {
    Object page=((Object[])value(view,"pages"))[0];String headline=(String)value(page,"headline");assertTrue(headline.endsWith("Vanuatu"));
    float size=mode==1?26:31;Paint expectedPaint=new Paint(Paint.ANTI_ALIAS_FLAG);expectedPaint.setTypeface((Typeface)value(view,"brand"));expectedPaint.setTextSize(size);expectedPaint.setColor(Color.WHITE);
    float width=value(page,"flag")==null?NewsBannerView.HEADLINE_WIDTH:NewsBannerView.HEADLINE_WIDTH-NewsBannerView.FLAG_RESERVE,overflow=expectedPaint.measureText(headline)-width;assertTrue(overflow>0);
+   // Regra nova (foto Curilas): titulo longo nao rola cortando
+   // dos dois lados; encolhe ate o piso, depois duas linhas, so
+   // entao reticencias. O esperado e o plano de encaixe inteiro,
+   // com o fim (Vanuatu) visivel sem clip.
+   HeadlineFit.Plan plan=HeadlineFit.plan(headline,size,HeadlineFit.HEADLINE_FLOOR,width,(text,sz)->{expectedPaint.setTextSize(sz);return expectedPaint.measureText(text);});
+   assertTrue("ellipsis mode "+mode,plan.mode!=HeadlineFit.ELLIPSIS);
+   assertTrue((plan.mode==HeadlineFit.ONE_LINE?plan.line1:plan.line2).endsWith("Vanuatu"));
+   expectedPaint.setTextSize(plan.size);
+   assertTrue(expectedPaint.measureText(plan.line1)<=width);
+   if(plan.mode!=HeadlineFit.ONE_LINE)assertTrue(expectedPaint.measureText(plan.line2)<=width);
    Bitmap actual=Bitmap.createBitmap(960,height,Bitmap.Config.ARGB_8888),expected=Bitmap.createBitmap(960,height,Bitmap.Config.ARGB_8888);
    view.startPresentation(android.os.SystemClock.uptimeMillis()-(mode==2?3000:4000),false);view.draw(new Canvas(actual));
-   expected.eraseColor((Integer)value(view,"background"));Canvas c=new Canvas(expected);c.clipRect(124,mapSpace+NewsBannerView.HEADLINE_TOP,124+width,mapSpace+NewsBannerView.HEADLINE_BOTTOM);c.drawText(headline,124-overflow,mapSpace+NewsBannerView.HEADLINE_Y,expectedPaint);
+   expected.eraseColor((Integer)value(view,"background"));Canvas c=new Canvas(expected);c.clipRect(124,mapSpace+NewsBannerView.HEADLINE_TOP,124+width,mapSpace+NewsBannerView.HEADLINE_BOTTOM);
+   // Estado final do stagger: glifo a glifo, mesma posicao.
+   String[] lines=plan.mode==HeadlineFit.ONE_LINE?new String[]{plan.line1}:new String[]{plan.line1,plan.line2};
+   float[] baselines=plan.mode==HeadlineFit.ONE_LINE?new float[]{NewsBannerView.HEADLINE_Y}:new float[]{62,77};
+   for(int li=0;li<lines.length;li++){float cursor=124;String line=lines[li];for(int i=0;i<line.length();){int next=line.offsetByCodePoints(i,1);String glyph=line.substring(i,next);c.drawText(glyph,cursor,mapSpace+baselines[li],expectedPaint);cursor+=expectedPaint.measureText(glyph);i=next;}}
    // O brilho vivo atras do headline levanta poucos pixels de
    // borda antialiasing (cinza ~200) acima do limiar de tinta:
    // divergencia legitima so nesses pixels de borda, em numero
