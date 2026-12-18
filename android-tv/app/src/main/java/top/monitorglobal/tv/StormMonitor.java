@@ -16,12 +16,12 @@ final class StormMonitor implements AutoCloseable {
  private final Context c;private final BooleanSupplier allowed;private final Handler main=new Handler(Looper.getMainLooper());private final Banner banner;
  private ExecutorService worker;private NationalStormClient client;private RainViewerTvRadar localRadar,trackingRadar;private WeatherSatelliteClient.Frame frame;private boolean closed,started,busy;private int generation;private final Runnable pulse=()->tick();
  StormMonitor(Context c,BooleanSupplier allowed){this.c=c;this.allowed=allowed;banner=new Banner(c);}
- private boolean enabled(){PowerManager p=c.getSystemService(PowerManager.class);return !CinemaMode.enabled(c)&&Prefs.get(c).getBoolean("enabled",false)&&Prefs.get(c).getBoolean("weatherSatellite",true)&&(p==null||p.isInteractive())&&Settings.canDrawOverlays(c);}
+ private boolean enabled(){PowerManager p=c.getSystemService(PowerManager.class);return !CinemaMode.enabled(c)&&Prefs.get(c).getBoolean("enabled",false)&&Prefs.get(c).getBoolean("weatherSatellite",true)&&(p==null||p.isInteractive());}
  boolean showing(){return banner.presenting();}
  void tick(){
   if(closed)return;started=true;main.removeCallbacks(pulse);main.postDelayed(pulse,60000);
   if(!enabled()){hide();return;}
-  if(busy||showing()||!allowed.getAsBoolean())return;
+  if(busy||!allowed.getAsBoolean())return;
   long now=System.currentTimeMillis(),last=Prefs.get(c).getLong("stormScanAt",0);
   if(last<=now&&now-last<INTERVAL)return;
   Prefs.get(c).edit().putLong("stormScanAt",now).apply();
@@ -67,10 +67,13 @@ final class StormMonitor implements AutoCloseable {
     }
     frame=ready.frame;
     NationalStormClient.Potential potential=ready.forecast==null?null:ready.forecast.nearbyPotential(frame.storm.lat,frame.storm.lon,current);
-    if(!banner.showStormObservation(frame,potential,DURATION,this::hide)){hide();return;}
-    Prefs.get(c).edit().putString("stormNoticeKey",id).putLong("stormNoticeAt",current).putLong(radarKey,current).apply();
-    // The banner also dismisses normally; this bounds ownership even if drawing never starts.
-    main.postDelayed(()->{if(frame==ready.frame)hide();},DURATION+3000);
+    WeatherSatelliteClient.Frame shownFrame=frame;
+    if(!banner.showStormObservation(frame,potential,DURATION,()->{
+      Prefs.get(c).edit().putString("stormNoticeKey",id)
+       .putLong("stormNoticeAt",System.currentTimeMillis())
+       .putLong(radarKey,System.currentTimeMillis()).apply();
+      finishFrame(shownFrame);
+     })){finishFrame(shownFrame);return;}
    });
   });
  }
@@ -127,8 +130,12 @@ final class StormMonitor implements AutoCloseable {
   loadLocalRadar(scope,(radar,current)->{
    if(!risk.hailInNextHour(current+DURATION)){if(radar!=null)radar.close();return;}
    frame=radar;
-   if(!banner.showHailForecast(risk,state,scope,frame,DURATION,this::hide)){hide();return;}
-   prefs.edit().putLong("stormHailForecastAt:"+state.uf,current).putLong("stormNoticeAt",current).apply();
+   WeatherSatelliteClient.Frame shownFrame=frame;
+   if(!banner.showHailForecast(risk,state,scope,frame,DURATION,()->{
+     prefs.edit().putLong("stormHailForecastAt:"+state.uf,System.currentTimeMillis())
+      .putLong("stormNoticeAt",System.currentTimeMillis()).apply();
+     finishFrame(shownFrame);
+    })){finishFrame(shownFrame);return;}
   });
   return true;
  }
@@ -156,8 +163,12 @@ final class StormMonitor implements AutoCloseable {
   loadLocalRadar(scope,(radar,current)->{
    if(!point.nearTerm(current+DURATION)){if(radar!=null)radar.close();return;}
    frame=radar;
-   if(!banner.showPotentialForecast(point,state,scope,frame,DURATION,this::hide)){hide();return;}
-   prefs.edit().putLong("stormPotentialAt:"+state.uf,current).putLong("stormNoticeAt",current).apply();
+   WeatherSatelliteClient.Frame shownFrame=frame;
+   if(!banner.showPotentialForecast(point,state,scope,frame,DURATION,()->{
+     prefs.edit().putLong("stormPotentialAt:"+state.uf,System.currentTimeMillis())
+      .putLong("stormNoticeAt",System.currentTimeMillis()).apply();
+     finishFrame(shownFrame);
+    })){finishFrame(shownFrame);return;}
   });
   return true;
  }
@@ -169,9 +180,13 @@ final class StormMonitor implements AutoCloseable {
    if(!point.fresh(now+DURATION)){if(radar!=null)radar.close();return;}
    frame=radar;
    if(frame!=null&&Math.abs(frame.at-point.end)>15*60000L){frame.close();frame=null;}
-   if(!banner.showWeatherObservation(point,scope,frame,potential,DURATION,this::hide)){hide();return;}
-   Prefs.get(c).edit().putLong("stormObservationAt:"+point.state.uf,now)
-    .putLong("stormObservationAtSource:"+point.state.uf,point.end).putLong("stormNoticeAt",now).apply();
+   WeatherSatelliteClient.Frame shownFrame=frame;
+   if(!banner.showWeatherObservation(point,scope,frame,potential,DURATION,()->{
+     Prefs.get(c).edit().putLong("stormObservationAt:"+point.state.uf,System.currentTimeMillis())
+      .putLong("stormObservationAtSource:"+point.state.uf,point.end)
+      .putLong("stormNoticeAt",System.currentTimeMillis()).apply();
+     finishFrame(shownFrame);
+    })){finishFrame(shownFrame);return;}
   });
  }
  private void loadLocalRadar(InfraredPlan.Scope scope,java.util.function.BiConsumer<WeatherSatelliteClient.Frame,Long> show){
@@ -192,11 +207,18 @@ final class StormMonitor implements AutoCloseable {
     WeatherSatelliteClient.Frame radar=ready;
     if(radar!=null&&(!radar.validAt(now+DURATION)||now-radar.at>30*60000L)){radar.close();radar=null;}
     show.accept(radar,now);
-    if(frame!=null||banner.presenting())main.postDelayed(()->{if(ticket==generation)hide();},DURATION+3000);
    });
   });
  }
  static boolean canNotify(long now,long lastAny,long lastRadar){return (lastAny<=0||lastAny>now||now-lastAny>=GLOBAL_GAP)&&(lastRadar<=0||lastRadar>now||now-lastRadar>=COOLDOWN);}
- void hide(){generation++;if(client!=null){client.close();client=null;}if(localRadar!=null){localRadar.close();localRadar=null;}if(trackingRadar!=null){trackingRadar.close();trackingRadar=null;}busy=false;banner.hide();if(frame!=null){frame.close();frame=null;}}
+ private void finishFrame(WeatherSatelliteClient.Frame shownFrame){
+  if(frame==shownFrame)frame=null;
+  if(shownFrame!=null)shownFrame.close();
+ }
+ void hide(){
+  // Nao preempta a fila serial nem fecha frame de item na fila.
+  if(banner.gateOwnsActiveOrPending())return;
+  generation++;if(client!=null){client.close();client=null;}if(localRadar!=null){localRadar.close();localRadar=null;}if(trackingRadar!=null){trackingRadar.close();trackingRadar=null;}busy=false;banner.hide();if(frame!=null){frame.close();frame=null;}
+ }
  public void close(){closed=true;main.removeCallbacksAndMessages(null);hide();if(worker!=null)worker.shutdownNow();}
 }

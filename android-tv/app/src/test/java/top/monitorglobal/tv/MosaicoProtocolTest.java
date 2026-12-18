@@ -5,12 +5,14 @@ import java.util.Arrays;
 import java.util.Collections;
 /** Fase 0 Argos no Mosaico: decisao de displayMode e regras de ack/fallback. */
 public class MosaicoProtocolTest {
- @Test public void civilSevereAndExtremeShrinkInL(){
+ @Test public void civilEverySeverityShrinksInL(){
+  // Tudo em L (2026-12-18): qualquer severidade civil recolhe.
   assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.civilMode("Severe"));
   assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.civilMode("Extreme"));
   assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.civilMode("extreme"));
-  assertEquals(MosaicoProtocol.Mode.NONE,MosaicoProtocol.civilMode("Moderate"));
-  assertEquals(MosaicoProtocol.Mode.NONE,MosaicoProtocol.civilMode(null));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.civilMode("Moderate"));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.civilMode("Minor"));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.civilMode(null));
  }
  @Test public void breakingNewsAndTsunamiWarningShrinkInL(){
   assertEquals(MosaicoProtocol.Mode.L,
@@ -25,26 +27,32 @@ public class MosaicoProtocolTest {
   assertEquals(MosaicoProtocol.Mode.L,
    MosaicoProtocol.alertMode("earthquake","earthquake",6.1,true,false,null,null));
  }
- @Test public void brazilAndRegionalOverlayWithoutShrinking(){
-  assertEquals(MosaicoProtocol.Mode.OVERLAY,
+ @Test public void brazilAndRegionalShrinkInL(){
+  // Brasil e regional tambem em L, na fila serial.
+  assertEquals(MosaicoProtocol.Mode.L,
    MosaicoProtocol.alertMode("earthquake","earthquake",3.8,true,false,null,null));
-  assertEquals(MosaicoProtocol.Mode.OVERLAY,
+  assertEquals(MosaicoProtocol.Mode.L,
    MosaicoProtocol.alertMode("earthquake","earthquake",5.4,false,true,null,null));
   assertTrue(MosaicoProtocol.isBrazil("BR",""));
   assertTrue(MosaicoProtocol.isBrazil("","USGS_BR"));
   assertTrue(MosaicoProtocol.isBrazil(null,"USP"));
   assertFalse(MosaicoProtocol.isBrazil("JP","GEOFON_GLOBAL"));
  }
- @Test public void otherEventsDoNotRedirectInPhaseZero(){
-  // Sismo global abaixo de M6 fora do Brasil/regional: overlay atual.
-  assertEquals(MosaicoProtocol.Mode.NONE,
+ @Test public void everyTsunamiStateAndQuakeShrinksInL(){
+  // Tudo em L: sismo abaixo de M6 e todos os estados de tsunami
+  // (sem ameaca incluso) recolhem, esperando a vez na fila.
+  assertEquals(MosaicoProtocol.Mode.L,
    MosaicoProtocol.alertMode("earthquake","earthquake",5.9,false,false,null,null));
-  // Tsunami sem warning/threat nao recolhe nem redireciona sozinho.
-  for(String state:new String[]{"watch","advisory","ended","noThreat","information","unknown"})
-   assertEquals(state,MosaicoProtocol.Mode.NONE,
+  for(String state:new String[]{"warning","threat","watch","advisory",
+      "ended","noThreat","information","unknown"})
+   assertEquals(state,MosaicoProtocol.Mode.L,
     MosaicoProtocol.alertMode("tsunami",state,Double.NaN,false,false,null,null));
+  assertEquals(MosaicoProtocol.Mode.L,
+   MosaicoProtocol.alertMode("earthquake","earthquake",6.8,false,false,"tsunami","noThreat"));
   assertEquals(MosaicoProtocol.Mode.NONE,
    MosaicoProtocol.alertMode(null,null,Double.NaN,false,false,null,null));
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.summaryMode());
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.infoMode());
  }
  @Test public void rainTemperatureAndMarketShrinkInL(){
   // Helber 2026-12-16: chuva/temperatura/cotacao pedem squeeze/L
@@ -60,9 +68,9 @@ public class MosaicoProtocolTest {
   assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.weatherMode(true));
   assertEquals(MosaicoProtocol.Mode.NONE,MosaicoProtocol.weatherMode(false));
   assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.marketMode());
-  // Storm segue overlay nesta fase; cotacao/chuva nao sao criticas
+  // Storm tambem em L; cotacao/chuva nao sao criticas
   // (toggle do celular suprime sem ack, como antes).
-  assertEquals(MosaicoProtocol.Mode.OVERLAY,MosaicoProtocol.stormMode());
+  assertEquals(MosaicoProtocol.Mode.L,MosaicoProtocol.stormMode());
   assertFalse(MosaicoProtocol.isCritical("market",""));
   assertFalse(MosaicoProtocol.isCritical("weather",""));
   assertFalse(MosaicoProtocol.isCritical("rain","forte"));
@@ -80,8 +88,12 @@ public class MosaicoProtocolTest {
   // Dispensado no Mosaico: nunca mostrar overlay depois.
   assertTrue(MosaicoProtocol.doneSuppressesOverlay("dismissed"));
   assertTrue(MosaicoProtocol.doneSuppressesOverlay("finished"));
-  assertTrue(MosaicoProtocol.doneSuppressesOverlay("replaced"));
-  assertTrue(MosaicoProtocol.doneSuppressesOverlay("hidden"));
+  // replaced/hidden nao encerram como exibido: reenfileira.
+  assertFalse(MosaicoProtocol.doneSuppressesOverlay("replaced"));
+  assertFalse(MosaicoProtocol.doneSuppressesOverlay("hidden"));
+  assertTrue(MosaicoProtocol.doneNeedsRequeue("replaced"));
+  assertTrue(MosaicoProtocol.doneNeedsRequeue("hidden"));
+  assertFalse(MosaicoProtocol.doneNeedsRequeue("finished"));
   assertFalse(MosaicoProtocol.doneSuppressesOverlay("not_watching"));
   assertFalse(MosaicoProtocol.doneSuppressesOverlay(null));
  }
@@ -252,5 +264,20 @@ public class MosaicoProtocolTest {
   assertEquals(now+45000+60000,
    MosaicoProtocol.seismicRedirectExpiresAtEpochMs(now,45000));
   assertEquals(60000,MosaicoProtocol.SEISMIC_EXPIRY_GRACE_MS);
+ }
+ @Test public void serialAllLBitIsThirtyTwo(){
+  assertEquals(32,MosaicoProtocol.CAPABILITY_SERIAL_ALL_L);
+  assertTrue(MosaicoProtocol.serialAllL(
+   MosaicoProtocol.CAP_L|MosaicoProtocol.CAPABILITY_SERIAL_ALL_L));
+  assertFalse(MosaicoProtocol.serialAllL(MosaicoProtocol.CAP_L));
+  // Bit sozinho nao libera modo; ACK_RECEIVED encerra o timeout
+  // (demora de SHOWING na fila do host nao cai para overlay).
+  assertFalse(MosaicoProtocol.capabilityAllows(
+   MosaicoProtocol.CAPABILITY_SERIAL_ALL_L,MosaicoProtocol.Mode.L));
+  assertFalse(MosaicoProtocol.ackTimedOut(0,3600000,true));
+  // Validade calculada na vez, nao na chegada.
+  long turn=1700000000000L;
+  assertEquals(turn+55000+60000,
+   MosaicoProtocol.expiresAtForTurnEpochMs(turn,55000));
  }
 }

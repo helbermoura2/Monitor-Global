@@ -48,7 +48,6 @@ final class BrentMonitor {
   manualRequest=true;
   long now=System.currentTimeMillis();
   if(!screen()){status("Tela da TV desligada: verificação adiada.");manualRequest=false;return;}
-  if(!allowed.getAsBoolean()){status("Outro aviso tem prioridade sobre o Brent. Tente novamente após ele terminar.");manualRequest=false;return;}
   // Open the official hourly Brent/Dollar lower-third NOW, not the obsolete
   // "Consulta por voz" corner card. Replace this very same view on result.
   if(!overlay.showPending()){
@@ -81,19 +80,20 @@ final class BrentMonitor {
   boolean dueFX=forexOpen&&now>=slot&&now<slot+45*BrentQuote.MINUTE&&
     Prefs.get(context).getLong("yahooFxLastSlot",0)!=slot;
   if(!dueBrent&&!dueFX)return;
-  if(!allowed.getAsBoolean()||overlay.showing())return;
   BrentQuote valid=BrentQuote.parse(quote,now);
   // A fresh Yahoo BRL=X quote can be shown even if NYMEX Brent is unavailable.
   if(valid!=null||dollar!=null){
    MarketState bs=valid==null?MarketState.brentRegular(now):valid.session;
-   boolean displayed=valid!=null||bs.closed()
-    ?overlay.showMarket(valid,dollar,bs,dollarState,false)
-    :overlay.showUnavailable(dollar,bs,dollarState);
-   if(displayed){
+   Runnable markSlot=()->{
     android.content.SharedPreferences.Editor update=Prefs.get(context).edit();
     if(dueBrent)update.putLong("brentLastSlot",slot);
     if(dueFX)update.putLong("yahooFxLastSlot",slot);
     update.apply();
+   };
+   boolean displayed=valid!=null||bs.closed()
+    ?overlay.showMarket(valid,dollar,bs,dollarState,false,markSlot)
+    :overlay.showUnavailable(dollar,bs,dollarState,markSlot);
+   if(displayed){
     status("COTAÇÕES · "+(valid==null?"Brent sem preço confirmado":("Brent US$ "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f",valid.price)))+
       " · "+(dollar==null?"USD/BRL indisponível":"Yahoo USD/BRL R$ "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.3f",dollar.price)+
        " · "+BrentQuote.clock(dollar.at))+" · referência internacional");
@@ -131,8 +131,8 @@ final class BrentMonitor {
      status("A fonte respondeu, mas o preço ou horário não passou pela validação da TV.");
     if(requested){
      BrentQuote valid=BrentQuote.parse(result,System.currentTimeMillis());
-     if(!screen()||!allowed.getAsBoolean()){
-      status("Consulta concluída, mas outro aviso tem prioridade ou a TV está desligada.");
+     if(!screen()){
+      status("Consulta concluída, mas a TV está desligada.");
       manualRequest=false;return;
      }
      if(valid==null){

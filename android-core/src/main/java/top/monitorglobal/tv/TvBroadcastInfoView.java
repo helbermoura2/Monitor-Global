@@ -746,7 +746,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   RainBannerContent facts=rainFacts;
   eventCategory(c,facts.topic,"LIBERDADE · SP");
   categoryIcon(c,0,127,41,28,elapsed);
-  stagger(c,facts.headline,165,60,23,11,rain==null||!rainStateChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),brand,235,elapsed);
+  stagger(c,facts.headline,165,60,23,17,rain==null||!rainStateChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),brand,235,elapsed);
   label(c,counted(facts.end,elapsed),127,86,16,0xffb8d2df,brand,275);
   metric(c,1,facts.amount,"PRÓXIMOS 60 MIN",430,elapsed);
   metric(c,2,facts.rate,"INTENSIDADE ESTIMADA",558,elapsed);
@@ -758,7 +758,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   categoryIcon(c,0,251,42,30,elapsed);
   // Do not present an hourly MODEL rain code as rain observed right now.
   String sky=WeatherConditionDisplay.headline(weather,rain);
-  stagger(c,sky,290,58,sky.length()>19?18:21,11,foreground,brand,190,elapsed);
+  stagger(c,sky,290,58,sky.length()>19?18:21,14,foreground,brand,190,elapsed);
   String detail=counted(WeatherConditionDisplay.detail(weather,rain),elapsed);
   p.setTypeface(brand);float detailSize=16;p.setTextSize(detailSize);
   while(detailSize>11&&p.measureText(detail)>190){detailSize-=.5f;p.setTextSize(detailSize);}
@@ -909,7 +909,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    eventIcon(c,BroadcastIcons.Icon.VOICE,BroadcastIcons.TINT_VOICE,
     128f,40f,32f,elapsed,mode);
   if(dailyWeatherText!=null){
-   stagger(c,voiceTitle,170,52,23,11,foreground,brand,650,elapsed);
+   stagger(c,voiceTitle,170,52,23,17,foreground,brand,650,elapsed);
    c.save();c.translate(170,56);dailyWeatherText.draw(c);c.restore();
    if(!severePotential.isEmpty())label(c,severePotential,170,95,12,0xffffd778,data,650);
    return;
@@ -1075,7 +1075,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   }
   if(forecastScope!=null)drawForecastPoint(c,displayed);
   fill(c,0,0,200,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,200,1,OledNewsChrome.RED_DARK);
-  label(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,Color.WHITE,brand,184);
+  // Cabecalho do inset encolhe antes de elipsar (nunca clip mudo).
+  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,184);
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,217,10,Color.WHITE,data,184);

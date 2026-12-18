@@ -76,7 +76,7 @@ public class CivilCriticalTest {
    java.lang.reflect.Method onShowing=callback.getClass().getDeclaredMethod("onShowing");
    onShowing.setAccessible(true);onShowing.invoke(callback);
    assertEquals(1,displayed.get());
-  }finally{banner.hideMosaico();restoreSink(sink);}
+  }finally{banner.forceHide();restoreSink(sink);}
  }
  @Test public void severeFallsBackToOverlayWhenLDoesNotConfirm()throws Exception{
   Context c=RuntimeEnvironment.getApplication();
@@ -94,7 +94,7 @@ public class CivilCriticalTest {
    assertNotNull("critico cai para o overlay mesmo com tarjas desligadas",
     value(banner,"current"));
    assertEquals("exibicao confirmada pelo overlay",1,displayed.get());
-  }finally{banner.hide();restoreSink(sink);}
+  }finally{banner.forceHide();restoreSink(sink);}
  }
  @Test public void replayWithExpiredNoticeStillGoesToLAndDemoIsNotCritical()throws Exception{
   Context c=RuntimeEnvironment.getApplication();
@@ -119,12 +119,12 @@ public class CivilCriticalTest {
    assertTrue(details.replay);
    assertEquals(now-86400000,details.issuedAtEpochMs);
    assertEquals(now-82800000,details.civilExpiresEpochMs);
-   banner.hideMosaico();
+   banner.forceHide();
    ((java.util.Map<?,?>)value(sink,"pending")).clear();
    // Simulacao nao e critica (nao fura o toggle das tarjas).
    assertTrue(banner.showCivilAlert(notice("Severe",now,now+20000),20000,null,true));
    MosaicoProtocol.Event demo=(MosaicoProtocol.Event)value(pendingEntry(sink),"event");
    assertFalse(demo.critical);
-  }finally{banner.hideMosaico();restoreSink(sink);}
+  }finally{banner.forceHide();restoreSink(sink);}
  }
 }

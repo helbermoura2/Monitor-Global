@@ -32,7 +32,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  private final boolean backup;
  private final BrazilGeoStates geography;
  private final BrazilGeoStates.State state;
- private final String place,headline,magnitude,depth,time,source,ticker,intensity;
+ private final String place,headline,magnitude,depth,time,source,intensity;private String ticker;
  private final Bitmap flag;
  private long bodySettle;
  @Override public void bodySettleMs(long settleMs){bodySettle=Math.max(0,settleMs);}
@@ -91,6 +91,12 @@ final class BrazilNationalBannerView extends View implements BannerScene {
      +intensity+" (modelo Gen2, estimativa)."));
   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
   OfficialArgosLogo.prepare(context);
+ }
+ /** Silent context refresh; see NewsBannerView.updateContext. */
+ boolean updateContext(Alert update){
+  if(!SeismicContext.applyUpdate(alert,update))return false;
+  ticker=SeismicFooter.forEvent(alert,demo,replay,false,"",false);
+  invalidate();return true;
  }
  static boolean isBrazilAlert(Alert event){
   if(event==null||!"earthquake".equals(event.kind)||event.compact)return false;
@@ -246,25 +252,31 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   float textX=mapArtwork==null?124:mapRight+12;
   int alpha=animated?effects.opacity(elapsed):255;
   int layer=alpha==255?c.save():c.saveLayerAlpha(20,31,829,94,alpha);
-  // Animated epicenter rings behind the magnitude; number drawn after,
-  // always visible (Brazil magnitude floor is 0, no near-you framing).
+  // Emblema animado ~18x18 no topo da placa (centro 68,41),
+  // nunca 52x52 atras do numero (anel cruzando o digito, foto
+  // Curilas); magnitude desce limpa e MAGNITUDE vira legenda
+  // sob ela, como BOLETIM no tsunami. Piso de magnitude do
+  // Brasil e 0, sem enquadramento "perto de voce".
   long bodyElapsed=Math.max(0,elapsed-bodySettle);
-  BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.QUAKE,42f,34f,52f,
+  BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.QUAKE,
+   BroadcastVisuals.EVENT_EMBLEM_X,BroadcastVisuals.EVENT_EMBLEM_Y,
+   BroadcastVisuals.EVENT_EMBLEM_SIZE,
    BroadcastIcons.TINT_QUAKE,elapsed,
    Math.max(effects.entranceMs(),bodySettle),bodyMode(),
    false,0);
-  centered(c,"MAGNITUDE",68,50,13,0xffecb8bf,bold,99);
   centered(c,magnitude.equals("—")?magnitude
    :TarjaViva.countText("M"+magnitude,elapsed,bodySettle,bodyMode()),
-   68,76,32,0xffff7687,bold,99);
+   68,BroadcastVisuals.SEISMIC_MAGNITUDE_BASELINE,32,0xffff7687,bold,99);
+  centered(c,"MAGNITUDE",68,BroadcastVisuals.SEISMIC_CAPTION_BASELINE,
+   10.5f,0xffecb8bf,bold,99);
   // Reserve a few pixels for the permanent red rule before the official logo.
   float storyWidth=BroadcastVisuals.BRAND_DIVIDER_X-8f-textX;
   // Brilho atras do headline: viaja na caixa sem tingir as letras.
   TarjaViva.drawTextShine(c,p,textX,36,textX+storyWidth,60,
    elapsed,bodySettle,bodyMode());
-  TarjaViva.drawStaggerText(c,p,headline,textX,55,24,11,WHITE,bold,
+  TarjaViva.drawStaggerText(c,p,headline,textX,55,24,18,WHITE,bold,
    storyWidth,bodyElapsed,bodyMode(),false);
-  float placeWidth=TarjaViva.drawStaggerText(c,p,place,textX,73,16,11,
+  float placeWidth=TarjaViva.drawStaggerText(c,p,place,textX,73,16,13,
    0xffd8e4ee,bold,flag==null?storyWidth:storyWidth-42,
    bodyElapsed,bodyMode(),false);
   if(flag!=null){
@@ -287,7 +299,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
    +"  ·  "+time+"  ·  "+source
    +(intensity.isEmpty()?"":"  ·  "
      +TarjaViva.countText(intensity,elapsed,bodySettle,bodyMode()));
-  TarjaViva.drawStaggerText(c,p,detail,textX,89,14,11,
+  TarjaViva.drawStaggerText(c,p,detail,textX,89,14,12,
    0xffd8e4ee,regular,storyWidth,bodyElapsed,bodyMode(),false);
   c.restoreToCount(layer);
  }

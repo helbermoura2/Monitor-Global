@@ -45,14 +45,14 @@ final class MapInset implements ArgosBannerMapHost {
  private static final class Stroke {Path path;int color;Stroke(Path p,int c){path=p;color=c;}}
  private static final int PAINT_STEPS=48,RASTER_WIDTH=200,RASTER_HEIGHT=180;
  private static final String[] MMI_LABELS={"I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"};
- private static final class Drawing {MapFrame frame;RectF area;Bitmap image;Path land;Bitmap shaking;Path[] reveal;boolean official;int strongest=-1;List<Stroke> shores=new ArrayList<>();Float x,y;boolean partial,tsunami,located;String heading,note;}
+ private static final class Drawing {MapFrame frame;RectF area;Bitmap image;Path land;Bitmap shaking;Path[] reveal;boolean official;int strongest=-1;List<Stroke> shores=new ArrayList<>();Float x,y;boolean partial,cropped,tsunami,located;String heading,note;}
  MapInset(Context context,Runnable invalidate){this.context=context.getApplicationContext();this.invalidate=invalidate;clip.addRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,Path.Direction.CW);}
  private void submit(Runnable task){if(closed)return;try{worker.execute(task);}catch(RejectedExecutionException closedDuringSubmit){if(!closed)throw closedDuringSubmit;}}
  void prepare(Alert a){prepare(a,true);}
  @Override public void prepare(Alert a,boolean intensity){submit(()->{
   Drawing drawing;try{drawing=build(a,null,intensity);}catch(Exception e){drawing=new Drawing();drawing.tsunami=a.kind.equals("tsunami");drawing.partial=true;}
   drawing.heading=a.kind.equals("weather")?"MAPA · LIBERDADE / SP":a.kind.equals("tsunami")?NewsBannerView.tsunamiLabel(a.state).split(" · ")[0]:a.compact?"EPICENTRO · SISMO REGIONAL":"LOCAL DO EPICENTRO";
-  drawing.note=!drawing.located?"Localização indisponível":a.kind.equals("weather")?"Local de referência · sem dados de radar":drawing.tsunami?(drawing.partial?"Referência parcial · consulte o boletim":"Costas citadas · não representa inundação"):"Referência geográfica · Natural Earth";
+  drawing.note=!drawing.located?"Localização indisponível":a.kind.equals("weather")?"Local de referência · sem dados de radar":drawing.tsunami?(drawing.cropped?"Costas citadas além do enquadramento · consulte o boletim":drawing.partial?"Referência parcial · consulte o boletim":"Costas citadas · não representa inundação"):"Referência geográfica · Natural Earth";
   Drawing value=drawing;main.post(()->{
    if(closed){recycle(value.shaking);return;}
    install(a,value);
@@ -70,7 +70,7 @@ final class MapInset implements ArgosBannerMapHost {
   Bitmap image=satellite.load(value.frame);if(image==null)return;
   main.post(()->{if(closed||ready.get(a)!=value){recycle(image);return;}
    recycle(value.image);value.image=image;
-   value.note=a.kind.equals("weather")?"Mapa Esri · relevo e referências":value.tsunami?(value.partial?"Costas: referência parcial · Esri":"Costas citadas · não indica inundação · Esri"):"Mapa Esri · relevo e referências";invalidate.run();
+   value.note=a.kind.equals("weather")?"Mapa Esri · relevo e referências":value.tsunami?(value.cropped?"Costas além do enquadramento · consulte o boletim · Esri":value.partial?"Costas: referência parcial · Esri":"Costas citadas · não indica inundação · Esri"):"Mapa Esri · relevo e referências";invalidate.run();
   });
  });}
  private void requestOfficial(Alert a,int attempt){
@@ -105,7 +105,7 @@ final class MapInset implements ArgosBannerMapHost {
    try(InputStream in=context.getAssets().open("maps/demo-vanuatu.json")){ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)bytes.write(b,0,n);map=new JSONObject(bytes.toString("UTF-8"));}
    String color=a.state.equals("ended")?"#94a3b8":a.state.equals("noThreat")?"#70c9b5":"#fb7148";JSONArray lines=map.getJSONArray("lines");for(int i=0;i<lines.length();i++)lines.getJSONObject(i).put("color",color);
   }
-  if(map!=null){JSONObject b=map.getJSONObject("frame");f=new MapFrame(b.getDouble("minLon"),b.getDouble("maxLon"),b.getDouble("minLat"),b.getDouble("maxLat"));d.partial=map.optBoolean("partial");}
+  if(map!=null){JSONObject b=map.getJSONObject("frame");f=new MapFrame(b.getDouble("minLon"),b.getDouble("maxLon"),b.getDouble("minLat"),b.getDouble("maxLat"));d.partial=map.optBoolean("partial");d.cropped=map.optBoolean("cropped");}
   if(f==null&&MapFrame.located(a.originLongitude,a.originLatitude))f=MapFrame.epicenter(a.originLongitude,a.originLatitude);
   if(f==null||!f.valid()){d.partial=true;return d;}d.located=true;
   if(SeismicInsetModel.valid(a)){
@@ -201,6 +201,7 @@ final class MapInset implements ArgosBannerMapHost {
   if(shakingProgress>=0&&d!=null&&d.shaking!=null&&d.x!=null&&d.y!=null){float zoom=SeismicInsetModel.zoom(shakingProgress);c.scale(zoom,zoom,d.x,d.y);}
   if(d!=null&&d.land!=null){paint.setColor(0xff234653);c.drawPath(d.land,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.65f);paint.setColor(0xff456776);c.drawPath(d.land,paint);}
   if(d!=null&&d.image!=null){paint.setColor(Color.WHITE);paint.setAlpha(255);paint.setFilterBitmap(true);c.drawBitmap(d.image,null,area,paint);if(d.official&&shakingProgress>=0){paint.setColor(0x55000000);c.drawRect(area,paint);paint.setColor(Color.WHITE);}}
+  if(d!=null&&d.image!=null&&d.land!=null){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.1f);paint.setColor(0xd9e8f2f7);c.drawPath(d.land,paint);paint.setStyle(Paint.Style.FILL);}
   if(d!=null){
    if(shakingProgress>0&&d.shaking!=null&&d.land!=null){
     int stage=Math.max(0,Math.min(PAINT_STEPS,Math.round(shakingProgress*PAINT_STEPS)));
@@ -300,7 +301,25 @@ final class MapInset implements ArgosBannerMapHost {
   }else fit(c,note,8,232,10,font,0xffd3d7da,184);
   c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,paint);paint.setStyle(Paint.Style.FILL);
  }
- private void fit(Canvas c,String text,float x,float y,float size,Typeface font,int color,float width){paint.setTypeface(font);paint.setTextSize(size);paint.setColor(color);int n=paint.breakText(text,true,width,null);c.drawText(n<text.length()?text.substring(0,Math.max(0,n-1))+"…":text,x,y,paint);}
+ /**
+  * Cabecalho/nota do inset: encolhe a fonte ANTES de elipsar
+  * (era "BOLETIM INFORMATIVO DE T..." cortado na foto Curilas;
+  * encolhendo 13 -> 9,5 o cabecalho inteiro cabe nos 184).
+  * Reticencias so como ultimo recurso, sempre avisadas.
+  */
+ private void fit(Canvas c,String text,float x,float y,float size,Typeface font,int color,float width){
+  paint.setTypeface(font);paint.setColor(color);
+  float floor=Math.max(8f,size-3.5f);
+  float chosen=HeadlineFit.fitSize(text,size,floor,width,(value,at)->{
+   paint.setTextSize(at);return paint.measureText(value);
+  });
+  paint.setTextSize(chosen);
+  String shown=HeadlineFit.ellipsize(text,chosen,width,(value,at)->{
+   paint.setTextSize(at);return paint.measureText(value);
+  });
+  paint.setTextSize(chosen);
+  c.drawText(shown,x,y,paint);
+ }
  // Layered strokes preserve the bulletin hue without blur bitmaps.
  private void drawNeonCoast(Canvas c,Stroke s){drawNeonCoast(c,s,1f);}
  private void drawNeonCoast(Canvas c,Stroke s,float alphaScale){

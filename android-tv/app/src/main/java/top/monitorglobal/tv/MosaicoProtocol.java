@@ -55,6 +55,18 @@ final class MosaicoProtocol {
  static final int HELLO_ACK=101,HEARTBEAT_ACK=102,ACK_RECEIVED=103,ACK_SHOWING=104,ACK_DONE=105;
  static final int CAP_L=1,CAP_OVERLAY=2,CAP_OFFICIAL_TARJA=4,CAP_OFFICIAL_MAP=8,
   CAP_RADAR_FRAME=16;
+ /**
+  * Host com fila serial FIFO sem teto e tudo em L (regra do Helber,
+  * 2026-12-18). Com o bit, ACK_RECEIVED = aceito/enfileirado (nao
+  * implica exibicao), ACK_SHOWING so na exibicao real e ACK_DONE no
+  * fim do tempo inteiro. O Argos NAO cai para overlay por demora de
+  * ACK_SHOWING depois de ACK_RECEIVED: o evento esta na fila do
+  * host esperando a vez, e o som/narracao esperam o SHOWING.
+  */
+ static final int CAPABILITY_SERIAL_ALL_L=32;
+ static boolean serialAllL(int capabilities){
+  return (capabilities&CAPABILITY_SERIAL_ALL_L)!=0;
+ }
  /** EVENT_FRAME so sai com o bit anunciado; o bit sozinho nao libera modo. */
  static boolean radarFrameAllowed(int capabilities){
   return (capabilities&CAP_RADAR_FRAME)!=0;
@@ -104,23 +116,28 @@ final class MosaicoProtocol {
   return false;
  }
 
- /** Defesa Civil: somente SEVERO/EXTREMO recolhe em L. */
+ /**
+  * Defesa Civil: TODA severidade recolhe em L (regra do Helber,
+  * 2026-12-18: tudo entra em L). Overlay so como fallback quando o
+  * L e impossivel (sem ack/host ausente, toggle desligado).
+  */
  static Mode civilMode(String severity){
-  return "Severe".equalsIgnoreCase(severity)||"Extreme".equalsIgnoreCase(severity)?Mode.L:Mode.NONE;
+  return Mode.L;
  }
  /**
-  * Sismo/tsunami da fila principal e regional.
-  * L: tsunami warning/threat (proprio ou companion) e Breaking News M6+.
-  * OVERLAY: sismo no Brasil e regional M5,0-5,9. O resto nao redireciona
-  * nesta fase (overlay atual do Argos), incluindo tsunami watch/advisory/
-  * ended/noThreat sem sismo M6+ associado.
+  * Sismo/tsunami da fila principal e regional: TUDO em L (regra do
+  * Helber, 2026-12-18). Todos os estados de tsunami (warning,
+  * threat, watch, advisory, ended, noThreat/sem ameaca,
+  * information, unknown), Brasil de qualquer magnitude, regional
+  * M5,0-5,9 e Breaking News M6+ recolhem em L, na fila serial.
+  * NONE so para kind que nao e sismo nem tsunami (nada a exibir).
+  * Overlay so como fallback quando o L e impossivel.
   */
  static Mode alertMode(String kind,String state,double magnitude,boolean brazil,boolean regional,
                        String companionKind,String companionState){
-  if(isTsunamiL(kind,state)||isTsunamiL(companionKind,companionState))return Mode.L;
-  if("earthquake".equals(kind)&&Double.isFinite(magnitude)&&magnitude>=6.0)return Mode.L;
-  if(regional&&"earthquake".equals(kind))return Mode.OVERLAY;
-  if(brazil&&"earthquake".equals(kind))return Mode.OVERLAY;
+  if("earthquake".equals(kind)||"tsunami".equals(kind))return Mode.L;
+  if("tsunami".equals(companionKind)||"earthquake".equals(companionKind))
+   return Mode.L;
   return Mode.NONE;
  }
  private static boolean isTsunamiL(String kind,String state){
@@ -176,8 +193,12 @@ final class MosaicoProtocol {
   * inventado para preencher a lateral.
   */
  static Mode marketMode(){return Mode.L;}
- /** Storm/granizo (hail, potencial severo, observacao, nucleo) sobrepoe sem recolher. */
- static Mode stormMode(){return Mode.OVERLAY;}
+ /** Storm/granizo (hail, potencial severo, observacao, nucleo):
+  *  tambem em L, na fila serial (tudo em L, 2026-12-18). */
+ static Mode stormMode(){return Mode.L;}
+ /** Resumo diario/previsao/voz/satelite/cotacao pendente: em L. */
+ static Mode summaryMode(){return Mode.L;}
+ static Mode infoMode(){return Mode.L;}
 
  /** Canal vivo e assistindo: heartbeat ack dentro do TTL. */
  static boolean channelAliveWatching(boolean bound,boolean helloAck,boolean watching,
@@ -194,12 +215,26 @@ final class MosaicoProtocol {
   return "not_watching".equals(reason)||"error".equals(reason);
  }
  /**
-  * ACK_DONE que encerra sem overlay depois: finished (exibiu o tempo todo),
-  * dismissed (usuario dispensou no Mosaico), replaced/hidden (preemptado).
+  * ACK_DONE que encerra sem overlay depois: finished (exibiu o
+  * tempo inteiro) e dismissed (usuario dispensou no Mosaico).
+  * replaced/hidden NAO encerram como exibido: na fila serial nada
+  * atropela, entao se o host devolver isso o evento nao teve o
+  * tempo inteiro e volta para a fila (doneNeedsRequeue).
   */
  static boolean doneSuppressesOverlay(String reason){
-  return "finished".equals(reason)||"dismissed".equals(reason)
-   ||"replaced".equals(reason)||"hidden".equals(reason);
+  return "finished".equals(reason)||"dismissed".equals(reason);
+ }
+ /** ACK_DONE que exige reenfileirar: nao exibiu o tempo inteiro. */
+ static boolean doneNeedsRequeue(String reason){
+  return "replaced".equals(reason)||"hidden".equals(reason);
+ }
+ /**
+  * Validade no fio calculada NA VEZ (quando o evento sai da fila
+  * serial para o host), nao na chegada: espera na fila nao vence
+  * o evento. Duracao inteira + folga, igual ao sismo.
+  */
+ static long expiresAtForTurnEpochMs(long nowEpochMs,long durationMs){
+  return nowEpochMs+Math.max(0,durationMs)+SEISMIC_EXPIRY_GRACE_MS;
  }
  /**
   * Fingerprint SHA-256 do certificado, normalizado (sem dois-pontos/espacos,
@@ -248,7 +283,9 @@ final class MosaicoProtocol {
   final String eventId,title,detail,severity,category,displayMode;
   /** Critico calculado do objeto real no chamador (nao parsear categoria). */
   final boolean critical;
-  final long durationMs,expiresAtEpochMs;
+  final long durationMs;
+  /** Recalculado na vez, no envio ao host (espera nao vence). */
+  long expiresAtEpochMs;
   /** Campos opcionais da tarja oficial (Fase 1); nunca null. */
   final MosaicoEventDetails details;
   Event(String eventId,String title,String detail,String severity,String category,

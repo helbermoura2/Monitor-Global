@@ -95,7 +95,7 @@ public class TvEffectsControllerTest {
  }
  @Test public void hiddenBannerCannotResurrectFromAnOldExitCallback(){
   for(TvEffectsController.EffectsMode mode:TvEffectsController.EffectsMode.values()){
-   TvEffectsPrefs.select(c,mode);Banner banner=new Banner(c);assertTrue(banner.showEffectsDemo(TvEffectsController.EffectsCategory.BRAZIL));banner.hide();
+   TvEffectsPrefs.select(c,mode);Banner banner=new Banner(c);assertTrue(banner.showEffectsDemo(TvEffectsController.EffectsCategory.BRAZIL));banner.forceHide();
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(25));assertNull(banner.activeView());
   }
  }

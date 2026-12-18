@@ -36,3 +36,19 @@ test('mixed regional cancellation removes Vanuatu warning coast while keeping Fi
  const fiji=tvCoastalMap({...bulletin,affectedAreas:[areas[1]]});
  assert(mixed.lines.length);assert.deepEqual(mixed.lines,fiji.lines);
 });
+
+test('Kuril-style bulletin: epicenter-centered capped window, valid latitude, honest cropped flag',()=>{
+ const kuril={...bulletin,id:'kuril',coords:[156.5,50.9],affectedAreas:[{name:'Japan',category:'Warning'},{name:'Russia',category:'Warning'},{name:'Alaska',category:'Watch'},{name:'Hawaii',category:'Advisory'}]};
+ const m=tvCoastalMap(kuril);
+ assert(m.frame.maxLon-m.frame.minLon<=30.001);
+ assert(m.frame.minLat>=-85&&m.frame.maxLat<=85);
+ assert(Math.abs((m.frame.minLon+m.frame.maxLon)/2-156.5)<.001);
+ assert(Math.abs((m.frame.minLat+m.frame.maxLat)/2-50.9)<.001);
+ assert.equal(m.cropped,true);assert.equal(m.partial,true);
+ assert(m.lines.length>0);
+ for(const l of m.lines)for(const p of l.points){
+  assert(p[0]>=m.frame.minLon-.001&&p[0]<=m.frame.maxLon+.001);
+  assert(p[1]>=m.frame.minLat-.001&&p[1]<=m.frame.maxLat+.001);
+ }
+ assert(JSON.stringify(m).length<16000);
+});

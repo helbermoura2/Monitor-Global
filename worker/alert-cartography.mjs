@@ -2,15 +2,34 @@
 const cache=new Map();
 import '../js/quake-card-layout.js';
 export const contextFrame=ev=>globalThis.QuakeCardLayout.contextFrame(ev);
-export async function referencePlaces(ev){
- const key=[ev.lat,ev.lon].join('|'),hit=cache.get(key);if(hit&&hit.until>Date.now())return hit.places;
+async function geoservePlaces(ev,maxradiuskm,minpopulation){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
- try{const u=new URL('https://earthquake.usgs.gov/ws/geoserve/places.json');for(const [k,v]of Object.entries({latitude:ev.lat,longitude:ev.lon,maxradiuskm:400,minpopulation:10000,type:'geonames',limit:8}))u.searchParams.set(k,v);
- const r=await fetch(u,{signal:controller.signal});if(!r.ok)return[];const data=await r.json();
+ try{const u=new URL('https://earthquake.usgs.gov/ws/geoserve/places.json');for(const [k,v]of Object.entries({latitude:ev.lat,longitude:ev.lon,maxradiuskm,minpopulation,type:'geonames',limit:8}))u.searchParams.set(k,v);
+ const r=await fetch(u,{signal:controller.signal});if(!r.ok)return null;const data=await r.json();
  const features=data.geonames?.features||[];
- const places=features.slice(0,8).map(p=>({name:String(p.properties?.name||'').slice(0,65),region:String(p.properties?.admin1_name||'').slice(0,65),country:String(p.properties?.country_name||'').slice(0,65),lat:Number(p.geometry?.coordinates?.[1]),lon:Number(p.geometry?.coordinates?.[0])})).filter(p=>p.name&&Number.isFinite(p.lat)&&Number.isFinite(p.lon));
- cache.set(key,{until:Date.now()+3600000,places});while(cache.size>24)cache.delete(cache.keys().next().value);return places;
- }catch{return[];}finally{clearTimeout(timer);}
+ return features.slice(0,8).map(p=>({name:String(p.properties?.name||'').slice(0,65),region:String(p.properties?.admin1_name||'').slice(0,65),country:String(p.properties?.country_name||'').slice(0,65),lat:Number(p.geometry?.coordinates?.[1]),lon:Number(p.geometry?.coordinates?.[0])})).filter(p=>p.name&&Number.isFinite(p.lat)&&Number.isFinite(p.lon));
+ }catch{return null;}finally{clearTimeout(timer);}
+}
+export async function referencePlaces(ev){
+ const remote=Number.isFinite(ev.mag)&&ev.mag>=6;
+ const key=[ev.lat,ev.lon,remote?'m6':''].join('|'),hit=cache.get(key);if(hit&&hit.until>Date.now())return hit.places;
+ // Cascade for remote M6+: a sparse epicenter (e.g. Kuril Islands)
+ // may have no 10k+ locality within 400 km, yet real reference
+ // cities exist farther away. Widen radius / lower the population
+ // floor stepwise; distances are computed and labeled downstream,
+ // never invented. Non-M6 keeps the original single query.
+ const steps=remote?[[400,10000],[900,1000],[1600,0]]:[[400,10000]];
+ const places=[],seen=new Set();let answered=false;
+ for(const [radius,minPopulation]of steps){
+  if(places.length>=5)break;
+  const found=await geoservePlaces(ev,radius,minPopulation);
+  if(found===null)continue;
+  answered=true;
+  for(const place of found){const id=[place.name,place.lat,place.lon].join('|');if(!seen.has(id)){seen.add(id);places.push(place);}}
+ }
+ if(!answered)return[];
+ const result=places.slice(0,12);
+ cache.set(key,{until:Date.now()+3600000,places:result});while(cache.size>24)cache.delete(cache.keys().next().value);return result;
 }
 export function drawMapReferences(p,frame,ev,places,layout=globalThis.QuakeCardLayout){
  const L=layout,H=L.MAP_HEIGHT,Y=L.MAP_Y,C=L.CONTEXT,bronze=L.bronze||L.version==='telegram-imperial-bronze-v1';

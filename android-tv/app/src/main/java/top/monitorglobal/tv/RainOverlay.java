@@ -72,7 +72,8 @@ final class RainOverlay {
                           boolean stormPreview,Runnable onCompleted,BooleanSupplier satelliteReady,boolean hourlyCard,
                           java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
                           BooleanSupplier frameLoading){
-  hide();
+  // Fila serial: nao esconde apresentacao ativa/pendente; o
+  // Banner enfileira/coalesce esta categoria.
   long expiry=!hourlyCard?(rain==null?0:rain.expiresAt):weather==null?(rain==null?0:rain.expiresAt):rain==null?weather.expiresAt:Math.min(weather.expiresAt,rain.expiresAt);
   long max=hourlyCard&&weather!=null?WEATHER_DURATION:DURATION;
   long duration=demo?max:Math.min(max,expiry-System.currentTimeMillis()-500);
@@ -93,10 +94,8 @@ final class RainOverlay {
    try{context.getSystemService(WindowManager.class).addView(effectHost,screen);}
    catch(RuntimeException error){stopEffect();}
   }
-  final int token=++generation;
   completed=onCompleted;
   Runnable finished=()->{
-   if(generation!=token)return;
    current=null;stopEffect();
    if(satelliteReady!=null)satelliteReady.getAsBoolean();
    Runnable done=completed;completed=null;
@@ -117,8 +116,8 @@ final class RainOverlay {
   }
  }
  void hide(){
-  generation++;completed=null;
-  banner.hide();current=null;stopEffect();
+  // Nao preempta a fila serial; so limpa efeito local.
+  banner.hide();stopEffect();
  }
 }
 

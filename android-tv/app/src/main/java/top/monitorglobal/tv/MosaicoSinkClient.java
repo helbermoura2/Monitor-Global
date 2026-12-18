@@ -197,6 +197,10 @@ final class MosaicoSinkClient {
   data.putString("category",event.category);
   data.putString("displayMode",event.displayMode);
   data.putLong("durationMs",event.durationMs);
+  // Validade calculada NA VEZ: o evento pode ter esperado na fila
+  // serial; a espera nao vence o evento nem come tempo de tela.
+  event.expiresAtEpochMs=MosaicoProtocol.expiresAtForTurnEpochMs(
+   System.currentTimeMillis(),event.durationMs);
   data.putLong("expiresAtEpochMs",event.expiresAtEpochMs);
   // Fase 1, sempre (ausencia = vazio/NaN/0/-1/false): comuns.
   data.putBoolean("demo",details.demo);
@@ -351,6 +355,16 @@ final class MosaicoSinkClient {
   data.putLong("frameMotionNewerAtEpochMs",details.frameMotionNewerAtEpochMs);
   data.putLong("frameMotionOlderAtEpochMs",details.frameMotionOlderAtEpochMs);
   data.putBoolean("frameExpected",details.frameExpected);
+  // Tudo em L: resumo diario + info generica + validade da
+  // categoria para a lateral DETALHES.
+  data.putString("summaryDay",details.summaryDay);
+  data.putBoolean("summaryComplete",details.summaryComplete);
+  data.putString("summaryAlertsJson",details.summaryAlertsJson);
+  data.putString("summaryTotalsJson",details.summaryTotalsJson);
+  data.putString("infoKind",details.infoKind);
+  data.putString("infoTitle",details.infoTitle);
+  data.putString("infoDetail",details.infoDetail);
+  data.putLong("validUntilEpochMs",details.validUntilEpochMs);
   long sentUptime=SystemClock.uptimeMillis();
   if(!send(MosaicoProtocol.SHOW_EVENT,0,0,data)){
    entry.current=false;
@@ -360,6 +374,11 @@ final class MosaicoSinkClient {
   submitFrame(entry,details,attachment);
   entry.timeout=()->{
    if(entry.terminal||entry.fallbackSent)return;
+   // Timeout e so de ACK_RECEIVED. Depois de RECEIVED, demora de
+   // ACK_SHOWING nunca cai para overlay -- com
+   // CAPABILITY_SERIAL_ALL_L o evento esta na fila FIFO do host
+   // esperando a vez; sem o bit, idem (o host antigo exibe ao
+   // receber). Som/narracao esperam o SHOWING.
    if(MosaicoProtocol.ackTimedOut(sentUptime,SystemClock.uptimeMillis(),entry.received))
     fallback(entry,"ack_timeout");
   };
