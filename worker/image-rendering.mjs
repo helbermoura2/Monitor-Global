@@ -880,7 +880,7 @@ function getTualAssets() {
 
 export async function patchAlertTsunami(png,status,version=globalThis.QuakeTelegramLayout.version) {
     const image=await decodePng(png);
-    const tual=version===TUAL_CARD_VERSION||version==='telegram-imperial-bronze-tual-v2';
+    const tual=version===TUAL_CARD_VERSION||version==='telegram-imperial-bronze-tual-v2'||version==='telegram-imperial-bronze-tual-v3';
     if (image.width!==(tual?TUAL_WIDTH:1080)||image.height!==(tual?TUAL_HEIGHT:1920)) throw Error('Original incompatível');
     const bronze=version===globalThis.QuakeTelegramBronzeLayout.version;
     const rows=tual?TUAL_TSUNAMI_ROWS:undefined;

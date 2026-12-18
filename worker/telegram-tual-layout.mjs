@@ -29,9 +29,9 @@ function fit(p, value, size, width) {
     return [clipped + '…', scaled];
 }
 
-function label(p, value, x, y, size, width, color = IVORY) {
+function label(p, value, x, y, size, width, color = IVORY, shadow = true) {
     const [text, scaled] = fit(p, value, size, width);
-    p.text(text, x + 1.5, y + 2, scaled, '#130b07');
+    if (shadow) p.text(text, x + 1.5, y + 2, scaled, '#130b07');
     p.text(text, x, y, scaled, color);
 }
 
@@ -67,14 +67,73 @@ function drawPlaque(p, ev) {
     for (const [x, y, w, h] of [[30,324,228,3],[30,434,228,3],[30,324,3,113],[255,324,3,113]]) p.rect(x, y, w, h, '#c48a48');
     for (const [x, y, w, h] of [[36,330,216,2],[36,429,216,2],[36,330,2,101],[250,330,2,101]]) p.rect(x, y, w, h, color);
     centered(p, Number.isFinite(mag) ? 'M' + mag.toFixed(1).replace('.', ',') : 'M—', 144, 330, 60, 200);
-    const sealW = p.measure(word, 17) + 34;
-    p.roundRect(144 - sealW / 2, 400, sealW, 28, color);
-    centered(p, word, 144, 397, 16, sealW);
+    const sealW = p.measure(word, 19) + 36;
+    p.roundRect(144 - sealW / 2, 399, sealW, 30, color);
+    // No drop shadow and a brighter, larger word: at 16px the shadow ate
+    // the thin serif glyphs on the red seal and FORTE read clipped/dark.
+    label(p, word, 144 - p.measure(word, 19) / 2, 406, 19, sealW, '#fff8e6', false);
     if (ev.test) label(p, 'SIMULAÇÃO', 288, 323, 28, 220);
+}
+
+// The painter scales x by TUAL_WIDTH/800 and y by TUAL_HEIGHT/1440, so a
+// radius drawn with p.arc is an ellipse in logical coordinates: horizontal
+// extent radius/RATIO, vertical extent radius.
+const RATIO = (TUAL_WIDTH / 800) / (TUAL_HEIGHT / 1440);
+
+// Helber 2026-12-18: "os raios estão ultrapassando o mapa" — the estimated
+// MMI circles were drawn as full 360° arcs over the bronze above and below
+// the map. Draw only the segments whose midpoint lies inside the map
+// rectangle, so the isolines are clipped to the map like the ShakeMap ones.
+function clippedCircle(p, radius, color) {
+    const {x, y, width, height} = TUAL_MAP_RECT;
+    const step = 2;
+    for (let start = 0; start < 360; start += step) {
+        const mid = (start + step / 2) * Math.PI / 180;
+        const mx = EPI_X + radius / RATIO * Math.cos(mid);
+        const my = EPI_Y + radius * Math.sin(mid);
+        if (mx < x + 3 || mx > x + width - 3 || my < y + 3 || my > y + height - 3) continue;
+        p.arc(EPI_X, EPI_Y, radius, 2.2, start, step, color);
+    }
+}
+
+// Place a contour label on its circle, inside the map, clear of the
+// legend/scale stack (bottom-left), the north medallion (top-right) and
+// the labels already placed. Radius contours try the open-ocean diagonals
+// first; ShakeMap anchors keep their real point when it is usable.
+function contourLabel(a, w2, placed) {
+    const {x, y, width, height} = TUAL_MAP_RECT;
+    const candidates = [];
+    if (a.radius) {
+        for (const deg of [38, -38, 142, -142, 62, -62, 118, -118, 90, -90, 0, 180]) {
+            const rad = deg * Math.PI / 180;
+            candidates.push([EPI_X + a.radius / RATIO * Math.cos(rad), EPI_Y + a.radius * Math.sin(rad)]);
+        }
+    }
+    candidates.push([a.x, a.y]);
+    for (const [cx, cy] of candidates) {
+        const lx = cx - w2 / 2, ly = cy - 15;
+        if (lx < x + 8 || lx + w2 > x + width - 8 || ly < y + 8 || ly + 30 > y + height - 8) continue;
+        if (lx < x + 410 && ly > y + height - 160) continue;
+        if (lx + w2 > x + width - 96 && ly < y + 96) continue;
+        if (placed.some(([px, py, pw]) => lx < px + pw + 6 && px < lx + w2 + 6 && ly < py + 36 && py < ly + 36)) continue;
+        return [lx, ly];
+    }
+    return [Math.max(x + 8, Math.min(x + width - w2 - 8, a.x - w2 / 2)),
+        Math.max(y + 8, Math.min(y + height - 42, a.y - 15))];
 }
 
 function drawMapChrome(p, ev) {
     const {x, y, width, height} = TUAL_MAP_RECT;
+    // The art's compass rose sits under the map; only the tip of its "S"
+    // peeked out below the map's bottom edge as a stray glyph. Cover that
+    // strip with the surrounding bronze tone.
+    p.gradient(352, y + height - 2, 96, 26, '#38220f', '#201206');
+    const contours = (ev.imageContours || []).filter(a => Number.isFinite(a.x) && Number.isFinite(a.y));
+    // Isolines first, clipped to the map; every piece of chrome below is
+    // opaque and drawn over them, so no line crosses a label or the legend.
+    for (const a of contours.slice(0, 6)) {
+        if (a.radius) clippedCircle(p, a.radius, a.color || '#e8b86e');
+    }
     // North medallion, bronze finish, inside the map.
     p.dot(x + width - 40, y + 42, 24, '#100a04');
     p.arc(x + width - 40, y + 42, 23, 2, 0, 360, '#e8b86e');
@@ -94,18 +153,19 @@ function drawMapChrome(p, ev) {
         p.rect(sx + px - 3, sy - 2, 3, 12, '#faeed6');
         centered(p, km + ' km', sx + px / 2, sy - 24, 16, px + 20);
     }
-    const contours = (ev.imageContours || []).filter(a => Number.isFinite(a.x) && Number.isFinite(a.y));
     if (contours.length) {
         const legend = ev.shaking?.status === 'available'
             ? 'Isolinhas: intensidade MMI (ShakeMap USGS)' : 'Isolinhas: intensidade MMI estimada';
         const w = p.measure(legend, 16) + 28;
-        p.roundRect(x + 18, y + height - 96, w, 34, '#100a04');
-        label(p, legend, x + 32, y + height - 88, 16, w - 20);
+        // Legend stacked above the scale box with a clear gap; the two
+        // boxes used to overlap into one merged block.
+        p.roundRect(x + 18, y + height - 122, w, 34, '#100a04');
+        label(p, legend, x + 32, y + height - 114, 16, w - 20);
+        const placed = [];
         for (const a of contours.slice(0, 6)) {
-            if (a.radius) p.arc(EPI_X, EPI_Y, a.radius, 2.2, 0, 360, a.color || '#e8b86e');
             const w2 = p.measure(a.roman, 16) + 22;
-            const lx = Math.max(x + 8, Math.min(x + width - w2 - 8, a.x - w2 / 2));
-            const ly = Math.max(y + 8, Math.min(y + height - 42, a.y - 15));
+            const [lx, ly] = contourLabel(a, w2, placed);
+            placed.push([lx, ly, w2]);
             p.roundRect(lx, ly, w2, 30, '#0e0903');
             p.rect(lx, ly, w2, 3, a.color || '#e8b86e');
             centered(p, a.roman, lx + w2 / 2, ly + 6, 16, w2);
@@ -113,7 +173,9 @@ function drawMapChrome(p, ev) {
     }
     if (ev.imageMapAvailable) {
         const credit = 'Esri World Imagery';
-        label(p, credit, x + width - p.measure(credit, 13) - 16, y + height - 24, 13, 220);
+        const cw = p.measure(credit, 13);
+        p.roundRect(x + width - cw - 28, y + height - 32, cw + 24, 26, '#100a04');
+        label(p, credit, x + width - cw - 16, y + height - 24, 13, 220);
     }
 }
 
