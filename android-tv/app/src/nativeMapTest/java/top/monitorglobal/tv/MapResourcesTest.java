@@ -137,27 +137,28 @@ public class MapResourcesTest {
    for(int li=0;li<lines.length;li++){float cursor=124;String line=lines[li];for(int i=0;i<line.length();){int next=line.offsetByCodePoints(i,1);String glyph=line.substring(i,next);c.drawText(glyph,cursor,mapSpace+baselines[li],expectedPaint);cursor+=expectedPaint.measureText(glyph);i=next;}}
    // Fundo limpo (Helber, 2026-12-18): nada atras das letras; o
    // movimento e NOS glifos -- onda discreta de brilho nas letras
-   // do headline em FULL, escurecendo no maximo 12% (branco
-   // 255->224, borda antialiasing ~200->176). O limiar de tinta
-   // do quadro real e o ponto medio dessa faixa (188): tinta
-   // esperada (>200) escurecida no maximo cai a 176, e borda
-   // esperada (<=200) nunca passa de 200 -- limiar baixo demais
-   // (170) classificava a banda antialiasing inteira como
-   // divergencia. Divergencia legitima segue so em pixels de
-   // borda, em numero pequeno. Corte do pais/fim do headline
-   // derrubaria glifos inteiros (tinta cheia faltando ou
-   // sobrando sobre fundo preto), nao borda.
-   int bright=0,edgeDiffs=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
-    int e=expected.getPixel(x,y),v=actual.getPixel(x,y);boolean ink=Color.alpha(e)>200&&Color.red(e)>200&&Color.green(e)>200&&Color.blue(e)>200;
-    if(ink)bright++;
-    boolean actualInk=Color.red(v)>188&&Color.green(v)>188&&Color.blue(v)>188;
-    if(ink!=actualInk){
-     int gray=Math.min(Color.red(e),Math.min(Color.green(e),Color.blue(e)));
-     assertTrue("country clipping mode "+mode+" at "+x+","+y,
-      gray>150&&gray<=235);
-     edgeDiffs++;
-    }
-   }assertTrue("edge diffs mode "+mode+": "+edgeDiffs,edgeDiffs<=24);
+   // do headline em FULL, escurecendo cada letra no maximo 12%
+   // (fator 0,88..1 por letra). Nenhum limiar unico de tinta
+   // modela isso: a banda antialiasing inteira (cinza 171..235)
+   // cruza qualquer corte conforme a fase da letra, e contar
+   // essas travessias media a onda, nao o corte do titulo. O
+   // oraculo exato e por pixel: o quadro real e o esperado
+   // escurecido no maximo 12% (margem de arredondamento de 2),
+   // nunca mais claro que o esperado -- geometria identica,
+   // glifo nenhum faltando, sobrando ou deslocado. Corte do
+   // pais/fim do headline derrubaria glifos inteiros sobre o
+   // fundo preto e quebra o piso; tinta sobrando quebra o teto.
+   int bright=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
+    int e=expected.getPixel(x,y),v=actual.getPixel(x,y);
+    int expectedGray=Color.red(e),actualGray=Color.red(v);
+    if(Color.alpha(e)>200&&expectedGray>200)bright++;
+    assertTrue("country clipping mode "+mode+" at "+x+","+y
+     +" expected "+expectedGray+" was "+actualGray,
+     actualGray<=expectedGray+2
+      &&actualGray>=expectedGray*0.86f-2
+      &&Math.abs(Color.green(v)-actualGray)<=2
+      &&Math.abs(Color.blue(v)-actualGray)<=2);
+   }
    assertTrue(bright>100);actual.recycle();expected.recycle();
   }
  }

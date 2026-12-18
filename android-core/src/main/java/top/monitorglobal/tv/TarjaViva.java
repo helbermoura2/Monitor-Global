@@ -384,6 +384,14 @@ final class TarjaViva {
                               TvEffectsController.EffectsMode mode){
   float[] points=chartPoints(series,left,top,right,bottom);
   if(points.length<4)return false;
+  // O Paint e compartilhado pela tarja inteira: cap/join/width
+  // do fio do grafico nao podem vazar para o proximo quadro --
+  // a borda do painel de cotacoes desenhava BUTT/MITER no
+  // primeiro quadro e ROUND/ROUND nos seguintes, e o quadro
+  // parado do reduced-motion mexia entre um desenho e outro.
+  Paint.Cap capBefore=p.getStrokeCap();
+  Paint.Join joinBefore=p.getStrokeJoin();
+  float widthBefore=p.getStrokeWidth();
   float progress=chartProgress(elapsedMs,settleMs,mode);
   float limitX=left+(right-left)*progress;
   c.save();c.clipRect(left,top-3,right+3,bottom+3);
@@ -445,7 +453,9 @@ final class TarjaViva {
   p.setColor(Color.WHITE);
   c.drawCircle(lastX,lastY,1.2f,p);
   c.restore();
-  p.setAlpha(255);p.setStyle(Paint.Style.FILL);
+  p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setShader(null);
+  p.setStrokeCap(capBefore);p.setStrokeJoin(joinBefore);
+  p.setStrokeWidth(widthBefore);
   return true;
  }
 
