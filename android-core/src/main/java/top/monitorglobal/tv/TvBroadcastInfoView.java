@@ -675,8 +675,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private void stagger(Canvas c,String text,float x,float baseline,
                       float size,float minimum,int color,Typeface face,
                       float maxWidth,long elapsed){
+  // Titulo da tarja: integro sempre, encolhe antes de reticencias.
   TarjaViva.drawStaggerText(c,p,text,x,baseline,size,minimum,color,face,
-   maxWidth,elapsed,effects.mode(),false);
+   maxWidth,elapsed,effects.mode(),false,false,true);
  }
  /** Valor real contando ate ele mesmo e parando nele. */
  private String counted(String value,long elapsed){

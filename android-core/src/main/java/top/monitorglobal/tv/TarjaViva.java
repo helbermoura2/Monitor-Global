@@ -223,6 +223,19 @@ final class TarjaViva {
                               long elapsedMs,
                               TvEffectsController.EffectsMode mode,
                               boolean critical,boolean livingLetters){
+  return drawStaggerText(c,p,raw,x,baseline,size,minimum,color,
+   face,maxWidth,elapsedMs,mode,critical,livingLetters,false);
+ }
+ /** Titulo pre-encaixado (livingLetters) ou titulo da tarja
+  *  (noEllipsis): nunca perde caractere nem ganha reticencias --
+  *  encolhe abaixo do minimo ate caber inteiro, fundo limpo. */
+ static float drawStaggerText(Canvas c,Paint p,String raw,float x,
+                              float baseline,float size,float minimum,
+                              int color,Typeface face,float maxWidth,
+                              long elapsedMs,
+                              TvEffectsController.EffectsMode mode,
+                              boolean critical,boolean livingLetters,
+                              boolean noEllipsis){
   String text=raw==null?"":raw;
   p.setTypeface(face);p.setTextScaleX(1f);p.setShader(null);
   p.setStyle(Paint.Style.FILL);
@@ -230,12 +243,19 @@ final class TarjaViva {
   while(chosen>minimum&&p.measureText(text)>maxWidth){
    chosen-=.5f;p.setTextSize(chosen);
   }
+  // Titulo integro: encolhe abaixo do minimo antes de qualquer
+  // reticencia (piso de leitura 8); so texto corrido elipsa.
+  if(livingLetters||noEllipsis){
+   while(chosen>8f&&p.measureText(text)>maxWidth){
+    chosen-=.5f;p.setTextSize(chosen);
+   }
+  }
   // Headline pre-encaixado pelo HeadlineFit (livingLetters):
   // encolheu/quebrou em duas linhas antes; nunca reticencias
   // aqui -- o fim do titulo sempre aparece inteiro. A soma dos
   // avancos glifo a glifo pode passar um fio da medida da string
   // inteira (kerning), e era isso que cortava o fim com "…".
-  while(!livingLetters&&!text.isEmpty()
+  while(!livingLetters&&!noEllipsis&&!text.isEmpty()
    &&p.measureText(text)>maxWidth){
    String cut=text.substring(0,text.offsetByCodePoints(
     text.length(),-1));

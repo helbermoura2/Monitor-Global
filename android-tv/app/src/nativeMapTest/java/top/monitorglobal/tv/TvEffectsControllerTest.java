@@ -136,12 +136,15 @@ public class TvEffectsControllerTest {
       // endpoint acompanha o painel novo, ate o fim da faixa
       // escaneada (top+60). Intencao identica: so pilula e ponta
       // viva do grafico podem diferir; layout fora disso exato.
+      // Pilula MARKET: topo real = baseline69-tamanho25+2-balanco1,6
+      // = 44,4 (top+13,4); a caixa permitida cobre a pilula inteira
+      // balancando, sem afrouxar o resto do layout assentado.
       boolean heroBox=category==TvEffectsController.EffectsCategory.WEATHER
        &&x>=246&&x<286&&y>=top+5&&y<top+46
        ||category==TvEffectsController.EffectsCategory.MARKET
-       &&((x>=336&&x<488&&y>=top+17&&y<top+60)
+       &&((x>=336&&x<488&&y>=top+13&&y<top+60)
         ||(x>=468&&x<488&&y>=top+7&&y<top+60)
-        ||(x>=709&&y>=top+17&&y<top+60));
+        ||(x>=709&&y>=top+13&&y<top+60));
       if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
       // Sismo vivo premium (2026-12-18): em FULL o corpo sismico
       // continua animado depois de assentado -- onda discreta de
