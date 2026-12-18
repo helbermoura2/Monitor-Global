@@ -72,13 +72,24 @@ public class TarjaVivaRenderTest {
   }finally{market.recycle();}
   Bitmap headline=render(TvEffectsDemo.createIconFixture(c,7),2500);
   try{
-   int blue=0;
+   // Fundo limpo (Helber, 2026-12-18): o grafico azul atras do
+   // titulo COTACOES saiu -- area atras das letras limpa pra
+   // enxergar legal. Grafico so no painel proprio do overlay
+   // (acima) e nos cards da lateral do L. O titulo continua
+   // aceso em branco, com o icone animado ao lado.
+   int blue=0,white=0;
    for(int y=36;y<92;y++)for(int x=300;x<812;x++){
     int pixel=headline.getPixel(x,y);
     if(Color.blue(pixel)>110&&Color.blue(pixel)>Color.red(pixel)+25)
      blue++;
    }
-   assertTrue("headline area chart pixels "+blue,blue>40);
+   for(int y=36;y<92;y++)for(int x=20;x<250;x++){
+    int pixel=headline.getPixel(x,y);
+    if(Color.red(pixel)>200&&Color.green(pixel)>200
+     &&Color.blue(pixel)>200)white++;
+   }
+   assertEquals("sem grafico atras do COTACOES",0,blue);
+   assertTrue("titulo COTACOES aceso "+white,white>40);
   }finally{headline.recycle();}
  }
 

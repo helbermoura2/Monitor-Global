@@ -569,14 +569,14 @@ final class NewsBannerView extends View implements BannerScene {
   if(plan.mode==HeadlineFit.ONE_LINE){
    TarjaViva.drawStaggerText(c,paint,plan.line1,locationX,72,
     plan.size,plan.size,Color.WHITE,brand,available,
-    bodyElapsed,bodyMode(),false);
+    bodyElapsed,bodyMode(),false,true);
   }else{
    TarjaViva.drawStaggerText(c,paint,plan.line1,locationX,61,
     plan.size,plan.size,Color.WHITE,brand,available,
-    bodyElapsed,bodyMode(),false);
+    bodyElapsed,bodyMode(),false,true);
    TarjaViva.drawStaggerText(c,paint,plan.line2,locationX,76,
     plan.size,plan.size,Color.WHITE,brand,available,
-    Math.max(0,bodyElapsed-160),bodyMode(),false);
+    Math.max(0,bodyElapsed-160),bodyMode(),false,true);
   }
   String depth=Double.isFinite(a.depth)&&a.depth>=0
     ?String.format(java.util.Locale.forLanguageTag("pt-BR"),"PROF. %.0f KM",a.depth)
@@ -615,14 +615,14 @@ final class NewsBannerView extends View implements BannerScene {
   if(plan.mode==HeadlineFit.ONE_LINE){
    return TarjaViva.drawStaggerText(c,paint,plan.line1,HEADLINE_X,
     HEADLINE_Y,plan.size,plan.size,foreground,brand,width,
-    bodyElapsed,bodyMode(),false);
+    bodyElapsed,bodyMode(),false,true);
   }
   float first=TarjaViva.drawStaggerText(c,paint,plan.line1,HEADLINE_X,62,
    plan.size,plan.size,foreground,brand,width,
-   bodyElapsed,bodyMode(),false);
+   bodyElapsed,bodyMode(),false,true);
   float second=TarjaViva.drawStaggerText(c,paint,plan.line2,HEADLINE_X,77,
    plan.size,plan.size,foreground,brand,width,
-   Math.max(0,bodyElapsed-160),bodyMode(),false);
+   Math.max(0,bodyElapsed-160),bodyMode(),false,true);
   return Math.max(first,second);
  }
  private HeadlineFit.Measure headlineMeasure(){

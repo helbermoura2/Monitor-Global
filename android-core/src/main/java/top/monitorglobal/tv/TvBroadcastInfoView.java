@@ -261,6 +261,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    ticker="BRENT · CONSULTANDO COTAÇÃO REAL · Verificando fontes do mercado · DÓLAR USD/BRL aguardando resultado · Sem valores fictícios";
    setContentDescription(ticker);return;
   }
+  // OFF/reduced-motion: quadro parado de verdade -- sessao e
+  // ticker congelam no primeiro desenho (como a validade civil);
+  // sem isso a virada de segundo/minuto mexia no quadro parado.
+  if(!effects.animated()&&marketSecond!=Long.MIN_VALUE)return;
   long now=System.currentTimeMillis(),sec=now/1000;if(marketSecond==sec)return;marketSecond=sec;brentSession=brentSession.current(now,true);dollarSession=MarketState.forexRegular(now).closed()?MarketState.forexRegular(now):dollarSession.current(now,false);
   String marketDetails=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")+"BRENT · NYMEX · "+brentSession.label()+": "+(brent==null?"sem cotação confirmada":"US$ "+amount(brent.price)+" · "+variationText(brent.percent)+" · "+(brentSession.value==MarketState.OPEN?"ref. ":"última conhecida ")+BrentQuote.reference(brent.at))+"     •     DÓLAR USD/BRL · YAHOO · "+dollarSession.label()+": "+(dollar==null?"sem cotação confirmada":"R$ "+fxAmount(dollar.price)+" · "+variationText(dollar.percent)+" · "+(dollarSession.value==MarketState.OPEN?"ref. ":"última conhecida ")+BrentQuote.reference(dollar.at));
   ticker=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")+"Valores indicativos sujeitos a atraso · Variação sobre o fechamento anterior · "+MarketState.brazilDollarContext(now)+" · "+brentSession.basis+" · "+dollarSession.basis+" · Yahoo Finance";
@@ -539,7 +543,12 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private void drawIdentity(Canvas c,long elapsed,ArgosMapFrame frame){
   // Same one-at-a-time site/Telegram fade used by seismic and daily summary banners.
   long now=System.currentTimeMillis(),minute=now/60000;
-  if(minute!=clockMinute){clockMinute=minute;clockText=NewsBannerView.formatClock(now);}
+  // OFF/reduced-motion: relogio congela no primeiro desenho do
+  // quadro parado; FULL/SOFT seguem com a hora certa viva.
+  if(minute!=clockMinute
+   &&(effects.animated()||clockMinute==Long.MIN_VALUE)){
+   clockMinute=minute;clockText=NewsBannerView.formatClock(now);
+  }
   OledNewsChrome.clockPlate(c,p,clockText,elapsed,effects.mode());
   OledNewsChrome.brandFooter(c,p,elapsed,motionEnabled());
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;

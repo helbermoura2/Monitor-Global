@@ -236,7 +236,10 @@ final class BannerOpening {
   paint.setTextSize(titleSize*scale);paint.setShader(null);paint.setStyle(Paint.Style.FILL);
   float baseline=centerY+titleBaselineOffset*scale;
   int split=title.lastIndexOf(' ');
-  String head=variant==Variant.BREAKING||variant==Variant.SUMMARY||split<0
+  // BREAKING NEWS intocado: "BREAKING " branco + "NEWS" vermelho,
+  // como sempre foi -- head vazio pintava a chamada inteira de
+  // vermelho e o branco sumia.
+  String head=variant==Variant.SUMMARY||split<0
    ?"":title.substring(0,split+1);
   String keyword=head.isEmpty()?title:title.substring(split+1);
   float headWidth=paint.measureText(head);

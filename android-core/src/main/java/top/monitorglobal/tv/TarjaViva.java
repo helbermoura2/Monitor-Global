@@ -209,6 +209,20 @@ final class TarjaViva {
                               long elapsedMs,
                               TvEffectsController.EffectsMode mode,
                               boolean critical){
+  return drawStaggerText(c,p,raw,x,baseline,size,minimum,color,
+   face,maxWidth,elapsedMs,mode,critical,false);
+ }
+ /** Headline sismico vivo sem efeito atras das letras (fundo
+  *  limpo, Helber 2026-12-18): depois do stagger, em FULL uma
+  *  onda discreta de brilho viaja NOS glifos (ate -12% de
+  *  luminosidade, leitura intacta), letra a letra. SOFT/OFF
+  *  repousam no texto final exato. Nada pintado atras. */
+ static float drawStaggerText(Canvas c,Paint p,String raw,float x,
+                              float baseline,float size,float minimum,
+                              int color,Typeface face,float maxWidth,
+                              long elapsedMs,
+                              TvEffectsController.EffectsMode mode,
+                              boolean critical,boolean livingLetters){
   String text=raw==null?"":raw;
   p.setTypeface(face);p.setTextScaleX(1f);p.setShader(null);
   p.setStyle(Paint.Style.FILL);
@@ -230,8 +244,21 @@ final class TarjaViva {
    String glyph=text.substring(i,next);
    float progress=letterProgress(index,elapsedMs,mode,critical);
    if(progress>0){
+    int red=Color.red(color),green=Color.green(color),
+     blue=Color.blue(color);
+    if(livingLetters&&progress>=1f
+     &&mode==TvEffectsController.EffectsMode.FULL){
+     float phase=loopPhase(elapsedMs,900L,TEXT_SHINE_CYCLE_MS,mode);
+     if(phase>=0){
+      double wave=Math.max(0,Math.sin(
+       2*Math.PI*(phase-index*0.045)));
+      float factor=1f-.12f*(float)wave;
+      red=Math.round(red*factor);green=Math.round(green*factor);
+      blue=Math.round(blue*factor);
+     }
+    }
     p.setColor(Color.argb(Math.round(baseAlpha*progress),
-     Color.red(color),Color.green(color),Color.blue(color)));
+     red,green,blue));
     c.drawText(glyph,cursor,baseline+(1f-progress)*4f,p);
    }
    cursor+=p.measureText(glyph);

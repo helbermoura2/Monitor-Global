@@ -273,7 +273,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   float storyWidth=BroadcastVisuals.BRAND_DIVIDER_X-8f-textX;
   // Fundo limpo atras do headline: movimento nas letras.
   TarjaViva.drawStaggerText(c,p,headline,textX,55,24,18,WHITE,bold,
-   storyWidth,bodyElapsed,bodyMode(),false);
+   storyWidth,bodyElapsed,bodyMode(),false,true);
   float placeWidth=TarjaViva.drawStaggerText(c,p,place,textX,73,16,13,
    0xffd8e4ee,bold,flag==null?storyWidth:storyWidth-42,
    bodyElapsed,bodyMode(),false);

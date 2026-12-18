@@ -138,11 +138,12 @@ public class TvEffectsControllerTest {
         ||(x>=709&&y>=top+17&&y<top+51));
       if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
       // Sismo vivo premium (2026-12-18): em FULL o corpo sismico
-      // continua animado depois de assentado -- brilho dourado
-      // viajando sobre o headline, bandeira respirando com
+      // continua animado depois de assentado -- onda discreta de
+      // brilho NOS glifos do headline (fundo limpo atras das
+      // letras, sem efeito atras), bandeira respirando com
       // moldura pulsando e ponto do MMI EST. pulsando. Layout
       // (posicao/texto) nao muda: fora da caixa da bandeira/MMI
-      // a diferenca e so o brilho (alpha <=34, delta <=40 por
+      // a diferenca e so a onda nas letras (delta <=40 por
       // canal; deslocamento de glifo daria delta cheio). SOFT
       // repousa depois de um gesto e segue pixel-identico ao OFF.
       boolean seismic=category==TvEffectsController.EffectsCategory.GLOBAL_M6
@@ -161,7 +162,7 @@ public class TvEffectsControllerTest {
       if(living){
        int before=baseline.getPixel(x,y),after=next.getPixel(x,y);
        if(before!=after)heroDifferences++;
-       assertTrue("settled seismic layout, living shine only: "
+       assertTrue("settled seismic layout, living letters only: "
         +category+" / "+mode+" at "+x+","+y,
         Math.abs(Color.red(before)-Color.red(after))<=40
         &&Math.abs(Color.green(before)-Color.green(after))<=40
