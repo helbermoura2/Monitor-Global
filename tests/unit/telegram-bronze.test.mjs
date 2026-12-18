@@ -122,5 +122,43 @@ test('Tual v3: severity seal, honest missing depth, flag and no decorative rings
  assert(big.arcs.every(r=>r<=24),'no decorative reach rings, only medallion/epicenter arcs');
  const missing=rec();tualLayout.draw(missing.p,{...quake,imageMapAvailable:false});
  assert(missing.texts.some(t=>t.s==='Mapa indisponível na fonte'));
- assert.equal(TUAL_CARD_VERSION,'telegram-imperial-bronze-tual-v3');
+ assert.equal(TUAL_CARD_VERSION,'telegram-imperial-bronze-tual-v4');
+});
+
+test('Tual v4: isoline circles are clipped inside the map, labels and seal legible',async()=>{
+ const {tualLayout,TUAL_MAP_RECT}=await import('../../worker/telegram-tual-layout.mjs');
+ const arcs=[],texts=[],boxes=[];
+ const p={measure:(s,z)=>String(s).length*z*.52,
+  text:(s,x,y,size)=>texts.push({s:String(s),x,y,size}),
+  flag(){},rect(){},dot(){},gradient(){},
+  roundRect:(x,y,w,h)=>boxes.push({x,y,w,h}),
+  arc:(x,y,r,t,start,sweep)=>arcs.push({x,y,r,start,sweep})};
+ // Mar de Savu geometry: outer estimated circle far taller than the map.
+ const contours=[{roman:'III',color:'#66c0ef',radius:316,x:590,y:466},
+  {roman:'IV',color:'#82d6ff',radius:185,x:505,y:563},
+  {roman:'V',color:'#55f20f',radius:90,x:464,y:630}];
+ tualLayout.draw(p,{...quake,mag:5.9,initialMag:6.6,place:'Mar de Savu, Indonésia',imageCountryCode:'ID',depth:91,
+  imageFrame:{minLon:114,maxLon:126},imageContours:contours,shaking:{status:'available'}});
+ const ratio=(1024/800)/(1536/1440),epiY=TUAL_MAP_RECT.y+TUAL_MAP_RECT.height*348/711;
+ const circles=arcs.filter(a=>a.r>24);
+ assert(circles.length>50,'clipped circles still draw their in-map segments');
+ for(const a of circles){
+  assert(a.sweep<=2,'circles draw in small segments, never a full 360 arc over the bronze');
+  const mid=(a.start+a.sweep/2)*Math.PI/180;
+  const mx=a.x+a.r/ratio*Math.cos(mid),my=a.y+a.r*Math.sin(mid);
+  assert(mx>=TUAL_MAP_RECT.x&&mx<=TUAL_MAP_RECT.x+TUAL_MAP_RECT.width,'segment inside map horizontally');
+  assert(my>=TUAL_MAP_RECT.y&&my<=TUAL_MAP_RECT.y+TUAL_MAP_RECT.height,'segment inside map vertically: '+my);
+ }
+ for(const roman of ['III','IV','V']){
+  const t=texts.find(t=>t.s===roman);assert(t,roman+' label drawn');
+  assert(t.x>=TUAL_MAP_RECT.x&&t.y>=TUAL_MAP_RECT.y&&t.y+16<=TUAL_MAP_RECT.y+TUAL_MAP_RECT.height,roman+' label inside the map');
+  assert(!(t.x<TUAL_MAP_RECT.x+410&&t.y>TUAL_MAP_RECT.y+TUAL_MAP_RECT.height-160),roman+' label clear of legend/scale');
+ }
+ const forte=texts.find(t=>t.s==='FORTE');assert(forte,'severity seal drawn');
+ assert(forte.y>=404&&forte.size>=19,'FORTE sits inside its seal, large enough to read');
+ const legend=boxes.find(b=>b.y===TUAL_MAP_RECT.y+TUAL_MAP_RECT.height-122);
+ const scale=boxes.find(b=>b.y===TUAL_MAP_RECT.y+TUAL_MAP_RECT.height-64);
+ assert(legend&&scale&&legend.y+legend.h<scale.y,'legend stacked above scale with a gap, boxes do not merge');
+ // A v3 bronze card from a downgraded M6+ regenerates as v4, never glass.
+ assert.equal(telegramCardVersion({mag:5.9,cardImageVersion:'telegram-imperial-bronze-tual-v3',lat:-9.5,lon:119.5}),TUAL_CARD_VERSION);
 });
