@@ -121,7 +121,8 @@ final class TvEffectsDemo {
  }
  static final int ICON_FIXTURES=10;
  static long duration(TvEffectsController.EffectsCategory category){
-  switch(category){case REGIONAL:case WEATHER:case SATELLITE:return 15000;
+  switch(category){case CIVIL:return BannerTimeline.CIVIL_MAX_MS;
+   case REGIONAL:case WEATHER:case SATELLITE:return 15000;
    case RAIN:case MARKET:return 12000;case VOICE:return 6000;
    case SUMMARY:return BannerTimeline.summaryTotalDuration(2,android.animation.ValueAnimator.areAnimatorsEnabled());
    default:return 20000;}

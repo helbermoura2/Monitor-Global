@@ -80,11 +80,13 @@ public final class MonitorService extends Service {
     if(destroyed||!screenReady()||localBusy()||targetBannerActive||banner.presenting()){
      Prefs.status(MonitorService.this,"Replay da Defesa Civil cancelado: aviso prioritário ou tela indisponível.");stopIfIdle();return;
     }
-    long duration=20_000L;
+    // Replay CAP segue o teto da Defesa Civil (17s); replay do
+    // celular e cell broadcast, tempo proprio de 20s.
+    long duration=phone?20_000L:BannerTimeline.CIVIL_MAX_MS;
     Runnable end=()->{civilReplayActive=false;activeUntil=0;tryTarget();tryDaily();drain();stopIfIdle();};
     if(phone?banner.showCivilPhoneReplay(recorded,duration,end):banner.showCivilReplay(recorded,duration,end)){
      civilReplayActive=true;activeUntil=SystemClock.uptimeMillis()+duration+1000;
-     Prefs.status(MonitorService.this,"REPLAY HISTÓRICO · "+(phone?"CELULAR · NÃO VERIFICADO VIA CAP · ":"")+recorded.level()+" · "+BrDates.dateTime(recorded.sent)+" · não é aviso atual · 20 segundos · sem som.");
+     Prefs.status(MonitorService.this,"REPLAY HISTÓRICO · "+(phone?"CELULAR · NÃO VERIFICADO VIA CAP · ":"")+recorded.level()+" · "+BrDates.dateTime(recorded.sent)+" · não é aviso atual · "+(duration/1000)+" segundos · sem som.");
     }else{Prefs.status(MonitorService.this,"Replay da Defesa Civil indisponível no Mosaico e sem sobreposição autorizada.");stopIfIdle();}
    }};
    demoTasks.add(play);main.postDelayed(play,10_000L);
@@ -113,7 +115,7 @@ public final class MonitorService extends Service {
      Prefs.status(MonitorService.this,"Simulação da Defesa Civil cancelada: TV indisponível ou alerta prioritário.");
      stopIfIdle();return;
     }
-    long now=System.currentTimeMillis(),duration=20_000L;
+    long now=System.currentTimeMillis(),duration=BannerTimeline.CIVIL_MAX_MS;
     DefesaCivilSp.Notice example=new DefesaCivilSp.Notice("SIMULACAO-CIVIL-SP",
      "ARGOS ORBIS · DADOS FICTÍCIOS",
      extreme?"EXEMPLO FICTÍCIO: alerta extremo ilustrativo. NÃO EXISTE EMERGÊNCIA REAL NESTE TESTE.":
@@ -122,7 +124,7 @@ public final class MonitorService extends Service {
     Runnable finished=()->{civilDemoActive=false;activeUntil=0;tryTarget();tryDaily();drain();stopIfIdle();};
     if(banner.showCivilAlert(example,duration,finished,true)){
      civilDemoActive=true;activeUntil=SystemClock.uptimeMillis()+duration+1000;
-     Prefs.status(MonitorService.this,"Tarja fictícia da Defesa Civil em exibição por 20 segundos. Não é aviso oficial.");
+     Prefs.status(MonitorService.this,"Tarja fictícia da Defesa Civil em exibição por "+(duration/1000)+" segundos. Não é aviso oficial.");
     }else{Prefs.status(MonitorService.this,"Não foi possível mostrar a tarja. Confira a permissão de sobreposição.");stopIfIdle();}
    }};
    demoTasks.add(play);main.postDelayed(play,10_000);
@@ -752,7 +754,7 @@ public final class MonitorService extends Service {
    brent.hide();
    interruptDaily();
    if(localBusy()||banner.presenting())return;
-   long duration=Math.min(30_000,notice.expires-now);
+   long duration=BannerTimeline.civilDurationMillis(notice.expires-now);
    if(radar!=null&&(!radar.validAt(now+duration)||radar.isRainViewer()&&now-radar.at>30*60_000L)){radar.close();radar=null;}
    // Historico guarda o recebido; shown so com exibicao confirmada
    // (ACK do L ou overlay). Sem confirmacao, nao marca e a proxima
