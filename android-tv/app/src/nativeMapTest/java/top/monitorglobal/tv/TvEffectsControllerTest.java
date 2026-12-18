@@ -23,7 +23,11 @@ public class TvEffectsControllerTest {
  @Before public void setup(){org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(30));c=RuntimeEnvironment.getApplication();Prefs.get(c).edit().clear().putBoolean("sound",false).commit();ShadowSettings.setCanDrawOverlays(true);}
  private TvEffectsController policy(View v){return v instanceof NewsBannerView?((NewsBannerView)v).effects:v instanceof BrazilNationalBannerView?((BrazilNationalBannerView)v).effects:((TvBroadcastInfoView)v).effects;}
  private void start(View v,long elapsed){long when=SystemClock.uptimeMillis()-elapsed;if(v instanceof NewsBannerView)((NewsBannerView)v).startPresentation(when,true);else if(v instanceof BrazilNationalBannerView)((BrazilNationalBannerView)v).startPresentation(when,true);else ((TvBroadcastInfoView)v).startPresentation(when,true);}
- private int height(View v){return v instanceof BrazilNationalBannerView?(int)BrazilNationalBannerView.HEIGHT:126+(v instanceof TvBroadcastInfoView?((TvBroadcastInfoView)v).mapSpace:Banner.insetDp(c));}
+ // Brasil tambem ocupa HEIGHT+mapSpace (a view escala o corpo
+ // para HEIGHT+mapSpace e translada mapSpace quando o mapa fica
+ // acima): renderizar so HEIGHT comprimia o corpo para baixo da
+ // faixa varrida e o corpo vivo do Brasil nunca era amostrado.
+ private int height(View v){return v instanceof BrazilNationalBannerView?(int)BrazilNationalBannerView.HEIGHT+((BrazilNationalBannerView)v).mapSpace:126+(v instanceof TvBroadcastInfoView?((TvBroadcastInfoView)v).mapSpace:Banner.insetDp(c));}
  private Bitmap render(View v,long elapsed){v.layout(0,0,960,height(v));start(v,elapsed);Bitmap b=Bitmap.createBitmap(960,height(v),Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));return b;}
  private void export(Bitmap b,String name)throws Exception{try(FileOutputStream out=new FileOutputStream("/tmp/monitor-tv-banner-effects-"+name+".png")){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}}
  private Bitmap exit(View v){BannerRevealLayout host=new BannerRevealLayout(c);host.addView(v,new FrameLayout.LayoutParams(-1,-1));host.configure(policy(v));host.exiting();host.reveal(.25f);host.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height(v),View.MeasureSpec.EXACTLY));host.layout(0,0,960,height(v));start(v,TvEffectsDemo.duration(policy(v).category)-100);Bitmap b=Bitmap.createBitmap(960,height(v),Bitmap.Config.ARGB_8888);host.draw(new Canvas(b));host.removeAllViews();return b;}
@@ -117,7 +121,7 @@ public class TvEffectsControllerTest {
    TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);Bitmap baseline=render(TvEffectsDemo.create(c,category),settled);
    try{for(TvEffectsController.EffectsMode mode:new TvEffectsController.EffectsMode[]{TvEffectsController.EffectsMode.FULL,TvEffectsController.EffectsMode.SOFT}){
     TvEffectsPrefs.select(c,mode);Bitmap next=render(TvEffectsDemo.create(c,category),settled);
-    try{int top=category==TvEffectsController.EffectsCategory.BRAZIL?31:category==TvEffectsController.EffectsCategory.MARKET||category==TvEffectsController.EffectsCategory.VOICE||category==TvEffectsController.EffectsCategory.CIVIL?31:Banner.insetDp(c)+31;
+    try{int top=category==TvEffectsController.EffectsCategory.MARKET||category==TvEffectsController.EffectsCategory.VOICE||category==TvEffectsController.EffectsCategory.CIVIL?31:Banner.insetDp(c)+31;
      int bottom=top+60;
      int heroDifferences=0;
      for(int y=top;y<bottom;y++)for(int x=category==TvEffectsController.EffectsCategory.BRAZIL?272:223;x<812;x++){

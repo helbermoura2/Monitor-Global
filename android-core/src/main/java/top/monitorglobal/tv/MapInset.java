@@ -264,6 +264,14 @@ final class MapInset implements ArgosBannerMapHost {
   c.restoreToCount(map);
   paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,23,paint);c.drawRect(0,204,FRAME_WIDTH,FRAME_HEIGHT,paint);
   paint.setColor(OledNewsChrome.RED_DARK);c.drawRect(0,0,4,23,paint);c.drawRect(0,22,FRAME_WIDTH,23,paint);
+  // Brilho atras dos textos/legenda do mapa: viaja nas faixas
+  // sem tingir rotulo, titulo nem fonte.
+  if(elapsedMs>=0&&motion!=MOTION_OFF){
+   TarjaViva.drawTextShine(c,paint,0,0,FRAME_WIDTH,23,elapsedMs,0,
+    motionMode(motion));
+   TarjaViva.drawTextShine(c,paint,0,204,FRAME_WIDTH,FRAME_HEIGHT,
+    elapsedMs,0,motionMode(motion));
+  }
   boolean intensity=shakingProgress>=0&&d!=null&&d.shaking!=null;
   fit(c,intensity?(d.official?(mode.isEmpty()?"USGS SHAKEMAP · MMI":mode+" · SHAKEMAP"):(mode.isEmpty()?"INTENSIDADE EST. · MMI":mode+" · MMI EST.")):d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
   String note=d==null?"Preparando mapa…":d.note;
@@ -290,12 +298,6 @@ final class MapInset implements ArgosBannerMapHost {
    fit(c,a.title,8,238,10,font,0xffd3d7da,184);
    fit(c,(d.official?"USGS · MMI oficial":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,247,8,font,0xffd3d7da,184);
   }else fit(c,note,8,232,10,font,0xffd3d7da,184);
-  if(elapsedMs>=0&&motion!=MOTION_OFF){
-   TarjaViva.drawTextShine(c,paint,0,0,FRAME_WIDTH,23,elapsedMs,0,
-    motionMode(motion));
-   TarjaViva.drawTextShine(c,paint,0,204,FRAME_WIDTH,FRAME_HEIGHT,
-    elapsedMs,0,motionMode(motion));
-  }
   c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,paint);paint.setStyle(Paint.Style.FILL);
  }
  private void fit(Canvas c,String text,float x,float y,float size,Typeface font,int color,float width){paint.setTypeface(font);paint.setTextSize(size);paint.setColor(color);int n=paint.breakText(text,true,width,null);c.drawText(n<text.length()?text.substring(0,Math.max(0,n-1))+"…":text,x,y,paint);}

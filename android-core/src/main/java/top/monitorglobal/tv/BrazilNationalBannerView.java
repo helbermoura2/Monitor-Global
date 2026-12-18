@@ -259,10 +259,11 @@ final class BrazilNationalBannerView extends View implements BannerScene {
    68,76,32,0xffff7687,bold,99);
   // Reserve a few pixels for the permanent red rule before the official logo.
   float storyWidth=BroadcastVisuals.BRAND_DIVIDER_X-8f-textX;
-  TarjaViva.drawStaggerText(c,p,headline,textX,55,24,11,WHITE,bold,
-   storyWidth,bodyElapsed,bodyMode(),false);
+  // Brilho atras do headline: viaja na caixa sem tingir as letras.
   TarjaViva.drawTextShine(c,p,textX,36,textX+storyWidth,60,
    elapsed,bodySettle,bodyMode());
+  TarjaViva.drawStaggerText(c,p,headline,textX,55,24,11,WHITE,bold,
+   storyWidth,bodyElapsed,bodyMode(),false);
   float placeWidth=TarjaViva.drawStaggerText(c,p,place,textX,73,16,11,
    0xffd8e4ee,bold,flag==null?storyWidth:storyWidth-42,
    bodyElapsed,bodyMode(),false);

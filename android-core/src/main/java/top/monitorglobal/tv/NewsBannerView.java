@@ -264,6 +264,8 @@ final class NewsBannerView extends View implements BannerScene {
   final int[] values=summaryTotals.countUpValues(progress);
   if(counting)labels[0]="CONTAGEM";
   c.save();c.clipRect(left,BroadcastVisuals.FOOTER_TOP+1,right,125);
+  // Brilho atras dos numeros: viaja na caixa sem tingir o dado.
+  TarjaViva.drawTextShine(c,paint,left,96,right,124,contentElapsed,0,bodyMode());
   for(int i=0;i<5;i++){
    float x=left+i*width,center=x+width/2f;
    if(i>0){paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff315169);paint.setStrokeWidth(.75f);c.drawLine(x,105,x,123,paint);}
@@ -280,7 +282,6 @@ final class NewsBannerView extends View implements BannerScene {
     c.drawRect(x+6,123.6f,x+width-6,124.6f,paint);
    }
   }
-  TarjaViva.drawTextShine(c,paint,left,96,right,124,contentElapsed,0,bodyMode());
   c.restore();
  }
  private void drawMap(Canvas c,int index,long elapsed,long fadeElapsed){
@@ -451,9 +452,13 @@ final class NewsBannerView extends View implements BannerScene {
   TarjaViva.drawStaggerText(c,paint,p.caption,HEADLINE_X,45,13,11,
    demo?Color.rgb(255,214,119):foreground,brand,HEADLINE_WIDTH,
    bodyElapsed,bodyMode(),false);
-  float width=p.flag==null?HEADLINE_WIDTH:HEADLINE_WIDTH-FLAG_RESERVE,size=BannerTimeline.magnitudeChanged(a)?26:31;drawHeadline(c,p,elapsed,width,size);
+  float width=p.flag==null?HEADLINE_WIDTH:HEADLINE_WIDTH-FLAG_RESERVE,size=BannerTimeline.magnitudeChanged(a)?26:31;
+  // Brilho atras do headline: viaja na caixa sem tingir as
+  // letras (glifo branco continua branco, dado nao muda de cor
+  // para animar).
   TarjaViva.drawTextShine(c,paint,HEADLINE_X,HEADLINE_TOP,
    HEADLINE_X+width,HEADLINE_BOTTOM,elapsed,bodySettle(),bodyMode());
+  drawHeadline(c,p,elapsed,width,size);
   if(p.flag!=null){paint.setTypeface(brand);paint.setTextSize(size);float x=HEADLINE_X+Math.min(paint.measureText(p.headline),width)+10;drawFlag(c,p.flag,x,50,32,24,elapsed);}
   // Linha de baixo viva e completa: profundidade/situacao
   // contando, fonte, intensidade estimada e data/hora reais
@@ -542,6 +547,9 @@ final class NewsBannerView extends View implements BannerScene {
   paint.setTypeface(brand);paint.setTextScaleX(1f);
   float available=BroadcastVisuals.CONTENT_RIGHT_LIMIT-locationX-10f;
   paint.setTextSize(27);
+  // Brilho atras do headline regional, sem tingir as letras.
+  TarjaViva.drawTextShine(c,paint,locationX,HEADLINE_TOP,
+   locationX+available,HEADLINE_BOTTOM,elapsed,bodySettle(),bodyMode());
   int end=paint.breakText(page.headline,true,available,null);
   int split=page.headline.lastIndexOf(' ',end);
   if(end<page.headline.length()&&split>0){
@@ -552,8 +560,6 @@ final class NewsBannerView extends View implements BannerScene {
     Math.max(0,bodyElapsed-160),bodyMode(),false);
   }else TarjaViva.drawStaggerText(c,paint,page.headline,locationX,72,27,11,
    Color.WHITE,brand,available,bodyElapsed,bodyMode(),false);
-  TarjaViva.drawTextShine(c,paint,locationX,HEADLINE_TOP,
-   locationX+available,HEADLINE_BOTTOM,elapsed,bodySettle(),bodyMode());
   String depth=Double.isFinite(a.depth)&&a.depth>=0
     ?String.format(java.util.Locale.forLanguageTag("pt-BR"),"PROF. %.0f KM",a.depth)
     :"PROF. NÃO INFORMADA";
