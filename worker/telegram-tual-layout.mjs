@@ -71,7 +71,7 @@ function drawPlaque(p, ev) {
     p.roundRect(144 - sealW / 2, 399, sealW, 30, color);
     // No drop shadow and a brighter, larger word: at 16px the shadow ate
     // the thin serif glyphs on the red seal and FORTE read clipped/dark.
-    label(p, word, 144 - p.measure(word, 19) / 2, 404, 19, sealW, '#fff8e6', false);
+    label(p, word, 144 - p.measure(word, 19) / 2, 406, 19, sealW, '#fff8e6', false);
     if (ev.test) label(p, 'SIMULAÇÃO', 288, 323, 28, 220);
 }
 
