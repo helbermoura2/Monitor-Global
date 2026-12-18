@@ -24,7 +24,9 @@ class AlexaVoiceBannerPlacementTest(unittest.TestCase):
         self.assertNotIn("new VoiceStatusOverlay(",service)
         self.assertNotIn("voiceNotice.show(",service)
         self.assertNotIn('voiceInfo("Consulta do Brent"',service)
-        self.assertIn("banner.showVoiceStatus(title,detail,duration,null)",service)
+        # Fila serial: voz entra na tarja padronizada e o finished
+        # avanca a fila no fim confirmado (nada atropela).
+        self.assertIn("banner.showVoiceStatus(title,detail,duration,this::stopIfIdle)",service)
         self.assertIn("brent.setFeedback(message->Prefs.status(",service)
 
     def test_brent_immediately_uses_the_same_full_width_market_banner(self):

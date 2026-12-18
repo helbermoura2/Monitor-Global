@@ -121,8 +121,12 @@ class BroadcastLowerThirdTest(unittest.TestCase):
 
     def test_sismic_banners_and_warning_priority_keep_their_own_queue(self):
         service = source("MonitorService.java")
-        self.assertIn("rain.hide();brent.hide()", service)
-        self.assertIn("if(!destroyed&&!draining&&queue.isEmpty())display(a,demo,replay)", service)
+        # Fila serial: sismo nao esconde chuva/cotacoes nem e
+        # escondido por elas; tudo espera a vez, nada atropela.
+        self.assertNotIn("rain.hide();brent.hide()", service)
+        self.assertIn("queue.add(a);draining=true;if(activeReal==null)activeReal=a;", service)
+        self.assertIn("display(a,false,false,()->{", service)
+        self.assertIn("draining=!queue.isEmpty();", service)
         self.assertIn("scheduleLocal(Collections.singletonList(alert),false,true,delayMs)", service)
         self.assertIn("activeReal", service)
         self.assertIn("NewsBannerView", source("Banner.java"))
@@ -130,7 +134,8 @@ class BroadcastLowerThirdTest(unittest.TestCase):
 
     def test_voice_uses_standardized_broadcast_instead_of_old_corner_card(self):
         self.assertFalse((JAVA / "VoiceStatusOverlay.java").exists())
-        self.assertIn("banner.showVoiceStatus(title,detail,duration,null)", source("MonitorService.java"))
+        # Voz na tarja padronizada, finished avanca a fila serial.
+        self.assertIn("banner.showVoiceStatus(title,detail,duration,this::stopIfIdle)", source("MonitorService.java"))
         self.assertIn("banner.showMarketPending(65000L", source("BrentOverlay.java"))
         self.assertIn("p.gravity=(Prefs.get(context).getBoolean", source("Banner.java"))
 
