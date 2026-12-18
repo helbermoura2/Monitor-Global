@@ -71,7 +71,12 @@ class RainAndReplayTest(unittest.TestCase):
  def test_automatic_priority_remains_independent(self):
   service=self.read("MonitorService.java")
   self.assertIn("interruptDaily()",service)
-  self.assertIn("if(!destroyed&&!draining&&queue.isEmpty())display(a,demo,replay)",service)
+  # Fila serial unica (Helber, 2026-12-18): FIFO pela chegada,
+  # sem prioridade nem preempcao; cada aviso espera a vez e
+  # so sai da fila no fim confirmado (finished).
+  self.assertIn("queue.add(a);draining=true;if(activeReal==null)activeReal=a;",service)
+  self.assertIn("display(a,false,false,()->{",service)
+  self.assertIn("draining=!queue.isEmpty();",service)
   self.assertIn("historyBusy",service)
 
 if __name__ == "__main__":

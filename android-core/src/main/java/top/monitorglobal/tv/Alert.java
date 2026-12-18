@@ -8,10 +8,37 @@ public final class Alert {
  public String legacyVersion="";public String bulletinProduct="",officialEventId="";public long originTime;public double originLongitude=Double.NaN,originLatitude=Double.NaN;
  public String mapJson="";
  public String populationSummary="",nearbySummary="",feltSummary="";
+ // Optional seismic context version/state: enrichment finishing in
+ // the background changes ONLY these (never `version`), so the TV
+ // can refresh summaries silently without re-alerting.
+ public String contextVersion="",contextState="";
  public Alert companion;
  public Alert(String id,String kind,String version,String title,String detail,String state,long issuedAt,long eventTime,boolean eligible){this.id=id;this.kind=kind;this.version=version;this.title=title;this.detail=detail;this.state=state;this.issuedAt=issuedAt;this.eventTime=eventTime;this.eligible=eligible;}
  public boolean quietInformation(){return kind.equals("tsunami")&&state.equals("noThreat");}
- public Alert copy(){Alert out=new Alert(id,kind,version,title,detail,state,issuedAt,eventTime,eligible);out.mapJson=mapJson;out.targetArea=targetArea;out.targetAreas=new java.util.ArrayList<>(targetAreas);out.compact=compact;out.legacyVersion=legacyVersion;out.bulletinProduct=bulletinProduct;out.officialEventId=officialEventId;out.originTime=originTime;out.originLongitude=originLongitude;out.originLatitude=originLatitude;out.provider=provider;out.catalog=catalog;out.aliases=new java.util.ArrayList<>(aliases);out.populationSummary=populationSummary;out.nearbySummary=nearbySummary;out.feltSummary=feltSummary;out.source=source;out.countryCode=countryCode;out.tsunamiSummary=tsunamiSummary;out.relatedQuakeId=relatedQuakeId;out.magnitude=magnitude;out.depth=depth;out.previousMagnitude=previousMagnitude;out.revision=revision;return out;}
+ /** A seismic context summary is real only when it carries data:
+  *  "em consulta" (lookup running) and "indisponível" (providers
+  *  answered, no data) are honest non-real states. Canonical here
+  *  because AlertTracker is compiled by CI in a source subset with
+  *  Alert only; SeismicSummaryMerge delegates to this. */
+ public static boolean realSeismicSummary(String summary){
+  return summary!=null&&!summary.isEmpty()
+   &&!summary.endsWith("indisponível")&&!summary.endsWith("indisponíveis")
+   &&!summary.endsWith("em consulta");
+ }
+ /** Fill pending/missing summaries from the last real ones of the
+  *  same event; a revision never downgrades real data. Returns
+  *  true if it changed. */
+ public boolean mergeSeismicSummaries(String lastPopulation,String lastNearby){
+  boolean changed=false;
+  if(!realSeismicSummary(populationSummary)&&realSeismicSummary(lastPopulation)){
+   populationSummary=lastPopulation;changed=true;
+  }
+  if(!realSeismicSummary(nearbySummary)&&realSeismicSummary(lastNearby)){
+   nearbySummary=lastNearby;changed=true;
+  }
+  return changed;
+ }
+ public Alert copy(){Alert out=new Alert(id,kind,version,title,detail,state,issuedAt,eventTime,eligible);out.mapJson=mapJson;out.targetArea=targetArea;out.targetAreas=new java.util.ArrayList<>(targetAreas);out.compact=compact;out.legacyVersion=legacyVersion;out.bulletinProduct=bulletinProduct;out.officialEventId=officialEventId;out.originTime=originTime;out.originLongitude=originLongitude;out.originLatitude=originLatitude;out.provider=provider;out.catalog=catalog;out.aliases=new java.util.ArrayList<>(aliases);out.populationSummary=populationSummary;out.nearbySummary=nearbySummary;out.feltSummary=feltSummary;out.contextVersion=contextVersion;out.contextState=contextState;out.source=source;out.countryCode=countryCode;out.tsunamiSummary=tsunamiSummary;out.relatedQuakeId=relatedQuakeId;out.magnitude=magnitude;out.depth=depth;out.previousMagnitude=previousMagnitude;out.revision=revision;return out;}
  /** Conservative same-product identity; never lets another region/product cancel this one. */
  public static boolean sameBulletin(Alert a,Alert b){
   if(a==null||b==null||!a.kind.equals("tsunami")||!b.kind.equals("tsunami"))return false;

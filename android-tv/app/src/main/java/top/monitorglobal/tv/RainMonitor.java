@@ -8,7 +8,7 @@ final class RainMonitor {
  RainMonitor(Context c,BooleanSupplier free){this(c,free,null,null);}
  RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read){this(c,free,read,null);}
  RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly){this(c,free,read,hourly,null);}
- RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly,WeatherSatelliteSequence sequence){context=c;allowed=free;if(!Prefs.get(c).getString("rainArea","").equals("liberdade-v1")||Prefs.get(c).getInt("rainDeliveryVersion",0)<2)Prefs.get(c).edit().putString("rainArea","liberdade-v1").putInt("rainDeliveryVersion",2).remove("rainLastKey").remove("rainLastNotice").remove("rainLastValidAt").putString("rainStatus","Liberdade: aguardando consulta").apply();reader=read==null?()->read("tv-rain?area=liberdade"):read;weatherReader=hourly==null?()->read("tv-weather"):hourly;lastMode=mode();lastHourly=hourly();overlay=new RainOverlay(c);if(read==null&&hourly==null)briefing=new WeatherBriefingClient(c,()->{if(!closed&&screen())overlay.refreshBriefing();});lastSatellite=satelliteEnabled();satellite=sequence==null?new WeatherSatelliteSequence(c,()->allowed.getAsBoolean()&&screen()):sequence;storm=read==null&&hourly==null&&sequence==null?new StormMonitor(c,()->!closed&&screen()&&allowed.getAsBoolean()&&!overlay.showing()&&!manualPending()&&SystemClock.elapsedRealtime()>=demoUntil):null;}
+ RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly,WeatherSatelliteSequence sequence){context=c;allowed=free;if(!Prefs.get(c).getString("rainArea","").equals("liberdade-v1")||Prefs.get(c).getInt("rainDeliveryVersion",0)<2)Prefs.get(c).edit().putString("rainArea","liberdade-v1").putInt("rainDeliveryVersion",2).remove("rainLastKey").remove("rainLastNotice").remove("rainLastValidAt").putString("rainStatus","Liberdade: aguardando consulta").apply();reader=read==null?()->read("tv-rain?area=liberdade"):read;weatherReader=hourly==null?()->read("tv-weather"):hourly;lastMode=mode();lastHourly=hourly();overlay=new RainOverlay(c);if(read==null&&hourly==null)briefing=new WeatherBriefingClient(c,()->{if(!closed&&screen())overlay.refreshBriefing();});lastSatellite=satelliteEnabled();satellite=sequence==null?new WeatherSatelliteSequence(c,()->allowed.getAsBoolean()&&screen()):sequence;storm=read==null&&hourly==null&&sequence==null?new StormMonitor(c,()->!closed&&screen()&&allowed.getAsBoolean()):null;}
  private int mode(){return Prefs.get(context).getInt("rainMode",2);}
  private boolean satelliteEnabled(){return Prefs.get(context).getBoolean("weatherSatellite",true);}
  private boolean hourly(){return Prefs.get(context).getBoolean("weatherHourly",true);}
@@ -24,7 +24,7 @@ final class RainMonitor {
  void rainNow(){
   if(closed)return;
   if(manualRainBusy||manualWeather){Prefs.status(context,"Já existe uma consulta meteorológica em andamento.");return;}
-  if(storm!=null)storm.hide();manualRainBusy=true;int request=++manualRainRequest;
+  manualRainBusy=true;int request=++manualRainRequest;
   Prefs.status(context,"Consultando aviso de chuva real para a Liberdade…");
   if(worker==null)worker=Executors.newSingleThreadExecutor();
   worker.execute(()->{
@@ -71,7 +71,7 @@ final class RainMonitor {
    });
   });
  }
- void weatherNow(){if(closed)return;main.removeCallbacks(manualStart);manualGeneration++;manualWeather=true;manualUntil=0;manualNotBefore=SystemClock.elapsedRealtime()+MANUAL_DELAY;hide();main.postDelayed(manualStart,MANUAL_DELAY);tick();}
+ void weatherNow(){if(closed)return;main.removeCallbacks(manualStart);manualGeneration++;manualWeather=true;manualUntil=0;manualNotBefore=SystemClock.elapsedRealtime()+MANUAL_DELAY;main.postDelayed(manualStart,MANUAL_DELAY);tick();}
  boolean manualPending(){return manualWeather||manualRainBusy||SystemClock.elapsedRealtime()<manualUntil||satellite.pending();}
  /** Prevent market HUD from stacking on top of an existing weather/satellite card. */
  boolean presentationActive(){return storm!=null&&storm.showing()||overlay.showing()||satellite.pending()||manualWeather||manualRainBusy||SystemClock.elapsedRealtime()<demoUntil;}
@@ -80,7 +80,7 @@ final class RainMonitor {
   if(closed||CinemaMode.enabled(context)||manualRainBusy)return;int selected=mode();boolean enabled=hourly();if(selected!=lastMode||enabled!=lastHourly||satelliteEnabled()!=lastSatellite){hide();lastMode=selected;lastHourly=enabled;lastSatellite=satelliteEnabled();}
   if(!screen()){hide();return;}
   if(storm!=null)storm.tick();
-  if(SystemClock.elapsedRealtime()<demoUntil||storm!=null&&storm.showing())return;
+  if(SystemClock.elapsedRealtime()<demoUntil)return;
   if(selected==0&&!enabled&&!manualPending()){hideWeather();return;}
   long now=System.currentTimeMillis();RainForecast.Summary rain=null;WeatherForecast.Summary weather=null;
   try{if(data!=null)rain=RainForecast.summarize(data,now);}catch(JSONException ignored){}
@@ -97,10 +97,10 @@ final class RainMonitor {
   if((selected>0||wanted&&weather!=null)&&!busy&&SystemClock.elapsedRealtime()>=nextRead)fetch(false);
   if(briefing!=null){if(wanted&&weather!=null)briefing.prefetch("hourly",weather,rain);if(rainNotice&&displayRain!=null)briefing.prefetch("rain",weather,displayRain);}
   boolean waiting=manualWeather&&SystemClock.elapsedRealtime()<manualNotBefore;
-  if(wanted&&satelliteEnabled()&&!overlay.showing()&&allowed.getAsBoolean()&&(manualWeather||!rainNotice||displayRain==null))satellite.prepare(true);
+  if(wanted&&satelliteEnabled()&&allowed.getAsBoolean()&&(manualWeather||!rainNotice||displayRain==null))satellite.prepare(true);
   boolean shown=false;
   Runnable delivered=rainNotice&&displayRain!=null?rainDelivered(displayRain,now,manualWeather):null;
-  if(!waiting&&allowed.getAsBoolean()&&!overlay.showing()){
+  if(!waiting&&allowed.getAsBoolean()){
    // Chuva automatica: a busca do radar/satelite comeca ANTES do
    // showRain, como no rainNow. O Banner so marca frameExpected
    // (reserva do inset no L) com frame na mao ou loading() ativo
@@ -108,7 +108,7 @@ final class RainMonitor {
    // o frame tardio. Nao exibiu: cancela a busca, espelhando o
    // rainNow.
    if(rainNotice&&displayRain!=null&&!manualWeather){if(satelliteEnabled())satellite.prepare(false);shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered,satelliteEnabled()?satellite::currentFrame:null,satellite::loading);if(shown&&satelliteEnabled())overlay.satelliteSource(satellite::currentFrame,satellite::loading);else if(!shown&&satelliteEnabled())satellite.cancel();}
-   else if(wanted&&weather!=null&&!busy){shown=overlay.showWeatherCard(displayRain,selected==2,false,weather,satelliteEnabled()?satellite::currentFrame:null,satellite::loading,satelliteEnabled()?satellite::cancel:null);if(shown){if(satelliteEnabled()){satellite.prepare(true);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}if(due)Prefs.get(context).edit().putLong("weatherLastNotice",now).apply();finishManual(true);}}
+   else if(wanted&&weather!=null&&!busy){shown=overlay.showWeatherCard(displayRain,selected==2,false,weather,satelliteEnabled()?satellite::currentFrame:null,satellite::loading,()->{if(satelliteEnabled())satellite.cancel();},()->{if(due)Prefs.get(context).edit().putLong("weatherLastNotice",now).apply();});if(shown){if(satelliteEnabled()){satellite.prepare(true);overlay.satelliteSource(satellite::currentFrame,satellite::loading);}finishManual(true);}}
    else if(rainNotice&&displayRain!=null&&!(wanted&&weatherBusy)){if(satelliteEnabled())satellite.prepare(false);shown=overlay.showRain(displayRain,selected==2,false,weather,false,delivered,satelliteEnabled()?satellite::currentFrame:null,satellite::loading);if(shown&&satelliteEnabled())overlay.satelliteSource(satellite::currentFrame,satellite::loading);else if(!shown&&satelliteEnabled())satellite.cancel();}
   }
   if(!waiting&&manualWeather&&!weatherBusy&&weatherData!=null&&weather==null&&SystemClock.elapsedRealtime()<nextWeatherRead){Prefs.status(context,"Previsão horária indisponível para a Liberdade. Tente novamente depois.");finishManual(false);}
@@ -124,7 +124,7 @@ final class RainMonitor {
   try{if(c.getResponseCode()!=200)throw new IOException("Unavailable");ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(bytes.size()+n>100000)throw new IOException("Response too large");bytes.write(b,0,n);}}return new JSONObject(bytes.toString("UTF-8"));}finally{c.disconnect();if(connection==c)connection=null;}
  }
  void demo(){demo(false);}
- void demo(boolean stormPreview){try{long now=System.currentTimeMillis();JSONObject d=new JSONObject().put("version","tv-rain-v1").put("area","liberdade").put("ok",true).put("at",now).put("expiresAt",now+600000).put("loc",new JSONObject().put("lat",RainForecast.LATITUDE).put("lng",RainForecast.LONGITUDE));JSONArray points=new JSONArray();long start=now/60000*60000;for(int i=0;i<90;i++)points.put(new JSONObject().put("start",start+i*60000).put("end",start+(i+1)*60000).put("rate",i<30?(stormPreview?WeatherPreviewOptions.rate(context):8):0).put("type",i<30?"rain":"no_precipitation"));d.put("forecast",points);RainForecast.Summary s=RainForecast.summarize(d,now);if(s!=null){hide();demoUntil=SystemClock.elapsedRealtime()+RainOverlay.DURATION+700;WeatherForecast.Summary example=stormPreview?new WeatherForecast.Summary("22°C · sensação 23°C","Chuva · exemplo fictício","Vento 12 km/h · rajadas 19 km/h","Umidade 81%","SIMULAÇÃO · dados fictícios",now+600000):null;if(stormPreview)s=s.withPresentation(s.level,WeatherPreviewOptions.LEVELS[WeatherPreviewOptions.level(context)]+" · cenário fictício");overlay.showRain(s,true,true,example,stormPreview,null);main.postDelayed(demoEnd,RainOverlay.DURATION+700);}}catch(JSONException ignored){}}
+ void demo(boolean stormPreview){try{long now=System.currentTimeMillis();JSONObject d=new JSONObject().put("version","tv-rain-v1").put("area","liberdade").put("ok",true).put("at",now).put("expiresAt",now+600000).put("loc",new JSONObject().put("lat",RainForecast.LATITUDE).put("lng",RainForecast.LONGITUDE));JSONArray points=new JSONArray();long start=now/60000*60000;for(int i=0;i<90;i++)points.put(new JSONObject().put("start",start+i*60000).put("end",start+(i+1)*60000).put("rate",i<30?(stormPreview?WeatherPreviewOptions.rate(context):8):0).put("type",i<30?"rain":"no_precipitation"));d.put("forecast",points);RainForecast.Summary s=RainForecast.summarize(d,now);if(s!=null){demoUntil=SystemClock.elapsedRealtime()+RainOverlay.DURATION+700;WeatherForecast.Summary example=stormPreview?new WeatherForecast.Summary("22°C · sensação 23°C","Chuva · exemplo fictício","Vento 12 km/h · rajadas 19 km/h","Umidade 81%","SIMULAÇÃO · dados fictícios",now+600000):null;if(stormPreview)s=s.withPresentation(s.level,WeatherPreviewOptions.LEVELS[WeatherPreviewOptions.level(context)]+" · cenário fictício");overlay.showRain(s,true,true,example,stormPreview,null);main.postDelayed(demoEnd,RainOverlay.DURATION+700);}}catch(JSONException ignored){}}
  void pauseForCinema(){
   manualGeneration++;manualWeather=false;manualNotBefore=0;manualUntil=0;main.removeCallbacks(manualStart);
   hide();

@@ -67,13 +67,15 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         self.assertIn('c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP)', SEISMIC)
         # Caption no mesmo espaco/geometria de sempre, agora com
         # stagger vivo das letras (sismo vivo premium).
-        self.assertIn('TarjaViva.drawStaggerText(c,paint,p.caption,HEADLINE_X,45,13,11,', SEISMIC)
+        self.assertIn('TarjaViva.drawStaggerText(c,paint,p.caption,HEADLINE_X,45,13,11.5f,', SEISMIC)
         self.assertIn('drawHeadline(c,p,elapsed,width,size)', SEISMIC)
         self.assertIn('drawPage(c,pages[index],elapsed,255,0)', SEISMIC)
         self.assertIn('else if(a.kind.equals("tsunami"))', SEISMIC)
-        # Magnitude no mesmo centro/baseline, com halo vivo atras.
-        self.assertIn('magnitudeHalo(c,elapsed,eventInk(a));', SEISMIC)
-        self.assertIn('centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,', SEISMIC)
+        # Magnitude no mesmo centro, baseline sismica propria e
+        # SEM halo/icone atras do numero (Helber, 2026-12-18).
+        self.assertNotIn('magnitudeHalo(', SEISMIC)
+        self.assertIn('centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.SEISMIC_MAGNITUDE_BASELINE,36,', SEISMIC)
+        self.assertIn('SEISMIC_MAGNITUDE_BASELINE=79f', CHROME)
         self.assertIn('OledNewsChrome.tab(c,paint,badgeLabel(),false)', SEISMIC)
 
     def test_shared_vertical_alignment_is_used_for_weather_rain_market_satellite_voice(self):

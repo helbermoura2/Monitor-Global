@@ -36,7 +36,7 @@ export async function renderTsunamiImage(model,{regions}={}){
  if(!available)text('Base cartográfica indisponível',38,206,15,muted);
  let y=rect.y+rect.height+16;
  text('Referências das costas citadas; não representam inundação ou alcance em terra.',28,y,12,muted);y+=21;
- text(map.unmapped.length?'Parte das regiões não possui referência cartográfica: consulte o boletim.':'Situação na emissão de cada boletim; outras costas podem ter situação diferente.',28,y,11,muted);y+=38;
+ text(map.unmapped.length?'Parte das regiões não possui referência cartográfica: consulte o boletim.':map.cropped?'Mapa centrado no epicentro; há costas citadas fora do enquadramento.':'Situação na emissão de cada boletim; outras costas podem ter situação diferente.',28,y,11,muted);y+=38;
  text('SITUAÇÃO POR REGIÃO',28,y,20,white,true);y+=34;
  // Blocos agrupados por estado: fonte e horário uma única vez por bloco,
  // sem seção de atualizações repetindo a situação.

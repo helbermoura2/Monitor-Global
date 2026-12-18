@@ -49,10 +49,29 @@ final class BroadcastVisuals {
  static final float EVENT_CENTER_X=68f,EVENT_MAGNITUDE_BASELINE=72f;
  static final float EVENT_CAPTION_BASELINE=86f,EVENT_CATEGORY_BASELINE=68f;
  static final float EVENT_TEXT_WIDTH=84f;
+ // Placa sismica/tsunami/Brasil: o icone animado vira EMBLEMA
+ // ~18x18 no topo da placa (centro 68,41, como a Defesa Civil
+ // ja fazia), nunca mais 52x52 atras do numero/letras -- o anel
+ // verde cruzava o "7", o ponto central ficava atras da
+ // virgula e as ondas atravessavam "TSUNAMI" (foto Curilas
+ // M7,2, 2026-12-18). O dado desce alguns pontos e fica limpo;
+ // os aneis/ondas do emblema sao o movimento, sem halo atras.
+ static final float EVENT_EMBLEM_SIZE=18f;
+ static final float EVENT_EMBLEM_CENTER_Y=41f;
+ static final float EVENT_EMBLEM_X=EVENT_CENTER_X-EVENT_EMBLEM_SIZE/2f;
+ static final float EVENT_EMBLEM_Y=EVENT_EMBLEM_CENTER_Y-EVENT_EMBLEM_SIZE/2f;
+ static final float SEISMIC_MAGNITUDE_BASELINE=79f;
+ static final float SEISMIC_CATEGORY_BASELINE=75f;
+ static final float SEISMIC_CAPTION_BASELINE=89f;
  static void eventCategory(Canvas c,Paint paint,Typeface font,String title,String caption,int color){
+  eventCategory(c,paint,font,title,caption,color,
+   EVENT_CATEGORY_BASELINE,EVENT_CAPTION_BASELINE);
+ }
+ static void eventCategory(Canvas c,Paint paint,Typeface font,String title,String caption,int color,
+                           float categoryBaseline,float captionBaseline){
   c.save();c.clipRect(18f,31f,118f,94f);
-  eventLabel(c,paint,font,title,EVENT_CATEGORY_BASELINE,35f,color);
-  if(caption!=null&&!caption.isEmpty())eventLabel(c,paint,font,caption,EVENT_CAPTION_BASELINE,10f,Color.WHITE);
+  eventLabel(c,paint,font,title,categoryBaseline,35f,color);
+  if(caption!=null&&!caption.isEmpty())eventLabel(c,paint,font,caption,captionBaseline,10f,Color.WHITE);
   c.restore();
  }
  static void eventLabel(Canvas c,Paint paint,Typeface font,String value,float baseline,float fontSize,int color){

@@ -41,10 +41,12 @@ public class CinemaModeTest {
    Prefs.get(c).edit().putBoolean(CinemaMode.PREF,false).commit();
    assertTrue(banner.showCivilAlert(notice,15000,null));
    Prefs.get(c).edit().putBoolean(CinemaMode.PREF,true).commit();
-   assertTrue(banner.applyCinemaMode());
-   assertNull(banner.activeView());
+   // Fila serial: o M6 permitido termina o tempo inteiro; o civil
+   // enfileirado nao atropela nem e exibido no cinema.
+   assertFalse(banner.applyCinemaMode());
+   assertNotNull(banner.activeView());
    Prefs.get(c).edit().putBoolean(CinemaMode.PREF,false).commit();
    assertTrue(banner.showVoiceStatus("BOLETIM","Detalhes",15000,null));
-  }finally{banner.hide();Prefs.get(c).edit().clear().commit();}
+  }finally{banner.forceHide();Prefs.get(c).edit().clear().commit();}
  }
 }

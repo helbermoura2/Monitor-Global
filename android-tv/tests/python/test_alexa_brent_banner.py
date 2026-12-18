@@ -37,7 +37,9 @@ class AlexaBrentNewsroomTest(unittest.TestCase):
         self.assertNotIn("voiceNotice",service)
         self.assertNotIn("VoiceStatusOverlay",service)
         self.assertIn("brent.setFeedback(message->Prefs.status(",service)
-        self.assertIn("banner.showVoiceStatus(title,detail,duration,null)",service)
+        # Fila serial: voz entra na tarja padronizada e o finished
+        # avanca a fila no fim confirmado (nada atropela).
+        self.assertIn("banner.showVoiceStatus(title,detail,duration,this::stopIfIdle)",service)
         self.assertIn("overlay.showPending()",brent)
         self.assertIn("banner.showMarketPending(65000L",overlay)
         self.assertIn("TvBroadcastInfoView.marketPending(context,TvBannerHost.config(context))",banner)

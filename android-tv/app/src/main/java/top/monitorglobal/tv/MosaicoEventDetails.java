@@ -158,6 +158,23 @@ final class MosaicoEventDetails {
  // ticker de chuva/temperatura no overlay).
  String frameMotionText="";
  long frameMotionNewerAtEpochMs,frameMotionOlderAtEpochMs;
+ // Tudo em L (2026-12-18): resumo diario/previsao/voz/satelite/
+ // cotacao pendente tambem redirecionam com a tarja pronta inteira.
+ // Resumo: lista de sismos em JSON do AlertCodec (maximo 5, o
+ // mesmo formato do SummaryRecord), dia, completude e totais em
+ // JSON do DailySeismicTotals. O host monta a NewsBannerView de
+ // resumo do core a partir disso; sem estes campos ele nao tem
+ // como desenhar a tarja de resumo (sinalizado no relatorio).
+ String summaryDay="",summaryAlertsJson="",summaryTotalsJson="";
+ boolean summaryComplete;
+ // Info generica (previsao do dia/voz/satelite/cotacao pendente):
+ // kind estavel + titulo/detalhe reais da tarja pronta.
+ String infoKind="",infoTitle="",infoDetail="";
+ // Validade da categoria para a lateral DETALHES (epoch ms; 0 =
+ // ausencia): civilExpires/rainExpires/weatherExpires/stormEnd/
+ // marketAsOf ja viajam nos campos proprios; este e o generico
+ // para as categorias antes overlay (storm/resumo/info).
+ long validUntilEpochMs;
 
  /** Copia saneada para o Bundle; o original nao e alterado. */
  MosaicoEventDetails sanitized(){
@@ -293,9 +310,25 @@ final class MosaicoEventDetails {
    }
   }
   out.frameExpected=frameExpected;
+  out.summaryDay=text(summaryDay,16);
+  out.summaryComplete=summaryComplete;
+  out.summaryAlertsJson=summaryJson(summaryAlertsJson,24000);
+  out.summaryTotalsJson=summaryJson(summaryTotalsJson,2000);
+  out.infoKind=token(infoKind);
+  out.infoTitle=text(infoTitle,240);
+  out.infoDetail=text(infoDetail,1200);
+  out.validUntilEpochMs=epoch(validUntilEpochMs);
   return out;
  }
  private static String str(String value){return value==null?"":value;}
+ /** JSON do resumo: array/objeto dentro do teto, senao ausencia. */
+ private static String summaryJson(String value,int max){
+  if(value==null)return "";
+  String trimmed=value.trim();
+  return trimmed.length()<=max
+   &&(trimmed.startsWith("[")&&trimmed.endsWith("]")
+    ||trimmed.startsWith("{")&&trimmed.endsWith("}"))?trimmed:"";
+ }
  private static String kind(String value){
   return "earthquake".equals(value)||"tsunami".equals(value)?value:"";
  }
@@ -494,7 +527,8 @@ final class MosaicoEventDetails {
   }
   out.marketSource=out.marketLabels.isEmpty()?""
    :demo?"SIMULAÇÃO":"Yahoo Finance";
-  out.source=out.marketSource;
+  out.source=out.marketSource;out.issuer=out.marketSource;
+  out.validUntilEpochMs=asOf;
   out.ticker=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")
    +"COTAÇÕES · valores indicativos sujeitos a atraso · "
    +(demo?"SIMULAÇÃO":"Yahoo Finance");
@@ -521,6 +555,7 @@ final class MosaicoEventDetails {
   out.weatherWindDirection=weather.windDirection;
   out.weatherConditionKey=weather.conditionKey;
   out.weatherExpiresEpochMs=weather.expiresAt;
+  out.validUntilEpochMs=weather.expiresAt;
   out.weatherGeneratedAtEpochMs=weather.generatedAt;
   out.weatherReferenceAtEpochMs=weather.referenceAt;
   out.weatherStormForecast=weather.stormForecast;
@@ -644,10 +679,12 @@ final class MosaicoEventDetails {
   MosaicoEventDetails out=new MosaicoEventDetails();
   out.demo=demo;out.replay=replay;out.fromPhone=fromPhone;
   if(notice==null)return out;
-  out.issuer=notice.issuer;out.message=notice.message;out.area=notice.area;
+  out.issuer=notice.issuer;out.source=notice.issuer;
+  out.message=notice.message;out.area=notice.area;
   out.municipalities=new java.util.ArrayList<>(notice.municipalities);
   out.safetyInstructions=notice.safetyInstructions;
   out.issuedAtEpochMs=notice.sent;out.civilExpiresEpochMs=notice.expires;
+  out.validUntilEpochMs=notice.expires;
   out.civilSender=fromPhone&&sender!=null?sender:"";
   String context=CivilSourceContext.describe(notice,now,fromPhone,replay,demo);
   out.ticker=fromPhone?context+" · "+notice.message
@@ -676,6 +713,7 @@ final class MosaicoEventDetails {
   out.rainTitle=rain.title;out.rainDurationText=rain.durationText;
   out.rainAtEpochMs=rain.at;
   out.rainExpiresEpochMs=rain.expiresAt;out.rainLiquid=rain.rain;
+  out.validUntilEpochMs=rain.expiresAt;
   out.originLatitude=RainForecast.LATITUDE;
   out.originLongitude=RainForecast.LONGITUDE;
   out.ticker=(demo?"SIMULAÇÃO FICTÍCIA · ":"")+new RainBannerContent(rain).accessible;
@@ -686,7 +724,7 @@ final class MosaicoEventDetails {
  static MosaicoEventDetails stormHail(NationalStormClient.Risk risk,boolean radarPresent){
   MosaicoEventDetails out=new MosaicoEventDetails();
   if(risk==null)return out;
-  out.issuedAtEpochMs=risk.at;out.source=risk.models;
+  out.issuedAtEpochMs=risk.at;out.source=risk.models;out.issuer=risk.models;
   out.originLatitude=risk.lat;out.originLongitude=risk.lon;
   out.stormMode="forecast";out.stormTitle="POSSIBILIDADE DE GRANIZO";
   out.stormModels=risk.models;out.stormRadarPresent=radarPresent;
@@ -699,7 +737,7 @@ final class MosaicoEventDetails {
  static MosaicoEventDetails stormPotential(NationalStormClient.Potential point,boolean radarPresent){
   MosaicoEventDetails out=new MosaicoEventDetails();
   if(point==null)return out;
-  out.issuedAtEpochMs=point.at;out.source=point.models;
+  out.issuedAtEpochMs=point.at;out.source=point.models;out.issuer=point.models;
   out.originLatitude=point.lat;out.originLongitude=point.lon;
   out.stormMode="forecast";out.stormTitle="POTENCIAL SEVERO";
   out.stormModels=point.models;out.stormRadarPresent=radarPresent;
@@ -732,6 +770,7 @@ final class MosaicoEventDetails {
    return out;
   }
   out.issuedAtEpochMs=frame.at;out.source=frame.credit();
+  out.issuer=frame.credit();out.validUntilEpochMs=frame.at;
   String ticker;
   if(frame.isStorm()){
    StormTrack storm=frame.storm;
@@ -783,6 +822,7 @@ final class MosaicoEventDetails {
   boolean lightning=point.kind==NationalStormClient.Phenomenon.LIGHTNING;
   out.issuedAtEpochMs=point.end;out.eventTimeEpochMs=point.start;
   out.source=lightning?"NOAA GOES-19":point.station;
+  out.issuer=out.source;out.validUntilEpochMs=point.end;
   out.stormMode="observation";out.stormLightning=lightning;
   out.stormTitle=point.title();out.stormStateUf=point.state.uf;
   out.stormStation=point.station;out.stormCount=point.count;

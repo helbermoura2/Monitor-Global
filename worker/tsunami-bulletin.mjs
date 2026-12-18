@@ -39,6 +39,33 @@ const lineStrings=g=>g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLine
 function radiusClip(lines,origin,radius){if(!origin||!Number.isFinite(radius))return lines;const inside=p=>T.distance(origin,p)<=radius,result=[];
  for(const points of lines){let run=[];const flush=()=>{if(run.length>1)result.push(run);run=[];};for(let i=1;i<points.length;i++){const near=p=>[p[0]+360*Math.round((origin[0]-p[0])/360),p[1]],a=near(points[i-1]),b=near(points[i]),ia=inside(a),ib=inside(b);if(ia&&!run.length)run.push(a);if(ia!==ib){let lo=0,hi=1;for(let j=0;j<24;j++){const t=(lo+hi)/2,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(inside(p)===ia)lo=t;else hi=t;}const t=(lo+hi)/2,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];run.push(p);if(ia)flush();}if(ib)run.push(b);else flush();}flush();}return result;
 }
+// Clip coast polylines to the map window (Liang-Barsky per segment,
+// runs preserved). Anything outside sets `cropped` so callers can
+// disclose that cited coasts extend beyond the frame.
+function clipLinesToFrame(lines,frame){
+ const center=(frame.minLon+frame.maxLon)/2;
+ const inside=p=>p[0]>=frame.minLon&&p[0]<=frame.maxLon&&p[1]>=frame.minLat&&p[1]<=frame.maxLat;
+ let cropped=false;const out=[];
+ for(const line of lines){
+  const pts=line.points.map(p=>[p[0]+360*Math.round((center-p[0])/360),p[1]]);
+  let run=[];const flush=()=>{if(run.length>1)out.push({...line,points:run});run=[];};
+  for(let i=1;i<pts.length;i++){
+   const a=pts[i-1],b=pts[i];
+   if(!inside(a)||!inside(b))cropped=true;
+   const dx=b[0]-a[0],dy=b[1]-a[1];let lo=0,hi=1,ok=true;
+   const q=[a[0]-frame.minLon,frame.maxLon-a[0],a[1]-frame.minLat,frame.maxLat-a[1]],d=[-dx,dx,-dy,dy];
+   for(let j=0;j<4;j++){if(!d[j]){if(q[j]<0){ok=false;break;}}else{const t=q[j]/d[j];if(d[j]<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi){ok=false;break;}}}
+   if(!ok){flush();continue;}
+   const start=[a[0]+dx*lo,a[1]+dy*lo],end=[a[0]+dx*hi,a[1]+dy*hi];
+   const last=run[run.length-1];
+   if(!last||Math.abs(last[0]-start[0])>1e-9||Math.abs(last[1]-start[1])>1e-9){flush();run=[start];}
+   run.push(end);
+   if(hi<1)flush();
+  }
+  flush();
+ }
+ return {lines:out,cropped};
+}
 export function coastalMap(model,regions){
  const lines=[],unmapped=[],chosen=model.primary?.rows||[];
  for(const row of chosen){const a=model.bulletins.find(a=>a.id===row.bulletinId),area=[...a?.affectedAreas||[],...a?.coverageAreas||[]].find(x=>x.name===row.region);
@@ -47,12 +74,36 @@ export function coastalMap(model,regions){
   for(const f of map.data.features.filter(f=>f.properties.band==='shoreline'||f.properties.kind==='official'))for(const points of radiusClip(lineStrings(f.geometry),T.origin(a)?a.coords:null,area?.radiusKm))if(points.length>1)lines.push({points,color:row.stale?'#94a3b8':row.color,official:f.properties.kind==='official'});
  }
  const points=lines.flatMap(l=>l.points),origin=T.origin(model.host)?model.host.coords:null;
- if(origin)points.push(origin);
- if(!points.length)return {lines,unmapped,frame:null,origin};
- const [west,east]=M.longitudeBounds(points.map(p=>p[0])),center=(west+east)/2,ys=points.map(p=>p[1]),midY=(Math.min(...ys)+Math.max(...ys))/2;
- const half=Math.max(.35,(east-west)/2,(Math.max(...ys)-Math.min(...ys))*800/(2*430))*1.15,latSpan=half*430/800;
+ if(!points.length&&!origin)return {lines,unmapped,frame:null,origin,cropped:false};
+ // Window centered on the epicenter with a hard cap (~15 degrees
+ // half-width): framing every cited coast whole (Japan+Russia+
+ // Alaska+Hawaii) produced a 196-degree frame with invalid
+ // latitude and an unreadable dot in a dark ocean. Cited coasts
+ // outside the window are clipped and reported via `cropped`, so
+ // the caption can say so honestly instead of pretending the map
+ // shows the whole bulletin scope.
+ const MAX_HALF=15,ASPECT=800/430;
+ let center,midY,half;
+ if(origin){
+  const anchor=points.length?M.longitudeBounds(points.map(p=>p[0])):[origin[0],origin[0]];
+  center=origin[0]+360*Math.round(((anchor[0]+anchor[1])/2-origin[0])/360);
+  midY=origin[1];
+  let need=.35;
+  for(const p of points){
+   const lon=p[0]+360*Math.round((center-p[0])/360);
+   need=Math.max(need,Math.abs(lon-center),Math.abs(p[1]-midY)*ASPECT);
+  }
+  half=Math.min(MAX_HALF,need*1.12);
+ }else{
+  const [west,east]=M.longitudeBounds(points.map(p=>p[0])),ys=points.map(p=>p[1]);
+  center=(west+east)/2;midY=(Math.min(...ys)+Math.max(...ys))/2;
+  half=Math.min(MAX_HALF,Math.max(.35,(east-west)/2,(Math.max(...ys)-Math.min(...ys))*ASPECT/2)*1.15);
+ }
+ const latSpan=half/ASPECT;
+ midY=Math.max(-85+latSpan,Math.min(85-latSpan,midY));
  const frame={width:800,height:430,minLon:center-half,maxLon:center+half,minLat:midY-latSpan,maxLat:midY+latSpan,zoom:Math.max(3,Math.min(10,Math.floor(Math.log2(180/half))))};
- return {lines,unmapped,frame,origin};
+ const clipped=clipLinesToFrame(lines,frame);
+ return {lines:clipped.lines,unmapped,frame,origin,cropped:clipped.cropped};
 }
 export function bulletinCaption(model){const plain=s=>String(s||'').replace(/[\*_`\[\]]/g,''),date=t=>new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' BRT';
  let text='🌊 Boletim regional de tsunami\n'+model.title+'\n';for(const g of model.groups.slice(0,4))text+='\n'+plain(g.regions.join(' · '))+'\n'+plain(g.label)+(g.stale?' · última informação; atualização indisponível':'')+'\n'+plain(g.source)+' · '+date(g.issuedAt)+'\n';

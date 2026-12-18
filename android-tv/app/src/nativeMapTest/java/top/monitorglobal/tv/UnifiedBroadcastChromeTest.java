@@ -109,7 +109,7 @@ public class UnifiedBroadcastChromeTest {
    assertTrue(banner.showRegional(regional(),false,true));
    WindowManager.LayoutParams p=(WindowManager.LayoutParams)banner.activeView().getLayoutParams();
    assertEquals(context.getResources().getDisplayMetrics().widthPixels*96/100,p.width);
-  }finally{banner.hide();}
+  }finally{banner.forceHide();}
  }
  @Test public void broadcastTypographyFillsRedLabelsWithoutClipping()throws Exception{
   Typeface face=Typeface.createFromAsset(context.getAssets(),"fonts/Rajdhani-Bold.ttf");
@@ -186,6 +186,6 @@ public class UnifiedBroadcastChromeTest {
    assertTrue(row.getContentDescription().toString().contains("ÁREA MONITORADA"));
    assertTrue(row.getContentDescription().toString().contains("Tóquio"));
    assertTrue(Banner.insetDp(context)>0);
-  }finally{banner.hide();}
+  }finally{banner.forceHide();}
  }
 }

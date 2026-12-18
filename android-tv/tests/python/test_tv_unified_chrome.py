@@ -43,7 +43,9 @@ class UnifiedChrome(unittest.TestCase):
         service = source("MonitorService.java")
         banner = source("Banner.java")
         quake = source("NewsBannerView.java")
-        self.assertIn("banner.showRegional(a,demo,replay)", service)
+        # Regional na tarja sismica original, na fila serial:
+        # finished so no fim confirmado do slot+tail em L.
+        self.assertIn("banner.showRegional(a,demo,replay,()->{", service)
         self.assertNotIn("compact.show(", service)
         self.assertNotIn("compact.showVoiceBrazil(", service)
         self.assertIn("new NewsBannerView(context,alert,demo,replay,true,TvBannerHost.config(context,alert))", banner)
@@ -52,7 +54,9 @@ class UnifiedChrome(unittest.TestCase):
         self.assertIn("CompactNotice.DURATION_MS", banner)
         self.assertIn('if(a.compact)return "SISMO REGIONAL · ÁREA MONITORADA";', quake)
         self.assertIn("drawMap(c,index,elapsed,fadeElapsed)", quake)
-        self.assertIn("if(targetBannerActive){targetBannerActive=false;banner.hide();}", service)
+        # Regional enfileirado nunca e cortado por outro aviso.
+        self.assertNotIn("if(targetBannerActive){targetBannerActive=false;banner.hide();}", service)
+        self.assertIn("regional na fila serial nao e cortado", service)
         self.assertIn("a.originLongitude=85.324;a.originLatitude=27.717", service)
         self.assertIn("if(!demo&&!replay)", service)
         # Som centralizado no Banner (toggle de tarjas): regional passa o
@@ -69,8 +73,12 @@ class UnifiedChrome(unittest.TestCase):
         service = source("MonitorService.java")
         self.assertIn("static boolean due(long last,long now)", weather)
         self.assertIn("static boolean marketOpen", brent)
-        self.assertIn("if(!destroyed&&!draining&&queue.isEmpty())display(a,demo,replay)", service)
-        self.assertIn("rain.hide();brent.hide();stopTarget()", service)
+        # Agendamento/prioridade antigos substituidos pela fila
+        # serial unica: FIFO, sem preempcao, fim confirmado.
+        self.assertIn("queue.add(a);draining=true;if(activeReal==null)activeReal=a;", service)
+        self.assertIn("display(a,false,false,()->{", service)
+        self.assertNotIn("rain.hide();brent.hide();stopTarget()", service)
+        self.assertIn("boolean overlay=banner.show(a,demo,replay,finished);", service)
         self.assertNotIn("voiceNotice", service)
 
 
