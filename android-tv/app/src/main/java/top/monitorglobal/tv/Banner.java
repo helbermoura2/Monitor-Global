@@ -105,10 +105,12 @@ final class Banner {
   // Tarja pronta INTEIRA no host: briefing IA, outlook e
   // tendencia sao conteudo do ticker original e vivem no cache/
   // boletim anterior do Argos; vao no evento, sem enxugar.
+  // Mesmo sem boletim horario (so chuva no cartao) o ticker
+  // normal le briefing/outlook do cache: atravessam igual.
+  details.weatherBriefing=demo?""
+   :WeatherBriefingClient.text(context,"hourly",weather,rain);
+  details.weatherOutlook=WeatherBriefingClient.outlookText(context,rain);
   if(weather!=null){
-   details.weatherBriefing=demo?""
-    :WeatherBriefingClient.text(context,"hourly",weather,rain);
-   details.weatherOutlook=WeatherBriefingClient.outlookText(context,rain);
    details.weatherTrend=WeatherTicker.trend(lastWeatherSummary,weather);
    lastWeatherSummary=weather;
   }
@@ -174,8 +176,13 @@ final class Banner {
    :MosaicoProtocol.rainMode(rain.level,rain.rate);
   MosaicoEventDetails details=MosaicoEventDetails.weather(rain,weather,demo);
   // O ticker da chuva e o da tarja de chuva; o do boletim so vale
-  // no evento de temperatura.
+  // no evento de temperatura. Temperatura/sensacao vao nos
+  // weather* do mesmo cartao e a analise IA da chuva (cache
+  // "rain", que o host nao tem) vai no rainBriefing: a tarja
+  // da chuva no L sai inteira, igual a normal.
   details.ticker=MosaicoEventDetails.rain(rain,demo).ticker;
+  details.rainBriefing=demo?""
+   :WeatherBriefingClient.text(context,"rain",weather,rain);
   boolean supplierLive=!demo&&frameSupplier!=null
    &&mode!=MosaicoProtocol.Mode.NONE;
   WeatherSatelliteClient.Frame initial=supplierLive?frameSupplier.get():null;
@@ -438,7 +445,8 @@ final class Banner {
    view.showPotential(potential==null?null:potential.label());
    return narrated(showView(view,duration,0,finished),phrase,summary);
   };
-  MosaicoEventDetails details=MosaicoEventDetails.weatherObservation(point);
+  MosaicoEventDetails details=MosaicoEventDetails.weatherObservation(
+   point,potential==null?"":potential.label());
   MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(
    eventId("storm_observation",point.state.uf+"-"+point.end),

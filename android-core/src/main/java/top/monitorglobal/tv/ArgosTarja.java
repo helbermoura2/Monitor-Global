@@ -178,6 +178,13 @@ public final class ArgosTarja {
   public final long atEpochMs,expiresEpochMs;
   public final int arrivalMinutes,endMinutes,durationMinutes;
   public final boolean rain;
+  /** Boletim horario real do mesmo cartao (temperatura/sensacao/
+   *  idade do modelo que o ticker da chuva desenha) e a analise
+   *  IA da chuva (cache "rain" do Argos): no host nao ha esse
+   *  cache, entao atravessam no evento, como o briefing da
+   *  temperatura. null/vazio = ausencia, nunca inventado. */
+  public final WeatherData weather;
+  public final String briefing;
   public RainData(String state,String level,String title,String stopText,
                   String durationText,double rateMmH,double amountMm,
                   double forecastRateMmH,long atEpochMs,long expiresEpochMs,
@@ -189,6 +196,23 @@ public final class ArgosTarja {
    this.atEpochMs=atEpochMs;this.expiresEpochMs=expiresEpochMs;
    this.arrivalMinutes=arrivalMinutes;this.endMinutes=endMinutes;
    this.durationMinutes=durationMinutes;this.rain=rain;
+   this.weather=null;this.briefing="";
+  }
+  private RainData(RainData base,WeatherData weather,String briefing){
+   this.state=base.state;this.level=base.level;this.title=base.title;
+   this.stopText=base.stopText;this.durationText=base.durationText;
+   this.rateMmH=base.rateMmH;this.amountMm=base.amountMm;
+   this.forecastRateMmH=base.forecastRateMmH;
+   this.atEpochMs=base.atEpochMs;this.expiresEpochMs=base.expiresEpochMs;
+   this.arrivalMinutes=base.arrivalMinutes;this.endMinutes=base.endMinutes;
+   this.durationMinutes=base.durationMinutes;this.rain=base.rain;
+   this.weather=weather;this.briefing=briefing==null?"":briefing;
+  }
+  /** Same data plus the real hourly weather and rain AI briefing
+   *  the normal rain ticker draws (temperature/feels/source age
+   *  and the complementary analysis). */
+  public RainData withWeather(WeatherData weather,String briefing){
+   return new RainData(this,weather,briefing);
   }
  }
 
@@ -260,6 +284,12 @@ public final class ArgosTarja {
   public final String source,scopeName,credit;
   public final double west,south,east,north;
   public final boolean partialCoverage;
+  /** Movimento das nuvens pre-computado pelo produtor (texto +
+   *  quadros comparados), o segmento que o ticker de chuva/
+   *  temperatura anexa ao frame de satelite no overlay. Vazio/
+   *  0 = sem estimativa confiavel, como no overlay. */
+  public final String motionText;
+  public final long motionNewerAtEpochMs,motionOlderAtEpochMs;
   public MapFrameData(Bitmap image,long atEpochMs,String source,String scopeName,
                       double west,double south,double east,double north,
                       String credit,boolean partialCoverage){
@@ -269,6 +299,26 @@ public final class ArgosTarja {
    this.west=west;this.south=south;this.east=east;this.north=north;
    this.credit=credit==null?"":credit;
    this.partialCoverage=partialCoverage;
+   this.motionText="";this.motionNewerAtEpochMs=0;this.motionOlderAtEpochMs=0;
+  }
+  private MapFrameData(MapFrameData base,String motionText,
+                       long motionNewerAtEpochMs,long motionOlderAtEpochMs){
+   this.image=base.image;this.atEpochMs=base.atEpochMs;
+   this.source=base.source;this.scopeName=base.scopeName;
+   this.west=base.west;this.south=base.south;
+   this.east=base.east;this.north=base.north;
+   this.credit=base.credit;this.partialCoverage=base.partialCoverage;
+   this.motionText=motionText==null?"":motionText;
+   this.motionNewerAtEpochMs=motionNewerAtEpochMs;
+   this.motionOlderAtEpochMs=motionOlderAtEpochMs;
+  }
+  /** Same frame plus the real cloud-motion estimate, when the
+   *  producer computed one. */
+  public MapFrameData withMotion(String motionText,
+                                 long motionNewerAtEpochMs,
+                                 long motionOlderAtEpochMs){
+   return new MapFrameData(this,motionText,
+    motionNewerAtEpochMs,motionOlderAtEpochMs);
   }
   boolean valid(){
    return atEpochMs>0
@@ -285,10 +335,15 @@ public final class ArgosTarja {
  /** Converts valid MapFrameData to the inset model; null when invalid. */
  static ArgosMapFrame toMapFrame(MapFrameData data){
   if(data==null||!data.valid())return null;
+  boolean motion=!data.motionText.isEmpty()
+   &&data.motionOlderAtEpochMs>0
+   &&data.motionNewerAtEpochMs>data.motionOlderAtEpochMs;
   return new ArgosMapFrame(data.image,null,data.atEpochMs,
    new InfraredPlan.Scope(data.scopeName,data.west,data.south,data.east,data.north),
    ArgosMapFrame.Source.valueOf(data.source),data.credit,data.partialCoverage,
-   null,0,0);
+   motion?data.motionText:null,
+   motion?data.motionNewerAtEpochMs:0,
+   motion?data.motionOlderAtEpochMs:0);
  }
 
  /** Last-good rule for setMapFrame: only at >= the frame on screen. */
@@ -322,11 +377,43 @@ public final class ArgosTarja {
  }
 
  /** Heavy-rain strip: the exact Argos content (topic, headline, amount/
-  *  intensity/duration metrics, briefing ticker without the AI cache of
-  *  the Argos app — absent analysis stays absent, never invented). */
+  *  intensity/duration metrics and the whole briefing ticker —
+  *  temperature/feels from the real hourly weather and the rain
+  *  AI analysis carried in the event via RainData.withWeather,
+  *  exactly as the normal strip reads them from the Argos cache;
+  *  absent analysis stays absent, never invented). */
  public static Handle rain(Context context,RainData data,long durationMs,
                            ArgosBannerConfig config){
-  return rain(context,data,durationMs,config,null);
+  return rain(context,data,false,durationMs,config,null);
+ }
+ /** Rain strip with the demo flag: a fictitious test keeps its
+  *  TESTE FICTÍCIO status and simulation ticker in the L too,
+  *  never looking like a real alert. */
+ public static Handle rain(Context context,RainData data,boolean demo,
+                           long durationMs,ArgosBannerConfig config,
+                           MapFrameData frame){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  TvBroadcastInfoView row=TvBroadcastInfoView.rain(context,
+   toRainSummary(data),toWeatherSummary(data.weather),demo,cfg,
+   toMapFrame(frame));
+  row.rainBriefing(data.briefing);
+  return wrapInfo(context,row,durationMs,cfg);
+ }
+ private static RainForecast.Summary toRainSummary(RainData data){
+  return data==null?null:new RainForecast.Summary(data.state,data.level,
+   data.title,data.rateMmH,data.amountMm,data.stopText,data.atEpochMs,
+   data.expiresEpochMs,data.rain,data.arrivalMinutes,data.endMinutes,
+   data.durationMinutes,data.forecastRateMmH,data.durationText);
+ }
+ private static WeatherForecast.Summary toWeatherSummary(WeatherData data){
+  if(data==null)return null;
+  WeatherForecast.Summary summary=new WeatherForecast.Summary(
+   data.temperature,data.condition,data.wind,data.humidity,data.timing,
+   data.expiresEpochMs,data.stormForecast,data.temperatureValue,
+   data.feelsValue,data.humidityValue,data.windValue,data.gustValue,
+   data.conditionKey,data.generatedAtEpochMs,data.referenceAtEpochMs);
+  summary.windDirection=data.windDirection;
+  return summary;
  }
 
  /**
@@ -344,14 +431,7 @@ public final class ArgosTarja {
   */
  public static Handle rain(Context context,RainData data,long durationMs,
                            ArgosBannerConfig config,MapFrameData frame){
-  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
-  RainForecast.Summary summary=new RainForecast.Summary(data.state,data.level,data.title,
-   data.rateMmH,data.amountMm,data.stopText,data.atEpochMs,data.expiresEpochMs,data.rain,
-   data.arrivalMinutes,data.endMinutes,data.durationMinutes,data.forecastRateMmH,
-   data.durationText);
-  TvBroadcastInfoView row=TvBroadcastInfoView.rain(
-   context,summary,null,false,cfg,toMapFrame(frame));
-  return wrapInfo(context,row,durationMs,cfg);
+  return rain(context,data,false,durationMs,config,frame);
  }
 
  /**
@@ -387,6 +467,11 @@ public final class ArgosTarja {
   public final double[] dollarSeries,brentSeries;
   public final long asOfEpochMs;
   public final String source;
+  /** Contexto de sessao que o ticker da tarja normal de mercado
+   *  rola (contexto do dolar no Brasil + base das sessoes Brent/
+   *  dolar, calculados no Argos): atravessa no evento para o
+   *  ticker do L nao perder esse segmento. Vazio = ausencia. */
+  public final String context;
   public MarketData(String dollarValue,String dollarChange,
                     double[] dollarSeries,String brentValue,
                     String brentChange,double[] brentSeries,
@@ -399,6 +484,19 @@ public final class ArgosTarja {
    this.brentSeries=BrentQuote.cleanSeries(brentSeries);
    this.asOfEpochMs=asOfEpochMs;
    this.source=source==null?"":source;
+   this.context="";
+  }
+  private MarketData(MarketData base,String context){
+   this.dollarValue=base.dollarValue;this.dollarChange=base.dollarChange;
+   this.dollarSeries=base.dollarSeries;
+   this.brentValue=base.brentValue;this.brentChange=base.brentChange;
+   this.brentSeries=base.brentSeries;
+   this.asOfEpochMs=base.asOfEpochMs;this.source=base.source;
+   this.context=context==null?"":context;
+  }
+  /** Same data plus the real session-context ticker segment. */
+  public MarketData withContext(String context){
+   return new MarketData(this,context);
   }
   /** Sinal real do Brent (-1/0/1) a partir do percentual formatado. */
   int brentDirection(){
@@ -424,6 +522,7 @@ public final class ArgosTarja {
   TvBroadcastInfoView row=TvBroadcastInfoView.marketHeadline(context,demo,
    cfg,data==null?null:data.dollarSeries,
    data==null?0:data.brentDirection());
+  if(data!=null)row.marketContext(data.context);
   return wrapInfo(context,row,durationMs,cfg);
  }
 
@@ -503,18 +602,8 @@ public final class ArgosTarja {
                               long durationMs,ArgosBannerConfig config,
                               MapFrameData frame){
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
-  WeatherForecast.Summary summary=new WeatherForecast.Summary(
-   data.temperature,data.condition,data.wind,data.humidity,data.timing,
-   data.expiresEpochMs,data.stormForecast,data.temperatureValue,
-   data.feelsValue,data.humidityValue,data.windValue,data.gustValue,
-   data.conditionKey,data.generatedAtEpochMs,data.referenceAtEpochMs);
-  summary.windDirection=data.windDirection;
-  RainForecast.Summary rain=data.rain==null?null
-   :new RainForecast.Summary(data.rain.state,data.rain.level,data.rain.title,
-    data.rain.rateMmH,data.rain.amountMm,data.rain.stopText,
-    data.rain.atEpochMs,data.rain.expiresEpochMs,data.rain.rain,
-    data.rain.arrivalMinutes,data.rain.endMinutes,data.rain.durationMinutes,
-    data.rain.forecastRateMmH,data.rain.durationText);
+  WeatherForecast.Summary summary=toWeatherSummary(data);
+  RainForecast.Summary rain=toRainSummary(data.rain);
   TvBroadcastInfoView row=TvBroadcastInfoView.weather(
    context,rain,summary,demo,cfg,toMapFrame(frame));
   row.weatherBriefing(data.briefing,data.outlook,data.trend);
