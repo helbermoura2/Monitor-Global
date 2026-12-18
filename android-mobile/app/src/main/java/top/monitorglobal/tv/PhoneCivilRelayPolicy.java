@@ -21,10 +21,23 @@ final class PhoneCivilRelayPolicy {
        ||"com.google.android.cellbroadcastreceiver".equals(pkg)
        ||pkg.matches("com\\.(?:android|google)\\.cellbroadcastreceiver\\.[a-z0-9_.]+")))return false;
   String n=normalized(text);
-  return n.contains("defesa civil")&&(n.contains("alerta severo")||n.contains("alerta extremo"))
+  // Real Defesa Civil Alerta bodies do not always carry both phrases:
+  // the Android dialog title supplies "Alerta severo/extremo" while the
+  // body may omit "Defesa Civil" (and vice versa). The trusted system
+  // package above is the provenance; either official phrase pair is
+  // enough, never neither.
+  boolean levelPhrase=n.contains("alerta severo")||n.contains("alerta extremo");
+  boolean civilLevel=n.contains("defesa civil")
+       &&(n.contains("severo")||n.contains("extremo"));
+  return (levelPhrase||civilLevel)
        &&!n.contains("teste simulado")&&!n.contains("nao e um aviso real")&&!n.contains("historico de alertas");
  }
- static String severity(String raw){return normalized(raw).contains("alerta extremo")?"Extreme":"Severe";}
+ static String severity(String raw){
+  String n=normalized(raw);
+  if(n.contains("alerta extremo"))return "Extreme";
+  if(n.contains("alerta severo"))return "Severe";
+  return n.contains("extremo")?"Extreme":"Severe";
+ }
  static String clean(String text){
   String safe=text.replaceAll("\\p{Cntrl}+"," ").replaceAll(" +"," ").trim();
   if(safe.length()<=500)return safe;

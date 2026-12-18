@@ -118,6 +118,23 @@ test('two paired phones: first arrival at Worker wins, second is recorded withou
  assert.equal(after.data.events.length,1);
  assert.equal(after.data.events[0].secondReceivedAt,now+1200);
 });
+test('real body without both official phrases is accepted, level must match',async()=>{
+ const db=new Memory(),now=1795386000000,{tv,phone}=await setup(db,now);
+ // Dialog title supplies the level; body omits "Defesa Civil".
+ const titleOnly={text:'Alerta severo Chuva forte nas zonas oeste e norte. Tem raios e vento. Busque abrigo.',
+  observedAt:now,severity:'Severe',source:'ACESSIBILIDADE',
+  packageName:'com.google.android.cellbroadcastreceiver',test:false,deviceLabel:'Nothing Phone 1'};
+ assert.equal((await call(db,'phone/send',titleOnly,phone,now)).data.accepted,true);
+ // Declared level contradicting the text stays rejected.
+ assert.equal((await call(db,'phone/send',{...titleOnly,severity:'Extreme',observedAt:now+1000},
+  phone,now+1000)).code,400);
+ // Neither official phrase stays rejected.
+ assert.equal((await call(db,'phone/send',{...titleOnly,
+  text:'Chuva forte nas zonas oeste e norte. Tem raios e vento. Busque abrigo agora.',
+  observedAt:now+2000},phone,now+2000)).code,400);
+ const events=(await call(db,'tv/poll',undefined,tv,now+2000)).data.events;
+ assert.equal(events.length,1);assert.equal(events[0].severity,'Severe');
+});
 test('unknown or forged device names stay generic and simulations remain marked test',async()=>{
  const db=new Memory(),now=1795386000000,{tv,phone}=await setup(db,now);
  const real={text:official,observedAt:now,severity:'Severe',source:'NOTIFICACAO',

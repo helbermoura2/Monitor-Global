@@ -74,7 +74,14 @@ function validatedNotice(body,now){
  }else{
   if(!['ACESSIBILIDADE','NOTIFICACAO'].includes(source)||!allowedSource(origin))return null;
   const n=normalize(text);
-  if(!n.includes('defesa civil')||!n.includes(level==='Severe'?'alerta severo':'alerta extremo')||
+  // Real bodies do not always carry both phrases: the Android dialog
+  // title supplies "Alerta severo/extremo" while the body may omit
+  // "Defesa Civil" (and vice versa). Trusted package is provenance;
+  // the declared level must still match a level word in the text.
+  const levelPhrase=n.includes(level==='Severe'?'alerta severo':'alerta extremo');
+  const civilLevel=n.includes('defesa civil')
+    &&n.includes(level==='Severe'?'severo':'extremo');
+  if((!levelPhrase&&!civilLevel)||
      n.includes('teste simulado')||n.includes('nao e um aviso real'))return null;
  }
  return {id:crypto.randomUUID(),type:test?'test':'phone',severity:level,text,observedAt:body.observedAt,
