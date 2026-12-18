@@ -24,6 +24,7 @@ public class BannerTimelineCheck {
   check(BannerTimeline.pageProgress(0)==0&&BannerTimeline.pageProgress(650)==1&&BannerTimeline.pageProgress(325)>.49f&&BannerTimeline.pageProgress(325)<.51f,"Vertical transition must be smooth and finish in 650ms");
   check(noThreat.quietInformation()&&!q.quietInformation(),"Only the no-threat update suppresses its sound, not a real quake");
   check(BannerTimeline.summaryDuration(5)==30000&&BannerTimeline.summaryDuration(3)==18000&&BannerTimeline.summaryDuration(9)==30000&&BannerTimeline.summaryDuration(0)==0,"Daily summary must use six seconds per quake, independently of alert duration and bounded to five");
+  check(BannerTimeline.CIVIL_MAX_MS==17000&&BannerTimeline.civilDurationMillis(30000)==17000&&BannerTimeline.civilDurationMillis(12000)==12000&&BannerTimeline.civilDurationMillis(-5)==0,"Civil defense cap is 17s, shorter validity wins, never negative");
   System.out.println("PASS: 8/8 timing, smooth transition, complete cycles, pairing, coalescing, outage and cancellation replacement");
  }
 }

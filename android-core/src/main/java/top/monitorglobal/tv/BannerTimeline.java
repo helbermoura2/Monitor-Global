@@ -14,5 +14,11 @@ final class BannerTimeline {
  static float progress(long elapsed){float t=Math.min(1,Math.max(0,elapsed)/(float)FADE_MS);return t*t*(3-2*t);}
  static float pageProgress(long elapsed){float t=Math.min(1,Math.max(0,elapsed)/(float)PAGE_FADE_MS);return t*t*(3-2*t);}
  static long durationMillis(Alert a,int seconds){return Math.max(Math.max(15,seconds)*1000L,a.companion==null?0:4*PAGE_MS);}
+ // Defesa Civil (CAP severo/extremo): teto de ~17s decidido pelo Helber
+ // ("30 e muita coisa pra alerta. No resto esta certo"). So esta
+ // categoria muda: cell broadcast do celular segue com 20s proprios e
+ // as demais categorias mantem os tempos de durationMillis.
+ static final long CIVIL_MAX_MS=17_000L;
+ static long civilDurationMillis(long remainingMs){return Math.max(0,Math.min(CIVIL_MAX_MS,remainingMs));}
  static boolean magnitudeChanged(Alert a){return Double.isFinite(a.previousMagnitude)&&Double.isFinite(a.magnitude)&&Math.abs(a.previousMagnitude-a.magnitude)>.001;}
 }
