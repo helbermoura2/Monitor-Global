@@ -33,8 +33,16 @@ final class NewsBannerView extends View implements BannerScene {
  private final boolean mapBelow;private final int mapSpace;
  @Override public void mapReveal(float p){if(mapReveal!=p){mapReveal=p;invalidate();}}
  @Override public int mapSpace(){return mapSpace;}
+ private long bodySettle;
+ @Override public void bodySettleMs(long settleMs){bodySettle=Math.max(0,settleMs);}
+ /** Modo do corpo: continuo tambem no replay (abertura intacta). */
+ private TvEffectsController.EffectsMode bodyMode(){return effects.bodyMode();}
+ /** Settle das animacoes do corpo no relogio desta view:
+  *  resumo ja comeca depois da abertura (relogio do conteudo);
+  *  sismo comeca junto com ela, entao espera o fim da abertura. */
+ private long bodySettle(){return summary?0:bodySettle;}
  private final class Page {
-  String caption;final Alert alert;final String magnitude,oldMagnitude,location,headline,heading,time,first,source;final Bitmap flag;
+  String caption;final Alert alert;final String magnitude,oldMagnitude,location,headline,heading,time,first,source,intensity,dateText;final Bitmap flag;
   Page(Alert a){
    alert=a;Matcher m=Pattern.compile("^(M[0-9]+[,.][0-9]+)\\s*·\\s*(.*)$").matcher(a.title);
    boolean quake=m.matches();magnitude=quake?m.group(1):"TSUNAMI";location=quake?m.group(2):a.title.replaceFirst("^Sem ameaça segundo o boletim · ","");
@@ -44,9 +52,55 @@ final class NewsBannerView extends View implements BannerScene {
    first=a.kind.equals("tsunami")?tsunamiLabel(a.state):split<0?details:details.substring(0,split);
    source=!a.source.isEmpty()?a.source:split<0?"Fonte não informada":details.substring(split+3);
    oldMagnitude=BannerTimeline.magnitudeChanged(a)?String.format(java.util.Locale.forLanguageTag("pt-BR"),"M%.1f",a.previousMagnitude):"";
-   String stateLabel=a.kind.equals("tsunami")?"BOLETIM REGIONAL · COSTAS CITADAS":a.compact?"SISMO REGIONAL · ÁREA MONITORADA":!a.revision.isEmpty()?(a.revision.startsWith("Nova estimativa")?"NOVA ESTIMATIVA DE OUTRA FONTE":"ATUALIZAÇÃO DO SISMO"):!summary&&a!=root?"SISMO ASSOCIADO AO BOLETIM":!a.tsunamiSummary.isEmpty()?"SISMO COM BOLETIM DE TSUNAMI":summary?"MAIORES MAGNITUDES DO DIA":"NOVO SISMO";
-   heading=(demo&&summary?"SIMULAÇÃO FICTÍCIA · ":"")+(summary?(replay?"REPLAY DO RESUMO · ":"RESUMO · ")+summaryDay+" · ":demo?"TESTE FICTÍCIO · NÃO É ALERTA REAL · ":replay?"REPLAY · "+formatRecordTime(a.issuedAt)+" · ":"")+stateLabel;caption=heading;
+   // Miolo vivo com fato real: intensidade estimada no epicentro
+   // (modelo Gen2, rotulada EST.) e data do evento. Sem dado
+   // valido, ausencia -- nada inventado para preencher.
+   double mmi=SeismicInsetModel.valid(a)
+    ?SeismicInsetModel.estimatedMmi(a.magnitude,a.depth,0):0;
+   intensity=mmi>0?String.format(java.util.Locale.forLanguageTag("pt-BR"),
+    "MMI EST. %.1f",mmi):"";
+   long when=a.kind.equals("tsunami")?a.issuedAt:a.eventTime;
+   dateText=when>0?date(when,"dd/MM/yyyy"):"";
+   String stateLabel=stateLabel(a,summary,a!=root,replay,demo);
+   heading=headingText(demo,replay,summary,summaryDay,a.issuedAt,stateLabel);
+   caption=heading;
   }
+ }
+ /**
+  * Rotulo de estado da pagina. Replay/demo nunca dizem
+  * "NOVO SISMO": registro historico/ficticio nao e sismo novo.
+  */
+ static String stateLabel(Alert a,boolean summary,boolean associated,
+                          boolean replay,boolean demo){
+  if(a.kind.equals("tsunami"))return "BOLETIM REGIONAL · COSTAS CITADAS";
+  if(a.compact)return "SISMO REGIONAL · ÁREA MONITORADA";
+  if(!a.revision.isEmpty())return a.revision.startsWith("Nova estimativa")
+   ?"NOVA ESTIMATIVA DE OUTRA FONTE":"ATUALIZAÇÃO DO SISMO";
+  if(!summary&&associated)return "SISMO ASSOCIADO AO BOLETIM";
+  if(!a.tsunamiSummary.isEmpty())return "SISMO COM BOLETIM DE TSUNAMI";
+  if(summary)return "MAIORES MAGNITUDES DO DIA";
+  if(replay)return "SISMO REGISTRADO";
+  if(demo)return "SISMO FICTÍCIO";
+  return "NOVO SISMO";
+ }
+ /**
+  * Cabecalho da pagina: REPLAY uma vez so na tarja (quem diz e
+  * o selo/aba); aqui vai registro historico + data/hora reais
+  * do registro, sem repetir a palavra nem chamar de novo.
+  */
+ static String headingText(boolean demo,boolean replay,boolean summary,
+                           String summaryDay,long issuedAt,String stateLabel){
+  if(summary)return (demo?"SIMULAÇÃO FICTÍCIA · ":"")
+   +(replay?"RESUMO HISTÓRICO · ":"RESUMO · ")+summaryDay+" · "+stateLabel;
+  if(demo)return "TESTE FICTÍCIO · NÃO É ALERTA REAL · "+stateLabel;
+  if(replay)return "REGISTRO HISTÓRICO · "+formatRecordTime(issuedAt)
+   +" · "+stateLabel;
+  return stateLabel;
+ }
+ /** Cabecalho regional: idem, REPLAY so no selo. */
+ static String regionalHeading(boolean demo,boolean replay,String area){
+  return (demo?"TESTE FICTÍCIO · ":replay?"REGISTRO HISTÓRICO · ":"")
+   +"ÁREA MONITORADA · "+area;
  }
  NewsBannerView(Context context,Alert a,boolean demonstration,boolean repeated,ArgosBannerConfig config){
   this(context,a,demonstration,repeated,false,config);
@@ -96,12 +150,17 @@ final class NewsBannerView extends View implements BannerScene {
    if(!page.alert.targetArea.isEmpty())description.append("ÁREA MONITORADA · ")
     .append(page.alert.targetArea).append(" · ");
    description.append(page.alert.title).append(" · ").append(page.alert.detail);
+   if(!page.intensity.isEmpty())
+    description.append(" · Intensidade estimada no epicentro · ")
+     .append(page.intensity).append(" (modelo Gen2, estimativa)");
+   if(page.alert.feltSummary!=null&&!page.alert.feltSummary.isEmpty())
+    description.append(" · ").append(page.alert.feltSummary);
    if(!page.alert.tsunamiSummary.isEmpty())
     description.append(" · ").append(page.alert.tsunamiSummary);
   }
   ticker=firstTicker;
   tickerDisplay=pageTickerDisplays[0];
-  setContentDescription((demo?"Demonstração, não é alerta real. ":replay?"Replay de registro histórico. ":"")
+  setContentDescription((demo?"Demonstração, não é alerta real. ":replay?"REPLAY, registro histórico, não é novo alerta. ":"")
    +(summaryTotals!=null?summaryTotals.accessibilityText()+" ":"")+description+" · "+ticker);
   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
  }
@@ -141,7 +200,7 @@ final class NewsBannerView extends View implements BannerScene {
   c.translate(0,126f*slide);
   int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,false,1f,false,config.mapRightEdge());
   int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*fade));
-  mapInset.draw(c,root,brand,accent,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO");
+  mapInset.draw(c,root,brand,accent,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO",elapsed,ArgosBannerMapHost.motionCode(bodyMode()));
   c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
   if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
  }
@@ -151,11 +210,9 @@ final class NewsBannerView extends View implements BannerScene {
   OledNewsChrome.base(c,paint);
   breaking(c,elapsed);
   OledNewsChrome.tab(c,paint,badgeLabel(),false);
-  if(!breakingPage(pages[summary?BannerTimeline.summaryPage(
-   BannerTimeline.summaryElapsed(elapsed,presentationAnimated),
-   pages.length,presentationAnimated)
-   :BannerTimeline.page(elapsed,pages.length)].alert))
-   TarjaViva.drawLiveDot(c,paint,badgeLabel(),elapsed,effects.mode());
+  // Corpo vivo tambem no Breaking (a ENTRADA Breaking segue
+  // intocada na abertura; isto e o corpo depois dela).
+  TarjaViva.drawLiveDot(c,paint,badgeLabel(),elapsed,bodyMode());
   BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled());
   drawClock(c);
   drawIdentity(c,elapsed);
@@ -170,9 +227,8 @@ final class NewsBannerView extends View implements BannerScene {
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,false,false);
   // Permanent newsroom structure, outside the page fade: source | story | logo.
   BroadcastVisuals.newsroomDividers(c,paint,BroadcastVisuals.SOURCE_DIVIDER_X);
-  if(!breakingPage(pages[index].alert))
-   TarjaViva.drawShineLine(c,paint,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
-    effects.mode(),false);
+  TarjaViva.drawShineLine(c,paint,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
+   bodyMode(),false,bodySettle());
   if(summary&&summaryTotals!=null)drawSummaryTotals(c,contentElapsed);
   else{
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
@@ -181,7 +237,10 @@ final class NewsBannerView extends View implements BannerScene {
   String display=pageTickerDisplays[index];
   Typeface tickerFace=OledNewsChrome.tickerFont();
   paint.setTypeface(tickerFace);paint.setTextSize(14);float length=paint.measureText(display)+104;
-  float offset=BroadcastVisuals.tickerOffset(elapsed,length,motionEnabled());
+  // Ticker comeca do inicio quando o corpo revela, nao no meio
+  // da rolagem escondida atras da abertura.
+  float offset=BroadcastVisuals.tickerOffset(
+   Math.max(0,elapsed-bodySettle()),length,motionEnabled());
   text(c,display,tickerLeft-offset,118.5f,14,Color.WHITE,tickerFace,Float.MAX_VALUE);
   text(c,display,tickerLeft-offset+length,118.5f,14,Color.WHITE,tickerFace,Float.MAX_VALUE);
   OledNewsChrome.fadeTickerEdges(c,tickerLeft,tickerRight);
@@ -208,9 +267,21 @@ final class NewsBannerView extends View implements BannerScene {
   for(int i=0;i<5;i++){
    float x=left+i*width,center=x+width/2f;
    if(i>0){paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff315169);paint.setStrokeWidth(.75f);c.drawLine(x,105,x,123,paint);}
-   centerText(c,Integer.toString(values[i]),center,114,14,colors[i],brand,width-7f);
+   // Bandas vivas: respiro sequencial no numero, sem mudar o
+   // valor real nem esconder o rotulo.
+   float pulse=TarjaViva.breathPulse(contentElapsed-i*260L,0,2600L,bodyMode());
+   int ink=Color.argb(215+Math.round(40*pulse),
+    Color.red(colors[i]),Color.green(colors[i]),Color.blue(colors[i]));
+   centerText(c,Integer.toString(values[i]),center,114,14,ink,brand,width-7f);
    centerText(c,labels[i],center,122.7f,8.5f,Color.WHITE,data,width-6f);
+   if(pulse>0){
+    paint.setStyle(Paint.Style.FILL);
+    paint.setColor(Color.argb(Math.round(120*pulse),
+     Color.red(colors[i]),Color.green(colors[i]),Color.blue(colors[i])));
+    c.drawRect(x+6,123.6f,x+width-6,124.6f,paint);
+   }
   }
+  TarjaViva.drawTextShine(c,paint,left,96,right,124,contentElapsed,0,bodyMode());
   c.restore();
  }
  private void drawMap(Canvas c,int index,long elapsed,long fadeElapsed){
@@ -218,27 +289,28 @@ final class NewsBannerView extends View implements BannerScene {
   int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,mapBelow,mapReveal,effects.full(),config.mapRightEdge());
   int mapLayer=mapReveal<1?c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
   boolean fading=root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS;
-  if(fading){float t=effects.pageProgress(fadeElapsed);int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,(int)(255*(1-t)));mapInset.draw(c,pages[(index+pages.length-1)%pages.length].alert,brand,accent);c.restoreToCount(layer);layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,(int)(255*t));mapInset.draw(c,pages[index].alert,brand,accent);c.restoreToCount(layer);}
+  int motion=ArgosBannerMapHost.motionCode(bodyMode());
+  if(fading){float t=effects.pageProgress(fadeElapsed);int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,(int)(255*(1-t)));mapInset.draw(c,pages[(index+pages.length-1)%pages.length].alert,brand,accent,1f,summary?1f:seismicProgress(elapsed),"",elapsed,motion);c.restoreToCount(layer);layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,(int)(255*t));mapInset.draw(c,pages[index].alert,brand,accent,1f,summary?1f:seismicProgress(elapsed),"",elapsed,motion);c.restoreToCount(layer);}
   else{
    long markerElapsed=Math.max(0,elapsed-(regional?1650:0));
    float marker=regional&&motionEnabled()&&elapsed>=1650?TvEffectsController.phase(markerElapsed,550):1f;
-   mapInset.draw(c,pages[index].alert,brand,accent,marker,(summary||root.companion!=null)?-1f:seismicProgress(elapsed));
+   // Pareado/resumo: intensidade completa na pagina do sismo
+   // (antes ia -1 e a pagina do sismo ficava sem faixas MMI);
+   // pagina de tsunami nao tem shaking e desenha as costas.
+   float progress=(summary||root.companion!=null)?1f:seismicProgress(elapsed);
+   mapInset.draw(c,pages[index].alert,brand,accent,marker,progress,"",elapsed,motion);
   }
   c.restoreToCount(mapLayer);c.restoreToCount(placement);
  }
  String badgeLabel(){return demo?"TESTE":replay?"REPLAY":"AO VIVO";}
- /** Breaking News (M6+) intocado: sem brilho novo, sem stagger, sem
-  *  contagem. Tsunami critico tambem nasce legivel, sem stagger. */
- private boolean breakingPage(Alert a){
-  return !summary&&!regional&&"earthquake".equals(a.kind)
-   &&Double.isFinite(a.magnitude)&&a.magnitude>=6;
- }
- private boolean staggerEligible(Alert a){
-  return !breakingPage(a)&&!"tsunami".equals(a.kind);
- }
+ /** Breaking News (M6+): a ENTRADA segue intocada; o corpo,
+  *  depois que a abertura assenta (bodySettle), e vivo como
+  *  os demais -- magnitude contando ate o valor real, icone
+  *  pulsando, letras em stagger, brilho viajando. Era a
+  *  exclusao do corpo Breaking + o SOFT do replay que faziam
+  *  a cena parecer parada na foto do L. */
  private String countedMagnitude(Page page,long elapsed){
-  if(breakingPage(page.alert))return page.magnitude;
-  return TarjaViva.countText(page.magnitude,elapsed,0,effects.mode());
+  return TarjaViva.countText(page.magnitude,elapsed,bodySettle(),bodyMode());
  }
  static String formatClock(long at){return date(at,"HH:mm");}
  private void drawClock(Canvas c){
@@ -246,7 +318,7 @@ final class NewsBannerView extends View implements BannerScene {
   if(minute!=clockMinute){clockMinute=minute;clockText=formatClock(now);}
   c.save();c.clipRect(OledNewsChrome.LEFT,94,106,126);
   OledNewsChrome.clockPlate(c,paint,clockText,
-   Math.max(0,SystemClock.uptimeMillis()-started),effects.mode());
+   Math.max(0,SystemClock.uptimeMillis()-started),bodyMode());
   c.restore();
  }
  static boolean urgentTsunami(Alert alert){
@@ -303,25 +375,56 @@ final class NewsBannerView extends View implements BannerScene {
   OledNewsChrome.brandFooter(c,paint,elapsed,motionEnabled());
  }
  // One animated premium icon behind the magnitude column; the magnitude
- // itself is drawn after, always visible. Breaking News (M6+) gets NO
- // new icon: its entrance, color and timing stay untouched. Critical
- // tsunami rests legible until the entrance settles.
+ // itself is drawn after, always visible. Breaking News (M6+) gets the
+ // same living quake icon in the BODY, after the opening settles: its
+ // entrance, color and timing stay untouched. Critical tsunami rests
+ // legible until the entrance settles. bodyMode keeps the icon
+ // cycling in replay instead of stopping after one SOFT gesture.
  private void eventIcon(Canvas c,Alert a,long elapsed){
-  boolean breaking=!summary&&!regional&&"earthquake".equals(a.kind)
-   &&Double.isFinite(a.magnitude)&&a.magnitude>=6;
-  if(breaking)return;
   if(summary){
    BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.SUMMARY,58f,72f,20f,
-    BroadcastIcons.TINT_SUMMARY,elapsed,0,effects.mode(),false,0);
+    BroadcastIcons.TINT_SUMMARY,elapsed,0,bodyMode(),false,0);
   }else if("tsunami".equals(a.kind)){
    BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.TSUNAMI,42f,32f,52f,
-    0x99e7b643,elapsed,Math.max(900,effects.entranceMs()),
-    effects.mode(),false,0);
+    0x99e7b643,elapsed,Math.max(Math.max(900,effects.entranceMs()),bodySettle()),
+    bodyMode(),false,0);
   }else{
    BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.QUAKE,42f,34f,52f,
     regional?0xffeb8656:BroadcastIcons.TINT_QUAKE,elapsed,
-    effects.entranceMs(),effects.mode(),false,0);
+    Math.max(effects.entranceMs(),bodySettle()),bodyMode(),false,0);
   }
+ }
+ /** Bandeira viva ao lado do lugar: respiro discreto e moldura
+  *  dourada pulsando, sem distorcer a bandeira. */
+ private void drawFlag(Canvas c,Bitmap flag,float x,float y,float w,float h,
+                       long elapsed){
+  float pulse=TarjaViva.breathPulse(elapsed,bodySettle(),2800L,bodyMode());
+  float bob=TarjaViva.loopPhase(elapsed,bodySettle(),2800L,bodyMode())<0
+   ?0:(pulse-.5f)*1.6f;
+  paint.setShader(null);paint.setStyle(Paint.Style.FILL);
+  paint.setColor(Color.WHITE);paint.setAlpha(255);
+  c.drawBitmap(flag,null,new RectF(x,y+bob,x+w,y+h+bob),paint);
+  paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1f);
+  paint.setColor(Color.argb(80+Math.round(110*pulse),245,206,107));
+  c.drawRoundRect(x-.5f,y+bob-.5f,x+w+.5f,y+h+bob+.5f,2f,2f,paint);
+  paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);
+ }
+ /** Halo/respiro sob a magnitude: numero sempre legivel, vida
+  *  continua em volta dele. */
+ private void magnitudeHalo(Canvas c,long elapsed,int ink){
+  float pulse=TarjaViva.breathPulse(elapsed,bodySettle(),2400L,bodyMode());
+  if(pulse<=0)return;
+  paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
+  paint.setStrokeWidth(1.4f);
+  paint.setColor(Color.argb(Math.round(90*(1f-pulse)),
+   Color.red(ink),Color.green(ink),Color.blue(ink)));
+  c.drawCircle(BroadcastVisuals.EVENT_CENTER_X,57f,30f+7f*pulse,paint);
+  paint.setStyle(Paint.Style.FILL);
+  paint.setColor(Color.argb(Math.round(70+90*pulse),245,206,107));
+  float half=26f+6f*pulse;
+  c.drawRect(BroadcastVisuals.EVENT_CENTER_X-half,79.5f,
+   BroadcastVisuals.EVENT_CENTER_X+half,80.7f,paint);
+  paint.setAlpha(255);
  }
  private void drawPage(Canvas c,Page p,long elapsed,int opacity,float shift){
   if(opacity<=0)return; int layer=opacity<255?c.saveLayerAlpha(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP,opacity):c.save();c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP);c.translate(0,shift);
@@ -332,16 +435,78 @@ final class NewsBannerView extends View implements BannerScene {
    c.restoreToCount(layer);
    return;
   }
+  // Relogio do corpo: revisao/contagem/stagger contam da
+  // revelacao do corpo, nao de tras da abertura.
+  long bodyElapsed=Math.max(0,elapsed-bodySettle());
   if(BannerTimeline.magnitudeChanged(a)){
-   if(!motionEnabled()||elapsed>=BannerTimeline.REVISION_AT_MS+BannerTimeline.FADE_MS)magnitude(c,p.magnitude,"ATUAL",255,elapsed-BannerTimeline.REVISION_AT_MS);
-   else if(elapsed<BannerTimeline.REVISION_AT_MS)magnitude(c,p.oldMagnitude,"ANTERIOR",255,-1);
-   else{float t=BannerTimeline.progress(elapsed-BannerTimeline.REVISION_AT_MS);magnitude(c,p.oldMagnitude,"ANTERIOR",(int)(255*(1-t)),-1);magnitude(c,p.magnitude,"ATUAL",(int)(255*t),elapsed-BannerTimeline.REVISION_AT_MS);}
-  }else if(a.kind.equals("tsunami")){BroadcastVisuals.eventCategory(c,paint,brand,"TSUNAMI","BOLETIM",eventInk(a));}
-  else centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,eventInk(a),brand,85);
-  fitText(c,p.caption,HEADLINE_X,45,13,demo?Color.rgb(255,214,119):foreground,brand,HEADLINE_WIDTH);
+   if(!motionEnabled()||bodyElapsed>=BannerTimeline.REVISION_AT_MS+BannerTimeline.FADE_MS)magnitude(c,p.magnitude,"ATUAL",255,bodyElapsed-BannerTimeline.REVISION_AT_MS);
+   else if(bodyElapsed<BannerTimeline.REVISION_AT_MS)magnitude(c,p.oldMagnitude,"ANTERIOR",255,-1);
+   else{float t=BannerTimeline.progress(bodyElapsed-BannerTimeline.REVISION_AT_MS);magnitude(c,p.oldMagnitude,"ANTERIOR",(int)(255*(1-t)),-1);magnitude(c,p.magnitude,"ATUAL",(int)(255*t),bodyElapsed-BannerTimeline.REVISION_AT_MS);}
+  }else if(a.kind.equals("tsunami")){
+   magnitudeHalo(c,elapsed,eventInk(a));
+   BroadcastVisuals.eventCategory(c,paint,brand,"TSUNAMI","BOLETIM",eventInk(a));
+  }else{
+   magnitudeHalo(c,elapsed,eventInk(a));
+   centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,eventInk(a),brand,85);
+  }
+  TarjaViva.drawStaggerText(c,paint,p.caption,HEADLINE_X,45,13,11,
+   demo?Color.rgb(255,214,119):foreground,brand,HEADLINE_WIDTH,
+   bodyElapsed,bodyMode(),false);
   float width=p.flag==null?HEADLINE_WIDTH:HEADLINE_WIDTH-FLAG_RESERVE,size=BannerTimeline.magnitudeChanged(a)?26:31;drawHeadline(c,p,elapsed,width,size);
-  if(p.flag!=null){paint.setTypeface(brand);paint.setTextSize(size);float x=HEADLINE_X+Math.min(paint.measureText(p.headline),width)+10;paint.setAlpha(255);c.drawBitmap(p.flag,null,new RectF(x,50,x+32,74),paint);}
-  fitText(c,p.first,HEADLINE_X,89,a.kind.equals("tsunami")?16:15,foreground,brand,315);fitText(c,p.source,449,89,14,foreground,brand,166);text(c,p.time,630,89,13,foreground,data,180);c.restoreToCount(layer);
+  TarjaViva.drawTextShine(c,paint,HEADLINE_X,HEADLINE_TOP,
+   HEADLINE_X+width,HEADLINE_BOTTOM,elapsed,bodySettle(),bodyMode());
+  if(p.flag!=null){paint.setTypeface(brand);paint.setTextSize(size);float x=HEADLINE_X+Math.min(paint.measureText(p.headline),width)+10;drawFlag(c,p.flag,x,50,32,24,elapsed);}
+  // Linha de baixo viva e completa: profundidade/situacao
+  // contando, fonte, intensidade estimada e data/hora reais
+  // nos vaos que ja existiam -- mesma estrutura, sem resumir.
+  String first=TarjaViva.countText(p.first,elapsed,bodySettle(),bodyMode());
+  TarjaViva.drawStaggerText(c,paint,first,HEADLINE_X,89,
+   a.kind.equals("tsunami")?16:15,11,foreground,brand,315,
+   bodyElapsed,bodyMode(),false);
+  TarjaViva.drawStaggerText(c,paint,p.source,449,89,14,11,
+   foreground,brand,166,bodyElapsed,bodyMode(),false);
+  drawIntensitySegment(c,p,elapsed,449,166,622);
+  TarjaViva.drawStaggerText(c,paint,p.time,630,89,13,11,
+   foreground,data,180,bodyElapsed,bodyMode(),false);
+  drawDateSegment(c,p,630,89,13);
+  c.restoreToCount(layer);
+ }
+ /**
+  * Intensidade estimada no vao depois da fonte, so se couber
+  * sem apertar a coluna seguinte: numero contando ate o valor
+  * real do modelo, rotulo EST. sempre junto (estimativa, nao
+  * medicao). Sem intensidade valida, vao fica vazio honesto.
+  */
+ private void drawIntensitySegment(Canvas c,Page p,long elapsed,
+                                   float sourceX,float sourceMax,float limitX){
+  if(p.intensity.isEmpty())return;
+  paint.setTypeface(brand);paint.setTextSize(14);
+  float sourceWidth=Math.min(paint.measureText(p.source),sourceMax);
+  String shown=TarjaViva.countText(p.intensity,elapsed,bodySettle(),bodyMode());
+  paint.setTypeface(data);paint.setTextSize(13.5f);
+  float x=sourceX+sourceWidth+18f;
+  if(x+paint.measureText(shown)>limitX)return;
+  paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.7f);
+  paint.setColor(0xff80313b);c.drawLine(x-9,78,x-9,90,paint);
+  paint.setStyle(Paint.Style.FILL);
+  float pulse=TarjaViva.breathPulse(elapsed,bodySettle(),2200L,bodyMode());
+  paint.setColor(Color.argb(150+Math.round(105*pulse),245,206,107));
+  c.drawCircle(x-3,85.5f,2.2f+.8f*pulse,paint);
+  fitText(c,shown,x+4,89,13.5f,0xffffd677,data,limitX-x-4);
+  paint.setAlpha(255);
+ }
+ /** Data real do evento depois da hora, so se couber. */
+ private void drawDateSegment(Canvas c,Page p,float timeX,float baseline,
+                              float size){
+  if(p.dateText.isEmpty())return;
+  paint.setTypeface(data);paint.setTextSize(size);
+  float x=timeX+paint.measureText(p.time)+18f;
+  if(x+paint.measureText(p.dateText)>812f)return;
+  paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.7f);
+  paint.setColor(0xff80313b);
+  c.drawLine(x-9,baseline-11,x-9,baseline+1,paint);
+  paint.setStyle(Paint.Style.FILL);
+  fitText(c,p.dateText,x,baseline,size,0xffdbe5ed,data,812f-x);
  }
  /** M5.0–5.9 is an informational notice for a selected target area,
   * not a second global Breaking News event. Keep the magnitude's exact M6
@@ -349,28 +514,30 @@ final class NewsBannerView extends View implements BannerScene {
   */
  private void drawRegionalPage(Canvas c,Page page,long elapsed){
   Alert a=page.alert;
+  long bodyElapsed=Math.max(0,elapsed-bodySettle());
   if(BannerTimeline.magnitudeChanged(a)){
-   if(!motionEnabled()||elapsed>=BannerTimeline.REVISION_AT_MS+BannerTimeline.FADE_MS)
-    magnitude(c,page.magnitude,"ATUAL",255,elapsed-BannerTimeline.REVISION_AT_MS);
-   else if(elapsed<BannerTimeline.REVISION_AT_MS)
+   if(!motionEnabled()||bodyElapsed>=BannerTimeline.REVISION_AT_MS+BannerTimeline.FADE_MS)
+    magnitude(c,page.magnitude,"ATUAL",255,bodyElapsed-BannerTimeline.REVISION_AT_MS);
+   else if(bodyElapsed<BannerTimeline.REVISION_AT_MS)
     magnitude(c,page.oldMagnitude,"ANTERIOR",255,-1);
    else{
-    float t=BannerTimeline.progress(elapsed-BannerTimeline.REVISION_AT_MS);
+    float t=BannerTimeline.progress(bodyElapsed-BannerTimeline.REVISION_AT_MS);
     magnitude(c,page.oldMagnitude,"ANTERIOR",(int)(255*(1-t)),-1);
-    magnitude(c,page.magnitude,"ATUAL",(int)(255*t),elapsed-BannerTimeline.REVISION_AT_MS);
+    magnitude(c,page.magnitude,"ATUAL",(int)(255*t),bodyElapsed-BannerTimeline.REVISION_AT_MS);
    }
-  }else centerText(c,countedMagnitude(page,elapsed),BroadcastVisuals.EVENT_CENTER_X,
+  }else{
+   magnitudeHalo(c,elapsed,eventInk(a));
+   centerText(c,countedMagnitude(page,elapsed),BroadcastVisuals.EVENT_CENTER_X,
     BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,eventInk(a),brand,85);
+  }
   String area=a.targetArea==null||a.targetArea.trim().isEmpty()
     ?"REGIÃO SELECIONADA":a.targetArea.trim();
-  String heading=(demo?"TESTE FICTÍCIO · ":replay?"REPLAY · REGISTRO HISTÓRICO · ":"")
-    +"ÁREA MONITORADA · "+area;
-  fitText(c,heading,HEADLINE_X,45,13,demo?0xffffd677:Color.WHITE,brand,HEADLINE_WIDTH);
+  TarjaViva.drawStaggerText(c,paint,regionalHeading(demo,replay,area),
+   HEADLINE_X,45,13,11,demo?0xffffd677:Color.WHITE,brand,HEADLINE_WIDTH,
+   bodyElapsed,bodyMode(),false);
   float locationX=HEADLINE_X;
   if(page.flag!=null){
-   paint.setShader(null);paint.setStyle(Paint.Style.FILL);
-   paint.setColor(Color.WHITE);paint.setAlpha(255);
-   c.drawBitmap(page.flag,null,new RectF(HEADLINE_X,52,HEADLINE_X+30,74),paint);
+   drawFlag(c,page.flag,HEADLINE_X,52,30,22,elapsed);
    locationX+=42;
   }
   paint.setTypeface(brand);paint.setTextScaleX(1f);
@@ -379,18 +546,30 @@ final class NewsBannerView extends View implements BannerScene {
   int end=paint.breakText(page.headline,true,available,null);
   int split=page.headline.lastIndexOf(' ',end);
   if(end<page.headline.length()&&split>0){
-   fitText(c,page.headline.substring(0,split),locationX,61,19,Color.WHITE,brand,available);
-   fitText(c,page.headline.substring(split+1),locationX,76,19,Color.WHITE,brand,available);
+   TarjaViva.drawStaggerText(c,paint,page.headline.substring(0,split),
+    locationX,61,19,11,Color.WHITE,brand,available,bodyElapsed,bodyMode(),false);
+   TarjaViva.drawStaggerText(c,paint,page.headline.substring(split+1),
+    locationX,76,19,11,Color.WHITE,brand,available,
+    Math.max(0,bodyElapsed-160),bodyMode(),false);
   }else TarjaViva.drawStaggerText(c,paint,page.headline,locationX,72,27,11,
-   Color.WHITE,brand,available,elapsed,effects.mode(),false);
+   Color.WHITE,brand,available,bodyElapsed,bodyMode(),false);
+  TarjaViva.drawTextShine(c,paint,locationX,HEADLINE_TOP,
+   locationX+available,HEADLINE_BOTTOM,elapsed,bodySettle(),bodyMode());
   String depth=Double.isFinite(a.depth)&&a.depth>=0
     ?String.format(java.util.Locale.forLanguageTag("pt-BR"),"PROF. %.0f KM",a.depth)
     :"PROF. NÃO INFORMADA";
-  fitText(c,depth,HEADLINE_X,89,13.5f,0xffdbe5ed,data,124);
+  depth=TarjaViva.countText(depth,elapsed,bodySettle(),bodyMode());
+  TarjaViva.drawStaggerText(c,paint,depth,HEADLINE_X,89,13.5f,11,
+   0xffdbe5ed,data,124,bodyElapsed,bodyMode(),false);
   // Area is a verified selected target, not an inferred epicentral distance.
-  fitText(c,"REGIÃO · "+area,269,89,13.5f,0xffdbe5ed,brand,280);
-  fitText(c,page.source,560,89,13.5f,0xffdbe5ed,data,91);
-  fitText(c,page.time,662,89,13f,Color.WHITE,data,151);
+  TarjaViva.drawStaggerText(c,paint,"REGIÃO · "+area,269,89,13.5f,11,
+   0xffdbe5ed,brand,280,bodyElapsed,bodyMode(),false);
+  TarjaViva.drawStaggerText(c,paint,page.source,560,89,13.5f,11,
+   0xffdbe5ed,data,91,bodyElapsed,bodyMode(),false);
+  drawIntensitySegment(c,page,elapsed,560,91,655);
+  TarjaViva.drawStaggerText(c,paint,page.time,662,89,13,11,
+   Color.WHITE,data,151,bodyElapsed,bodyMode(),false);
+  drawDateSegment(c,page,662,89,13);
   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.7f);paint.setColor(0xff80313b);
   for(float x:new float[]{260,551,655})c.drawLine(x,78,x,90,paint);
   paint.setStyle(Paint.Style.FILL);
@@ -398,22 +577,33 @@ final class NewsBannerView extends View implements BannerScene {
  private void drawHeadline(Canvas c,Page p,long elapsed,float width,float size){
   paint.setTypeface(brand);paint.setTextSize(size);float length=paint.measureText(p.headline);
   if(length<=width||!motionEnabled()){
-   if(staggerEligible(p.alert))
-    TarjaViva.drawStaggerText(c,paint,p.headline,HEADLINE_X,HEADLINE_Y,
-     size,11,foreground,brand,width,elapsed,effects.mode(),false);
-   else fitText(c,p.headline,HEADLINE_X,HEADLINE_Y,size,foreground,brand,width);
+   // Letras vivas no corpo de todas as paginas (Breaking e
+   // tsunami inclusos), contando da revelacao do corpo: a
+   // entrada/abertura nao muda.
+   TarjaViva.drawStaggerText(c,paint,p.headline,HEADLINE_X,HEADLINE_Y,
+    size,11,foreground,brand,width,
+    Math.max(0,elapsed-bodySettle()),bodyMode(),false);
    return;
   }
-  long local=elapsed%pageMillis;if(summary){long content=BannerTimeline.summaryElapsed(elapsed,presentationAnimated);int index=0;for(int i=0;i<pages.length;i++)if(pages[i]==p){index=i;break;}local=Math.max(0,content-index*(pageMillis+(presentationAnimated?BannerTimeline.PAGE_FADE_MS:0)));}
+  long local=Math.max(0,elapsed-bodySettle())%pageMillis;if(summary){long content=BannerTimeline.summaryElapsed(elapsed,presentationAnimated);int index=0;for(int i=0;i<pages.length;i++)if(pages[i]==p){index=i;break;}local=Math.max(0,content-index*(pageMillis+(presentationAnimated?BannerTimeline.PAGE_FADE_MS:0)));}
   float offset=HeadlineMotion.offset(length-width,local,pageMillis);c.save();c.clipRect(HEADLINE_X,HEADLINE_TOP,HEADLINE_X+width,HEADLINE_BOTTOM);text(c,p.headline,HEADLINE_X-offset,HEADLINE_Y,size,foreground,brand,Float.MAX_VALUE);c.restore();
  }
- private void magnitude(Canvas c,String value,String label,int opacity,long elapsed){if(opacity<=0)return;int layer=c.saveLayerAlpha(8,28,108,94,opacity);centerText(c,value,BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_CATEGORY_BASELINE,35,effects.valueInk(Color.rgb(255,90,107),0xffffafba,elapsed),brand,85);centerText(c,label,BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_CAPTION_BASELINE,10,Color.WHITE,brand,85);c.restoreToCount(layer);}
+ private void magnitude(Canvas c,String value,String label,int opacity,long elapsed){
+  if(opacity<=0)return;
+  int layer=c.saveLayerAlpha(8,28,108,94,opacity);
+  // Revisao: ANTERIOR exata, ATUAL contando ate o valor real.
+  String shown="ATUAL".equals(label)&&elapsed>=0
+   ?TarjaViva.countText(value,elapsed,0,bodyMode()):value;
+  centerText(c,shown,BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_CATEGORY_BASELINE,35,effects.valueInk(Color.rgb(255,90,107),0xffffafba,elapsed),brand,85);
+  centerText(c,label,BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_CAPTION_BASELINE,10,Color.WHITE,brand,85);
+  c.restoreToCount(layer);
+ }
 
 
  static String formatTime(long at){return date(at,"HH:mm 'BRT'");}
  private static String formatRecordTime(long at){return date(at,"dd/MM/yyyy HH:mm 'BRT'");}
  private static String date(long at,String pattern){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat(pattern,java.util.Locale.forLanguageTag("pt-BR"));f.setTimeZone(java.util.TimeZone.getTimeZone("America/Sao_Paulo"));return f.format(new java.util.Date(at));}
  static String tsunamiLabel(String state){switch(state){case "warning":return "AVISO DE TSUNAMI";case "watch":return "VIGILÂNCIA DE TSUNAMI";case "advisory":return "ATENÇÃO PARA TSUNAMI";case "ended":return "AVISO ENCERRADO · COSTAS CITADAS";case "noThreat":return "SEM AMEAÇA · COSTAS CITADAS";case "unknown":return "SITUAÇÃO DE TSUNAMI NÃO CONFIRMADA";default:return "BOLETIM INFORMATIVO DE TSUNAMI";}}
- @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(config.frameListener()!=null)config.frameListener().resetFrameClock();running=true;if(mapSpace>0&&config.mapHostFactory()!=null){mapInset=config.mapHostFactory().create(getContext(),this::invalidate);for(Page p:pages)mapInset.prepare(p.alert,!summary&&root.companion==null);}invalidate();}
+ @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(config.frameListener()!=null)config.frameListener().resetFrameClock();running=true;if(mapSpace>0&&config.mapHostFactory()!=null){mapInset=config.mapHostFactory().create(getContext(),this::invalidate);for(Page p:pages)mapInset.prepare(p.alert,!summary);}invalidate();}
  @Override protected void onDetachedFromWindow(){if(config.frameListener()!=null)config.frameListener().resetFrameClock();running=false;effects.stop();if(mapInset!=null){mapInset.close();mapInset=null;}super.onDetachedFromWindow();}
 }

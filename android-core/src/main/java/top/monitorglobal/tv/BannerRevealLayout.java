@@ -34,6 +34,8 @@ final class BannerRevealLayout extends FrameLayout {
   if(getChildAt(0) instanceof BannerScene){
    long openingMs=opening!=null?opening.bodyIconDelayMs():0;
    ((BannerScene)getChildAt(0)).iconOpeningDelay(openingMs);
+   ((BannerScene)getChildAt(0)).bodySettleMs(
+    opening!=null?opening.presentationSettleMs():0);
   }
   invalidate();
  }

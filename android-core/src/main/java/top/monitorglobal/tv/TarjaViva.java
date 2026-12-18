@@ -396,6 +396,65 @@ final class TarjaViva {
   return true;
  }
 
+ // ---- Brilho vivo viajando sobre letras/numeros do corpo ----
+ static final long TEXT_SHINE_CYCLE_MS=5200L;
+ private static final Path SHINE_BAND=new Path();
+ /** Centro x do brilho sobre uma caixa de texto, ou NaN em
+  *  repouso (OFF, antes do settle, SOFT depois de uma passagem).
+  *  FULL repete sem emenda: envelope senoidal zera nas pontas. */
+ static float textShineCenter(long elapsedMs,float left,float right,
+                              long settleMs,EffectsMode mode){
+  float phase=loopPhase(elapsedMs,settleMs,TEXT_SHINE_CYCLE_MS,mode);
+  if(phase<0)return Float.NaN;
+  float smooth=phase*phase*(3f-2f*phase);
+  return left-60f+(right-left+120f)*smooth;
+ }
+ static float textShineAlpha(long elapsedMs,long settleMs,
+                             EffectsMode mode){
+  float phase=loopPhase(elapsedMs,settleMs,TEXT_SHINE_CYCLE_MS,mode);
+  if(phase<0)return 0f;
+  return (float)Math.sin(Math.PI*phase);
+ }
+ /** Faixa dourada diagonal discreta sobre a caixa (letras e
+  *  numeros vivos sem esconder o dado: alpha baixo, texto ja
+  *  desenhado continua legivel por baixo). */
+ static void drawTextShine(Canvas c,Paint p,float left,float top,
+                           float right,float bottom,long elapsedMs,
+                           long settleMs,EffectsMode mode){
+  float center=textShineCenter(elapsedMs,left,right,settleMs,mode);
+  if(Float.isNaN(center))return;
+  float envelope=textShineAlpha(elapsedMs,settleMs,mode);
+  if(envelope<=0)return;
+  float half=55f;
+  int segments=18;
+  p.setShader(null);p.setStyle(Paint.Style.FILL);
+  c.save();c.clipRect(left,top,right,bottom);
+  for(int i=0;i<segments;i++){
+   float x0=center-half+2*half*i/segments;
+   float x1=center-half+2*half*(i+1)/segments;
+   if(x1<left||x0>right)continue;
+   float d=Math.abs((x0+x1)/2f-center)/half;
+   float bell=Math.max(0f,1f-d*d);
+   p.setColor(Color.argb(Math.round(34*envelope*bell),
+    245,206,107));
+   // Diagonal suave: a faixa inclina com a altura da caixa.
+   float skew=(bottom-top)*.35f;
+   SHINE_BAND.reset();
+   SHINE_BAND.moveTo(x0,bottom);SHINE_BAND.lineTo(x0+skew,top);
+   SHINE_BAND.lineTo(x1+skew,top);SHINE_BAND.lineTo(x1,bottom);
+   SHINE_BAND.close();c.drawPath(SHINE_BAND,p);
+  }
+  c.restore();p.setAlpha(255);
+ }
+ /** Pulso continuo 0..1 (respiro) para halo/ponto do corpo;
+  *  repouso = 0. Ciclo sempre >= 1,2s, sem strobe. */
+ static float breathPulse(long elapsedMs,long settleMs,long cycleMs,
+                          EffectsMode mode){
+  float phase=loopPhase(elapsedMs,settleMs,Math.max(1200L,cycleMs),mode);
+  if(phase<0)return 0f;
+  return (float)Math.sin(phase*Math.PI);
+ }
+
  // ---- Pilula de percentual balancando na direcao real ----
  static float pillBob(long elapsedMs,
                       TvEffectsController.EffectsMode mode,int direction){

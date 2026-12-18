@@ -223,6 +223,12 @@ final class MosaicoSinkClient {
   data.putString("companionSource",details.companionSource);
   data.putDouble("originLatitude",details.originLatitude);
   data.putDouble("originLongitude",details.originLongitude);
+  // Sismo vivo no L: MMI estimado no epicentro (NaN = ausencia)
+  // + resumos reais do rodape sismico, sem resumir.
+  data.putDouble("seismicMmi",details.seismicMmi);
+  data.putString("populationSummary",details.populationSummary);
+  data.putString("nearbySummary",details.nearbySummary);
+  data.putString("feltSummary",details.feltSummary);
   // Fase 3: mapa oficial da coluna do L (ausencia = vazio/NaN/lista vazia).
   data.putString("mapJson",details.mapJson);
   data.putString("provider",details.provider);

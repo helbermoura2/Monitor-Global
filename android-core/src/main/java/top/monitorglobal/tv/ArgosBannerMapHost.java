@@ -18,12 +18,32 @@ import android.graphics.Typeface;
  * for several alerts and closed once, on detach.
  */
 public interface ArgosBannerMapHost {
+ /** Movimento do mapa vivo: OFF parado, SOFT um gesto, FULL
+  *  continuo enquanto na tela (replay incluso, via bodyMode). */
+ int MOTION_OFF=0,MOTION_SOFT=1,MOTION_FULL=2;
+ static int motionCode(TvEffectsController.EffectsMode mode){
+  if(mode==TvEffectsController.EffectsMode.FULL)return MOTION_FULL;
+  if(mode==TvEffectsController.EffectsMode.SOFT)return MOTION_SOFT;
+  return MOTION_OFF;
+ }
  void prepare(Alert alert,boolean intensity);
  void draw(Canvas canvas,Alert alert,Typeface font,int accentColor);
  void draw(Canvas canvas,Alert alert,Typeface font,int accentColor,
            float markerProgress,float shakingProgress);
  void draw(Canvas canvas,Alert alert,Typeface font,int accentColor,
            float markerProgress,float shakingProgress,String mode);
+ /**
+  * Mapa vivo: elapsedMs e o relogio da apresentacao e motion o
+  * modo do corpo. Implementacao padrao delega ao desenho
+  * estatico (hosts antigos nao quebram); o MapInset do core
+  * desenha aneis do epicentro pulsando, faixas MMI respirando
+  * e brilho viajando, sem inventar dado.
+  */
+ default void draw(Canvas canvas,Alert alert,Typeface font,int accentColor,
+           float markerProgress,float shakingProgress,String mode,
+           long elapsedMs,int motion){
+  draw(canvas,alert,font,accentColor,markerProgress,shakingProgress,mode);
+ }
  boolean hasShaking(Alert alert);
  void close();
 }

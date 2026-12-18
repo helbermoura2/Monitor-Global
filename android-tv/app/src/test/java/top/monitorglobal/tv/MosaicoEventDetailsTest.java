@@ -104,6 +104,47 @@ public class MosaicoEventDetailsTest {
   assertEquals("Aviso de tsunami",details.companionDetail);
   assertEquals("PTWC",details.companionSource);
  }
+ @Test public void seismicMmiPresentOnlyWhenEstimateValid(){
+  Alert alert=new Alert("id-1","earthquake","1","M6,6 · Vanuatu",
+   "Profundidade: 10 km · GEOFON","earthquake",1700000001000L,1700000000000L,true);
+  alert.magnitude=6.6;alert.depth=10;alert.source="GEOFON";
+  alert.originLatitude=-17.3;alert.originLongitude=167.4;
+  alert.populationSummary="População potencialmente exposta: ~53.000";
+  alert.nearbySummary="Cidades de referência: Port-Vila 390 km";
+  alert.feltSummary="Relatos de tremor sentido em Port-Vila";
+  MosaicoEventDetails details=MosaicoEventDetails.seismic(alert,false,true).sanitized();
+  // MMI estimado no epicentro (modelo Gen2), presente e na faixa.
+  assertTrue(details.seismicMmi>1&&details.seismicMmi<=12);
+  assertEquals(SeismicInsetModel.estimatedMmi(6.6,10,0),
+   details.seismicMmi,0.001);
+  // Resumos reais do rodape vao inteiros, sem resumir.
+  assertEquals(alert.populationSummary,details.populationSummary);
+  assertEquals(alert.nearbySummary,details.nearbySummary);
+  assertEquals(alert.feltSummary,details.feltSummary);
+  // Tsunami/invalido/abaixo de I: NaN, ausencia honesta.
+  Alert tsunami=new Alert("id-2","tsunami","1","Costas de Vanuatu",
+   "Aviso","warning",1700000001000L,1700000000000L,true);
+  assertTrue(Double.isNaN(
+   MosaicoEventDetails.seismic(tsunami,false,false).sanitized().seismicMmi));
+  Alert weak=new Alert("id-3","earthquake","1","M1,0 · Longe",
+   "Profundidade: 600 km","earthquake",1700000001000L,1700000000000L,true);
+  weak.magnitude=1.0;weak.depth=600;
+  weak.originLatitude=0;weak.originLongitude=0;
+  assertTrue(Double.isNaN(
+   MosaicoEventDetails.seismic(weak,false,false).sanitized().seismicMmi));
+  Alert noDepth=new Alert("id-4","earthquake","1","M6,6 · Vanuatu",
+   "","earthquake",1700000001000L,1700000000000L,true);
+  noDepth.magnitude=6.6;noDepth.originLatitude=-17.3;noDepth.originLongitude=167.4;
+  assertTrue(Double.isNaN(
+   MosaicoEventDetails.seismic(noDepth,false,false).sanitized().seismicMmi));
+  // Saneamento: fora da faixa vira ausencia, nao derruba o evento.
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  raw.seismicMmi=99;
+  assertTrue(Double.isNaN(raw.sanitized().seismicMmi));
+  raw.seismicMmi=0;
+  assertTrue(Double.isNaN(raw.sanitized().seismicMmi));
+  assertTrue(Double.isNaN(new MosaicoEventDetails().sanitized().seismicMmi));
+ }
  @Test public void seismicPacksOfficialMapFieldsAndIdentity(){
   Alert alert=new Alert("USGS:us123456","earthquake","1","M6,8 · Honshu, Japão",
    "Profundidade: 28 km · USGS","earthquake",1700000001000L,1700000000000L,true);

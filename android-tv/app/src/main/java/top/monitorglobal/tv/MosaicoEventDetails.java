@@ -71,6 +71,15 @@ final class MosaicoEventDetails {
  java.util.List<String> companionAliases=new java.util.ArrayList<>();
  double magnitude=Double.NaN,previousMagnitude=Double.NaN,depthKm=Double.NaN;
  double originLatitude=Double.NaN,originLongitude=Double.NaN;
+ // MMI estimado no epicentro (modelo Gen2 do core,
+ // SeismicInsetModel.estimatedMmi(mag,depth,0)): estimativa
+ // rotulada, nunca ShakeMap medido. NaN = ausencia (sismo
+ // invalido ou estimativa abaixo de I).
+ double seismicMmi=Double.NaN;
+ // Resumos reais do rodape sismico (populacao exposta, cidades
+ // de referencia, relatos): o ticker da tarja no L mostra os
+ // mesmos fatos do overlay, sem resumir nem inventar.
+ String populationSummary="",nearbySummary="",feltSummary="";
  // Defesa Civil. municipalities: lista completa de municipios do
  // CAP (a area corta com +N); safetyInstructions: instruction do
  // CAP. Conteudo da lateral do L, nao repete a tarja.
@@ -133,6 +142,13 @@ final class MosaicoEventDetails {
   out.magnitude=range(magnitude,-2,12);
   out.previousMagnitude=range(previousMagnitude,-2,12);
   out.depthKm=range(depthKm,-10,800);
+  // MMI estimado: faixa da escala (0..12); 0/abaixo de I e
+  // ausencia, nao um zero para desenhar como dado.
+  out.seismicMmi=Double.isFinite(seismicMmi)&&seismicMmi>0&&seismicMmi<=12
+   ?seismicMmi:Double.NaN;
+  out.populationSummary=text(populationSummary,320);
+  out.nearbySummary=text(nearbySummary,320);
+  out.feltSummary=text(feltSummary,320);
   if(Double.isFinite(originLatitude)&&Double.isFinite(originLongitude)
    &&Math.abs(originLatitude)<=90&&Math.abs(originLongitude)<=180){
    out.originLatitude=originLatitude;out.originLongitude=originLongitude;
@@ -481,6 +497,16 @@ final class MosaicoEventDetails {
   out.kind=alert.kind;out.state=alert.state;
   out.magnitude=alert.magnitude;out.previousMagnitude=alert.previousMagnitude;
   out.depthKm=alert.depth;out.revision=alert.revision;
+  // So estimativa valida do modelo do core; tsunami/invalido/
+  // abaixo de I vai NaN (ausencia honesta na lateral).
+  if(SeismicInsetModel.valid(alert)){
+   double mmi=SeismicInsetModel.estimatedMmi(
+    alert.magnitude,alert.depth,0);
+   if(Double.isFinite(mmi)&&mmi>0)out.seismicMmi=mmi;
+  }
+  out.populationSummary=alert.populationSummary;
+  out.nearbySummary=alert.nearbySummary;
+  out.feltSummary=alert.feltSummary;
   out.countryCode=alert.countryCode;out.targetArea=alert.targetArea;
   out.tsunamiSummary=alert.tsunamiSummary;
   out.originLatitude=alert.originLatitude;out.originLongitude=alert.originLongitude;

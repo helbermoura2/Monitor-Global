@@ -36,6 +36,16 @@ final class TvEffectsController {
  void disableOpening(){openingAllowed=false;}
  boolean openingAllowed(){return openingAllowed&&animated();}
  EffectsMode mode(){return stopped||!BannerAnimators.enabled()?EffectsMode.OFF:replay&&requested==EffectsMode.FULL?EffectsMode.SOFT:requested;}
+ /**
+  * Modo do CORPO da tarja (depois da abertura): replay nao
+  * rebaixa o corpo para SOFT. A abertura/entrada continua
+  * exatamente como era (mode() acima, Breaking intocado); o
+  * corpo fica vivo e continuo enquanto esta na tela, tambem
+  * no replay -- era o SOFT do replay que fazia icones/brilhos
+  * pararem depois de um gesto so. SOFT/OFF escolhidos pelo
+  * usuario e reduced motion do sistema continuam respeitados.
+  */
+ EffectsMode bodyMode(){return stopped||!BannerAnimators.enabled()?EffectsMode.OFF:requested;}
  boolean animated(){return mode()!=EffectsMode.OFF;}
  boolean full(){return mode()==EffectsMode.FULL;}
  void start(long when){if(frameListener!=null)frameListener.resetFrameClock();started=when;stopped=false;}

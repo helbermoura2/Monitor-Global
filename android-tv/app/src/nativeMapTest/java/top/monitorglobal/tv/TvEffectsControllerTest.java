@@ -32,6 +32,9 @@ public class TvEffectsControllerTest {
    TvEffectsPrefs.select(c,m);assertEquals(m,TvEffectsPrefs.selected(c.getApplicationContext()));
    TvEffectsController live=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,false,TvEffectsPrefs.selected(c)),replay=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,true,TvEffectsPrefs.selected(c));
    assertEquals(m,live.mode());assertEquals(m==TvEffectsController.EffectsMode.FULL?TvEffectsController.EffectsMode.SOFT:m,replay.mode());
+   // Abertura do replay continua SOFT; o CORPO fica no modo
+   // escolhido (FULL continuo), sem parar depois de um gesto.
+   assertEquals(m,live.bodyMode());assertEquals(m,replay.bodyMode());
    live.start(100);assertEquals(50,live.elapsed(150));live.stop();assertFalse(live.animated());live.start(200);assertEquals(m,live.mode());
   }
  }

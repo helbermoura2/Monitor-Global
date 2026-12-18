@@ -85,7 +85,34 @@ public final class ArgosTarja {
                               long durationMs,ArgosBannerConfig config){
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
   NewsBannerView row=new NewsBannerView(context,alert,demo,replay,cfg);
+  configureSeismicFromDuration(row,alert,durationMs);
   return wrap(context,row,row.effects,durationMs,cfg,false);
+ }
+ /**
+  * durationMs do contrato sismico e slot + tail inteiros
+  * (tempo do overlay, tambem em L): o core deriva strip/tail
+  * sozinho para o mapa revelar/respirar no tempo certo mesmo
+  * se o host nao chamar Handle.configureSeismicTail (que
+  * continua valendo como override explicito).
+  */
+ private static void configureSeismicFromDuration(View row,Alert alert,
+                                                  long durationMs){
+  long tail=SeismicInsetModel.tail(alert);
+  long strip=durationMs>tail?durationMs-tail:Math.max(0,durationMs);
+  if(row instanceof NewsBannerView)
+   ((NewsBannerView)row).configureSeismic(strip,tail);
+  else if(row instanceof BrazilNationalBannerView)
+   ((BrazilNationalBannerView)row).configureSeismic(strip,tail);
+ }
+ /** Tail do overlay do sismo (M6 +25s, M7 +35s, M8 +45s,
+  *  demais +15s; pareado/tsunami 0). */
+ public static long seismicTailMs(Alert alert){
+  return SeismicInsetModel.tail(alert);
+ }
+ /** Tempo de tela inteiro do sismo: slot + tail, sem encurtar
+  *  em L nem em overlay. */
+ public static long seismicRedirectDurationMs(long slotMs,Alert alert){
+  return Math.max(0,slotMs)+SeismicInsetModel.tail(alert);
  }
 
  /**
@@ -100,6 +127,7 @@ public final class ArgosTarja {
                              long durationMs,ArgosBannerConfig config){
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
   BrazilNationalBannerView row=new BrazilNationalBannerView(context,alert,demo,replay,cfg);
+  configureSeismicFromDuration(row,alert,durationMs);
   return wrap(context,row,row.effects,durationMs,cfg,false);
  }
 
@@ -115,6 +143,7 @@ public final class ArgosTarja {
                                long durationMs,ArgosBannerConfig config){
   ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
   NewsBannerView row=new NewsBannerView(context,alert,demo,replay,true,cfg);
+  configureSeismicFromDuration(row,alert,durationMs);
   return wrap(context,row,row.effects,durationMs,cfg,false);
  }
 

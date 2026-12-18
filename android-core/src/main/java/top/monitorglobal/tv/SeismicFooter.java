@@ -32,12 +32,11 @@ final class SeismicFooter {
    Math.abs(a.originLatitude),a.originLatitude<0?"S":"N",
    Math.abs(a.originLongitude),a.originLongitude<0?"O":"L");
  }
- private static String reference(Alert a){
-  if(a.id==null||a.id.isEmpty()||a.id.startsWith("demo-")
-    ||a.id.startsWith("EFFECTS-")||a.id.length()>48
-    ||!a.id.matches("[A-Za-z0-9_:.\\-]+"))return "";
-  return "REGISTRO · "+a.id;
- }
+ // Sem "REGISTRO · <id>": o id interno do catalogo
+ // (ex. breaking_news-EMSC:...) vazava no ticker, truncado e
+ // desencontrado da fonte exibida na tarja (ex. GEOFON). Id de
+ // catalogo nao e informacao para a tela; a fonte coerente ja
+ // assina o corpo da tarja e nao se repete aqui.
  private static String bulletinDay(long time){
   if(time<=0)return "";
   SimpleDateFormat fmt=new SimpleDateFormat("dd/MM/yyyy",PT);
@@ -53,7 +52,9 @@ final class SeismicFooter {
    add(out,complete?"DIA ENCERRADO":"DADOS PARCIAIS");
   }
   if(replay){
-   add(out,"REPLAY · REGISTRO HISTÓRICO · NÃO É NOVO ALERTA");
+   // REPLAY uma vez so na tarja: quem diz e o selo/aba. Aqui
+   // fica o fato complementar, sem repetir a palavra.
+   add(out,"REGISTRO HISTÓRICO · NÃO É NOVO ALERTA");
   }
   if("tsunami".equals(a.kind)){
    // The sole visible state classification is on the MAIN banner.
@@ -67,19 +68,23 @@ final class SeismicFooter {
    else add(out,"CONFIRA O BOLETIM OFICIAL E SUAS REGIÕES");
    if(!replay&&!summary&&!bulletinDay(a.issuedAt).isEmpty())
     add(out,"DATA DO BOLETIM · "+bulletinDay(a.issuedAt));
-   add(out,reference(a));
    add(out,"OUTRAS COSTAS PODEM TER SITUAÇÕES DIFERENTES");
   }else{
    add(out,coordinateText(a));
-   if(!a.populationSummary.isEmpty())add(out,a.populationSummary);
-   if(!a.nearbySummary.isEmpty())add(out,a.nearbySummary);
+   if(a.populationSummary!=null&&!a.populationSummary.isEmpty())
+    add(out,a.populationSummary);
+   if(a.nearbySummary!=null&&!a.nearbySummary.isEmpty())
+    add(out,a.nearbySummary);
+   // Relatos de quem sentiu, quando a fonte entrega: fato real
+   // que o corpo da tarja nao mostra, sem resumir.
+   if(a.feltSummary!=null&&!a.feltSummary.isEmpty())
+    add(out,a.feltSummary);
    // Tsunami text is shown only when the source explicitly supplies a
    // linked bulletin. Never synthesize "sem ameaça" on an absent bulletin.
    if(!a.tsunamiSummary.isEmpty())add(out,"BOLETIM ASSOCIADO · "+a.tsunamiSummary);
-   add(out,reference(a));
    add(out,"DADOS SÍSMICOS SUJEITOS A REVISÃO");
   }
-  if(summary||replay)add(out,"HISTÓRICO · Não informa a situação atual de tsunami");
+  if(summary||replay)add(out,"Não informa a situação atual de tsunami");
   return out.toString();
  }
 }
