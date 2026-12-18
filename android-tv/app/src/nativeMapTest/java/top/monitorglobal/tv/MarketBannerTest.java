@@ -81,7 +81,7 @@ public class MarketBannerTest {
    502,38,700,76));
   // Fundo do corpo assentado: preto OLED puro, sem tint/veu.
   assertEquals(Color.BLACK,image.getPixel(200,34));
-  assertEquals(Color.BLACK,image.getPixel(640,34));
+  assertEquals(Color.BLACK,image.getPixel(680,34));
   assertEquals(Color.BLACK,image.getPixel(125,84));
   image.recycle();
  }
@@ -101,9 +101,9 @@ public class MarketBannerTest {
    true);
   Bitmap image=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
   v.draw(new Canvas(image));
-  assertEquals(Color.BLACK,image.getPixel(400,34));
-  assertEquals(Color.BLACK,image.getPixel(700,34));
-  assertEquals(Color.BLACK,image.getPixel(400,90));
+  assertEquals(Color.BLACK,image.getPixel(400,33));
+  assertEquals(Color.BLACK,image.getPixel(700,33));
+  assertEquals(Color.BLACK,image.getPixel(820,60));
   image.recycle();
  }
 
