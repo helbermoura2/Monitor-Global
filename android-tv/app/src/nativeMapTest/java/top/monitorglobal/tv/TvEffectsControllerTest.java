@@ -130,12 +130,18 @@ public class TvEffectsControllerTest {
       // animate in FULL/SOFT and rest in OFF; those boxes are the
       // only allowed differences. Every other settled pixel keeps
       // the exact same layout across modes.
+      // Fundo limpo (Helber, 2026-12-18): o grafico de cotacoes
+      // saiu de tras dos numeros e vive em painel proprio sob
+      // status/pilula (y78-91 no corpo); a caixa permitida do
+      // endpoint acompanha o painel novo, ate o fim da faixa
+      // escaneada (top+60). Intencao identica: so pilula e ponta
+      // viva do grafico podem diferir; layout fora disso exato.
       boolean heroBox=category==TvEffectsController.EffectsCategory.WEATHER
        &&x>=246&&x<286&&y>=top+5&&y<top+46
        ||category==TvEffectsController.EffectsCategory.MARKET
-       &&((x>=336&&x<488&&y>=top+17&&y<top+51)
+       &&((x>=336&&x<488&&y>=top+17&&y<top+60)
         ||(x>=468&&x<488&&y>=top+7&&y<top+60)
-        ||(x>=709&&y>=top+17&&y<top+51));
+        ||(x>=709&&y>=top+17&&y<top+60));
       if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
       // Sismo vivo premium (2026-12-18): em FULL o corpo sismico
       // continua animado depois de assentado -- onda discreta de
