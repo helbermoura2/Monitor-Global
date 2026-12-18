@@ -51,14 +51,31 @@ public final class AlertProbeDiagnostics extends Activity {
  }
  static boolean hasOfficialWords(String s){
   String n=normalized(s);
-  return (n.contains("alerta severo")||n.contains("alerta extremo"))&&n.contains("defesa civil");
+  // Same rule as PhoneCivilRelayPolicy: real bodies do not always
+  // carry both phrases (title supplies the level, body may omit
+  // "Defesa Civil"). Trusted system package is the provenance.
+  return n.contains("alerta severo")||n.contains("alerta extremo")
+   ||(n.contains("defesa civil")&&(n.contains("severo")||n.contains("extremo")));
+ }
+ private static void rejected(Context c,String pkg,String value){
+  // Diagnostic only (no message text stored): why a candidate from a
+  // trusted package did not become a detection, so the next real
+  // alert leaves evidence instead of silence.
+  if(!pref(c).getBoolean("armed",false)||!sourceAllowed(pkg,c.getPackageName()))return;
+  String n=normalized(value==null?"":value);
+  String reason=value==null||value.trim().isEmpty()?"janela sem texto legível"
+   :!(n.contains("severo")||n.contains("extremo"))?"sem nível severo/extremo no texto"
+   :"texto sem frase oficial reconhecida";
+  pref(c).edit().putLong("rejectedAt",System.currentTimeMillis())
+   .putString("rejectedPackage",pkg).putString("rejectedReason",reason).apply();
  }
  static void found(Context c,String source,String pkg,String value){
   found(c,source,pkg,value,System.currentTimeMillis());
  }
  private static void found(Context c,String source,String pkg,String value,long observedAt){
   SharedPreferences p=pref(c);
-  if(!p.getBoolean("armed",false)||!sourceAllowed(pkg,c.getPackageName())||!hasOfficialWords(value))return;
+  if(!p.getBoolean("armed",false)||!sourceAllowed(pkg,c.getPackageName()))return;
+  if(!hasOfficialWords(value)){rejected(c,pkg,value);return;}
   boolean simulation=pkg.equals(c.getPackageName());
   long now=System.currentTimeMillis();
   if(simulation && (p.getLong("simulationUntil",0)<now))return;
@@ -75,6 +92,8 @@ public final class AlertProbeDiagnostics extends Activity {
   if("SISTEMA".equals(kind))PhoneCivilRelay.forward(c,safe,source,pkg,observedAt);
  }
  public static final class WindowCapture extends AccessibilityService {
+  private final android.os.Handler handler=
+   new android.os.Handler(android.os.Looper.getMainLooper());
   @Override public void onAccessibilityEvent(AccessibilityEvent event){
    if(event==null||!pref(this).getBoolean("armed",false))return;
    int t=event.getEventType();
@@ -85,14 +104,48 @@ public final class AlertProbeDiagnostics extends Activity {
    StringBuilder body=new StringBuilder();
    for(CharSequence s:event.getText())append(body,s);
    try{
+    AccessibilityNodeInfo source=event.getSource();
+    if(source!=null){int[] seen={0};walk(source,body,seen,0);}
+   }catch(RuntimeException ignored){/* System can protect its emergency dialog. */}
+   readWindows(from,body.toString());
+   // Screen already on/unlocked: the alert dialog can win the window
+   // race after this event, so the first read may still see the app
+   // underneath and the static dialog may never fire another content
+   // event. Re-read the windows a few times instead of one shot;
+   // dedup in found() keeps this from forwarding twice.
+   for(long delay:new long[]{350,1000,2500,5000})
+    handler.postDelayed(()->{
+     if(pref(this).getBoolean("armed",false))readWindows(from,"");
+    },delay);
+  }
+  private void readWindows(String from,String seed){
+   StringBuilder body=new StringBuilder(seed);
+   try{
     AccessibilityNodeInfo node=getRootInActiveWindow();
-    if(node!=null){
-     String rootPackage=String.valueOf(node.getPackageName());
-     if(from.equals(rootPackage)){int[] seen={0};walk(node,body,seen,0);}
+    if(node!=null&&sourceAllowed(String.valueOf(node.getPackageName()),getPackageName())){
+     int[] seen={0};walk(node,body,seen,0);
+     found(this,"ACESSIBILIDADE",String.valueOf(node.getPackageName()),body.toString());
+     return;
     }
    }catch(RuntimeException ignored){/* System can protect its emergency dialog. */}
-   found(this,"ACESSIBILIDADE",from,body.toString());
+   try{
+    // flagRetrieveInteractiveWindows is declared in the service
+    // config: walk every interactive window from a trusted package,
+    // not only the active one (dialog may not hold focus yet).
+    for(android.view.accessibility.AccessibilityWindowInfo window:getWindows()){
+     if(window==null)continue;
+     AccessibilityNodeInfo root=window.getRoot();
+     if(root==null)continue;
+     String pkg=String.valueOf(root.getPackageName());
+     if(!sourceAllowed(pkg,getPackageName()))continue;
+     StringBuilder text=new StringBuilder(seed);
+     int[] seen={0};walk(root,text,seen,0);
+     found(this,"ACESSIBILIDADE",pkg,text.toString());
+    }
+   }catch(RuntimeException ignored){/* System can protect its emergency dialog. */}
+   if(body.length()>0)found(this,"ACESSIBILIDADE",from,body.toString());
   }
+  @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();}
   private static void append(StringBuilder out,CharSequence s){
    if(s!=null&&s.length()>0&&out.length()<3500)out.append(s).append(' ');
   }
@@ -105,14 +158,29 @@ public final class AlertProbeDiagnostics extends Activity {
   @Override public void onInterrupt(){}
  }
  public static final class NoticeCapture extends NotificationListenerService {
+  @Override public void onListenerConnected(){
+   // Listener (re)connected after the alert posted: scan what is
+   // still active; freshness in the relay rejects anything old.
+   try{
+    StatusBarNotification[] active=getActiveNotifications();
+    if(active!=null)for(StatusBarNotification sbn:active)onNotificationPosted(sbn);
+   }catch(RuntimeException ignored){}
+  }
   @Override public void onNotificationPosted(StatusBarNotification sbn){
    if(!pref(this).getBoolean("armed",false)||sbn==null||sbn.getNotification()==null||!sourceAllowed(sbn.getPackageName(),getPackageName()))return;
    Bundle x=sbn.getNotification().extras;
    if(x==null)return;
-   String s=String.valueOf(x.getCharSequence(Notification.EXTRA_TITLE,""))+" "+
-     String.valueOf(x.getCharSequence(Notification.EXTRA_TEXT,""))+" "+
-     String.valueOf(x.getCharSequence(Notification.EXTRA_BIG_TEXT,""));
-   found(this,"NOTIFICACAO",sbn.getPackageName(),s,sbn.getPostTime());
+   StringBuilder s=new StringBuilder();
+   for(String key:new String[]{Notification.EXTRA_TITLE,Notification.EXTRA_TEXT,
+       Notification.EXTRA_BIG_TEXT,Notification.EXTRA_SUB_TEXT,
+       Notification.EXTRA_SUMMARY_TEXT,Notification.EXTRA_TITLE_BIG}){
+    CharSequence value=x.getCharSequence(key,"");
+    if(value!=null&&value.length()>0)s.append(value).append(' ');
+   }
+   CharSequence[] lines=x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+   if(lines!=null)for(CharSequence line:lines)
+    if(line!=null&&line.length()>0)s.append(line).append(' ');
+   found(this,"NOTIFICACAO",sbn.getPackageName(),s.toString(),sbn.getPostTime());
   }
  }
  @Override public void onCreate(Bundle b){super.onCreate(b);draw();}
@@ -210,6 +278,10 @@ public final class AlertProbeDiagnostics extends Activity {
    line("Origem: "+p.getString("type","")+" • "+p.getString("source","")+" • "+p.getString("package",""));
    line("Trecho lido: "+p.getString("text",""));
   }
+  long rejectedAt=p.getLong("rejectedAt",0);
+  if(rejectedAt>0)line("Última janela do sistema não aproveitada: "
+   +new SimpleDateFormat("dd/MM HH:mm:ss",Locale.forLanguageTag("pt-BR")).format(new Date(rejectedAt))
+   +" • "+p.getString("rejectedPackage","")+" • "+p.getString("rejectedReason",""));
   button("Atualizar resultado",this::draw);
   button("Limpar resultados locais",()->{p.edit().remove("last").remove("count").remove("fingerprint").remove("text").remove("source").remove("type").remove("package").apply();draw();});
   root.addView(text("COMO TESTAR",17,ACCENT));

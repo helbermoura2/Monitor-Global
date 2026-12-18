@@ -13,6 +13,22 @@ public class PhoneCivilRelayPolicyTest {
   assertEquals("Extreme",PhoneCivilRelayPolicy.severity(REAL));
   assertFalse(PhoneCivilRelayPolicy.isLiveCapture("NOTIFICACAO","com.android.cellbroadcastreceiverfake",REAL));
  }
+ @Test public void realBodiesWithoutBothPhrasesStillForward(){
+  // Dialog title supplies the level; body may omit "Defesa Civil".
+  String severe="Alerta severo Chuva forte nas zonas oeste e norte. Tem raios e vento. Busque abrigo.";
+  assertTrue(PhoneCivilRelayPolicy.isLiveCapture("ACESSIBILIDADE",
+   "com.google.android.cellbroadcastreceiver",severe));
+  assertEquals("Severe",PhoneCivilRelayPolicy.severity(severe));
+  // Body carries Defesa Civil + level word without the exact phrase.
+  String civil="Defesa Civil: risco severo de chuva forte. Busque abrigo.";
+  assertTrue(PhoneCivilRelayPolicy.isLiveCapture("NOTIFICACAO",
+   "com.android.cellbroadcastreceiver",civil));
+  // Neither official phrase: never forwards, even from the system.
+  assertFalse(PhoneCivilRelayPolicy.isLiveCapture("ACESSIBILIDADE",
+   "com.google.android.cellbroadcastreceiver","Chuva forte. Busque abrigo."));
+  assertFalse(PhoneCivilRelayPolicy.isLiveCapture("ACESSIBILIDADE",
+   "com.google.android.cellbroadcastreceiver","Defesa Civil: chuva forte. Busque abrigo."));
+ }
  @Test public void historyAndLocalSimulationsCannotBecomeTvAlerts(){
   assertFalse(PhoneCivilRelayPolicy.isLiveCapture("ACESSIBILIDADE","com.android.settings",REAL));
   assertFalse(PhoneCivilRelayPolicy.isLiveCapture("ACESSIBILIDADE","top.monitorglobal.mobile.dev",REAL));
