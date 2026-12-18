@@ -403,14 +403,14 @@ final class TarjaViva {
   *  repouso (OFF, antes do settle, SOFT depois de uma passagem).
   *  FULL repete sem emenda: envelope senoidal zera nas pontas. */
  static float textShineCenter(long elapsedMs,float left,float right,
-                              long settleMs,EffectsMode mode){
+                              long settleMs,TvEffectsController.EffectsMode mode){
   float phase=loopPhase(elapsedMs,settleMs,TEXT_SHINE_CYCLE_MS,mode);
   if(phase<0)return Float.NaN;
   float smooth=phase*phase*(3f-2f*phase);
   return left-60f+(right-left+120f)*smooth;
  }
  static float textShineAlpha(long elapsedMs,long settleMs,
-                             EffectsMode mode){
+                             TvEffectsController.EffectsMode mode){
   float phase=loopPhase(elapsedMs,settleMs,TEXT_SHINE_CYCLE_MS,mode);
   if(phase<0)return 0f;
   return (float)Math.sin(Math.PI*phase);
@@ -420,7 +420,7 @@ final class TarjaViva {
   *  desenhado continua legivel por baixo). */
  static void drawTextShine(Canvas c,Paint p,float left,float top,
                            float right,float bottom,long elapsedMs,
-                           long settleMs,EffectsMode mode){
+                           long settleMs,TvEffectsController.EffectsMode mode){
   float center=textShineCenter(elapsedMs,left,right,settleMs,mode);
   if(Float.isNaN(center))return;
   float envelope=textShineAlpha(elapsedMs,settleMs,mode);
@@ -449,7 +449,7 @@ final class TarjaViva {
  /** Pulso continuo 0..1 (respiro) para halo/ponto do corpo;
   *  repouso = 0. Ciclo sempre >= 1,2s, sem strobe. */
  static float breathPulse(long elapsedMs,long settleMs,long cycleMs,
-                          EffectsMode mode){
+                          TvEffectsController.EffectsMode mode){
   float phase=loopPhase(elapsedMs,settleMs,Math.max(1200L,cycleMs),mode);
   if(phase<0)return 0f;
   return (float)Math.sin(phase*Math.PI);
