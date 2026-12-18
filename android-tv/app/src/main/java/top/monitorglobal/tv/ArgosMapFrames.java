@@ -27,6 +27,8 @@ final class ArgosMapFrames {
    frame.partialRadarCoverage,motionText,
    frame.motion==null?0:frame.motion.newerAt,
    frame.motion==null?0:frame.motion.olderAt);
+  out.satelliteBase=frame.satelliteBase;
+  out.satelliteAt=frame.satelliteAt;
   if(frame.storm!=null){
    out.stormPeakDbz=frame.storm.peak;
    out.stormPreviousAt=frame.storm.previousAt;

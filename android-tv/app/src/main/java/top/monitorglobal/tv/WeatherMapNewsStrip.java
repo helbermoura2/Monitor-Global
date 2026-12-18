@@ -18,14 +18,14 @@ final class WeatherMapNewsStrip extends View {
   category="RADAR";sourceLabel="INPE / DECEA";badge=frame==null?"SEM DADO":now<frame.at||now-frame.at>=60*60000L?"DEFASADO":"OBSERVADO";
   headline="REFLETIVIDADE · "+scope;
   detail=frame==null?"INPE / DECEA · radar indisponível":frame.credit()+" · "+InfraredPlan.timing(frame.at,now);
-  ticker="dBZ não é taxa de chuva · cobertura piloto SP/RJ · cinza hachurado: sem dado confirmado";
+  ticker="dBZ não é taxa de chuva · cobertura piloto SP/RJ · eco sobre o satélite; sem eco não confirma ausência de chuva";
   changed();
  }
  void rainViewer(WeatherSatelliteClient.Frame frame,long now){
   category="RADAR";sourceLabel="RAINVIEWER";badge=frame.validAt(now)?"OBSERVADO":"DEFASADO";
   headline="REFLETIVIDADE · "+frame.scope.name;
   detail=frame.credit()+" · "+InfraredPlan.timing(frame.at,now);
-  ticker="Escala RainViewer · cinza: sem dado confirmado · cobertura parcial · não é previsão";
+  ticker="Escala RainViewer · eco sobre o satélite · cobertura parcial · não é previsão";
   changed();
  }
  void satellite(WeatherSatelliteClient.Frame frame,String scope,long now){

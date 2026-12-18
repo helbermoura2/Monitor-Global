@@ -789,9 +789,12 @@ final class MosaicoEventDetails {
     +" · "+InfraredPlan.timing(frame.at,now)
     +" · Deslocamento entre quadros; não é previsão ou alerta oficial";
   }else if(frame.isRadar()){
-   ticker="RADAR OBSERVADO · RADAR OBSERVADO · "+frame.credit()
+   ticker=(frame.satelliteBase?"SATÉLITE + RADAR · ":"RADAR OBSERVADO · ")
+    +frame.credit()
     +" · "+InfraredPlan.timing(frame.at,now)+" · "+frame.radarUnits()
-    +" · cinza: sem dado confirmado";
+    +(frame.satelliteBase
+      ?" · eco translúcido sobre o satélite; sem eco não confirma ausência de chuva"
+      :" · fora da cobertura: sem dado confirmado");
   }else{
    ticker="SATÉLITE GOES-EAST · "+frame.credit()
     +" · "+InfraredPlan.timing(frame.at,now);

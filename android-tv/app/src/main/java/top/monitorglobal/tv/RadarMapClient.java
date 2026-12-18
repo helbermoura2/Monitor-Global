@@ -26,6 +26,10 @@ final class RadarMapClient implements AutoCloseable {
    return max;
   }
   String credit(){return "INPE / DECEA · "+String.join(" + ",radars)+" · CAPPI 3 km";}
+  boolean hasEcho(InfraredPlan.Scope scope){
+   for(RadarCappi g:grids)if(g.hasEcho(scope))return true;
+   return false;
+  }
  }
  private volatile boolean closed;private volatile HttpURLConnection connection;
  private long queried;private NavigableMap<Long,List<Item>> catalog=new TreeMap<>();private final LinkedHashMap<Long,Frame> history=new LinkedHashMap<>(8,0.75f,true);
@@ -137,16 +141,41 @@ final class RadarMapClient implements AutoCloseable {
   return present;
  }
 
+ /** Resultado regional: frame composto (eco sobre satelite ou
+  *  fundo escuro) ou null quando nao ha eco/falha -- quem chama
+  *  fica com o satelite puro + pins. echo distingue "scan fresco
+  *  sem chuva confirmada" de falha de fonte. */
+ static final class Regional {
+  final WeatherSatelliteClient.Frame frame;final boolean echo,scanned;
+  Regional(WeatherSatelliteClient.Frame frame,boolean echo,boolean scanned){
+   this.frame=frame;this.echo=echo;this.scanned=scanned;
+  }
+ }
+
  WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget)throws Exception{
-  return regional(geography,scope,now,budget,true);
+  Regional result=regional(geography,scope,now,budget,true,null,Collections.emptyList());
+  return result==null?null:result.frame;
  }
 
- WeatherSatelliteClient.Frame hourly(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget)throws Exception{
-  // Display a valid CAPPI scan even when the local crop contains no measurable echoes.
-  return regional(geography,scope,now,budget,false);
+ Regional regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget,
+                   WeatherSatelliteClient.Frame satellite,List<StormLocation> pins)throws Exception{
+  return regional(geography,scope,now,budget,true,satellite,pins);
  }
 
- private WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget,boolean requireLocalReturns)throws Exception{
+ /** Hourly: satelite + pin de Sao Paulo e o mapa padrao; eco real
+  *  entra translucido por cima. Sem satelite e sem eco, o scan
+  *  CAPPI fresco ainda prova a observacao sobre fundo escuro
+  *  premium com pin -- nunca a caixa cinza vazia. */
+ WeatherSatelliteClient.Frame hourly(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget,
+                                     WeatherSatelliteClient.Frame satellite,List<StormLocation> pins)throws Exception{
+  Regional result=regional(geography,scope,now,budget,false,satellite,pins);
+  if(result!=null&&result.frame!=null)return result.frame;
+  if(satellite!=null)return satellite.withPins(pins);
+  return null;
+ }
+
+ private Regional regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long now,long budget,boolean requireLocalReturns,
+                           WeatherSatelliteClient.Frame satellite,List<StormLocation> pins)throws Exception{
   long deadline=SystemClock.elapsedRealtime()+budget;
   long maxAge=requireLocalReturns?CIVIL_MAX_AGE:REGIONAL_MAX_AGE;
   String period=URLEncoder.encode(Instant.ofEpochMilli(now-maxAge)+"/"+Instant.ofEpochMilli(now),"UTF-8");
@@ -184,16 +213,22 @@ final class RadarMapClient implements AutoCloseable {
    }
    if(bestItem!=null){
     if(SystemClock.elapsedRealtime()>=deadline)return null;
-    android.graphics.Bitmap image=RadarMapRender.render(geography,scope,bestGrid::sample);
+    boolean echo=bestGrid.hasEcho(scope);
+    // Sem eco real e com satelite na mao: satelite puro + pins
+    // (quem chama devolve o satelite). Sem satelite, o hourly
+    // ainda mostra o scan fresco sobre fundo escuro com pin.
+    if(!echo&&satellite!=null)return new Regional(null,false,true);
+    android.graphics.Bitmap image=RadarMapRender.render(geography,scope,bestGrid::sample,
+     satellite==null?null:satellite.image,pins);
     if(SystemClock.elapsedRealtime()>=deadline){image.recycle();return null;}
-    return WeatherSatelliteClient.Frame.cappi(
-     image,bestItem.at,scope,bestItem.owner,bestItem.radar,bestCoverage<18);
+    return new Regional(WeatherSatelliteClient.Frame.cappi(
+     image,bestItem.at,scope,bestItem.owner,bestItem.radar,bestCoverage<18,satellite),echo,true);
    }
    // Scan mais novo decodificou mas nao tem eco/cobertura no escopo:
    // e o fato atual. Nunca voltar a scan antigo procurando eco --
    // quem chama cai para RainViewer/GOES frescos. So falha de
    // download do scan novo tenta o anterior ainda fresco.
-   if(decodedAny)return null;
+   if(decodedAny)return new Regional(null,false,true);
   }
   return null;
  }

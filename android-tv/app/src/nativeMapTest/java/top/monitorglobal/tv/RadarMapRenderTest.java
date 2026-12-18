@@ -13,7 +13,7 @@ import java.util.*;
 @Config(sdk=35,qualifiers="w1280dp-h720dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RadarMapRenderTest {
- @Test public void realRadarDrawsGeographicOverlayAndMarksUnknownCells()throws Exception{
+ @Test public void realRadarDrawsGeographicOverlayAndUnknownCellsStayTransparent()throws Exception{
   String fixture=System.getenv("ARGOS_CAPPI_TEST_FILE");
   org.junit.Assume.assumeTrue("Real fixture supplied by targeted workflow",fixture!=null);
   RadarCappi grid=RadarCappi.decode(Files.readAllBytes(Path.of(fixture)));
@@ -26,7 +26,8 @@ public class RadarMapRenderTest {
    assertEquals(1024,bitmap.getWidth());
    assertEquals(InfraredPlan.SOUTHEAST.height,bitmap.getHeight());
    assertTrue(Float.isNaN(frame.sample(-19,-50)));
-   assertNotEquals(RadarMapRender.color(Float.NaN,0,0),RadarMapRender.color(0,0,0));
+   assertEquals(0,android.graphics.Color.alpha(RadarMapRender.color(Float.NaN,0,0)));
+   assertEquals(0,android.graphics.Color.alpha(RadarMapRender.color(0,0,0)));
    assertNotEquals(RadarMapRender.color(20,0,0),RadarMapRender.color(50,0,0));
    int colored=0;for(int y=0;y<bitmap.getHeight();y+=2)for(int x=0;x<bitmap.getWidth();x+=2){
     int rgb=bitmap.getPixel(x,y);int r=(rgb>>16)&255,g=(rgb>>8)&255,b=rgb&255;

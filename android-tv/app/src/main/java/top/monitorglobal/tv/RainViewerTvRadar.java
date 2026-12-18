@@ -14,7 +14,9 @@ final class RainViewerTvRadar implements AutoCloseable {
  static final String META="https://api.rainviewer.com/public/weather-maps.json",HOST="https://tilecache.rainviewer.com";
  static final long MAX_AGE=60*60000L,CACHE_TTL=10*60000L;
  static final int Z=5,SIZE=256,WORLD=SIZE*(1<<Z);
- static final int MISSING=0xff51565a;
+ /** Sem cobertura = transparente sobre a base (satelite/fundo
+  *  escuro); o cinza opaco que apagava o mapa saiu. */
+ static final int MISSING=0x00000000;
  interface Reader {byte[] read(String url,int limit,long deadline)throws Exception;default void close(){}}
  static final class Stamp {final long at;final String path;Stamp(long at,String path){this.at=at;this.path=path;}}
  private final Reader reader;
@@ -65,6 +67,17 @@ final class RainViewerTvRadar implements AutoCloseable {
    if(recentOnly&&now-cachedQuery>CACHE_TTL)return null;
    Bitmap copy=cached.copy(Bitmap.Config.ARGB_8888,false);return copy==null?null:WeatherSatelliteClient.Frame.rainViewer(copy,cachedAt,scope);}
  }
+ WeatherSatelliteClient.Frame latest(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget,
+                                     WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins)throws Exception{
+  if(scope!=WeatherSatelliteSequence.RADAR_REGION)throw new IOException("Região alternativa não validada");
+  long now=System.currentTimeMillis(),deadline=SystemClock.elapsedRealtime()+budget;check(deadline);
+  Stamp stamp=newest(new String(reader.read(META,30000,deadline),StandardCharsets.UTF_8),now);
+  if(stamp==null)return null;
+  Bitmap image=render(geography,scope,stamp,deadline,false,satellite,pins);
+  if(image==null)return null; // sem eco: satelite puro + pins de quem chama
+  if(closed||System.currentTimeMillis()-stamp.at>MAX_AGE){image.recycle();return null;}
+  return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope,satellite);
+ }
  WeatherSatelliteClient.Frame latest(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
   if(scope!=WeatherSatelliteSequence.RADAR_REGION)throw new IOException("Região alternativa não validada");
   long now=System.currentTimeMillis(),deadline=SystemClock.elapsedRealtime()+budget;check(deadline);
@@ -80,24 +93,33 @@ final class RainViewerTvRadar implements AutoCloseable {
   }catch(Exception failure){if(closed||Thread.currentThread().isInterrupted())throw failure;WeatherSatelliteClient.Frame prior=cached(System.currentTimeMillis(),scope,false);if(prior!=null)return prior;throw failure;}
  }
  Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline)throws Exception{
-  return render(geography,scope,stamp,deadline,false);
+  return render(geography,scope,stamp,deadline,false,null,java.util.Collections.emptyList());
  }
  WeatherSatelliteClient.Frame local(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
-  return regional(geography,scope,budget,true);
+  return regional(geography,scope,budget,true,null,java.util.Collections.emptyList());
  }
  WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
-  return regional(geography,scope,budget,false);
+  return regional(geography,scope,budget,false,null,java.util.Collections.emptyList());
  }
- private WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget,boolean local)throws Exception{
+ /** Composto sobre satelite: null = sem eco real (satelite puro
+  *  + pins de quem chama) ou sem quadro fresco. */
+ WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget,
+                                       WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins)throws Exception{
+  return regional(geography,scope,budget,false,satellite,pins);
+ }
+ private WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget,boolean local,
+                                               WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins)throws Exception{
   long now=System.currentTimeMillis(),deadline=SystemClock.elapsedRealtime()+budget;
   check(deadline);
   Stamp stamp=newest(new String(reader.read(META,30000,deadline),StandardCharsets.UTF_8),now);
   if(stamp==null)return null;
-  Bitmap image=render(geography,scope,stamp,deadline,local);
+  Bitmap image=render(geography,scope,stamp,deadline,local,satellite,pins);
+  if(image==null)return null;
   if(closed||System.currentTimeMillis()-stamp.at>MAX_AGE){image.recycle();return null;}
-  return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope);
+  return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope,satellite);
  }
- private Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline,boolean local)throws Exception{
+ private Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline,boolean local,
+                       WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins)throws Exception{
   int left=(int)Math.floor(worldX(scope.west)/SIZE),right=(int)Math.floor(worldX(scope.east)/SIZE);
   int top=(int)Math.floor(worldY(scope.north)/SIZE),bottom=(int)Math.floor(worldY(scope.south)/SIZE);
   int cols=right-left+1,rows=bottom-top+1;if(cols<1||rows<1||cols*rows>6)throw new IOException("Região radar extensa");
@@ -106,7 +128,7 @@ final class RainViewerTvRadar implements AutoCloseable {
    Bitmap coverage=png(mask(x,y),deadline);try{masks[index]=new int[SIZE*SIZE];coverage.getPixels(masks[index],0,SIZE,0,0,SIZE,SIZE);}finally{coverage.recycle();}
    Bitmap echo=png(tile(stamp,x,y),deadline);try{radar[index]=new int[SIZE*SIZE];echo.getPixels(radar[index],0,SIZE,0,0,SIZE,SIZE);}finally{echo.recycle();}
   }
-  int w=InfraredPlan.WIDTH,h=scope.height,count=0;int[] pixels=new int[w*h];double x0=worldX(scope.west),x1=worldX(scope.east),y0=worldY(scope.north),y1=worldY(scope.south);
+  int w=InfraredPlan.WIDTH,h=scope.height,count=0,echo=0;int[] pixels=new int[w*h];double x0=worldX(scope.west),x1=worldX(scope.east),y0=worldY(scope.north),y1=worldY(scope.south);
   if(local){
    int x=(int)worldX((scope.west+scope.east)/2),y=(int)worldY((scope.south+scope.north)/2);
    int index=(y/SIZE-top)*cols+x/SIZE-left;
@@ -114,15 +136,38 @@ final class RainViewerTvRadar implements AutoCloseable {
   }
   for(int y=0;y<h;y++){if((y&63)==0)check(deadline);int gy=(int)(y0+(y+.5)*(y1-y0)/h);
    for(int x=0;x<w;x++){int gx=(int)(x0+(x+.5)*(x1-x0)/w),idx=(gy/SIZE-top)*cols+gx/SIZE-left,offset=(gy%SIZE)*SIZE+gx%SIZE;
-    int coverage=masks[idx][offset];if(covered(coverage))count++;pixels[y*w+x]=overlayPixel(radar[idx][offset],coverage);
+    int coverage=masks[idx][offset];if(covered(coverage))count++;
+    int pixel=overlayPixel(radar[idx][offset],coverage);
+    if(Color.alpha(pixel)>16)echo++;
+    pixels[y*w+x]=pixel;
    }}
   if(count<w*h/20)throw new IOException("Cobertura insuficiente na região");
+  // Sem eco real e com satelite: quem chama mostra satelite + pins.
+  if(echo==0&&satellite!=null)return null;
   Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-  try{Canvas canvas=new Canvas(out);canvas.drawColor(0xff101316);Path outline=geography.outline(scope);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(0xff20262b);canvas.drawPath(outline,p);
+  try{Canvas canvas=new Canvas(out);Path outline=geography.outline(scope);
+   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+   if(satellite!=null&&!satellite.image.isRecycled()){
+    canvas.drawBitmap(satellite.image,null,new RectF(0,0,w,h),p);
+   }else{
+    p.setShader(new LinearGradient(0,0,0,h,0xff07131f,0xff03080f,Shader.TileMode.CLAMP));
+    canvas.drawRect(0,0,w,h,p);p.setShader(null);
+    p.setColor(0xff0e2233);canvas.drawPath(outline,p);
+   }
    Bitmap layer=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);try{canvas.drawBitmap(layer,0,0,null);}finally{layer.recycle();}
-   p.setStyle(Paint.Style.STROKE);p.setColor(0xffb6c4c8);p.setStrokeWidth(2);canvas.drawPath(outline,p);WeatherBroadcastCartography.states(geography.contextForMap(),canvas,scope);
+   p.setStyle(Paint.Style.STROKE);p.setColor(0xccf2d492);p.setStrokeWidth(2);canvas.drawPath(outline,p);WeatherBroadcastCartography.states(geography.contextForMap(),canvas,scope);
    p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(24);p.setShadowLayer(3,0,1,Color.BLACK);
-   geography.city(canvas,p,scope,-46.63,-23.55,"São Paulo");geography.city(canvas,p,scope,-43.20,-22.90,"Rio de Janeiro");geography.city(canvas,p,scope,-43.94,-19.92,"Belo Horizonte");return out;
+   boolean spPin=false,rioPin=false,bhPin=false;
+   if(pins!=null)for(StormLocation pin:pins){
+    if("São Paulo".equals(pin.pinName()))spPin=true;
+    if("Rio de Janeiro".equals(pin.pinName()))rioPin=true;
+    if("Belo Horizonte".equals(pin.pinName()))bhPin=true;
+   }
+   if(!spPin)geography.city(canvas,p,scope,-46.63,-23.55,"São Paulo");
+   if(!rioPin)geography.city(canvas,p,scope,-43.20,-22.90,"Rio de Janeiro");
+   if(!bhPin)geography.city(canvas,p,scope,-43.94,-19.92,"Belo Horizonte");
+   RadarMapRender.drawPins(canvas,scope,pins);
+   return out;
   }catch(Exception|OutOfMemoryError error){out.recycle();throw error;}
  }
  public void close(){closed=true;reader.close();}

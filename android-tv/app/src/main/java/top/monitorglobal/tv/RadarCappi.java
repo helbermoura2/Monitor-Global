@@ -37,6 +37,18 @@ final class RadarCappi {
   }
   return false;
  }
+ /** Eco real na escala (>=5 dBZ) dentro do escopo: decide entre
+  *  composto satelite+radar e satelite puro com pin. Retorno
+  *  finito abaixo da escala nao e chuva confirmada. */
+ boolean hasEcho(InfraredPlan.Scope scope){
+  for(int y=0;y<lat.length;y++){
+   if(lat[y]<scope.south||lat[y]>scope.north)continue;
+   for(int x=0;x<lon.length;x++){
+    if(lon[x]>=scope.west&&lon[x]<=scope.east&&at(y,x)>=5)return true;
+   }
+  }
+  return false;
+ }
  static int nearest(double[] a,double v){
   if(!Double.isFinite(v)||v<Math.min(a[0],a[a.length-1])||v>Math.max(a[0],a[a.length-1]))return -1;
   boolean ascending=a[0]<a[a.length-1];int lo=0,hi=a.length-1;

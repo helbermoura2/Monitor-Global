@@ -686,42 +686,72 @@ public final class MonitorService extends Service {
    main.post(()->showCivilAlert(selected,radar,fromNational));
   }
  }
+ /**
+  * Mapa civil: satelite GOES do escopo e a base padrao, com pins
+  * dos municipios do aviso; eco real de radar (CAPPI, senao
+  * RainViewer) entra translucido por cima. Sem eco, satelite +
+  * pins -- nunca o CAPPI cinza vazio. Orcamento total ~12 s sem
+  * segurar o alerta (satelite 4,5 + CAPPI 5 + RainViewer 2,5) e
+  * frescor ~20 min em todas as camadas. Sem imagem nenhuma,
+  * null: a lateral fica so com texto, sem inset vazio.
+  */
  private WeatherSatelliteClient.Frame civilRadar(DefesaCivilSp.Notice notice){
   if(!Prefs.get(this).getBoolean("weatherSatellite",true))return null;
   InfraredPlan.Scope scope=StormLocation.civilScope(
    this,notice.municipalities,notice.area);
   if(scope==null)scope=civilRadarScope(BrazilGeoStates.load(this),notice.area);
   if(scope==null)return null;
+  java.util.List<StormLocation> pins=StormLocation.pins(
+   this,notice.municipalities,notice.area);
   final long deadline=SystemClock.elapsedRealtime()+12000;
-  try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this)){
+  WeatherSatelliteClient.Frame satellite=null;
+  try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this)) {
    long now=System.currentTimeMillis();
-   try(RadarMapClient cappi=new RadarMapClient()){
-    WeatherSatelliteClient.Frame image=cappi.regional(geography,scope,now,5000);
-    // Gate de frescor civil ~20 min tambem na borda: CAPPI velho
-    // nunca entra; RainViewer/GOES frescos assumem abaixo.
-    if(image!=null&&now-image.at<=RadarMapClient.CIVIL_MAX_AGE)return image;
-    if(image!=null)image.close();
-   }catch(Exception|OutOfMemoryError unavailable){}
+   try{
+    satellite=geography.latest(scope,now,4500);
+    if(satellite!=null&&System.currentTimeMillis()-satellite.at
+        >RadarMapClient.CIVIL_MAX_AGE){satellite.close();satellite=null;}
+   }catch(Exception|OutOfMemoryError unavailable){satellite=null;}
    long remaining=deadline-SystemClock.elapsedRealtime();
-   if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
-   try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
-    WeatherSatelliteClient.Frame image=radar.regional(geography,scope,Math.min(2500,remaining));
-    if(image!=null&&System.currentTimeMillis()-image.at<=RadarMapClient.CIVIL_MAX_AGE)return image;
-    if(image!=null)image.close();
-   }catch(Exception|OutOfMemoryError unavailable){}
-   remaining=deadline-SystemClock.elapsedRealtime();
-   if(destroyed||Thread.currentThread().isInterrupted()||remaining<=0)return null;
-   // Segunda opcao honesta: satelite GOES/IR do mesmo escopo,
-   // rotulado como satelite pela fonte/meta (NASA/REALEARTH),
-   // nunca caixa preta nem radar fingido. Sem imagem nenhuma,
-   // null: a lateral fica so com texto, sem inset vazio.
-   WeatherSatelliteClient.Frame goes=geography.latest(
-    scope,System.currentTimeMillis(),remaining);
-   if(goes!=null&&System.currentTimeMillis()-goes.at>RadarMapClient.CIVIL_MAX_AGE){
-    goes.close();return null;
+   if(!destroyed&&!Thread.currentThread().isInterrupted()&&remaining>0){
+    try(RadarMapClient cappi=new RadarMapClient()){
+     RadarMapClient.Regional result=cappi.regional(geography,scope,
+      System.currentTimeMillis(),Math.min(5000,remaining),satellite,pins);
+     if(result!=null&&result.frame!=null){
+      // Gate de frescor civil ~20 min tambem na borda.
+      if(System.currentTimeMillis()-result.frame.at
+          <=RadarMapClient.CIVIL_MAX_AGE){
+       if(satellite!=null)satellite.close();
+       return result.frame;
+      }
+      result.frame.close();
+     }
+    }catch(Exception|OutOfMemoryError unavailable){}
    }
-   return goes;
-  }catch(Exception|OutOfMemoryError unavailable){return null;}
+   remaining=deadline-SystemClock.elapsedRealtime();
+   if(!destroyed&&!Thread.currentThread().isInterrupted()&&remaining>0){
+    try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
+     WeatherSatelliteClient.Frame image=radar.regional(geography,scope,
+      Math.min(2500,remaining),satellite,pins);
+     if(image!=null&&System.currentTimeMillis()-image.at
+         <=RadarMapClient.CIVIL_MAX_AGE){
+      if(satellite!=null)satellite.close();
+      return image;
+     }
+     if(image!=null)image.close();
+    }catch(Exception|OutOfMemoryError unavailable){}
+   }
+   // Sem eco confirmado: satelite puro com os pins do aviso,
+   // rotulado como satelite (fonte/meta NASA/REALEARTH).
+   if(satellite!=null){
+    WeatherSatelliteClient.Frame goes=satellite;satellite=null;
+    return goes.withPins(pins);
+   }
+   return null;
+  }catch(Exception|OutOfMemoryError unavailable){
+   if(satellite!=null)satellite.close();
+   return null;
+  }
  }
  static InfraredPlan.Scope civilRadarScope(BrazilGeoStates states,String area){
   if(area.isEmpty())return new InfraredPlan.Scope("SÃO PAULO",-47.28,-24.20,-45.98,-22.90);
