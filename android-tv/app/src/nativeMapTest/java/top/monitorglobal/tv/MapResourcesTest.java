@@ -139,15 +139,18 @@ public class MapResourcesTest {
    // movimento e NOS glifos -- onda discreta de brilho nas letras
    // do headline em FULL, escurecendo no maximo 12% (branco
    // 255->224, borda antialiasing ~200->176). O limiar de tinta
-   // do quadro real acompanha essa onda (170) para classificar o
-   // mesmo glifo; divergencia legitima segue so em pixels de
+   // do quadro real e o ponto medio dessa faixa (188): tinta
+   // esperada (>200) escurecida no maximo cai a 176, e borda
+   // esperada (<=200) nunca passa de 200 -- limiar baixo demais
+   // (170) classificava a banda antialiasing inteira como
+   // divergencia. Divergencia legitima segue so em pixels de
    // borda, em numero pequeno. Corte do pais/fim do headline
    // derrubaria glifos inteiros (tinta cheia faltando ou
    // sobrando sobre fundo preto), nao borda.
    int bright=0,edgeDiffs=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
     int e=expected.getPixel(x,y),v=actual.getPixel(x,y);boolean ink=Color.alpha(e)>200&&Color.red(e)>200&&Color.green(e)>200&&Color.blue(e)>200;
     if(ink)bright++;
-    boolean actualInk=Color.red(v)>170&&Color.green(v)>170&&Color.blue(v)>170;
+    boolean actualInk=Color.red(v)>188&&Color.green(v)>188&&Color.blue(v)>188;
     if(ink!=actualInk){
      int gray=Math.min(Color.red(e),Math.min(Color.green(e),Color.blue(e)));
      assertTrue("country clipping mode "+mode+" at "+x+","+y,

@@ -331,7 +331,13 @@ final class NewsBannerView extends View implements BannerScene {
  static String formatClock(long at){return date(at,"HH:mm");}
  private void drawClock(Canvas c){
   long now=System.currentTimeMillis(),minute=now/60000;
-  if(minute!=clockMinute){clockMinute=minute;clockText=formatClock(now);}
+  // OFF/reduced-motion: relogio congela no primeiro desenho do
+  // quadro parado (virada de minuto nao mexe no quadro); FULL/
+  // SOFT seguem com a hora certa viva.
+  if(minute!=clockMinute
+   &&(effects.animated()||clockMinute==Long.MIN_VALUE)){
+   clockMinute=minute;clockText=formatClock(now);
+  }
   c.save();c.clipRect(OledNewsChrome.LEFT,94,106,126);
   OledNewsChrome.clockPlate(c,paint,clockText,
    Math.max(0,SystemClock.uptimeMillis()-started),bodyMode());

@@ -332,11 +332,14 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  }
  private void drawFooter(Canvas c,long elapsed){
   long minute=System.currentTimeMillis()/60000;
-  if(minute!=clockMinute){
+  // OFF/reduced-motion: relogio congela no primeiro desenho do
+  // quadro parado; FULL/SOFT seguem com a hora certa viva.
+  if(minute!=clockMinute
+   &&(effects.animated()||clockMinute==Long.MIN_VALUE)){
    clockMinute=minute;clock=NewsBannerView.formatClock(System.currentTimeMillis());
   }
   OledNewsChrome.clockPlate(c,p,clock,elapsed,bodyMode());
-  OledNewsChrome.brandFooter(c,p,elapsed,animated);
+  OledNewsChrome.brandFooter(c,p,elapsed,animated&&effects.animated());
   float left=112,right=OledNewsChrome.BRAND_PLATE_LEFT-8;
   int layer=c.saveLayer(left,95,right,124,null);
   c.clipRect(left,95,right,124);

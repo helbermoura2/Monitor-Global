@@ -230,7 +230,13 @@ final class TarjaViva {
   while(chosen>minimum&&p.measureText(text)>maxWidth){
    chosen-=.5f;p.setTextSize(chosen);
   }
-  while(!text.isEmpty()&&p.measureText(text)>maxWidth){
+  // Headline pre-encaixado pelo HeadlineFit (livingLetters):
+  // encolheu/quebrou em duas linhas antes; nunca reticencias
+  // aqui -- o fim do titulo sempre aparece inteiro. A soma dos
+  // avancos glifo a glifo pode passar um fio da medida da string
+  // inteira (kerning), e era isso que cortava o fim com "…".
+  while(!livingLetters&&!text.isEmpty()
+   &&p.measureText(text)>maxWidth){
    String cut=text.substring(0,text.offsetByCodePoints(
     text.length(),-1));
    if(p.measureText(cut+"…")<=maxWidth){text=cut+"…";break;}
