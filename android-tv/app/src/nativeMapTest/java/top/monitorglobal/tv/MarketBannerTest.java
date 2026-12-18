@@ -45,6 +45,8 @@ public class MarketBannerTest {
    TvBroadcastInfoView.MARKET_DOLLAR_REFERENCE_MAX<
    TvBroadcastInfoView.MARKET_DOLLAR_CHART_LEFT);
   Context c=RuntimeEnvironment.getApplication();
+  Prefs.get(c).edit().clear().commit();
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.FULL);
   long now=System.currentTimeMillis();
   double[] brentSeries={77.9,78.0,78.2,78.1,78.35,78.3,78.5,78.35};
   double[] dollarSeries={5.20,5.21,5.22,5.21,5.23,5.22,5.24,5.23};
@@ -91,6 +93,8 @@ public class MarketBannerTest {
  // assenta no preto OLED puro (icones/reguas vivos a parte).
  @Test public void extremeBodySettlesWithoutResidualVeil(){
   Context c=RuntimeEnvironment.getApplication();
+  Prefs.get(c).edit().clear().commit();
+  TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.FULL);
   long now=System.currentTimeMillis();
   DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("cap-x",
    "Defesa Civil","Chuva extrema com risco de alagamento",
