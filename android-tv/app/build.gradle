@@ -31,8 +31,9 @@ android {
   // CAPPI civil: gate frescor ~20min (47min rejeitado), RainViewer/GOES frescos, nunca scan antigo procurando eco, selecao por cobertura dos municipios, escopo municipalities, STAC ordenado (sortby + ordenacao local).
   // Defesa Civil no maximo ~17s (CAP real, replay CAP e simulacao; cell broadcast segue 20s, resto intacto).
   // Sismo vivo no L: tempo inteiro slot+tail tambem em L (M6 45s, M7 55s, M8 65s, Brasil/regional +15s, pareado 32s), expires com folga, seismicMmi + resumos reais no fio, ticker sem id interno, REPLAY uma vez sem NOVO SISMO, corpo/mapa premium continuo (replay incluso) com entrada Breaking intocada.
-  versionCode 10233
-  versionName '1.0.233'
+  // Cotacoes fora do L: grafico da serie real em painel proprio sob status/pilula, nunca atras dos numeros (no L nada muda); pos-entrada sem veu residual provado em teste (todas as categorias).
+  versionCode 10234
+  versionName '1.0.234'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

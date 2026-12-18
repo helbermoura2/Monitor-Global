@@ -923,6 +923,45 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  // Always keep state and variation inside their own columns.
  static final float MARKET_BRENT_PRICE_X=130f, MARKET_BRENT_STATUS_X=338f;
  static final float MARKET_DIVIDER_X=485f, MARKET_DOLLAR_X=502f, MARKET_DOLLAR_STATUS_X=711f;
+ // Overlay (fora do L): o grafico NUNCA fica atras dos numeros
+ // (Helber, 2026-12-18: "os graficos aparecem atras dos numeros
+ // quando nao esta em L"). Cada serie real mora num painel
+ // proprio sob a coluna status/pilula, entre a pilula (base 69,
+ // fundo maximo 69+7+1,6 de balanco=77,6) e a linha de acento
+ // (y=92): nenhum texto passa por cima nem por tras dele. A
+ // referencia encolhe para a largura livre a esquerda do painel
+ // (encolhe antes de elipsar, como sempre). No L nada muda: a
+ // tarja so diz COTAÇÕES e os valores/graficos vao na lateral.
+ static final float MARKET_PRICE_BASELINE=69f;
+ static final float MARKET_CHART_TOP=78f, MARKET_CHART_BOTTOM=91f;
+ static final float MARKET_BRENT_CHART_LEFT=338f,
+  MARKET_BRENT_CHART_RIGHT=478f;
+ static final float MARKET_DOLLAR_CHART_LEFT=711f,
+  MARKET_DOLLAR_CHART_RIGHT=824f;
+ static final float MARKET_REFERENCE_BASELINE=88f;
+ static final float MARKET_BRENT_REFERENCE_MAX=200f,
+  MARKET_DOLLAR_REFERENCE_MAX=200f;
+ /** Painel proprio do grafico da serie real no overlay: vidro
+  *  discreto na cor do sinal, area viva desenhando e ponta
+  *  pulsando (TarjaViva), sem serie = nenhum painel (vazio
+  *  honesto, nenhum ponto sintetizado). */
+ private void marketChartPanel(Canvas c,double[] series,float left,
+                               float right,int color,long elapsed){
+  if(series==null||series.length<2)return;
+  p.setShader(null);p.setStyle(Paint.Style.FILL);
+  p.setColor(Color.argb(22,255,255,255));
+  c.drawRoundRect(left,MARKET_CHART_TOP,right,MARKET_CHART_BOTTOM,
+   4f,4f,p);
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);
+  p.setColor(Color.argb(80,Color.red(color),Color.green(color),
+   Color.blue(color)));
+  c.drawRoundRect(left,MARKET_CHART_TOP,right,MARKET_CHART_BOTTOM,
+   4f,4f,p);
+  p.setStyle(Paint.Style.FILL);
+  TarjaViva.drawAreaChart(c,p,series,left+4f,MARKET_CHART_TOP+3f,
+   right-4f,MARKET_CHART_BOTTOM-2.5f,color,elapsed,
+   iconOpeningDelay,effects.mode());
+ }
  /** Pilula de percentual: fundo de vidro na cor do sinal real,
   *  balancando na direcao real (FULL), valor contando ate o real.
   *  Sem percentual real, texto honesto sem pilula. */
@@ -964,37 +1003,37 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     false,headlineDirection);
    return;
   }
-  // Grafico de area vivo atras de cada coluna, so com serie real da
-  // fonte (closes de 1 min); cor pelo sinal real do percentual.
-  if(brent!=null)TarjaViva.drawAreaChart(c,p,brent.series,
-   MARKET_BRENT_PRICE_X,38f,478f,90f,
-   direction<0?0xffff7687:0xff75edb2,elapsed,iconOpeningDelay,
-   effects.mode());
+  // Grafico de area vivo em painel proprio sob cada coluna
+  // status/pilula, so com serie real da fonte (closes de 1 min);
+  // cor pelo sinal real do percentual. Nunca atras de preco,
+  // pilula, status ou referencia (ver constantes acima).
+  if(brent!=null)marketChartPanel(c,brent.series,
+   MARKET_BRENT_CHART_LEFT,MARKET_BRENT_CHART_RIGHT,
+   direction<0?0xffff7687:0xff75edb2,elapsed);
   int dollarDirection=dollar==null||dollar.percent==null?0
    :dollar.percent>0?1:dollar.percent<0?-1:0;
-  if(dollar!=null)TarjaViva.drawAreaChart(c,p,dollar.series,
-   MARKET_DOLLAR_X,38f,824f,90f,
-   dollarDirection<0?0xffff7687:0xff75edb2,elapsed,iconOpeningDelay,
-   effects.mode());
+  if(dollar!=null)marketChartPanel(c,dollar.series,
+   MARKET_DOLLAR_CHART_LEFT,MARKET_DOLLAR_CHART_RIGHT,
+   dollarDirection<0?0xffff7687:0xff75edb2,elapsed);
   // One animated market icon; its arrow follows the real Brent sign.
   BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.MARKET,22f,31f,20f,
    BroadcastIcons.TINT_MARKET,elapsed,iconOpeningDelay,effects.mode(),
    false,direction);
   final int ink=Color.WHITE, muted=0xffc5d6df;
-  stagger(c,"BRENT",20,71,25,19,0xffff7687,brand,100,elapsed);
-  stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48,18,15,ink,brand,199,elapsed);
+  stagger(c,"BRENT",20,MARKET_PRICE_BASELINE,25,19,0xffff7687,brand,100,elapsed);
+  stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,46,18,15,ink,brand,199,elapsed);
   // Red Brent / USD divider is drawn by the shared newsroom template.
-  fitted(c,brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed),MARKET_BRENT_PRICE_X,73,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
-  fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(brentSession),MARKET_BRENT_STATUS_X,48,16,12,demo?muted:brentStateChanged?effects.valueInk(sessionColor(brentSession),Color.WHITE,elapsed):sessionColor(brentSession),brand,135);
+  fitted(c,brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed),MARKET_BRENT_PRICE_X,MARKET_PRICE_BASELINE,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
+  fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(brentSession),MARKET_BRENT_STATUS_X,44,16,12,demo?muted:brentStateChanged?effects.valueInk(sessionColor(brentSession),Color.WHITE,elapsed):sessionColor(brentSession),brand,135);
   String oil=brent==null||brent.percent==null?"VAR. —":(brent.percent>=0?"▲ +":"▼ ")+amount(brent.percent)+"%";
-  percentPill(c,oil,brent==null?null:brent.percent,MARKET_BRENT_STATUS_X,73,135,elapsed);
-  fitted(c,marketReference("NYMEX",brentSession,brent==null?null:brent.at),MARKET_BRENT_PRICE_X,90,14,12,muted,data,340);
-  fitted(c,dollar==null?"R$ —":counted("R$ "+fxAmount(dollar.price),elapsed),MARKET_DOLLAR_X,73,32,19,dollar==null||!dollarChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
-  fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(dollarSession),MARKET_DOLLAR_STATUS_X,48,16,12,demo?muted:dollarStateChanged?effects.valueInk(sessionColor(dollarSession),Color.WHITE,elapsed):sessionColor(dollarSession),brand,113);
+  percentPill(c,oil,brent==null?null:brent.percent,MARKET_BRENT_STATUS_X,MARKET_PRICE_BASELINE,135,elapsed);
+  fitted(c,marketReference("NYMEX",brentSession,brent==null?null:brent.at),MARKET_BRENT_PRICE_X,MARKET_REFERENCE_BASELINE,14,12,muted,data,MARKET_BRENT_REFERENCE_MAX);
+  fitted(c,dollar==null?"R$ —":counted("R$ "+fxAmount(dollar.price),elapsed),MARKET_DOLLAR_X,MARKET_PRICE_BASELINE,32,19,dollar==null||!dollarChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
+  fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(dollarSession),MARKET_DOLLAR_STATUS_X,44,16,12,demo?muted:dollarStateChanged?effects.valueInk(sessionColor(dollarSession),Color.WHITE,elapsed):sessionColor(dollarSession),brand,113);
   Double change=dollar==null?null:dollar.percent;
   String fx=change==null?"VAR. —":(change>=0?"▲ +":"▼ ")+amount(change)+"%";
-  percentPill(c,fx,change,MARKET_DOLLAR_STATUS_X,73,113,elapsed);
-  fitted(c,marketReference("YAHOO",dollarSession,dollar==null?null:dollar.at),MARKET_DOLLAR_X,90,14,12,muted,data,322);
+  percentPill(c,fx,change,MARKET_DOLLAR_STATUS_X,MARKET_PRICE_BASELINE,113,elapsed);
+  fitted(c,marketReference("YAHOO",dollarSession,dollar==null?null:dollar.at),MARKET_DOLLAR_X,MARKET_REFERENCE_BASELINE,14,12,muted,data,MARKET_DOLLAR_REFERENCE_MAX);
  }
  private String marketReference(String source,MarketState session,Long at){
   if(at==null)return marketPending?"AGUARDANDO FONTE":"SEM COTAÇÃO CONFIRMADA";

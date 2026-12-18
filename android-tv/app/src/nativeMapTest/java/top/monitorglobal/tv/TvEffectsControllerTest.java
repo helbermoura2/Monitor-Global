@@ -205,4 +205,37 @@ public class TvEffectsControllerTest {
    }finally{b.recycle();}
   }
  }
+ // Pos-entrada sem overlay residual (Helber, 2026-12-18: "parece
+ // que todas as tarjas tem um overlay por cima depois que entra o
+ // efeito de entrada"): em TODAS as categorias, FULL e SOFT, a
+ // cena de abertura (tint/motivo/sweep) some no fim da gramatica,
+ // a costura entrega o corpo inteiro e a opacidade do corpo volta
+ // a 255 -- nenhuma camada de entrada fica parada por cima. O que
+ // segue vivo e so o corpo premium (icones/brilhos/numeros).
+ @Test public void entranceLayersAllEndNoResidualVeil(){
+  for(TvEffectsController.EffectsMode mode:new
+   TvEffectsController.EffectsMode[]{
+    TvEffectsController.EffectsMode.FULL,
+    TvEffectsController.EffectsMode.SOFT}){
+   TvEffectsPrefs.select(c,mode);
+   for(TvEffectsController.EffectsCategory category:
+    TvEffectsController.EffectsCategory.values()){
+    TvEffectsController policy=new TvEffectsController(category,
+     false,mode);
+    BannerOpening opening=new BannerOpening(policy,30000);
+    assertTrue(category+" abertura visivel no inicio",
+     opening.visible(100));
+    assertFalse(category+" abertura some no fim",
+     opening.visible(opening.duration()));
+    assertFalse(category+" abertura nao volta",
+     opening.visible(opening.duration()+10000));
+    assertEquals(category+" costura entrega o corpo inteiro",
+     1f,opening.contentFraction(opening.duration()),0f);
+    assertEquals(category+" corpo opaco apos a entrada",255,
+     policy.opacity(policy.entranceMs()));
+    assertEquals(category+" corpo opaco assentado",255,
+     policy.opacity(30000));
+   }
+  }
+ }
 }
