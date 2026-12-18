@@ -65,11 +65,15 @@ class OriginalEventLayoutsTest(unittest.TestCase):
 
     def test_sismos_tsunami_replay_and_summary_have_original_caption_space(self):
         self.assertIn('c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP)', SEISMIC)
-        self.assertIn('fitText(c,p.caption,HEADLINE_X,45,13,', SEISMIC)
+        # Caption no mesmo espaco/geometria de sempre, agora com
+        # stagger vivo das letras (sismo vivo premium).
+        self.assertIn('TarjaViva.drawStaggerText(c,paint,p.caption,HEADLINE_X,45,13,11,', SEISMIC)
         self.assertIn('drawHeadline(c,p,elapsed,width,size)', SEISMIC)
         self.assertIn('drawPage(c,pages[index],elapsed,255,0)', SEISMIC)
         self.assertIn('else if(a.kind.equals("tsunami"))', SEISMIC)
-        self.assertIn('else centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,', SEISMIC)
+        # Magnitude no mesmo centro/baseline, com halo vivo atras.
+        self.assertIn('magnitudeHalo(c,elapsed,eventInk(a));', SEISMIC)
+        self.assertIn('centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.EVENT_MAGNITUDE_BASELINE,36,', SEISMIC)
         self.assertIn('OledNewsChrome.tab(c,paint,badgeLabel(),false)', SEISMIC)
 
     def test_shared_vertical_alignment_is_used_for_weather_rain_market_satellite_voice(self):

@@ -20,7 +20,9 @@ class UnifiedChrome(unittest.TestCase):
         shared = source("BroadcastVisuals.java")
         self.assertIn("BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled())", quake)
         self.assertIn("BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled())", other)
-        self.assertIn("BroadcastVisuals.tickerOffset(elapsed,length,motionEnabled())", quake)
+        # Mesma taxa compartilhada; a rolagem comeca quando o corpo
+        # revela (bodySettle), nao escondida atras da abertura.
+        self.assertIn("BroadcastVisuals.tickerOffset(\n   Math.max(0,elapsed-bodySettle()),length,motionEnabled())", quake)
         # Civil Defense holds its ticker still for 3.5 s after the introduction.
         # Weather/satellite tickers may use a faster dedicated rate; all other banners keep the shared default.
         self.assertIn("BroadcastVisuals.tickerOffset(tickerTime,length,motionEnabled(),tickerSpeed)", other)
@@ -48,7 +50,7 @@ class UnifiedChrome(unittest.TestCase):
         self.assertIn("new NewsBannerView(context,a,demo,replay,TvBannerHost.config(context,a))", banner)
         self.assertIn('if(regional)return "SISMO REGIONAL";', quake)
         self.assertIn("CompactNotice.DURATION_MS", banner)
-        self.assertIn('a.compact?"SISMO REGIONAL · ÁREA MONITORADA"', quake)
+        self.assertIn('if(a.compact)return "SISMO REGIONAL · ÁREA MONITORADA";', quake)
         self.assertIn("drawMap(c,index,elapsed,fadeElapsed)", quake)
         self.assertIn("if(targetBannerActive){targetBannerActive=false;banner.hide();}", service)
         self.assertIn("a.originLongitude=85.324;a.originLatitude=27.717", service)

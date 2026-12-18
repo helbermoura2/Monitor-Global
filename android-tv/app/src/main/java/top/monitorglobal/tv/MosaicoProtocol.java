@@ -34,6 +34,18 @@ import java.util.Locale;
  * "COTAÇÕES" (variante minima do core), os valores vao na lateral.
  * Chuva/temperatura: nenhum efeito de tela toda; a animacao fica
  * contida na lateral com o frame radar/satelite do EVENT_FRAME.
+ * Sismo vivo no L (Helber, 2026-12-18): estar em L nao encurta
+ * nada -- durationMs do sismo redirecionado e o slot da tarja +
+ * tail do overlay inteiro (SeismicInsetModel.tail: M6 +25s,
+ * M7 +35s, M8 +45s, demais +15s; pareado/tsunami tail 0), igual
+ * ao tempo que era no overlay. expiresAtEpochMs e validade
+ * separada (agora + durationMs + 60s): latencia de entrega nao
+ * come tempo de tela; quem ancora a contagem e a exibicao, com
+ * durationMs inteiro. SHOW_EVENT ganha seismicMmi opcional
+ * (MMI estimado no epicentro, modelo Gen2 do core; NaN =
+ * ausencia) e os resumos reais do rodape sismico
+ * (population/nearby/felt), para a tarja no L nao perder
+ * informacao que o overlay mostra.
  */
 final class MosaicoProtocol {
  static final String ACTION="br.com.mosaicotv.action.ARGOS_EVENT_SINK";
@@ -61,7 +73,28 @@ final class MosaicoProtocol {
   return at>lastAt||!source.equals(lastSource);
  }
  static final long HEARTBEAT_MS=5000L,TTL_MS=12000L,ACK_TIMEOUT_MS=1500L;
+ /** Folga de validade do evento sismico alem do slot inteiro. */
+ static final long SEISMIC_EXPIRY_GRACE_MS=60000L;
  private MosaicoProtocol(){}
+
+ /**
+  * Tempo de tela do sismo redirecionado: slot da tarja + tail do
+  * overlay, inteiro, tambem em L (Helber: "Como esta em L nao
+  * importa, tem que ter o tempo"). tail vem de
+  * SeismicInsetModel.tail (M6 +25s, M7 +35s, M8 +45s, demais
+  * +15s; pareado/tsunami 0). Nunca encurta o slot.
+  */
+ static long seismicRedirectDurationMs(long slotMs,long tailMs){
+  return Math.max(0,slotMs)+Math.max(0,tailMs);
+ }
+ /**
+  * Validade no fio separada do slot: agora + duracao inteira +
+  * folga. A latencia entre montar o evento e exibir nao come
+  * tempo de tela; a contagem ancora na exibicao.
+  */
+ static long seismicRedirectExpiresAtEpochMs(long nowEpochMs,long durationMs){
+  return nowEpochMs+Math.max(0,durationMs)+SEISMIC_EXPIRY_GRACE_MS;
+ }
 
  enum Mode { NONE,L,OVERLAY }
  static String modeName(Mode mode){return mode==Mode.L?"L":mode==Mode.OVERLAY?"OVERLAY":"NONE";}

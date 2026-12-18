@@ -178,6 +178,23 @@ final class MapInset implements ArgosBannerMapHost {
  void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress){draw(c,a,font,accent,markerProgress,-1f);}
  @Override public void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress){draw(c,a,font,accent,markerProgress,shakingProgress,"");}
  @Override public void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress,String mode){
+  draw(c,a,font,accent,markerProgress,shakingProgress,mode,-1L,MOTION_OFF);
+ }
+ private static TvEffectsController.EffectsMode motionMode(int motion){
+  return motion==MOTION_FULL?TvEffectsController.EffectsMode.FULL
+   :motion==MOTION_SOFT?TvEffectsController.EffectsMode.SOFT
+   :TvEffectsController.EffectsMode.OFF;
+ }
+ /**
+  * Mapa sismico vivo enquanto na tela: aneis do epicentro
+  * pulsando continuamente, faixas MMI respirando com brilho
+  * viajando sobre o bitmap real (estimado ou ShakeMap, sem
+  * inventar isolinha), costas do tsunami pulsando no hue do
+  * boletim e legenda MMI acendendo em sequencia. FULL repete,
+  * SOFT faz um gesto, OFF/reduced motion fica parado no
+  * estado final legivel. elapsed<0 = desenho estatico antigo.
+  */
+ @Override public void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress,String mode,long elapsedMs,int motion){
   c.save();c.clipPath(clip);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,paint);
   Drawing d=ready.get(a);RectF area=d==null||d.area==null?mapArea(null):d.area;
   int map=c.save();c.clipRect(area);paint.setColor(0xff091f2c);c.drawRect(area,paint);
@@ -192,8 +209,33 @@ final class MapInset implements ArgosBannerMapHost {
     else if(stage>0&&d.reveal!=null&&d.reveal[stage]!=null){c.clipPath(d.reveal[stage]);c.drawBitmap(d.shaking,null,area,paint);}
     else if(stage>0){paint.setAlpha(Math.round(255*shakingProgress));c.drawBitmap(d.shaking,null,area,paint);paint.setAlpha(255);}
     c.restoreToCount(saved);
+    // Faixas MMI vivas: o mesmo bitmap real respirando por
+    // cima (alpha em rampa lenta) + brilho dourado viajando
+    // sobre a area. Nenhuma isolinha nova e inventada.
+    if(elapsedMs>=0&&motion!=MOTION_OFF){
+     float breath=TarjaViva.breathPulse(elapsedMs,0,3200L,motionMode(motion));
+     if(breath>0){
+      int live=c.save();c.clipPath(d.land);
+      if(stage<PAINT_STEPS&&d.reveal!=null&&stage>0&&d.reveal[stage]!=null)
+       c.clipPath(d.reveal[stage]);
+      paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
+      paint.setFilterBitmap(true);
+      paint.setAlpha(Math.round(28+52*breath));
+      c.drawBitmap(d.shaking,null,area,paint);paint.setAlpha(255);
+      c.restoreToCount(live);
+     }
+     TarjaViva.drawTextShine(c,paint,area.left,area.top,area.right,
+      area.bottom,elapsedMs,0,motionMode(motion));
+    }
    }
-   for(Stroke s:d.shores){drawNeonCoast(c,s);}paint.setStyle(Paint.Style.FILL);
+   for(Stroke s:d.shores){drawNeonCoast(c,s);}
+   // Costas do tsunami pulsando no hue do boletim, sem mudar
+   // o traco nem sugerir inundacao.
+   if(elapsedMs>=0&&motion!=MOTION_OFF&&!d.shores.isEmpty()){
+    float pulse=TarjaViva.breathPulse(elapsedMs,0,3200L,motionMode(motion));
+    if(pulse>0)for(Stroke s:d.shores)drawNeonCoast(c,s,.25f+.5f*pulse);
+   }
+   paint.setStyle(Paint.Style.FILL);
    if(d.x!=null&&d.y!=null){
     if(markerProgress<1f&&!"earthquake".equals(a.kind)){
      paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f);
@@ -201,33 +243,75 @@ final class MapInset implements ArgosBannerMapHost {
      c.drawCircle(d.x,d.y,6+12*markerProgress,paint);
      paint.setStyle(Paint.Style.FILL);
     }
-    paint.setColor(Color.WHITE);c.drawCircle(d.x,d.y,4.5f,paint);paint.setColor(a.kind.equals("weather")?0xff38bdf8:0xffef5350);c.drawCircle(d.x,d.y,3,paint);}
+    // Aneis do epicentro pulsando continuamente (gesto visual
+    // em volta do ponto, nao raio de alcance medido): tres
+    // ondas defasadas, alpha apagando na borda, sem strobe.
+    if(elapsedMs>=0&&motion!=MOTION_OFF&&"earthquake".equals(a.kind)){
+     for(int i=0;i<3;i++){
+      float phase=TarjaViva.loopPhase(elapsedMs-i*800L,0,2400L,
+       motionMode(motion));
+      if(phase<0)continue;
+      paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.6f);
+      paint.setColor(Color.argb(Math.round(175*(1f-phase)),255,112,134));
+      c.drawCircle(d.x,d.y,6f+26f*phase,paint);
+     }
+     paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);
+    }
+    float halo=elapsedMs>=0
+     ?TarjaViva.breathPulse(elapsedMs,0,2000L,motionMode(motion)):0f;
+    paint.setColor(Color.WHITE);c.drawCircle(d.x,d.y,4.5f+.7f*halo,paint);paint.setColor(a.kind.equals("weather")?0xff38bdf8:0xffef5350);c.drawCircle(d.x,d.y,3f+.5f*halo,paint);paint.setColor(Color.WHITE);c.drawCircle(d.x,d.y,1.2f,paint);}
   }
   c.restoreToCount(map);
   paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,23,paint);c.drawRect(0,204,FRAME_WIDTH,FRAME_HEIGHT,paint);
   paint.setColor(OledNewsChrome.RED_DARK);c.drawRect(0,0,4,23,paint);c.drawRect(0,22,FRAME_WIDTH,23,paint);
+  // Brilho atras dos textos/legenda do mapa: viaja nas faixas
+  // sem tingir rotulo, titulo nem fonte.
+  if(elapsedMs>=0&&motion!=MOTION_OFF){
+   TarjaViva.drawTextShine(c,paint,0,0,FRAME_WIDTH,23,elapsedMs,0,
+    motionMode(motion));
+   TarjaViva.drawTextShine(c,paint,0,204,FRAME_WIDTH,FRAME_HEIGHT,
+    elapsedMs,0,motionMode(motion));
+  }
   boolean intensity=shakingProgress>=0&&d!=null&&d.shaking!=null;
   fit(c,intensity?(d.official?(mode.isEmpty()?"USGS SHAKEMAP · MMI":mode+" · SHAKEMAP"):(mode.isEmpty()?"INTENSIDADE EST. · MMI":mode+" · MMI EST.")):d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
   String note=d==null?"Preparando mapa…":d.note;
   if(intensity){
    int n=Math.max(2,Math.min(12,d.strongest+1));float w=184f/(n-1);
-   for(int i=1;i<n;i++){paint.setColor(SeismicInsetModel.mmiColor(i+1)|0xff000000);c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);fit(c,MMI_LABELS[i],8+(i-1)*w,226,8,font,Color.WHITE,w);}
-
+   for(int i=1;i<n;i++){
+    paint.setStyle(Paint.Style.FILL);
+    paint.setColor(SeismicInsetModel.mmiColor(i+1)|0xff000000);
+    c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);
+    // Legenda viva: cada faixa acende em sequencia, rotulo
+    // sempre legivel.
+    if(elapsedMs>=0&&motion!=MOTION_OFF){
+     float pulse=TarjaViva.breathPulse(elapsedMs-(i-1)*220L,0,2600L,
+      motionMode(motion));
+     if(pulse>0){
+      paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1f);
+      paint.setColor(Color.argb(Math.round(200*pulse),255,255,255));
+      c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);
+      paint.setStyle(Paint.Style.FILL);
+     }
+    }
+    fit(c,MMI_LABELS[i],8+(i-1)*w,226,8,font,Color.WHITE,w);
+   }
    fit(c,a.title,8,238,10,font,0xffd3d7da,184);
    fit(c,(d.official?"USGS · MMI oficial":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,247,8,font,0xffd3d7da,184);
   }else fit(c,note,8,232,10,font,0xffd3d7da,184);
   c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,paint);paint.setStyle(Paint.Style.FILL);
  }
  private void fit(Canvas c,String text,float x,float y,float size,Typeface font,int color,float width){paint.setTypeface(font);paint.setTextSize(size);paint.setColor(color);int n=paint.breakText(text,true,width,null);c.drawText(n<text.length()?text.substring(0,Math.max(0,n-1))+"…":text,x,y,paint);}
- // Layered strokes preserve the bulletin hue without blur bitmaps or animation.
- private void drawNeonCoast(Canvas c,Stroke s){
+ // Layered strokes preserve the bulletin hue without blur bitmaps.
+ private void drawNeonCoast(Canvas c,Stroke s){drawNeonCoast(c,s,1f);}
+ private void drawNeonCoast(Canvas c,Stroke s,float alphaScale){
   paint.setStyle(Paint.Style.STROKE);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(s.color);
-  paint.setStrokeWidth(8);paint.setAlpha(22);c.drawPath(s.path,paint);
-  paint.setStrokeWidth(5.5f);paint.setAlpha(48);c.drawPath(s.path,paint);
-  paint.setStrokeWidth(3.4f);paint.setAlpha(105);c.drawPath(s.path,paint);
-  paint.setStrokeWidth(1.8f);paint.setAlpha(255);c.drawPath(s.path,paint);
+  paint.setStrokeWidth(8);paint.setAlpha(Math.round(22*alphaScale));c.drawPath(s.path,paint);
+  paint.setStrokeWidth(5.5f);paint.setAlpha(Math.round(48*alphaScale));c.drawPath(s.path,paint);
+  paint.setStrokeWidth(3.4f);paint.setAlpha(Math.round(105*alphaScale));c.drawPath(s.path,paint);
+  paint.setStrokeWidth(1.8f);paint.setAlpha(Math.round(255*alphaScale));c.drawPath(s.path,paint);
   int core=Color.rgb((Color.red(s.color)*2+255)/3,(Color.green(s.color)*2+255)/3,(Color.blue(s.color)*2+255)/3);
-  paint.setColor(core);paint.setStrokeWidth(.65f);c.drawPath(s.path,paint);
+  paint.setColor(core);paint.setStrokeWidth(.65f);
+  paint.setAlpha(Math.round(255*alphaScale));c.drawPath(s.path,paint);
   paint.setAlpha(255);paint.setStrokeCap(Paint.Cap.BUTT);paint.setStrokeJoin(Paint.Join.MITER);
  }
  @Override public void close(){if(closed)return;closed=true;retries.removeCallbacksAndMessages(null);shakeMap.close();satellite.close();worker.shutdownNow();science.shutdownNow();for(Drawing d:ready.values()){recycle(d.shaking);recycle(d.image);}ready.clear();}

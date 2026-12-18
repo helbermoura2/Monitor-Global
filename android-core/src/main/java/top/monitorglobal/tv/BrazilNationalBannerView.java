@@ -32,7 +32,11 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  private final boolean backup;
  private final BrazilGeoStates geography;
  private final BrazilGeoStates.State state;
- private final String place,headline,magnitude,depth,time,source,ticker;
+ private final String place,headline,magnitude,depth,time,source,ticker,intensity;
+ private final Bitmap flag;
+ private long bodySettle;
+ @Override public void bodySettleMs(long settleMs){bodySettle=Math.max(0,settleMs);}
+ private TvEffectsController.EffectsMode bodyMode(){return effects.bodyMode();}
  private final Typeface bold=OledNewsChrome.titleFont(null);
  private final Typeface regular=OledNewsChrome.regularFont();
  final TvEffectsController effects;
@@ -70,12 +74,21 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   time=event.eventTime>0?eventTime(event.eventTime):"Horário indisponível";
   String given=event.source==null||event.source.trim().isEmpty()?event.provider:event.source;
   source=given==null||given.trim().isEmpty()?"Fonte não informada":given.trim();
+  // Bandeira do Brasil ao lado do lugar: esta tarja e Brasil
+  // por definicao, mesmo sem countryCode no feed.
+  flag=CountryFlag.loadCode(context,"BR");
+  double mmi=SeismicInsetModel.valid(event)
+   ?SeismicInsetModel.estimatedMmi(event.magnitude,event.depth,0):0;
+  intensity=mmi>0?String.format(Locale.forLanguageTag("pt-BR"),
+   "MMI EST. %.1f",mmi):"";
   // Only complementary source facts in the moving footer; the main strip
   // already shows place, depth and event time.
   ticker=SeismicFooter.forEvent(event,demo,replay,false,"",false);
   setContentDescription((demo?"Simulação, não é um alerta real. ":replay?
    "Replay histórico, não é um novo alerta. ":"Registro sísmico no Brasil. ")
-   +headline+". "+place+". Magnitude "+magnitude+". "+depth+". "+time+". "+source+".");
+   +headline+". "+place+". Magnitude "+magnitude+". "+depth+". "+time+". "+source+"."
+   +(intensity.isEmpty()?"":" Intensidade estimada no epicentro: "
+     +intensity+" (modelo Gen2, estimativa)."));
   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
   OfficialArgosLogo.prepare(context);
  }
@@ -184,7 +197,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   c.translate(0,HEIGHT*slide);
   int placement=BannerMapPlacement.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,false,1f,false,config.mapRightEdge());
   int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*fade));
-  detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO");
+  detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO",elapsed,ArgosBannerMapHost.motionCode(bodyMode()));
   c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
   if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
  }
@@ -198,10 +211,10 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   OledNewsChrome.tab(canvas,p,"SISMO NO BRASIL",true);
   OledNewsChrome.tab(canvas,p,demo?"TESTE FICTÍCIO":replay?"REPLAY":"AO VIVO",false);
   TarjaViva.drawLiveDot(canvas,p,demo?"TESTE FICTÍCIO":replay?"REPLAY":"AO VIVO",
-   elapsed,effects.mode());
+   elapsed,bodyMode());
   drawBody(canvas,elapsed);
   TarjaViva.drawShineLine(canvas,p,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
-   effects.mode(),false);
+   bodyMode(),false,bodySettle);
   // The state map begins at x124, safely after the shared source divider.
   BroadcastVisuals.newsroomDividers(canvas,p,BroadcastVisuals.SOURCE_DIVIDER_X);
   BroadcastVisuals.radar(canvas,p,SystemClock.uptimeMillis(),animated);
@@ -217,7 +230,8 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   if(mapSpace<=0||detailMap==null||mapReveal<=0)return;
   int placement=BannerMapPlacement.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,mapBelow,mapReveal,effects.full(),config.mapRightEdge());
   int layer=mapReveal<1?c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
-  detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(Math.max(0,SystemClock.uptimeMillis()-started)));
+  long elapsed=Math.max(0,SystemClock.uptimeMillis()-started);
+  detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed),"",elapsed,ArgosBannerMapHost.motionCode(bodyMode()));
   c.restoreToCount(layer);c.restoreToCount(placement);
  }
  private void drawBody(Canvas c,long elapsed){
@@ -234,19 +248,47 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   int layer=alpha==255?c.save():c.saveLayerAlpha(20,31,829,94,alpha);
   // Animated epicenter rings behind the magnitude; number drawn after,
   // always visible (Brazil magnitude floor is 0, no near-you framing).
+  long bodyElapsed=Math.max(0,elapsed-bodySettle);
   BroadcastIcons.drawAnimated(c,BroadcastIcons.Icon.QUAKE,42f,34f,52f,
-   BroadcastIcons.TINT_QUAKE,elapsed,effects.entranceMs(),effects.mode(),
+   BroadcastIcons.TINT_QUAKE,elapsed,
+   Math.max(effects.entranceMs(),bodySettle),bodyMode(),
    false,0);
   centered(c,"MAGNITUDE",68,50,13,0xffecb8bf,bold,99);
   centered(c,magnitude.equals("—")?magnitude
-   :TarjaViva.countText("M"+magnitude,elapsed,0,effects.mode()),
+   :TarjaViva.countText("M"+magnitude,elapsed,bodySettle,bodyMode()),
    68,76,32,0xffff7687,bold,99);
   // Reserve a few pixels for the permanent red rule before the official logo.
   float storyWidth=BroadcastVisuals.BRAND_DIVIDER_X-8f-textX;
+  // Brilho atras do headline: viaja na caixa sem tingir as letras.
+  TarjaViva.drawTextShine(c,p,textX,36,textX+storyWidth,60,
+   elapsed,bodySettle,bodyMode());
   TarjaViva.drawStaggerText(c,p,headline,textX,55,24,11,WHITE,bold,
-   storyWidth,elapsed,effects.mode(),false);
-  ink(c,place,textX,73,16,0xffd8e4ee,bold,storyWidth);
-  ink(c,depth+"  ·  "+time,textX,89,14,0xffd8e4ee,regular,storyWidth);
+   storyWidth,bodyElapsed,bodyMode(),false);
+  float placeWidth=TarjaViva.drawStaggerText(c,p,place,textX,73,16,11,
+   0xffd8e4ee,bold,flag==null?storyWidth:storyWidth-42,
+   bodyElapsed,bodyMode(),false);
+  if(flag!=null){
+   float pulse=TarjaViva.breathPulse(elapsed,bodySettle,2800L,bodyMode());
+   float bob=TarjaViva.loopPhase(elapsed,bodySettle,2800L,bodyMode())<0
+    ?0:(pulse-.5f)*1.6f;
+   float fx=textX+placeWidth+10;
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(WHITE);
+   p.setAlpha(255);
+   c.drawBitmap(flag,null,new RectF(fx,58+bob,fx+32,82+bob),p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);
+   p.setColor(Color.argb(80+Math.round(110*pulse),245,206,107));
+   c.drawRoundRect(fx-.5f,57.5f+bob,fx+32.5f,82.5f+bob,2f,2f,p);
+   p.setStyle(Paint.Style.FILL);p.setAlpha(255);
+  }
+  // Linha completa: profundidade contando, hora, fonte que
+  // assina e intensidade estimada -- nada resumido, mesma
+  // estrutura da tarja pronta.
+  String detail=TarjaViva.countText(depth,elapsed,bodySettle,bodyMode())
+   +"  ·  "+time+"  ·  "+source
+   +(intensity.isEmpty()?"":"  ·  "
+     +TarjaViva.countText(intensity,elapsed,bodySettle,bodyMode()));
+  TarjaViva.drawStaggerText(c,p,detail,textX,89,14,11,
+   0xffd8e4ee,regular,storyWidth,bodyElapsed,bodyMode(),false);
   c.restoreToCount(layer);
  }
  private RectF stateArea(float l,float t,float r,float b){stateArea.set(l,t,r,b);return stateArea;}
@@ -261,25 +303,39 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(WHITE);
   p.setAlpha(animated?effects.imageOpacity(elapsed):255);
   c.drawBitmap(mapArtwork,area.left,area.top,p);p.setAlpha(255);
+  TarjaViva.drawTextShine(c,p,area.left,area.top,area.right,area.bottom,
+   elapsed,bodySettle,bodyMode());
   if(epicenter==null)return;
   float x=area.left+epicenter[0],y=area.top+epicenter[1];
-  // Static epicenter: only the terrain intensity layer expands.
-  p.setStyle(Paint.Style.FILL);p.setColor(WHITE);c.drawCircle(x,y,6.5f,p);
-  p.setColor(0xffd91024);c.drawCircle(x,y,4.8f,p);
+  // Epicentro vivo no mapa do estado: aneis pulsando em volta
+  // do ponto (gesto visual, nao raio de alcance medido).
+  for(int i=0;i<3;i++){
+   float phase=TarjaViva.loopPhase(elapsed-i*800L,bodySettle,2400L,bodyMode());
+   if(phase<0)continue;
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);
+   p.setColor(Color.argb(Math.round(170*(1f-phase)),255,112,134));
+   c.drawCircle(x,y,6f+20f*phase,p);
+  }
+  float halo=TarjaViva.breathPulse(elapsed,bodySettle,2000L,bodyMode());
+  p.setStyle(Paint.Style.FILL);p.setColor(WHITE);p.setAlpha(255);
+  c.drawCircle(x,y,6.5f+.7f*halo,p);
+  p.setColor(0xffd91024);c.drawCircle(x,y,4.8f+.5f*halo,p);
+  p.setColor(WHITE);c.drawCircle(x,y,1.6f,p);
  }
  private void drawFooter(Canvas c,long elapsed){
   long minute=System.currentTimeMillis()/60000;
   if(minute!=clockMinute){
    clockMinute=minute;clock=NewsBannerView.formatClock(System.currentTimeMillis());
   }
-  OledNewsChrome.clockPlate(c,p,clock,elapsed,effects.mode());
+  OledNewsChrome.clockPlate(c,p,clock,elapsed,bodyMode());
   OledNewsChrome.brandFooter(c,p,elapsed,animated);
   float left=112,right=OledNewsChrome.BRAND_PLATE_LEFT-8;
   int layer=c.saveLayer(left,95,right,124,null);
   c.clipRect(left,95,right,124);
   p.setTypeface(OledNewsChrome.tickerFont());p.setTextSize(14);
   float length=p.measureText(ticker)+104;
-  float offset=BroadcastVisuals.tickerOffset(elapsed,length,animated);
+  float offset=BroadcastVisuals.tickerOffset(
+   Math.max(0,elapsed-bodySettle),length,animated);
   ink(c,ticker,left-offset,118.5f,14,WHITE,OledNewsChrome.tickerFont(),Float.MAX_VALUE);
   ink(c,ticker,left-offset+length,118.5f,14,WHITE,OledNewsChrome.tickerFont(),Float.MAX_VALUE);
   OledNewsChrome.fadeTickerEdges(c,left,right);

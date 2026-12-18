@@ -21,8 +21,10 @@ public class BrSummaryDisplayTest {
     String caption=(String)field(page,"caption"),ticker=(String)field(view,"ticker");
     assertTrue(caption,caption.contains("30/10/2026"));assertFalse(caption,caption.contains("2026-10-30"));
     assertTrue(ticker,ticker.contains("30/10/2026"));assertFalse(ticker,ticker.contains("2026-10-30"));
-    assertTrue(ticker,ticker.contains("HISTÓRICO · Não informa a situação atual de tsunami"));
-    assertTrue(caption,caption.contains(replay?"REPLAY DO RESUMO":"RESUMO"));
+    assertTrue(ticker,ticker.contains("Não informa a situação atual de tsunami"));
+    // REPLAY uma vez so: no selo; cabecalho diz resumo historico.
+    assertTrue(caption,caption.contains(replay?"RESUMO HISTÓRICO":"RESUMO"));
+    if(replay)assertFalse(caption,caption.contains("REPLAY"));
    }
   }finally{Locale.setDefault(locale);TimeZone.setDefault(timezone);}
  }

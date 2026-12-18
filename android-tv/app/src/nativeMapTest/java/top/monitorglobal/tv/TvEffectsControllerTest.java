@@ -23,7 +23,11 @@ public class TvEffectsControllerTest {
  @Before public void setup(){org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(30));c=RuntimeEnvironment.getApplication();Prefs.get(c).edit().clear().putBoolean("sound",false).commit();ShadowSettings.setCanDrawOverlays(true);}
  private TvEffectsController policy(View v){return v instanceof NewsBannerView?((NewsBannerView)v).effects:v instanceof BrazilNationalBannerView?((BrazilNationalBannerView)v).effects:((TvBroadcastInfoView)v).effects;}
  private void start(View v,long elapsed){long when=SystemClock.uptimeMillis()-elapsed;if(v instanceof NewsBannerView)((NewsBannerView)v).startPresentation(when,true);else if(v instanceof BrazilNationalBannerView)((BrazilNationalBannerView)v).startPresentation(when,true);else ((TvBroadcastInfoView)v).startPresentation(when,true);}
- private int height(View v){return v instanceof BrazilNationalBannerView?(int)BrazilNationalBannerView.HEIGHT:126+(v instanceof TvBroadcastInfoView?((TvBroadcastInfoView)v).mapSpace:Banner.insetDp(c));}
+ // Brasil tambem ocupa HEIGHT+mapSpace (a view escala o corpo
+ // para HEIGHT+mapSpace e translada mapSpace quando o mapa fica
+ // acima): renderizar so HEIGHT comprimia o corpo para baixo da
+ // faixa varrida e o corpo vivo do Brasil nunca era amostrado.
+ private int height(View v){return v instanceof BrazilNationalBannerView?(int)BrazilNationalBannerView.HEIGHT+((BrazilNationalBannerView)v).mapSpace:126+(v instanceof TvBroadcastInfoView?((TvBroadcastInfoView)v).mapSpace:Banner.insetDp(c));}
  private Bitmap render(View v,long elapsed){v.layout(0,0,960,height(v));start(v,elapsed);Bitmap b=Bitmap.createBitmap(960,height(v),Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));return b;}
  private void export(Bitmap b,String name)throws Exception{try(FileOutputStream out=new FileOutputStream("/tmp/monitor-tv-banner-effects-"+name+".png")){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}}
  private Bitmap exit(View v){BannerRevealLayout host=new BannerRevealLayout(c);host.addView(v,new FrameLayout.LayoutParams(-1,-1));host.configure(policy(v));host.exiting();host.reveal(.25f);host.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height(v),View.MeasureSpec.EXACTLY));host.layout(0,0,960,height(v));start(v,TvEffectsDemo.duration(policy(v).category)-100);Bitmap b=Bitmap.createBitmap(960,height(v),Bitmap.Config.ARGB_8888);host.draw(new Canvas(b));host.removeAllViews();return b;}
@@ -32,6 +36,9 @@ public class TvEffectsControllerTest {
    TvEffectsPrefs.select(c,m);assertEquals(m,TvEffectsPrefs.selected(c.getApplicationContext()));
    TvEffectsController live=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,false,TvEffectsPrefs.selected(c)),replay=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,true,TvEffectsPrefs.selected(c));
    assertEquals(m,live.mode());assertEquals(m==TvEffectsController.EffectsMode.FULL?TvEffectsController.EffectsMode.SOFT:m,replay.mode());
+   // Abertura do replay continua SOFT; o CORPO fica no modo
+   // escolhido (FULL continuo), sem parar depois de um gesto.
+   assertEquals(m,live.bodyMode());assertEquals(m,replay.bodyMode());
    live.start(100);assertEquals(50,live.elapsed(150));live.stop();assertFalse(live.animated());live.start(200);assertEquals(m,live.mode());
   }
  }
@@ -114,7 +121,7 @@ public class TvEffectsControllerTest {
    TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);Bitmap baseline=render(TvEffectsDemo.create(c,category),settled);
    try{for(TvEffectsController.EffectsMode mode:new TvEffectsController.EffectsMode[]{TvEffectsController.EffectsMode.FULL,TvEffectsController.EffectsMode.SOFT}){
     TvEffectsPrefs.select(c,mode);Bitmap next=render(TvEffectsDemo.create(c,category),settled);
-    try{int top=category==TvEffectsController.EffectsCategory.BRAZIL?31:category==TvEffectsController.EffectsCategory.MARKET||category==TvEffectsController.EffectsCategory.VOICE||category==TvEffectsController.EffectsCategory.CIVIL?31:Banner.insetDp(c)+31;
+    try{int top=category==TvEffectsController.EffectsCategory.MARKET||category==TvEffectsController.EffectsCategory.VOICE||category==TvEffectsController.EffectsCategory.CIVIL?31:Banner.insetDp(c)+31;
      int bottom=top+60;
      int heroDifferences=0;
      for(int y=top;y<bottom;y++)for(int x=category==TvEffectsController.EffectsCategory.BRAZIL?272:223;x<812;x++){
@@ -130,11 +137,51 @@ public class TvEffectsControllerTest {
         ||(x>=468&&x<488&&y>=top+7&&y<top+60)
         ||(x>=709&&y>=top+17&&y<top+51));
       if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
+      // Sismo vivo premium (2026-12-18): em FULL o corpo sismico
+      // continua animado depois de assentado -- brilho dourado
+      // viajando sobre o headline, bandeira respirando com
+      // moldura pulsando e ponto do MMI EST. pulsando. Layout
+      // (posicao/texto) nao muda: fora da caixa da bandeira/MMI
+      // a diferenca e so o brilho (alpha <=34, delta <=40 por
+      // canal; deslocamento de glifo daria delta cheio). SOFT
+      // repousa depois de um gesto e segue pixel-identico ao OFF.
+      boolean seismic=category==TvEffectsController.EffectsCategory.GLOBAL_M6
+       ||category==TvEffectsController.EffectsCategory.BRAZIL
+       ||category==TvEffectsController.EffectsCategory.REGIONAL
+       ||category==TvEffectsController.EffectsCategory.TSUNAMI
+       ||category==TvEffectsController.EffectsCategory.SUMMARY;
+      int stripY=y-top+31;
+      boolean living=seismic
+       &&mode==TvEffectsController.EffectsMode.FULL
+       &&stripY>=36&&stripY<=90;
+      if(living&&x>=300&&x<600&&stripY>=48){
+       if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;
+       continue;
+      }
+      if(living){
+       int before=baseline.getPixel(x,y),after=next.getPixel(x,y);
+       if(before!=after)heroDifferences++;
+       assertTrue("settled seismic layout, living shine only: "
+        +category+" / "+mode+" at "+x+","+y,
+        Math.abs(Color.red(before)-Color.red(after))<=40
+        &&Math.abs(Color.green(before)-Color.green(after))<=40
+        &&Math.abs(Color.blue(before)-Color.blue(after))<=40
+        &&Color.alpha(before)==Color.alpha(after));
+       continue;
+      }
       assertEquals("settled content layout: "+category+" / "+mode,baseline.getPixel(x,y),next.getPixel(x,y));
      }
      if(category==TvEffectsController.EffectsCategory.WEATHER
       &&mode==TvEffectsController.EffectsMode.FULL)
       assertTrue("FULL hero icon animates inside its box",heroDifferences>0);
+     boolean seismicCategory=category==TvEffectsController.EffectsCategory.GLOBAL_M6
+      ||category==TvEffectsController.EffectsCategory.BRAZIL
+      ||category==TvEffectsController.EffectsCategory.REGIONAL
+      ||category==TvEffectsController.EffectsCategory.TSUNAMI
+      ||category==TvEffectsController.EffectsCategory.SUMMARY;
+     if(seismicCategory&&mode==TvEffectsController.EffectsMode.FULL)
+      assertTrue("FULL seismic body stays alive after settling: "
+       +category,heroDifferences>0);
     }finally{next.recycle();}
    }}finally{baseline.recycle();}
   }

@@ -34,6 +34,14 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  // anterior (tendencia): o host injeta os textos reais do
  // evento para a tarja pronta sair INTEIRA, sem enxugar.
  private String injectedBriefing="",injectedOutlook="",injectedTrend="";
+ // Analise IA da chuva vinda do evento (cache "rain" do Argos):
+ // no processo do host o cache local e vazio e o ticker da
+ // chuva perdia temperatura/sensacao/analise; injetada, a
+ // tarja no L e inteira, igual a normal.
+ private String injectedRainBriefing="";
+ // Contexto de sessao do mercado vindo do evento (ticker da
+ // tarja normal de cotacoes), rolado no ticker do L.
+ private String injectedMarketContext="";
  private boolean brentStateChanged,dollarStateChanged,voiceChanged;
  private DefesaCivilSp.Notice civilNotice;
  private boolean civilReplay,civilFromPhone;
@@ -244,7 +252,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(kind!=BRENT)return;
   if(marketHeadlineOnly){
    ticker=(demo?"SIMULAÇÃO · NÃO É COTAÇÃO REAL · ":"")
-    +"COTAÇÕES · valores indicativos sujeitos a atraso · Yahoo Finance";
+    +"COTAÇÕES · valores indicativos sujeitos a atraso · Yahoo Finance"
+    +(injectedMarketContext.isEmpty()?""
+     :" · "+injectedMarketContext);
    setContentDescription(ticker);return;
   }
   if(marketPending){
@@ -437,9 +447,21 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   injectedTrend=trend==null?"":trend;
   refreshBriefing();
  }
+ /** Analise IA real da chuva vinda do evento. Vazio =
+  *  comportamento do overlay (cache local do Argos). */
+ void rainBriefing(String briefing){
+  injectedRainBriefing=briefing==null?"":briefing;
+  refreshBriefing();
+ }
+ /** Contexto de sessao real do mercado vindo do evento. */
+ void marketContext(String context){
+  injectedMarketContext=context==null?"":context;
+  refreshMarket();
+ }
  void refreshBriefing(){
   if(kind==RAIN){
-   String ai=demo?"":WeatherBriefingClient.text(getContext(),"rain",weather,rain);
+   String ai=demo?"":!injectedRainBriefing.isEmpty()?injectedRainBriefing
+    :WeatherBriefingClient.text(getContext(),"rain",weather,rain);
    String analysis=ai.isEmpty()?"":WeatherTicker.composeRain(ai);
    ticker="LIBERDADE / SP";
    if(weather!=null&&weather.expiresAt>System.currentTimeMillis()&&!weather.temperatureValue.equals("—"))ticker+=" · "+weather.temperatureValue+" · sensação "+weather.feelsValue;

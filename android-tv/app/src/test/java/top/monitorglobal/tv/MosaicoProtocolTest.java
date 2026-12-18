@@ -238,4 +238,19 @@ public class MosaicoProtocolTest {
   assertFalse(MosaicoProtocol.alertCritical("earthquake","earthquake",5.9,"tsunami","watch"));
   assertTrue(MosaicoProtocol.alertCritical("tsunami","warning",Double.NaN,null,null));
  }
+ @Test public void seismicRedirectKeepsWholeSlotPlusTailAndExpiryGrace(){
+  // Tempo que era no overlay, inteiro tambem em L (slot 20s;
+  // regional 15s; pareado slot dobrado 32s sem tail).
+  assertEquals(45000,MosaicoProtocol.seismicRedirectDurationMs(20000,25000));
+  assertEquals(55000,MosaicoProtocol.seismicRedirectDurationMs(20000,35000));
+  assertEquals(65000,MosaicoProtocol.seismicRedirectDurationMs(20000,45000));
+  assertEquals(35000,MosaicoProtocol.seismicRedirectDurationMs(20000,15000));
+  assertEquals(30000,MosaicoProtocol.seismicRedirectDurationMs(15000,15000));
+  assertEquals(32000,MosaicoProtocol.seismicRedirectDurationMs(32000,0));
+  assertEquals(20000,MosaicoProtocol.seismicRedirectDurationMs(20000,-1));
+  long now=1700000000000L;
+  assertEquals(now+45000+60000,
+   MosaicoProtocol.seismicRedirectExpiresAtEpochMs(now,45000));
+  assertEquals(60000,MosaicoProtocol.SEISMIC_EXPIRY_GRACE_MS);
+ }
 }

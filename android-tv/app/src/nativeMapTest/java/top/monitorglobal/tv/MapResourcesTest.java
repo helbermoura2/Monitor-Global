@@ -58,7 +58,11 @@ public class MapResourcesTest {
    // Include both sides of the transition and its exact boundary: no stale or blended tsunami map.
    long[] times={1000,7999,8000,8100,9000,16000};
    for(long offset:times){int page=(int)(offset/8000)%2;long target=start+offset,advance=target-android.os.SystemClock.uptimeMillis();if(advance>0)org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(advance));Bitmap actual=Bitmap.createBitmap(960,126+space,Bitmap.Config.ARGB_8888),expected=Bitmap.createBitmap(960,126+space,Bitmap.Config.ARGB_8888);
-    try{view.onDraw(new Canvas(actual));Canvas c=new Canvas(expected);int placement=MapInset.begin(c,1,1,space,126,false,1,true);inset.draw(c,page==0?quake.companion:quake,(Typeface)value(view,"brand"),(Integer)value(view,"accent"));c.restoreToCount(placement);int height=space-4,width=(int)(height*.8f),left=(int)(OledNewsChrome.RIGHT-height*.8f);int[] a=new int[width*height],b=new int[a.length];actual.getPixels(a,0,width,left,0,width,height);expected.getPixels(b,0,width,left,0,width,height);// Map contents remain pixel-identical inside the panel. The outer
+    // Mapa vivo tambem no pareado: pagina do sismo com faixas MMI
+    // em intensidade cheia (progresso 1), aneis/brilho/costas
+    // pulsando no relogio da apresentacao. O esperado desenha com
+    // os mesmos parametros vivos da view, nao o estatico antigo.
+    try{view.onDraw(new Canvas(actual));Canvas c=new Canvas(expected);int placement=MapInset.begin(c,1,1,space,126,false,1,true);inset.draw(c,page==0?quake.companion:quake,(Typeface)value(view,"brand"),(Integer)value(view,"accent"),1f,1f,"",offset,ArgosBannerMapHost.MOTION_FULL);c.restoreToCount(placement);int height=space-4,width=(int)(height*.8f),left=(int)(OledNewsChrome.RIGHT-height*.8f);int[] a=new int[width*height],b=new int[a.length];actual.getPixels(a,0,width,left,0,width,height);expected.getPixels(b,0,width,left,0,width,height);// Map contents remain pixel-identical inside the panel. The outer
     // 8px rounded-corner ring may blend differently over a transparent
     // background in Skia's composited scene; panel bounds are checked in
     // TvBroadcastInfoViewTest against the shared x615..925 anchor.
@@ -117,10 +121,23 @@ public class MapResourcesTest {
    Bitmap actual=Bitmap.createBitmap(960,height,Bitmap.Config.ARGB_8888),expected=Bitmap.createBitmap(960,height,Bitmap.Config.ARGB_8888);
    view.startPresentation(android.os.SystemClock.uptimeMillis()-(mode==2?3000:4000),false);view.draw(new Canvas(actual));
    expected.eraseColor((Integer)value(view,"background"));Canvas c=new Canvas(expected);c.clipRect(124,mapSpace+NewsBannerView.HEADLINE_TOP,124+width,mapSpace+NewsBannerView.HEADLINE_BOTTOM);c.drawText(headline,124-overflow,mapSpace+NewsBannerView.HEADLINE_Y,expectedPaint);
-   int bright=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
+   // O brilho vivo atras do headline levanta poucos pixels de
+   // borda antialiasing (cinza ~200) acima do limiar de tinta:
+   // divergencia legitima so nesses pixels de borda, em numero
+   // pequeno. Corte do pais/fim do headline derrubaria glifos
+   // inteiros (tinta cheia faltando ou sobrando), nao borda.
+   int bright=0,edgeDiffs=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
     int e=expected.getPixel(x,y),v=actual.getPixel(x,y);boolean ink=Color.alpha(e)>200&&Color.red(e)>200&&Color.green(e)>200&&Color.blue(e)>200;
-    if(ink)bright++;assertEquals("country clipping mode "+mode+" at "+x+","+y,ink,Color.red(v)>200&&Color.green(v)>200&&Color.blue(v)>200);
-   }assertTrue(bright>100);actual.recycle();expected.recycle();
+    if(ink)bright++;
+    boolean actualInk=Color.red(v)>200&&Color.green(v)>200&&Color.blue(v)>200;
+    if(ink!=actualInk){
+     int gray=Math.min(Color.red(e),Math.min(Color.green(e),Color.blue(e)));
+     assertTrue("country clipping mode "+mode+" at "+x+","+y,
+      gray>150&&gray<=235);
+     edgeDiffs++;
+    }
+   }assertTrue("edge diffs mode "+mode+": "+edgeDiffs,edgeDiffs<=24);
+   assertTrue(bright>100);actual.recycle();expected.recycle();
   }
  }
  @Test public void globalSourceBaselinesAndChosenProviderSurviveRestart(){

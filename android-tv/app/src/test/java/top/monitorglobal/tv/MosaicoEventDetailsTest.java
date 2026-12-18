@@ -104,6 +104,47 @@ public class MosaicoEventDetailsTest {
   assertEquals("Aviso de tsunami",details.companionDetail);
   assertEquals("PTWC",details.companionSource);
  }
+ @Test public void seismicMmiPresentOnlyWhenEstimateValid(){
+  Alert alert=new Alert("id-1","earthquake","1","M6,6 · Vanuatu",
+   "Profundidade: 10 km · GEOFON","earthquake",1700000001000L,1700000000000L,true);
+  alert.magnitude=6.6;alert.depth=10;alert.source="GEOFON";
+  alert.originLatitude=-17.3;alert.originLongitude=167.4;
+  alert.populationSummary="População potencialmente exposta: ~53.000";
+  alert.nearbySummary="Cidades de referência: Port-Vila 390 km";
+  alert.feltSummary="Relatos de tremor sentido em Port-Vila";
+  MosaicoEventDetails details=MosaicoEventDetails.seismic(alert,false,true).sanitized();
+  // MMI estimado no epicentro (modelo Gen2), presente e na faixa.
+  assertTrue(details.seismicMmi>1&&details.seismicMmi<=12);
+  assertEquals(SeismicInsetModel.estimatedMmi(6.6,10,0),
+   details.seismicMmi,0.001);
+  // Resumos reais do rodape vao inteiros, sem resumir.
+  assertEquals(alert.populationSummary,details.populationSummary);
+  assertEquals(alert.nearbySummary,details.nearbySummary);
+  assertEquals(alert.feltSummary,details.feltSummary);
+  // Tsunami/invalido/abaixo de I: NaN, ausencia honesta.
+  Alert tsunami=new Alert("id-2","tsunami","1","Costas de Vanuatu",
+   "Aviso","warning",1700000001000L,1700000000000L,true);
+  assertTrue(Double.isNaN(
+   MosaicoEventDetails.seismic(tsunami,false,false).sanitized().seismicMmi));
+  Alert weak=new Alert("id-3","earthquake","1","M1,0 · Longe",
+   "Profundidade: 600 km","earthquake",1700000001000L,1700000000000L,true);
+  weak.magnitude=1.0;weak.depth=600;
+  weak.originLatitude=0;weak.originLongitude=0;
+  assertTrue(Double.isNaN(
+   MosaicoEventDetails.seismic(weak,false,false).sanitized().seismicMmi));
+  Alert noDepth=new Alert("id-4","earthquake","1","M6,6 · Vanuatu",
+   "","earthquake",1700000001000L,1700000000000L,true);
+  noDepth.magnitude=6.6;noDepth.originLatitude=-17.3;noDepth.originLongitude=167.4;
+  assertTrue(Double.isNaN(
+   MosaicoEventDetails.seismic(noDepth,false,false).sanitized().seismicMmi));
+  // Saneamento: fora da faixa vira ausencia, nao derruba o evento.
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  raw.seismicMmi=99;
+  assertTrue(Double.isNaN(raw.sanitized().seismicMmi));
+  raw.seismicMmi=0;
+  assertTrue(Double.isNaN(raw.sanitized().seismicMmi));
+  assertTrue(Double.isNaN(new MosaicoEventDetails().sanitized().seismicMmi));
+ }
  @Test public void seismicPacksOfficialMapFieldsAndIdentity(){
   Alert alert=new Alert("USGS:us123456","earthquake","1","M6,8 · Honshu, Japão",
    "Profundidade: 28 km · USGS","earthquake",1700000001000L,1700000000000L,true);
@@ -446,5 +487,87 @@ public class MosaicoEventDetailsTest {
   assertEquals("Clear",d.weatherConditionKey);
   assertEquals(1700003600000L,d.weatherExpiresEpochMs);
   assertTrue(d.ticker.contains("TEMPERATURA"));
+ }
+
+ @Test public void rainBriefingAndMarketContextSanitized(){
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  raw.rainBriefing="Análise real da chuva.\nSegunda frase.";
+  raw.marketContext="Contexto sem cotacao nao viaja";
+  MosaicoEventDetails d=raw.sanitized();
+  // Controle fora, texto inteiro dentro do teto de 800.
+  assertEquals("Análise real da chuva. Segunda frase.",d.rainBriefing);
+  // Sem linha de mercado real, contexto e ausencia.
+  assertEquals("",d.marketContext);
+  raw.rainBriefing="x".repeat(900);
+  assertEquals(800,raw.sanitized().rainBriefing.length());
+  // Com cotacao real, o contexto de sessao viaja (teto 320).
+  DollarQuote dollar=new DollarQuote(5.23,null,0.1,1700000000000L,
+   "Yahoo Finance");
+  MosaicoEventDetails market=MosaicoEventDetails.market(null,dollar,false)
+   .sanitized();
+  assertTrue(market.marketContext.contains("USD/BRL"));
+  assertTrue(market.marketContext.length()<=320);
+  assertEquals("",MosaicoEventDetails.market(null,null,false)
+   .sanitized().marketContext);
+ }
+ @Test public void frameMotionAllOrNothing(){
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  raw.framePresent=true;raw.frameAtEpochMs=1700000000000L;
+  raw.frameSource="NASA";raw.frameScopeName="SUDESTE";
+  raw.frameScopeWest=-58;raw.frameScopeSouth=-35;
+  raw.frameScopeEast=-32;raw.frameScopeNorth=-5;
+  raw.frameMotionText="Nuvens deslocando-se para leste";
+  raw.frameMotionNewerAtEpochMs=1700000000000L;
+  raw.frameMotionOlderAtEpochMs=1699999400000L;
+  MosaicoEventDetails d=raw.sanitized();
+  assertTrue(d.framePresent);
+  assertEquals("Nuvens deslocando-se para leste",d.frameMotionText);
+  assertEquals(1700000000000L,d.frameMotionNewerAtEpochMs);
+  // Quadros desordenados: segmento some, meta do frame fica.
+  raw.frameMotionOlderAtEpochMs=1700000600000L;
+  d=raw.sanitized();
+  assertTrue(d.framePresent);
+  assertEquals("",d.frameMotionText);
+  assertEquals(0,d.frameMotionNewerAtEpochMs);
+ }
+ @Test public void seismicPacksIdentityAndWholeCompanionPage(){
+  Alert alert=new Alert("USGS:us123456","earthquake","1","M6,8 · Honshu",
+   "Profundidade: 28 km · USGS","earthquake",1700000001000L,1700000000000L,true);
+  alert.originTime=1699999999000L;
+  Alert companion=new Alert("ts-9","tsunami","1","Tsunami · Honshu",
+   "Aviso de tsunami","warning",1700000002000L,1700000001500L,true);
+  companion.originTime=1700000001400L;
+  companion.countryCode="JP";companion.targetArea="Costa de Honshu";
+  companion.tsunamiSummary="Ondas de 1 a 3 m";
+  companion.revision="Nova estimativa";companion.previousMagnitude=6.5;
+  companion.populationSummary="População exposta";
+  companion.nearbySummary="Cidades de referência";
+  companion.feltSummary="Relatos de percepção";
+  alert.companion=companion;
+  MosaicoEventDetails d=MosaicoEventDetails.seismic(alert,false,false)
+   .sanitized();
+  assertEquals("USGS:us123456",d.alertId);
+  assertEquals(1699999999000L,d.originTimeEpochMs);
+  assertEquals("ts-9",d.companionId);
+  assertEquals(1700000002000L,d.companionIssuedAtEpochMs);
+  assertEquals(1700000001500L,d.companionEventTimeEpochMs);
+  assertEquals(1700000001400L,d.companionOriginTimeEpochMs);
+  assertEquals("JP",d.companionCountryCode);
+  assertEquals("Costa de Honshu",d.companionTargetArea);
+  assertEquals("Ondas de 1 a 3 m",d.companionTsunamiSummary);
+  assertEquals("Nova estimativa",d.companionRevision);
+  assertEquals(6.5,d.companionPreviousMagnitude,0.001);
+  assertEquals("População exposta",d.companionPopulationSummary);
+  assertEquals("Cidades de referência",d.companionNearbySummary);
+  assertEquals("Relatos de percepção",d.companionFeltSummary);
+ }
+ @Test public void weatherObservationPacksSeverePotentialLabel(){
+  // O overlay mostra o rotulo junto (showPotential); sem ele a
+  // observacao no L perdia o rotulo do corpo e do ticker.
+  MosaicoEventDetails d=MosaicoEventDetails.weatherObservation(
+   null,"POTENCIAL SEVERO").sanitized();
+  assertEquals("POTENCIAL SEVERO",d.stormSeverePotential);
+  assertEquals("",MosaicoEventDetails.weatherObservation(null)
+   .sanitized().stormSeverePotential);
  }
 }

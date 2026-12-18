@@ -53,6 +53,17 @@ import java.util.Locale;
  * Temperatura: campos weather* espelham o Summary real do boletim
  * horario (a tarja de tempo do core desenha deles); ausencia e
  * string vazia/epoch 0, como o resto.
+ *
+ * Ticker inteiro no L (varredura dos irmaos): a chuva leva o
+ * weather* do mesmo cartao (ja viajava, o host descartava) e o
+ * rainBriefing (analise IA do cache "rain", teto 800 como o
+ * weatherBriefing); o frame leva frameMotion* (movimento das
+ * nuvens do ticker de satelite); o mercado leva marketContext
+ * (segmento de sessao do ticker normal); o sismo leva alertId/
+ * originTime e a pagina do companion inteira (tempos, pais,
+ * area, resumo, revisao, magnitude anterior e resumos), que a
+ * tarja pareada desenha e antes so iam titulo/detalhe/fonte.
+ * Tudo opcional, saneado, ausencia = ausencia, VERSION 1.
  */
 final class MosaicoEventDetails {
  // Comuns.
@@ -62,6 +73,17 @@ final class MosaicoEventDetails {
  // Sismo/tsunami/regional/Brasil.
  String kind="",state="",revision="",countryCode="",targetArea="",tsunamiSummary="";
  String companionKind="",companionState="",companionTitle="",companionDetail="",companionSource="";
+ // Identidade/origem reais do Alert (ShakeMap resolve o id
+ // USGS:..., o mapa demo de tsunami e o tempo de origem) e a
+ // pagina do companion inteira, como a tarja pareada desenha.
+ String alertId="",companionId="";
+ long originTimeEpochMs,companionIssuedAtEpochMs;
+ long companionEventTimeEpochMs,companionOriginTimeEpochMs;
+ String companionCountryCode="",companionTargetArea="";
+ String companionTsunamiSummary="",companionRevision="";
+ double companionPreviousMagnitude=Double.NaN;
+ String companionPopulationSummary="",companionNearbySummary="";
+ String companionFeltSummary="";
  // Fase 3: mapa oficial (coluna do L) + identidade p/ ShakeMap.
  String mapJson="",provider="",catalog="",officialEventId="";
  java.util.List<String> aliases=new java.util.ArrayList<>();
@@ -71,6 +93,15 @@ final class MosaicoEventDetails {
  java.util.List<String> companionAliases=new java.util.ArrayList<>();
  double magnitude=Double.NaN,previousMagnitude=Double.NaN,depthKm=Double.NaN;
  double originLatitude=Double.NaN,originLongitude=Double.NaN;
+ // MMI estimado no epicentro (modelo Gen2 do core,
+ // SeismicInsetModel.estimatedMmi(mag,depth,0)): estimativa
+ // rotulada, nunca ShakeMap medido. NaN = ausencia (sismo
+ // invalido ou estimativa abaixo de I).
+ double seismicMmi=Double.NaN;
+ // Resumos reais do rodape sismico (populacao exposta, cidades
+ // de referencia, relatos): o ticker da tarja no L mostra os
+ // mesmos fatos do overlay, sem resumir nem inventar.
+ String populationSummary="",nearbySummary="",feltSummary="";
  // Defesa Civil. municipalities: lista completa de municipios do
  // CAP (a area corta com +N); safetyInstructions: instruction do
  // CAP. Conteudo da lateral do L, nao repete a tarja.
@@ -99,6 +130,9 @@ final class MosaicoEventDetails {
  java.util.List<String> marketSeries=new java.util.ArrayList<>();
  long marketAsOfEpochMs;
  String marketSource="";
+ // Segmento de sessao do ticker normal de mercado (contexto
+ // USD/BRL + base das sessoes), rolado no ticker do L.
+ String marketContext="";
  // Boletim de temperatura (Summary real do modelo horario).
  String weatherTemperature="",weatherCondition="",weatherHumidity="";
  String weatherWind="",weatherTiming="",weatherTemperatureValue="";
@@ -109,6 +143,10 @@ final class MosaicoEventDetails {
  // Ticker inteiro da tarja pronta de temperatura: briefing IA,
  // outlook e tendencia reais do Argos (o host nao tem o cache).
  String weatherBriefing="",weatherOutlook="",weatherTrend="";
+ // Analise IA da chuva (cache "rain"): o ticker da chuva no L
+ // desenha temperatura/sensacao do weather* + esta analise,
+ // igual ao overlay; sem ela o host lia cache local vazio.
+ String rainBriefing="";
  // Fase 3 rodada 2: meta do frame real (imagem vai no EVENT_FRAME).
  // frameExpected: chuva com supplier vivo, frame ainda a caminho.
  boolean framePresent,framePartialCoverage,frameExpected;
@@ -116,6 +154,10 @@ final class MosaicoEventDetails {
  String frameSource="",frameScopeName="",frameCredit="";
  double frameScopeWest=Double.NaN,frameScopeSouth=Double.NaN;
  double frameScopeEast=Double.NaN,frameScopeNorth=Double.NaN;
+ // Movimento das nuvens do frame de satelite (segmento do
+ // ticker de chuva/temperatura no overlay).
+ String frameMotionText="";
+ long frameMotionNewerAtEpochMs,frameMotionOlderAtEpochMs;
 
  /** Copia saneada para o Bundle; o original nao e alterado. */
  MosaicoEventDetails sanitized(){
@@ -130,9 +172,29 @@ final class MosaicoEventDetails {
   out.companionKind=kind(companionKind);out.companionState=token(companionState);
   out.companionTitle=str(companionTitle);out.companionDetail=str(companionDetail);
   out.companionSource=str(companionSource);
+  out.alertId=text(alertId,128);out.companionId=text(companionId,128);
+  out.originTimeEpochMs=epoch(originTimeEpochMs);
+  out.companionIssuedAtEpochMs=epoch(companionIssuedAtEpochMs);
+  out.companionEventTimeEpochMs=epoch(companionEventTimeEpochMs);
+  out.companionOriginTimeEpochMs=epoch(companionOriginTimeEpochMs);
+  out.companionCountryCode=country(companionCountryCode);
+  out.companionTargetArea=str(companionTargetArea);
+  out.companionTsunamiSummary=str(companionTsunamiSummary);
+  out.companionRevision=str(companionRevision);
+  out.companionPreviousMagnitude=range(companionPreviousMagnitude,-2,12);
+  out.companionPopulationSummary=text(companionPopulationSummary,320);
+  out.companionNearbySummary=text(companionNearbySummary,320);
+  out.companionFeltSummary=text(companionFeltSummary,320);
   out.magnitude=range(magnitude,-2,12);
   out.previousMagnitude=range(previousMagnitude,-2,12);
   out.depthKm=range(depthKm,-10,800);
+  // MMI estimado: faixa da escala (0..12); 0/abaixo de I e
+  // ausencia, nao um zero para desenhar como dado.
+  out.seismicMmi=Double.isFinite(seismicMmi)&&seismicMmi>0&&seismicMmi<=12
+   ?seismicMmi:Double.NaN;
+  out.populationSummary=text(populationSummary,320);
+  out.nearbySummary=text(nearbySummary,320);
+  out.feltSummary=text(feltSummary,320);
   if(Double.isFinite(originLatitude)&&Double.isFinite(originLongitude)
    &&Math.abs(originLatitude)<=90&&Math.abs(originLongitude)<=180){
    out.originLatitude=originLatitude;out.originLongitude=originLongitude;
@@ -186,6 +248,7 @@ final class MosaicoEventDetails {
   sanitizeMarket(out);
   out.marketAsOfEpochMs=out.marketLabels.isEmpty()?0:epoch(marketAsOfEpochMs);
   out.marketSource=out.marketLabels.isEmpty()?"":text(marketSource,48);
+  out.marketContext=out.marketLabels.isEmpty()?"":text(marketContext,320);
   out.weatherTemperature=text(weatherTemperature,80);
   out.weatherCondition=text(weatherCondition,80);
   out.weatherHumidity=text(weatherHumidity,80);
@@ -205,6 +268,7 @@ final class MosaicoEventDetails {
   out.weatherBriefing=text(weatherBriefing,800);
   out.weatherOutlook=text(weatherOutlook,800);
   out.weatherTrend=text(weatherTrend,160);
+  out.rainBriefing=text(rainBriefing,800);
   // Frame: tudo ou nada. Fonte fora da whitelist, epoch implausivel ou
   // scope invalido apaga a meta inteira (placeholder sem fato real nao
   // reserva inset); nome/credito sao texto curto sem controle.
@@ -218,6 +282,15 @@ final class MosaicoEventDetails {
    out.frameScopeEast=frameScopeEast;out.frameScopeNorth=frameScopeNorth;
    out.frameCredit=text(frameCredit,160);
    out.framePartialCoverage=framePartialCoverage;
+   // Movimento: tudo ou nada (texto + quadros ordenados).
+   if(epoch(frameMotionOlderAtEpochMs)>0
+    &&frameMotionNewerAtEpochMs>frameMotionOlderAtEpochMs
+    &&epoch(frameMotionNewerAtEpochMs)>0
+    &&!text(frameMotionText,240).isEmpty()){
+    out.frameMotionText=text(frameMotionText,240);
+    out.frameMotionNewerAtEpochMs=frameMotionNewerAtEpochMs;
+    out.frameMotionOlderAtEpochMs=frameMotionOlderAtEpochMs;
+   }
   }
   out.frameExpected=frameExpected;
   return out;
@@ -404,6 +477,21 @@ final class MosaicoEventDetails {
   }
   out.marketAsOfEpochMs=asOf;
   out.issuedAtEpochMs=asOf;
+  // Mesmo segmento que o ticker da tarja normal rola
+  // (TvBroadcastInfoView.refreshMarket), das sessoes reais.
+  if(!out.marketLabels.isEmpty()){
+   long now=System.currentTimeMillis();
+   MarketState brentSession=brent==null
+    ?(MarketState.brentRegular(now).closed()
+      ?MarketState.brentRegular(now):MarketState.unknown())
+    :brent.session.current(now,true);
+   MarketState dollarSession=dollar==null?MarketState.unknown()
+    :MarketState.forexRegular(now).closed()
+      ?MarketState.forexRegular(now)
+      :dollar.session.current(now,false);
+   out.marketContext=MarketState.brazilDollarContext(now)
+    +" · "+brentSession.basis+" · "+dollarSession.basis;
+  }
   out.marketSource=out.marketLabels.isEmpty()?""
    :demo?"SIMULAÇÃO":"Yahoo Finance";
   out.source=out.marketSource;
@@ -460,6 +548,12 @@ final class MosaicoEventDetails {
   frameScopeEast=frame.scope.east;frameScopeNorth=frame.scope.north;
   frameCredit=frame.credit();
   framePartialCoverage=frame.partialRadarCoverage;
+  if(frame.motion!=null){
+   frameMotionText=frame.motion.description()
+    +" · "+frame.motion.coherence();
+   frameMotionNewerAtEpochMs=frame.motion.newerAt;
+   frameMotionOlderAtEpochMs=frame.motion.olderAt;
+  }
   return true;
  }
  /** Epoch plausivel (ate 2100); 0/negativo/futuro absurdo vira ausencia. */
@@ -476,11 +570,23 @@ final class MosaicoEventDetails {
   out.demo=demo;out.replay=replay;
   if(alert==null)return out;
   out.source=alert.source;
+  out.alertId=alert.id;
+  out.originTimeEpochMs=alert.originTime;
   out.issuedAtEpochMs=alert.issuedAt;
   out.eventTimeEpochMs=alert.eventTime>0?alert.eventTime:alert.originTime;
   out.kind=alert.kind;out.state=alert.state;
   out.magnitude=alert.magnitude;out.previousMagnitude=alert.previousMagnitude;
   out.depthKm=alert.depth;out.revision=alert.revision;
+  // So estimativa valida do modelo do core; tsunami/invalido/
+  // abaixo de I vai NaN (ausencia honesta na lateral).
+  if(SeismicInsetModel.valid(alert)){
+   double mmi=SeismicInsetModel.estimatedMmi(
+    alert.magnitude,alert.depth,0);
+   if(Double.isFinite(mmi)&&mmi>0)out.seismicMmi=mmi;
+  }
+  out.populationSummary=alert.populationSummary;
+  out.nearbySummary=alert.nearbySummary;
+  out.feltSummary=alert.feltSummary;
   out.countryCode=alert.countryCode;out.targetArea=alert.targetArea;
   out.tsunamiSummary=alert.tsunamiSummary;
   out.originLatitude=alert.originLatitude;out.originLongitude=alert.originLongitude;
@@ -493,6 +599,19 @@ final class MosaicoEventDetails {
    out.companionKind=companion.kind;out.companionState=companion.state;
    out.companionTitle=companion.title;out.companionDetail=companion.detail;
    out.companionSource=companion.source;
+   out.companionId=companion.id;
+   out.companionIssuedAtEpochMs=companion.issuedAt;
+   out.companionEventTimeEpochMs=companion.eventTime>0
+    ?companion.eventTime:companion.originTime;
+   out.companionOriginTimeEpochMs=companion.originTime;
+   out.companionCountryCode=companion.countryCode;
+   out.companionTargetArea=companion.targetArea;
+   out.companionTsunamiSummary=companion.tsunamiSummary;
+   out.companionRevision=companion.revision;
+   out.companionPreviousMagnitude=companion.previousMagnitude;
+   out.companionPopulationSummary=companion.populationSummary;
+   out.companionNearbySummary=companion.nearbySummary;
+   out.companionFeltSummary=companion.feltSummary;
    out.companionOriginLatitude=companion.originLatitude;
    out.companionOriginLongitude=companion.originLongitude;
    out.companionMagnitude=companion.magnitude;
@@ -651,7 +770,15 @@ final class MosaicoEventDetails {
 
  /** Observacao METAR/raios a partir do Observation real. */
  static MosaicoEventDetails weatherObservation(NationalStormClient.Observation point){
+  return weatherObservation(point,"");
+ }
+ /** Idem, com o rotulo de potencial severo que o overlay
+  *  mostra junto (showPotential): sem ele a tarja de
+  *  observacao no L perdia o rotulo do corpo e do ticker. */
+ static MosaicoEventDetails weatherObservation(
+     NationalStormClient.Observation point,String severePotentialLabel){
   MosaicoEventDetails out=new MosaicoEventDetails();
+  out.stormSeverePotential=severePotentialLabel==null?"":severePotentialLabel;
   if(point==null)return out;
   boolean lightning=point.kind==NationalStormClient.Phenomenon.LIGHTNING;
   out.issuedAtEpochMs=point.end;out.eventTimeEpochMs=point.start;
@@ -667,7 +794,9 @@ final class MosaicoEventDetails {
     +"\n"+point.count+(point.count==1?" detecção":" detecções")+" na área · NOAA GOES-19"
    :"Liberdade · São Paulo – SP · "+point.station+" · "+BrDates.time(point.end)
     +"\nBoletim de observação METAR";
-  out.ticker=title+" · "+detail.replace('\n',' ');
+  out.ticker=(out.stormSeverePotential.isEmpty()?""
+   :out.stormSeverePotential+" · ")
+   +title+" · "+detail.replace('\n',' ');
   return out;
  }
 }

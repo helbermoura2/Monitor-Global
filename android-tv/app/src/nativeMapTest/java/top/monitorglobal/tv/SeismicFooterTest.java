@@ -23,7 +23,11 @@ public class SeismicFooterTest {
   quake.originLatitude=-17.30;quake.originLongitude=167.40;
   String footer=SeismicFooter.forEvent(quake,false,true,false,"",false);
   assertTrue(footer,footer.contains("17,30° S / 167,40° L"));
-  assertTrue(footer,footer.contains("REGISTRO · USGS:us0123"));
+  // Id interno de catalogo nao vaza no ticker (desencontrado
+  // da fonte exibida); REPLAY fica so no selo da tarja.
+  assertFalse(footer,footer.contains("USGS:us0123"));
+  assertFalse(footer,footer.contains("REGISTRO ·"));
+  assertFalse(footer,footer.contains("REPLAY"));
   assertTrue(footer,footer.contains("REGISTRO HISTÓRICO"));
   assertFalse(footer,footer.contains("M6,5"));
   assertFalse(footer,footer.contains("598 km"));

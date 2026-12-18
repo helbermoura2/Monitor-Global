@@ -33,10 +33,18 @@ final class Banner {
   String severity="tsunami".equals(a.kind)?a.state
    :a.companion!=null&&"tsunami".equals(a.companion.kind)?a.companion.state
    :Double.isFinite(a.magnitude)?"M"+a.magnitude:"";
+  // Tempo inteiro tambem em L: slot da tarja + tail do overlay
+  // (M6 +25s, M7 +35s, M8 +45s, Brasil/demais +15s; pareado e
+  // tsunami tail 0 pelo SeismicInsetModel). expires e validade
+  // separada com folga: latencia nao come tempo de tela.
+  long redirectDuration=MosaicoProtocol.seismicRedirectDurationMs(
+   duration,SeismicInsetModel.tail(a));
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId(category,a.id),
    (demo?"TESTE · ":replay?"REPLAY · ":"")+a.title,
    (a.revision==null||a.revision.isEmpty()?"":a.revision+" · ")+a.detail,
-   severity,category,mode,duration,System.currentTimeMillis()+duration,
+   severity,category,mode,redirectDuration,
+   MosaicoProtocol.seismicRedirectExpiresAtEpochMs(
+    System.currentTimeMillis(),redirectDuration),
    MosaicoEventDetails.seismic(a,demo,replay),
    MosaicoProtocol.alertCritical(a.kind,a.state,a.magnitude,
     a.companion==null?null:a.companion.kind,a.companion==null?null:a.companion.state));
@@ -52,10 +60,16 @@ final class Banner {
   MosaicoProtocol.Mode mode=MosaicoProtocol.alertMode(alert.kind,alert.state,alert.magnitude,
    MosaicoProtocol.isBrazil(alert.countryCode,alert.catalog),true,
    alert.companion==null?null:alert.companion.kind,alert.companion==null?null:alert.companion.state);
+  // Regional idem: 15s do slot + tail inteiro, tambem em L/overlay
+  // redirecionado; expires com folga separada do slot.
+  long redirectDuration=MosaicoProtocol.seismicRedirectDurationMs(
+   CompactNotice.DURATION_MS,SeismicInsetModel.tail(alert));
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("regional_earthquake",alert.id),
    (demo?"TESTE · ":replay?"REPLAY · ":"")+alert.title,alert.detail,
    Double.isFinite(alert.magnitude)?"M"+alert.magnitude:"","regional_earthquake",mode,
-   CompactNotice.DURATION_MS,System.currentTimeMillis()+CompactNotice.DURATION_MS,
+   redirectDuration,
+   MosaicoProtocol.seismicRedirectExpiresAtEpochMs(
+    System.currentTimeMillis(),redirectDuration),
    MosaicoEventDetails.seismic(alert,demo,replay),
    MosaicoProtocol.alertCritical(alert.kind,alert.state,alert.magnitude,null,null));
   return redirect(event,mode,phrase,summary,null,null,false,overlay,replay?null:TvSoundPattern.REGIONAL);
@@ -91,10 +105,12 @@ final class Banner {
   // Tarja pronta INTEIRA no host: briefing IA, outlook e
   // tendencia sao conteudo do ticker original e vivem no cache/
   // boletim anterior do Argos; vao no evento, sem enxugar.
+  // Mesmo sem boletim horario (so chuva no cartao) o ticker
+  // normal le briefing/outlook do cache: atravessam igual.
+  details.weatherBriefing=demo?""
+   :WeatherBriefingClient.text(context,"hourly",weather,rain);
+  details.weatherOutlook=WeatherBriefingClient.outlookText(context,rain);
   if(weather!=null){
-   details.weatherBriefing=demo?""
-    :WeatherBriefingClient.text(context,"hourly",weather,rain);
-   details.weatherOutlook=WeatherBriefingClient.outlookText(context,rain);
    details.weatherTrend=WeatherTicker.trend(lastWeatherSummary,weather);
    lastWeatherSummary=weather;
   }
@@ -160,8 +176,13 @@ final class Banner {
    :MosaicoProtocol.rainMode(rain.level,rain.rate);
   MosaicoEventDetails details=MosaicoEventDetails.weather(rain,weather,demo);
   // O ticker da chuva e o da tarja de chuva; o do boletim so vale
-  // no evento de temperatura.
+  // no evento de temperatura. Temperatura/sensacao vao nos
+  // weather* do mesmo cartao e a analise IA da chuva (cache
+  // "rain", que o host nao tem) vai no rainBriefing: a tarja
+  // da chuva no L sai inteira, igual a normal.
   details.ticker=MosaicoEventDetails.rain(rain,demo).ticker;
+  details.rainBriefing=demo?""
+   :WeatherBriefingClient.text(context,"rain",weather,rain);
   boolean supplierLive=!demo&&frameSupplier!=null
    &&mode!=MosaicoProtocol.Mode.NONE;
   WeatherSatelliteClient.Frame initial=supplierLive?frameSupplier.get():null;
@@ -424,7 +445,8 @@ final class Banner {
    view.showPotential(potential==null?null:potential.label());
    return narrated(showView(view,duration,0,finished),phrase,summary);
   };
-  MosaicoEventDetails details=MosaicoEventDetails.weatherObservation(point);
+  MosaicoEventDetails details=MosaicoEventDetails.weatherObservation(
+   point,potential==null?"":potential.label());
   MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(
    eventId("storm_observation",point.state.uf+"-"+point.end),

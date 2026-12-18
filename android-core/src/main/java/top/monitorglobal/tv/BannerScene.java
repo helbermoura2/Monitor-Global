@@ -11,6 +11,12 @@ interface BannerScene {
  default String openingHeadline(){return null;}
  default String openingStatus(){return null;}
  default void iconOpeningDelay(long delayMs){}
+ /** Settle do corpo no relogio da apresentacao inteira (fim da
+  *  abertura; 0 sem abertura): contagem/stagger/brilho do corpo
+  *  comecam aqui, nunca escondidos atras da abertura nem
+  *  mexendo nela. Cenas cujo relogio comeca na apresentacao
+  *  (sismo/Brasil) usam; as de relogio pos-abertura ignoram. */
+ default void bodySettleMs(long settleMs){}
  /** Serie real de closes p/ grafico da abertura de COTAÇÕES;
   *  vazia = sem grafico (nunca sintetizada). */
  default double[] marketSeries(){return new double[0];}

@@ -221,8 +221,28 @@ final class MosaicoSinkClient {
   data.putString("companionTitle",details.companionTitle);
   data.putString("companionDetail",details.companionDetail);
   data.putString("companionSource",details.companionSource);
+  data.putString("alertId",details.alertId);
+  data.putLong("originTimeEpochMs",details.originTimeEpochMs);
+  data.putString("companionId",details.companionId);
+  data.putLong("companionIssuedAtEpochMs",details.companionIssuedAtEpochMs);
+  data.putLong("companionEventTimeEpochMs",details.companionEventTimeEpochMs);
+  data.putLong("companionOriginTimeEpochMs",details.companionOriginTimeEpochMs);
+  data.putString("companionCountryCode",details.companionCountryCode);
+  data.putString("companionTargetArea",details.companionTargetArea);
+  data.putString("companionTsunamiSummary",details.companionTsunamiSummary);
+  data.putString("companionRevision",details.companionRevision);
+  data.putDouble("companionPreviousMagnitude",details.companionPreviousMagnitude);
+  data.putString("companionPopulationSummary",details.companionPopulationSummary);
+  data.putString("companionNearbySummary",details.companionNearbySummary);
+  data.putString("companionFeltSummary",details.companionFeltSummary);
   data.putDouble("originLatitude",details.originLatitude);
   data.putDouble("originLongitude",details.originLongitude);
+  // Sismo vivo no L: MMI estimado no epicentro (NaN = ausencia)
+  // + resumos reais do rodape sismico, sem resumir.
+  data.putDouble("seismicMmi",details.seismicMmi);
+  data.putString("populationSummary",details.populationSummary);
+  data.putString("nearbySummary",details.nearbySummary);
+  data.putString("feltSummary",details.feltSummary);
   // Fase 3: mapa oficial da coluna do L (ausencia = vazio/NaN/lista vazia).
   data.putString("mapJson",details.mapJson);
   data.putString("provider",details.provider);
@@ -276,6 +296,7 @@ final class MosaicoSinkClient {
    details.marketSeries.toArray(new String[0]));
   data.putLong("marketAsOf",details.marketAsOfEpochMs);
   data.putString("marketSource",details.marketSource);
+  data.putString("marketContext",details.marketContext);
   // Boletim de temperatura: Summary real do modelo horario.
   data.putString("weatherTemperature",details.weatherTemperature);
   data.putString("weatherCondition",details.weatherCondition);
@@ -296,6 +317,7 @@ final class MosaicoSinkClient {
   data.putString("weatherBriefing",details.weatherBriefing);
   data.putString("weatherOutlook",details.weatherOutlook);
   data.putString("weatherTrend",details.weatherTrend);
+  data.putString("rainBriefing",details.rainBriefing);
   data.putString("stormMode",details.stormMode);
   data.putString("stormTitle",details.stormTitle);
   data.putString("stormStateUf",details.stormStateUf);
@@ -325,6 +347,9 @@ final class MosaicoSinkClient {
   data.putDouble("frameScopeNorth",details.frameScopeNorth);
   data.putString("frameCredit",details.frameCredit);
   data.putBoolean("framePartialCoverage",details.framePartialCoverage);
+  data.putString("frameMotionText",details.frameMotionText);
+  data.putLong("frameMotionNewerAtEpochMs",details.frameMotionNewerAtEpochMs);
+  data.putLong("frameMotionOlderAtEpochMs",details.frameMotionOlderAtEpochMs);
   data.putBoolean("frameExpected",details.frameExpected);
   long sentUptime=SystemClock.uptimeMillis();
   if(!send(MosaicoProtocol.SHOW_EVENT,0,0,data)){
@@ -449,6 +474,9 @@ final class MosaicoSinkClient {
   data.putDouble("frameScopeNorth",details.frameScopeNorth);
   data.putString("frameCredit",details.frameCredit);
   data.putBoolean("framePartialCoverage",details.framePartialCoverage);
+  data.putString("frameMotionText",details.frameMotionText);
+  data.putLong("frameMotionNewerAtEpochMs",details.frameMotionNewerAtEpochMs);
+  data.putLong("frameMotionOlderAtEpochMs",details.frameMotionOlderAtEpochMs);
   data.putString("frameMime","image/jpeg");
   data.putInt("frameWidth",encoded.width);
   data.putInt("frameHeight",encoded.height);

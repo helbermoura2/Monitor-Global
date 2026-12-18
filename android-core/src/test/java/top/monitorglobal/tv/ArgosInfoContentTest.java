@@ -51,4 +51,54 @@ public class ArgosInfoContentTest {
   assertEquals(0,civil.sentEpochMs);
   assertEquals(0,civil.expiresEpochMs);
  }
+
+ @Test public void rainDataCarriesWeatherAndBriefingForTheWholeTicker(){
+  ArgosTarja.RainData rain=new ArgosTarja.RainData("now","forte",
+   "Chuva forte estimada","Término em ~40 min","Duração estimada: ~40 min",
+   9.0,12.5,9.0,1700000000000L,1700003600000L,0,40,40,true);
+  // Sem withWeather: ausencia honesta, como antes.
+  assertNull(rain.weather);
+  assertEquals("",rain.briefing);
+  ArgosTarja.WeatherData weather=new ArgosTarja.WeatherData(
+   "24°C","Ensolarado","Umidade 60%","Vento 10 km/h","agora",
+   "24°","25°","60%","10 km/h","18 km/h","NE","Clear",
+   1700003600000L,1700000000000L,1700000000000L,false,null);
+  ArgosTarja.RainData whole=rain.withWeather(weather,
+   "A chuva deve persistir na próxima hora.");
+  assertEquals("24°",whole.weather.temperatureValue);
+  assertEquals("25°",whole.weather.feelsValue);
+  assertEquals("A chuva deve persistir na próxima hora.",whole.briefing);
+  // O original nao muda; briefing null vira ausencia.
+  assertNull(rain.weather);
+  assertEquals("",rain.withWeather(null,null).briefing);
+ }
+
+ @Test public void mapFrameMotionOnlyWithRealOrderedFrames(){
+  ArgosTarja.MapFrameData frame=new ArgosTarja.MapFrameData(null,
+   1700000000000L,"NASA","SUDESTE",-58,-35,-32,-5,"",false);
+  assertNull(ArgosTarja.toMapFrame(frame).motionText);
+  ArgosMapFrame withMotion=ArgosTarja.toMapFrame(frame.withMotion(
+   "Nuvens deslocando-se para leste · 20 km/h",
+   1700000000000L,1699999400000L));
+  assertEquals("Nuvens deslocando-se para leste · 20 km/h",
+   withMotion.motionText);
+  assertEquals(1700000000000L,withMotion.motionNewerAt);
+  assertEquals(1699999400000L,withMotion.motionOlderAt);
+  // Quadros desordenados/ausentes: segmento some, frame fica.
+  assertNull(ArgosTarja.toMapFrame(frame.withMotion("x",
+   1699999400000L,1700000000000L)).motionText);
+  assertNull(ArgosTarja.toMapFrame(
+   frame.withMotion("",1700000000000L,1699999400000L)).motionText);
+ }
+
+ @Test public void marketDataCarriesSessionContext(){
+  ArgosTarja.MarketData data=new ArgosTarja.MarketData(
+   "R$ 5,2300","+0,10%",new double[]{5.2,5.23},
+   "US$ 82,40","-0,20%",new double[]{82.6,82.4},
+   1700000000000L,"Yahoo Finance");
+  assertEquals("",data.context);
+  assertEquals("Sessão regular NYMEX/CME",
+   data.withContext("Sessão regular NYMEX/CME").context);
+  assertEquals("",data.withContext(null).context);
+ }
 }
