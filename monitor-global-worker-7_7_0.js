@@ -47,6 +47,7 @@ import {handleAfadEarthquakes, handleIngvEarthquakes, handleJmaEarthquakes, hand
 import {renderAlertImage, renderDailySummaryImage,patchAlertTsunami} from "./worker/image-rendering.mjs";
 import {createTelegramTransport} from "./worker/telegram-transport.mjs";
 import {handleTelegramAdminSmoke} from "./worker/telegram-admin-smoke.mjs";
+import {handleTelegramAdminVideo,TELEGRAM_ADMIN_VIDEO_MAX_BYTES} from "./worker/telegram-admin-video.mjs";
 import {IMPERIAL_PREVIEW,handleImperialPreview,getImperialPreviewAsset} from "./worker/telegram-imperial-preview.mjs";
 import {sendApprovedImperialOnce} from "./worker/telegram-imperial-auto-repost.mjs";
 import {diagnoseTelegramAdmin} from "./worker/telegram-admin-diagnose.mjs";
@@ -1221,6 +1222,10 @@ export class EarthquakeAlertDelivery {
                 if(request.method!=='POST')return Response.json({error:'Método não permitido'},{status:405});
                 return handleTelegramAdminSmoke(this.state.storage,this.env,telegramSendMessage);
             }
+            if(new URL(request.url).pathname==='/__telegram-admin-video'){
+                if(request.method!=='POST')return Response.json({ok:false,error:'Método não permitido'},{status:405});
+                return handleTelegramAdminVideo(this.state.storage,this.env,request);
+            }
             if(new URL(request.url).pathname==='/__telegram-imperial-preview'){
                 return handleImperialPreview(this.state.storage,this.env,request);
             }
@@ -2042,7 +2047,7 @@ async function handleWorkerRequest(request,env,ctx){
         const ROTAS_TELEGRAM_PROTEGIDAS = new Set([
             '/telegram-test', '/telegram-daily-summary', '/telegram-m6-check', '/telegram-card-preview',
             '/telegram-history', '/telegram-history-preview', '/telegram-history-detail', '/telegram-daily-repost',
-            '/telegram-admin-smoke', '/telegram-admin-diagnose', '/telegram-imperial-preview'
+            '/telegram-admin-smoke', '/telegram-admin-diagnose', '/telegram-imperial-preview', '/telegram-admin-video'
         ]);
         if (ROTAS_TELEGRAM_PROTEGIDAS.has(reqUrl.pathname) && !tokenAdminValido(request, reqUrl, env)) {
             return json({ ok: false, error: 'Não autorizado. Use o cabeçalho X-Admin-Token.' }, 401);
@@ -2065,6 +2070,29 @@ async function handleWorkerRequest(request,env,ctx){
                 return new Response(result.body,{status:result.status,headers:{...CORS_HEADERS,'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
             }catch{
                 return json({ok:false,error:'Teste indisponível. Verifique a configuração do Worker sem repetir o envio.'},503);
+            }
+        }
+        if(reqUrl.pathname==='/telegram-admin-video'){
+            if(request.method!=='POST')return json({ok:false,error:'Método não permitido'},405);
+            if(!env.EARTHQUAKE_ALERTS)return json({ok:false,error:'Controle de publicações indisponível'},503);
+            const declared=Number(request.headers.get('Content-Length'));
+            if(Number.isFinite(declared)&&declared>TELEGRAM_ADMIN_VIDEO_MAX_BYTES+65536)
+                return json({ok:false,reason:'too-large',maxBytes:TELEGRAM_ADMIN_VIDEO_MAX_BYTES,error:'Vídeo acima do limite administrativo de 20 MiB.'},413);
+            try{
+                // ADMIN_TOKEN was verified above. A dedicated DO serializes
+                // uploads and durably deduplicates by the file SHA-256.
+                const bytes=await request.arrayBuffer();
+                if(bytes.byteLength>TELEGRAM_ADMIN_VIDEO_MAX_BYTES+65536)
+                    return json({ok:false,reason:'too-large',maxBytes:TELEGRAM_ADMIN_VIDEO_MAX_BYTES,error:'Vídeo acima do limite administrativo de 20 MiB.'},413);
+                const target=env.EARTHQUAKE_ALERTS.get(env.EARTHQUAKE_ALERTS.idFromName('telegram-admin-video-v1'));
+                const internal=new Request('https://internal/__telegram-admin-video',{
+                    method:'POST',body:bytes,
+                    headers:{'Content-Type':request.headers.get('Content-Type')||'application/octet-stream'}
+                });
+                const response=await target.fetch(internal);
+                return new Response(response.body,{status:response.status,headers:{...CORS_HEADERS,'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
+            }catch{
+                return json({ok:false,error:'Não foi possível confirmar a publicação. Confira o canal antes de tentar outra vez.'},503);
             }
         }
         if(reqUrl.pathname==='/telegram-imperial-preview'){
