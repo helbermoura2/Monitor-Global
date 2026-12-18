@@ -22,8 +22,8 @@ const storage=new Store(),kv=new Store(),env={TELEGRAM_BOT_TOKEN:'fake-test',TEL
 const run=async()=>{clock+=61000;return runTelegramM6Alerts(new Request('https://worker.test/telegram-m6-check'),env);};
 await run();active=true;let result=await run();assert.equal(result.sent.length,1);assert.equal(result.sent[0].mag,6.09);assert.equal(messages.filter(m=>m.method==='sendPhoto').length,1);assert(messages[0].caption.includes('GEOFON'));assert(messages[0].caption.includes('M6,1'));
 await run();assert.equal(messages.length,1,'stable agencies do not duplicate the event');
-gfzMag=6.2;result=await run();assert(messages.at(-1).caption.includes('Revisão da fonte'));await run();assert(messages.some(m=>m.method==='sendMessage'&&m.caption.includes('Revisão da fonte')));
-usMag=6;result=await run();assert.equal(result.sent.length,0);assert.equal(messages.filter(m=>m.method==='sendPhoto').length,1);assert(messages.at(-1).caption.includes('Nova estimativa'));
+gfzMag=6.2;result=await run();assert(messages.at(-1).caption.includes('Atual: *M6,2*'));assert(!messages.at(-1).caption.includes('Revisão da fonte: M6,2'),'chronology must not repeat the current value');await run();assert(messages.some(m=>m.method==='sendMessage'&&m.caption.includes('Revisão da fonte')));
+usMag=6;result=await run();assert.equal(result.sent.length,0);assert.equal(messages.filter(m=>m.method==='sendPhoto').length,1);assert(messages.at(-1).caption.includes('Atual: *M6,0*')||messages.at(-1).caption.includes('Atual: *M6,1*'));
 await run();assert(messages.some(m=>m.method==='sendMessage'&&m.caption.includes('Nova estimativa de outra rede')));const size=messages.length;await run();assert.equal(messages.length,size);
 gfzFail=true;await run();assert.equal(messages.length,size,'source outage must not invent a new notice');
 object=new EarthquakeAlertDelivery({storage},env);await run();assert.equal(messages.length,size,'deduplication survives coordinator restart');

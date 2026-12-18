@@ -968,12 +968,16 @@ function escapeMdLegacy(str) {
 function telegramCaption(ev, record) {
     const mag = Number(ev.mag).toFixed(1).replace('.', ',');
     const place = escapeMdLegacy(globalThis.EventPortuguese.place(ev.place || 'Local desconhecido'));
-    const depth = Number.isFinite(ev.depth) ? `${Math.round(Math.max(0,ev.depth))} km` : '—';
+    const depth = Number.isFinite(ev.depth) && ev.depth > 0 ? `${Math.round(ev.depth)} km` : 'não informada';
     const when = ev.timeIso
         ? new Date(ev.timeIso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) + ' BRT'
         : '—';
     const src = escapeMdLegacy(ev.source || 'USGS');
-    const status = ev.reviewed ? 'revisado' : ev.reviewStatus==='unknown'?'revisão não informada':'automático';
+    const status = ev.reviewed || record?.revisions?.length ? 'revisado' : ev.reviewStatus==='unknown'?'revisão não informada':'automático';
+    // Cronologia curta sem repetir o valor atual: a última revisão, quando
+    // é a própria magnitude/fonte exibida, já está no "Atual:".
+    const chronology = (record?.revisions || []).slice(-3).filter((r,i,a)=>
+        !(i === a.length - 1 && Number(r.mag) === Number(ev.mag) && r.source === ev.source));
     return (
         `${ev.brazil ? "🇧🇷 Sismo no Brasil" : "🌍 Alerta sísmico"}\n*M${mag}* — ${place}\n` +
         `📐 Profundidade: ${depth}\n` +
@@ -982,9 +986,9 @@ function telegramCaption(ev, record) {
         `Magnitude sujeita a revisão.\n` +
         (record?.revisions?.length ? `\nInicial: *M${Number(record.initialMag).toFixed(1).replace('.', ',')}* · Atual: *M${mag}*\n` +
             `Atualizado às ${new Date(record.updatedAt).toLocaleTimeString("pt-BR", {timeZone: "America/Sao_Paulo"})} BRT\n` +
-            record.revisions.slice(-3).map(r => `${r.sameSource ? "Revisão da fonte" : "Nova estimativa"}: M${Number(r.mag).toFixed(1).replace('.', ',')} (${escapeMdLegacy(r.source)})`).join("\n") + "\n" : "") +
-        `\n📢 Canal: @monitor\\_global\n` +
-        `🌐 https://monitorglobal.top · ARGOS ORBIS`
+            (chronology.length ? chronology.map(r => `${r.sameSource ? "Revisão da fonte" : "Estimativa de outra rede"}: M${Number(r.mag).toFixed(1).replace('.', ',')} (${escapeMdLegacy(r.source)})`).join("\n") + "\n" : "") : "") +
+        `\n📢 Canal: @argosorbis\n` +
+        `🌐 https://argosorbis.com.br · ARGOS ORBIS`
     );
 }
 
@@ -1024,7 +1028,7 @@ function telegramUpdateMessage(ev, dup) {
         `Antes: *M${oldMag}* (rede ${oldSrc})\n` +
         `Agora: *M${newMag}* (rede ${newSrc})\n\n` +
         `O cartão do alerta foi atualizado.\n` +
-        `📢 Canal: @monitor\\_global`
+        `📢 Canal: @argosorbis`
     );
 }
 
@@ -1050,7 +1054,7 @@ async function telegramReviseAlert(request, env, ev, observed, root, records) {
     const next = {...root, initialMag: root.initialMag ?? root.mag, updatedAt: nowIso(),
         revisions: [...(root.revisions || []), revision].slice(-12)};
     if (root.messageId) await telegramEditAlert(env, ev, next);
-    next.cardImageVersion = telegramCardVersion(ev);
+    next.cardImageVersion = telegramCardVersion({...ev,initialMag:next.initialMag,cardImageVersion:root.cardImageVersion});
     next.imageTsunamiVersion = imageTsunamiVersion(ev.imageTsunami);
     next.imageExposureVersion = exposureVersion(ev.imageExposure);
     next.imageExposureCheckedAt = Date.now();
@@ -1540,9 +1544,9 @@ async function runTelegramM6Alerts(request, env) {
             if(validImageExposure(ev.imageExposure))data=ev.imageExposure;
             else continue;
         }
-        if (validImageExposure(data) && exposureVersion(data)!==root.imageExposureVersion || nextShakingVersion!==previousShakingVersion || nextTsunamiVersion!==root.imageTsunamiVersion || root.cardImageVersion !== telegramCardVersion(ev)) {
+        if (validImageExposure(data) && exposureVersion(data)!==root.imageExposureVersion || nextShakingVersion!==previousShakingVersion || nextTsunamiVersion!==root.imageTsunamiVersion || root.cardImageVersion !== telegramCardVersion({...ev,initialMag:root.initialMag??root.mag,cardImageVersion:root.cardImageVersion})) {
             ev.imageExposure = data;
-            try { await telegramEditAlert(env, ev, root); root.currentEvent = ev; root.imageTsunamiVersion=nextTsunamiVersion; root.imageShakingVersion = nextShakingVersion; root.place = ev.place; root.cardImageVersion = telegramCardVersion(ev); root.imageExposureVersion = exposureVersion(data); }
+            try { await telegramEditAlert(env, ev, root); root.currentEvent = ev; root.imageTsunamiVersion=nextTsunamiVersion; root.imageShakingVersion = nextShakingVersion; root.place = ev.place; root.cardImageVersion = telegramCardVersion({...ev,initialMag:root.initialMag??root.mag,cardImageVersion:root.cardImageVersion}); root.imageExposureVersion = exposureVersion(data); }
             catch (error) { console.error('Exposicao Telegram: edicao pendente', root.id); }
         } else root.imageExposureVersion = exposureVersion(data);
     }
@@ -2133,7 +2137,7 @@ async function handleWorkerRequest(request,env,ctx){
                 tvTargetPolicy: TV_TARGET_POLICY,
                 tvRainPolicy: TV_RAIN_POLICY,
                 tvWeatherPolicy: TV_WEATHER_POLICY,
-                telegramImageStatus: 'telegram-glass-v19',
+                telegramImageStatus: TUAL_CARD_VERSION,
                 telegramM6ImageStyle: TUAL_CARD_VERSION,
                 telegramTsunamiCard: 'tsunami-coastal-v1',
                 tvAlerts: 'tv-alerts-v1',

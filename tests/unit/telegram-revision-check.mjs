@@ -62,7 +62,7 @@ world=[quake('initial',6.3)];await run();
 assert.equal(JSON.parse(messages[1].body.reply_markup).inline_keyboard[0][0].url,originalURL);
 assert.equal(messages[1].method,'editMessageMedia');assert.equal(Number(messages[1].body.message_id),original);
 assert.equal(rendered.at(-1).mag,6.3);assert.equal(rendered.at(-1).revisionText,'M6,6 → M6,3');assert(messages[1].caption.includes('Inicial: *M6,6* · Atual: *M6,3*'));
-assert(messages[1].caption.includes('Revisão da fonte'));
+assert(!messages[1].caption.includes('Revisão da fonte: M6,3'),'chronology must not repeat the current value');assert(messages[1].caption.includes('@argosorbis'));
 assert.equal(messages.length,2);await run();
 assert.equal(messages[2].body.reply_parameters.message_id,original);
 assert(messages[2].caption.includes('Agora: *M6,3*'));
@@ -72,7 +72,7 @@ world=[quake('initial',6.2)];await run();assert.equal(messages.length,4);assert.
 world.push(quake('us-alias',6.1,'us'));await run();
 assert.equal(messages.length,6);
 assert.equal(messages[4].method,'editMessageMedia');assert.equal(Number(messages[4].body.message_id),original);
-assert(messages[4].caption.includes('Nova estimativa'));
+assert(messages[4].caption.includes('Atual: *M6,1*'));assert(!messages[4].caption.includes('Estimativa de outra rede: M6,1'),'current estimate is not repeated in chronology');
 // M6+ now always gets a follow-up notice on any magnitude revision, even a
 // small one (ex.: 6.1 -> 6.2) -- not just silently updating the card. The
 // pending 6.3->6.2 change flushes together with this fresh alias estimate.
@@ -81,7 +81,7 @@ assert(messages[5].caption.includes('Agora: *M6,1*'));
 await run();assert.equal(messages.length,6); // unchanged PT estimate cannot flip the card back
 // Below M6 still fetched by known ID and edits the same card, including a threshold notice.
 world=world.filter(f=>f.id!=='us-alias');details.set('us-alias',quake('us-alias',5.9,'us'));await run();
-assert(queried.includes('us-alias'));assert.equal(rendered.at(-1).mag,5.9);await run();assert.equal(messages.at(-1).method,'sendMessage');
+assert(queried.includes('us-alias'));assert.equal(rendered.at(-1).mag,5.9);assert.equal(rendered.at(-1).initialMag,6.6,'downgraded below M6 still renders with initial eligibility (bronze sticky)');assert(messages.at(-1).caption.includes('@argosorbis'));assert(!messages.at(-1).caption.includes('monitor_global'));assert(!messages.at(-1).caption.includes('monitorglobal.top'));assert(messages.at(-1).caption.includes('Estimativa de outra rede: M6,1'),'intermediate estimates stay in the short chronology');await run();assert.equal(messages.at(-1).method,'sendMessage');
 assert.equal(messages.at(-1).body.reply_parameters.message_id,original);
 let count=messages.length;object=new EarthquakeAlertDelivery({storage},env);await Promise.all(Array.from({length:5},run));assert.equal(messages.length,count);
 // Close but later aftershock is independent; same network cannot merge nearby distinct IDs.
