@@ -148,7 +148,7 @@ public class UnifiedBroadcastChromeTest {
   Bitmap b=frame(weather,960,126+weather.mapSpace,1100);
   try{
    int qa=Banner.insetDp(context),qb=weather.mapSpace;
-   for(int x:new int[]{36,220}){
+   for(int x:new int[]{15,120}){
     assertTrue(Color.red(a.getPixel(x,qa+10))>Color.green(a.getPixel(x,qa+10)));
     assertTrue(Color.red(b.getPixel(x,qb+3))>Color.blue(b.getPixel(x,qb+3)));
    }

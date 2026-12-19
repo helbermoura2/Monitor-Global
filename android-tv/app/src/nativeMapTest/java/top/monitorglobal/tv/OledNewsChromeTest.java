@@ -43,7 +43,9 @@ public class OledNewsChromeTest {
  @Test public void redTabsRemainSeparatedAndLegible(){
   Bitmap b=skin("BREAKING NEWS","AO VIVO");
   try{
-   int left=b.getPixel(15,12),live=b.getPixel(808,12);
+   Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+   float liveW=OledNewsChrome.tabWidth(measure,"AO VIVO",false);
+   int left=b.getPixel(15,12),live=b.getPixel((int)(OledNewsChrome.RIGHT-liveW)+4,12);
    assertTrue(Color.red(left)>Color.green(left)*2);
    assertTrue(Color.red(live)>Color.green(live)*2);
    assertEquals("no extra top-right floating boxes",0,Color.alpha(b.getPixel(700,12)));
@@ -167,7 +169,9 @@ public class OledNewsChromeTest {
     breakingRight<OledNewsChrome.LEFT_TAB_RIGHT-20f);
    assertEquals("nothing past the hugging tab edge",0,
     Color.alpha(b.getPixel((int)breakingRight+8,12)));
-   for(int x:new int[]{30,120,200,811,855,916}){
+   float cotacoesW=OledNewsChrome.tabWidth(measure,"COTAÇÕES",false);
+   for(int x:new int[]{30,120,(int)breakingRight-4,
+    (int)(OledNewsChrome.RIGHT-cotacoesW)+4,855,916}){
     assertEquals("solid red tab bottom at "+x,255,Color.alpha(b.getPixel(x,29)));
     assertTrue("red tab bottom remains red at "+x,Color.red(b.getPixel(x,29))>Color.green(b.getPixel(x,29))*2);
     assertEquals("continuous opaque OLED body below "+x,255,Color.alpha(b.getPixel(x,30)));
@@ -175,7 +179,8 @@ public class OledNewsChromeTest {
    assertEquals("pitch black below left red tab",Color.BLACK,b.getPixel(180,31));
    assertEquals("pitch black below right red tab",Color.BLACK,b.getPixel(855,31));
    assertEquals("unused upper left area stays transparent",0,Color.alpha(b.getPixel(274,12)));
-   assertEquals("right tab remains visible",255,Color.alpha(b.getPixel(820,12)));
+   assertEquals("right tab remains visible",255,
+    Color.alpha(b.getPixel((int)(OledNewsChrome.RIGHT-cotacoesW)+4,12)));
   }finally{b.recycle();}
  }
  @Test public void cnnTabHugsLabelAndLiveDotStaysInside(){
