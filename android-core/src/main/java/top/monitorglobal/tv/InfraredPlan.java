@@ -5,7 +5,35 @@ final class InfraredPlan {
  static final String ROOT="https://gibs.earthdata.nasa.gov/",LAYER="GOES-East_ABI_Band13_Clean_Infrared",LEGEND=ROOT+"legends/Clean_Longwave_Infrared_Window_Band_H.png";
  static final long STEP=600000,MAX_AGE=90*60000L,FRESH_AGE=30*60000L;static final int WIDTH=1024;
  static final Scope BRAZIL=new Scope("BRASIL",-75,-35,-28,6),SOUTHEAST=new Scope("SUDESTE",-54,-27,-38,-17);
- static final class Scope {final String name;final double west,south,east,north;final int height;Scope(String n,double w,double s,double e,double north){name=n;west=w;south=s;east=e;this.north=north;height=(int)Math.round(WIDTH*(merc(north)-merc(s))/Math.toRadians(e-w));}float x(double lon){return (float)((lon-west)/(east-west)*WIDTH);}float y(double lat){return (float)((merc(north)-merc(lat))/(merc(north)-merc(south))*height);}}
+ static final class Scope {final String name;final double west,south,east,north;final int height;Scope(String n,double w,double s,double e,double north){name=n;west=w;south=s;east=e;this.north=north;height=(int)Math.round(WIDTH*(merc(north)-merc(s))/Math.toRadians(e-w));}float x(double lon){return (float)((lon-west)/(east-west)*WIDTH);}float y(double lat){return (float)((merc(north)-merc(lat))/(merc(north)-merc(south))*height);}
+  /**
+   * Mesmo centro e mesma geografia, expandida (nunca cortada nem
+   * distorcida) ate o aspecto da caixa de imagem da coluna do L
+   * (209x352, cabecalho 23 + rodape 46: imagem 205x282). O escopo
+   * civil apertado (ex.: 1,30x1,16 graus em MG) renderizava
+   * 1024x972 (aspecto 1,05) e o fit-inside na caixa portrait
+   * (0,727) deixava ~44 unidades de preto acima e abaixo do mapa
+   * (foto beta117). Expandir o escopo antes do render -- satelite,
+   * CAPPI e RainViewer amostram a area maior de verdade, pins
+   * dentro -- faz o bitmap nascer 1024x1409 e preencher a caixa.
+   * No overlay historico 200x250 o desenho civil recorta so esse
+   * contexto expandido (cover), voltando ao enquadramento original.
+   */
+  Scope portraitColumn(){
+   double aspect=205d/282d,lonRad=Math.toRadians(east-west),
+    mercH=merc(north)-merc(south);
+   if(!(lonRad>0)||!(mercH>0))return this;
+   if(lonRad/mercH>aspect){
+    double target=lonRad/aspect,center=(merc(north)+merc(south))/2;
+    double s=Math.toDegrees(Math.atan(Math.sinh(center-target/2))),
+     n=Math.toDegrees(Math.atan(Math.sinh(center+target/2)));
+    if(s<-85||n>85)return this;
+    return new Scope(name,west,s,east,n);
+   }
+   double targetDeg=Math.toDegrees(mercH*aspect),center=(west+east)/2;
+   if(center-targetDeg/2<-180||center+targetDeg/2>180)return this;
+   return new Scope(name,center-targetDeg/2,south,center+targetDeg/2,north);
+  }}
  static double merc(double lat){return Math.log(Math.tan(Math.PI/4+Math.toRadians(lat)/2));}
  static String iso(long time){return Instant.ofEpochMilli(time/1000*1000).toString();}
  static String domains(long now){return ROOT+"wmts/epsg3857/best/wmts.cgi?SERVICE=WMTS&REQUEST=DescribeDomains&VERSION=1.0.0&LAYER="+LAYER+"&TILEMATRIXSET=GoogleMapsCompatible_Level7&TIME="+iso(now-4*3600000L)+"/"+iso(now);}

@@ -61,6 +61,20 @@ public class CivilRadarScopeTest {
    "Sedes na área CAP: Itu/SP, Cabre"));
  }
 
+ @Test public void civilScopeIsPortraitForColumnBox()throws Exception{
+  // Foto beta117 (civil MG): escopo apertado renderizava
+  // 1024x972 e sobrava preto na caixa portrait 205x282 da
+  // coluna. O escopo civil nasce expandido no aspecto da caixa,
+  // sem cortar cidade nenhuma do aviso.
+  InfraredPlan.Scope mg=StormLocation.civilScope(catalogue(),
+   "Cabeceira Grande/MG, Riachinho/MG");
+  assertNotNull(mg);
+  assertEquals(1409,mg.height);
+  assertEquals(205d/282d,(double)InfraredPlan.WIDTH/mg.height,0.001);
+  assertTrue(mg.west<-46.86&&mg.east>-46.03);
+  assertTrue(mg.south<-16.23&&mg.north>-16.03);
+ }
+
  @Test public void noKnownSeatOrMixedUfStaysWithoutScope()
     throws Exception{
   assertNull(StormLocation.civilScope(catalogue(),""));

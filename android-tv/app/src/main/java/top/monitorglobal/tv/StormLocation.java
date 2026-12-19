@@ -132,7 +132,7 @@ final class StormLocation {
    south=Math.min(south,lat);north=Math.max(north,lat);
   }
   if(uf==null||east-west>5||north-south>5)return null;
-  return new InfraredPlan.Scope(uf,west-.65,south-.58,east+.65,north+.58);
+  return new InfraredPlan.Scope(uf,west-.65,south-.58,east+.65,north+.58).portraitColumn();
  }
 
  /** Tokens exatos "Nome/UF" do catalogo, na ordem recebida e sem

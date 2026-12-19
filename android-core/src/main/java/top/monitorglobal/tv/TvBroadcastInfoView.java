@@ -1309,17 +1309,45 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,fw,fh,5,5,p);p.setStyle(Paint.Style.FILL);
   c.restoreToCount(save);c.restoreToCount(placement);
  }
+ /**
+  * Retangulo de destino do bitmap na caixa de imagem
+  * (fw-4 x fh-70, topo 24: cabecalho 23 + 1, rodape 46).
+  * Coluna do L (quadro nao historico, ex.: 209x352 -> caixa
+  * 205x282) e civil em qualquer quadro: cover -- preenche a caixa
+  * inteira sem distorcer, recorte centrado do excedente (o frame
+  * civil ja nasce portrait do produtor, entao no civil o recorte
+  * e so o contexto expandido; na sequencia landscape e o centro
+  * real do frame). Sem isso o fit-inside de um bitmap 1024x972
+  * na caixa 205x282 desenhava 205x195 e sobravam ~44 unidades de
+  * preto entre o cabecalho e o mapa (foto beta117, civil MG).
+  * Overlay historico 200x250 dos demais eventos: fit-inside
+  * exato de sempre, pixel-igual.
+  */
+ static float[] mapImageDest(float fw,float fh,int bmpW,int bmpH,
+                             boolean civil){
+  float boxW=fw-4f,boxH=fh-70f;
+  boolean historical=fw==BannerMapPlacement.FRAME_WIDTH
+   &&fh==BannerMapPlacement.FRAME_HEIGHT;
+  float ratio=civil||!historical
+   ?Math.max(boxW/bmpW,boxH/bmpH)
+   :Math.min(boxW/bmpW,boxH/bmpH);
+  float w=bmpW*ratio,h=bmpH*ratio;
+  return new float[]{(fw-w)/2,24+(boxH-h)/2,(fw+w)/2,24+(boxH+h)/2};
+ }
  private void drawMapImage(Canvas c,ArgosMapFrame frame,float fw,float fh,
                            int alpha){
   if(frame==null||frame.image==null||frame.image.isRecycled()||alpha<=0)
    return;
   p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setShader(null);
   p.setFilterBitmap(true);p.setAlpha(alpha);
-  float ratio=Math.min((fw-4f)/frame.image.getWidth(),
-   (fh-70f)/frame.image.getHeight());
-  float w=frame.image.getWidth()*ratio,h=frame.image.getHeight()*ratio;
+  float[] dest=mapImageDest(fw,fh,frame.image.getWidth(),
+   frame.image.getHeight(),kind==CIVIL_ALERT);
+  // Cover pode exceder a caixa: recorta na caixa de imagem para
+  // nunca pintar sobre cabecalho/rodape nem vazar do quadro.
+  int clip=c.save();c.clipRect(2f,24f,fw-2f,24f+(fh-70f));
   c.drawBitmap(frame.image,null,
-   new RectF((fw-w)/2,24+(fh-70f-h)/2,(fw+w)/2,24+(fh-70f+h)/2),p);
+   new RectF(dest[0],dest[1],dest[2],dest[3]),p);
+  c.restoreToCount(clip);
   p.setAlpha(255);
  }
  /** Horario compacto do footer da sequencia: o instante real do

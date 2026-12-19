@@ -754,14 +754,14 @@ public final class MonitorService extends Service {
   }
  }
  static InfraredPlan.Scope civilRadarScope(BrazilGeoStates states,String area){
-  if(area.isEmpty())return new InfraredPlan.Scope("SÃO PAULO",-47.28,-24.20,-45.98,-22.90);
+  if(area.isEmpty())return new InfraredPlan.Scope("SÃO PAULO",-47.28,-24.20,-45.98,-22.90).portraitColumn();
   if(states==null)return null;
   // Recognize a single explicit state. A CAP area name does not locate a storm.
   String label=java.text.Normalizer.normalize(area.trim(),java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","");
   for(BrazilGeoStates.State state:states.states){
    String name=java.text.Normalizer.normalize(state.name,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","");
    if(label.equalsIgnoreCase(name)||label.equalsIgnoreCase(state.uf)||label.equalsIgnoreCase(name+"/"+state.uf))
-    return new InfraredPlan.Scope(state.uf,state.west-.15,state.south-.15,state.east+.15,state.north+.15);
+    return new InfraredPlan.Scope(state.uf,state.west-.15,state.south-.15,state.east+.15,state.north+.15).portraitColumn();
   }
   return null;
  }
