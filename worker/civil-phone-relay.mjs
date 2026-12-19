@@ -2,6 +2,12 @@
 // A phone-observed notification is never presented as an independently verified CAP source.
 // Uses the EXISTING Durable Object class in a dedicated instance; no KV, paid service or extra binding.
 const PREFIX='argos-phone-civil-v1:', PAIR_MS=10*60_000, DEVICE_MS=90*86400_000, EVENT_MS=5*60_000;
+// Tombstone anti-replay: a notificacao do cell broadcast continua na cortina
+// e a acessibilidade a rele a cada minuto; o mesmo conteudo substantivo nao
+// pode gerar evento nem UUID novos por 24h (contadas da primeira aceitacao,
+// sem renovar a cada releitura). Simulacao manual mantem a janela curta,
+// senao o botao de teste ficaria bloqueado por um dia.
+const TOMBSTONE_MS=24*3600_000, TEST_DEDUPE_MS=150_000, TOMBSTONE_MAX=128;
 const CINEMA_ONLINE_MS=60_000, CINEMA_COMMAND_MS=75_000;
 // Fase 2 Argos no Mosaico: escopo 'overlay' (tarjas da TV ligadas/desligadas
 // pelo celular). Mesmo trilho do Cinema, com versao monotonica do estado.
@@ -47,14 +53,32 @@ const allowedSource=p=>[
 ].includes(p)||/^com\.(?:android|google)\.cellbroadcastreceiver\.[a-z0-9_.]+$/.test(p);
 const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 // Remove UI-only differences between the same Cell Broadcast shown by Android
-// notification and accessibility services. Never ignore locations, times,
-// hazard words or warning instructions: different substantive text stays distinct.
+// notification and accessibility services. Never ignore locations, hazard
+// words or warning instructions: different substantive text stays distinct.
+// Volatile notification-shade chrome is NOT substantive: the accessibility
+// reread of the same warning carries "Google · N minutos atras" (N grows
+// every minute) plus action labels such as "Recolher", and that moving text
+// used to change the hash and replay an EXTREMO on the TV every minute.
 export function civilBroadcastFingerprintText(text,severity){
  let core=normalize(text).replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+ core=core
+  // App label + relative time from the shade header, in every shape seen:
+  // "google agora", "google agora mesmo", "google 8 minutos atras",
+  // "google ha 8 min", "google 1 hora atras".
+  .replace(/\bgoogle (?:agora(?: mesmo)?|(?:ha )?\d+ (?:segundos?|minutos?|min|horas?|dias?)(?: atras)?)\b/g,' ')
+  // Same relative time without the app label (other skins/locales). The
+  // trailing "atras" keeps substantive durations ("chuva ha 30 minutos",
+  // "em 1 hora") inside the fingerprint.
+  .replace(/\b\d+ (?:segundos?|minutos?|min|horas?|dias?) atras\b/g,' ')
+  // Shade/dialog action labels read together with the warning body.
+  .replace(/\b(?:recolher|expandir|ok)\b/g,' ')
+  .replace(/\s+/g,' ').trim()
+  // Leftover app label when the relative time arrived in a separate node.
+  .replace(/^google /,'').replace(/ google$/,'').trim();
  const level=severity==='Extreme'?'extremo':'severo';
  // Different Android skins sometimes repeat the entire severity heading.
  const prefix=new RegExp('^(?:(?:alerta '+level+'|defesa civil) )+');
- core=core.replace(prefix,'').replace(/(?: ok)+$/,'').trim();
+ core=core.replace(prefix,'').trim();
  return core;
 }
 // The device display name is volunteered by the paired app; it is not a hardware attestation.
@@ -84,7 +108,9 @@ function validatedNotice(body,now){
   if((!levelPhrase&&!civilLevel)||
      n.includes('teste simulado')||n.includes('nao e um aviso real'))return null;
  }
- return {id:crypto.randomUUID(),type:test?'test':'phone',severity:level,text,observedAt:body.observedAt,
+ // No id yet: the UUID is minted only when the tombstone check accepts the
+ // warning as new, so a replayed duplicate never creates a fresh identity.
+ return {type:test?'test':'phone',severity:level,text,observedAt:body.observedAt,
    receivedAt:now,source:source,packageName:origin,expiresAt:now+(test?120000:EVENT_MS)};
 }
 async function activeTV(storage,request,now){
@@ -177,6 +203,7 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
  const path=new URL(request.url).pathname;
  const methods={
   '/civil-relay/v1/tv/register':'POST','/civil-relay/v1/tv/code':'POST','/civil-relay/v1/tv/poll':'GET',
+  '/civil-relay/v1/tv/ack':'POST',
   '/civil-relay/v1/phone/pair':'POST','/civil-relay/v1/phone/send':'POST',
   '/civil-relay/v1/tv/cinema-code':'POST','/civil-relay/v1/tv/cinema':'POST','/civil-relay/v1/phone/cinema-pair':'POST',
   '/civil-relay/v1/tv/overlay-code':'POST','/civil-relay/v1/tv/overlay':'POST','/civil-relay/v1/phone/overlay-pair':'POST'
@@ -250,9 +277,15 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
     const tv=await tx.get(key('tv',phone.row.tvId));
     if(!tv||tv.expiresAt<=now||!tv.phones?.includes(phone.id))
      return {error:'not_paired'};
-    const previous=(tv.recent||[]).filter(x=>now-x.at<150000);
+    // Tombstones (tv.recent) outlive the 5-minute event: real warnings are
+    // remembered for 24h, manual tests only for the old short window. The
+    // fingerprint already encodes the type, so the incoming type picks the
+    // window. Entries are pruned here, on the next send.
+    const windowMs=alert.type==='test'?TEST_DEDUPE_MS:TOMBSTONE_MS;
+    const previous=(tv.recent||[]).filter(x=>
+     now-x.at<(x.type==='test'?TEST_DEDUPE_MS:TOMBSTONE_MS));
     const events=(tv.events||[]).filter(x=>x.expiresAt>now).slice(-9);
-    const repeated=previous.find(x=>x.hash===fingerprint);
+    const repeated=previous.find(x=>x.hash===fingerprint&&now-x.at<windowMs);
     if(repeated){
      const prior=events.find(x=>x.id===repeated.id);
      if(prior&&phone.id!==prior.firstPhone&&!prior.secondPhone){
@@ -262,21 +295,59 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
       prior.secondObservedAt=alert.observedAt;
       await tx.put(key('tv',phone.row.tvId),{...tv,events});
      }
+     // Same id as the first acceptance, no new event, tombstone not renewed.
      return {accepted:true,duplicate:true,id:prior?.id||repeated.id||'',
-      firstDevice:prior?.firstDevice||'Celular sem identificação',
-      firstReceivedAt:prior?.firstReceivedAt||0};
+      firstDevice:prior?.firstDevice||repeated.firstDevice||'Celular sem identificação',
+      firstReceivedAt:prior?.firstReceivedAt||repeated.firstReceivedAt||0,
+      consumed:!!repeated.ackedAt};
     }
+    alert.id=crypto.randomUUID();
+    alert.fingerprint=fingerprint; // lets the TV dedupe by content, not only UUID
     alert.firstPhone=phone.id; // internal; redacted from the TV poll
     alert.firstDevice=label;
     alert.firstReceivedAt=now; // Worker server clock, not phone detection clock
     alert.firstObservedAt=alert.observedAt;
     events.push(alert);
     await tx.put(key('tv',phone.row.tvId),
-      {...tv,events,recent:[...previous,{hash:fingerprint,id:alert.id,at:now}].slice(-20)});
+      {...tv,events,recent:[...previous.filter(x=>x.hash!==fingerprint),
+       {hash:fingerprint,id:alert.id,at:now,type:alert.type,firstDevice:label,firstReceivedAt:now}]
+       .slice(-TOMBSTONE_MAX)});
     return {accepted:true,duplicate:false,id:alert.id,firstDevice:label,
       firstReceivedAt:now,expiresAt:alert.expiresAt};
    });
    return decision.error==='not_paired'?reply({error:'not_paired'},401):reply(decision);
+  }
+  if(path.endsWith('/tv/ack')){
+   // Optional consumption ack: a TV that already displayed the warning can
+   // retire it from the poll queue immediately instead of waiting for the
+   // 5-minute expiry. The tombstone stays, so a phone replay after the ack
+   // is still a duplicate. Older TVs never call this and are unaffected.
+   // The TV must ack only AFTER confirmed display: acking on receipt and
+   // then crashing would retire a warning nobody saw.
+   const tv=await activeTV(storage,request,now);if(!tv)return reply({error:'not_paired'},401);
+   const body=await readBody(request);
+   const ids=Array.isArray(body.ids)?body.ids:(typeof body.id==='string'?[body.id]:null);
+   if(!ids||!ids.length||ids.length>20||
+     ids.some(id=>typeof id!=='string'||!/^[a-f0-9-]{36}$/i.test(id)))
+    return reply({error:'invalid_ack'},400);
+   const wanted=new Set(ids.map(id=>id.toLowerCase()));
+   const acked=await storage.transaction(async tx=>{
+    const current=await tx.get(key('tv',tv.id));
+    if(!current||current.expiresAt<=now)return null;
+    const recognized=new Set();
+    const events=(current.events||[]).filter(e=>{
+     if(wanted.has(String(e.id||'').toLowerCase())){recognized.add(e.id);return false;}
+     return e.expiresAt>now;
+    });
+    const recent=(current.recent||[]).map(x=>{
+     if(!wanted.has(String(x.id||'').toLowerCase()))return x;
+     recognized.add(x.id);
+     return x.ackedAt?x:{...x,ackedAt:now};
+    });
+    if(recognized.size)await tx.put(key('tv',tv.id),{...current,events,recent});
+    return [...recognized];
+   });
+   return acked?reply({acked,at:now}):reply({error:'not_paired'},401);
   }
   if(path.endsWith('/tv/poll')){
    const tv=await activeTV(storage,request,now);if(!tv)return reply({error:'not_paired'},401);
