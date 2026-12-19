@@ -39,6 +39,8 @@ final class BannerOpening {
 
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final TvEffectsController effects;
+ private final StripGeometry geo;
+ private float contentRight(){return CONTENT_RIGHT+geo.dx;}
  private final long slot;
  private final String title,status;
  private final Variant variant;
@@ -60,7 +62,7 @@ final class BannerOpening {
   this(policy,duration,title(policy.category),policy.demonstration?"TESTE FICTÍCIO":policy.replay?"REPLAY":"AO VIVO");
  }
  BannerOpening(TvEffectsController policy,long duration,String headline,String status){
-  effects=policy;slot=duration;title=headline;this.status=status;
+  effects=policy;geo=policy.geometry;slot=duration;title=headline;this.status=status;
   variant=variant(policy.category,headline);
   accent=accent(variant);
   intensity=intensity(variant);
@@ -161,7 +163,7 @@ final class BannerOpening {
  void draw(Canvas c,long elapsed,float height){
   if(standard()){drawStandard(c,elapsed,height);return;}
   float footer=height-32,center=(30+footer)/2;
-  c.save();c.clipRect(8,0,925,height);
+  c.save();c.clipRect(8,0,geo.right,height);
   drawChrome(c,elapsed);
   if(variant==Variant.BREAKING){drawBreaking(c,elapsed,center,footer);c.restore();resetPaint();return;}
   float textArrival=TvEffectsController.ease(TvEffectsController.phase(elapsed-120,360));
@@ -172,10 +174,10 @@ final class BannerOpening {
   // COTAÇÕES segue vivo o tempo todo; extremo mais rapido/forte
   // que severo, tambem no brilho da aba.
   TarjaViva.drawShineLine(c,paint,TarjaViva.ACCENT_LEFT,
-   TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
+   geo.accentRight,TarjaViva.ACCENT_Y,elapsed,
    effects.mode(),variant==Variant.EXTREME,
    TarjaViva.OPENING_SHINE_SETTLE_MS);
-  rect(c,8,footer-1,CONTENT_RIGHT,footer,accent);
+  rect(c,8,footer-1,contentRight(),footer,accent);
   c.restore();resetPaint();
  }
 
@@ -190,12 +192,12 @@ final class BannerOpening {
   }
   float textArrival=TvEffectsController.ease(TvEffectsController.phase(elapsed-GlobalM6Intro.TITLE_START_MS,360));
   drawTitle(c,center,Math.round(255*textArrival),1f,elapsed);
-  rect(c,8,footer-1,925,footer,0xfffa5260);
+  rect(c,8,footer-1,geo.right,footer,0xfffa5260);
  }
 
  private void drawStandard(Canvas c,long elapsed,float height){
   float footer=height-32,center=(30+footer)/2;
-  c.save();c.clipRect(8,0,925,height);
+  c.save();c.clipRect(8,0,geo.right,height);
   drawChrome(c,elapsed);
   long in=65, fade=120;
   float appear=TvEffectsController.ease(TvEffectsController.phase(elapsed-in,fade));
@@ -268,7 +270,7 @@ final class BannerOpening {
   long letterMs=variant==Variant.EXTREME?240L:300L;
   int direction=letterDirection(variant);
   int length=title.length();
-  c.save();c.clipRect(8,30,CONTENT_RIGHT,94);
+  c.save();c.clipRect(8,30,contentRight(),94);
   for(int i=0;i<length;){
    int next=title.offsetByCodePoints(i,1);
    String glyph=title.substring(i,next);
@@ -299,11 +301,11 @@ final class BannerOpening {
  private void resetPaint(){paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);}
  void prepare(){
   if(chrome!=null)return;
-  chrome=Bitmap.createBitmap(925,126,Bitmap.Config.ARGB_8888);
+  chrome=Bitmap.createBitmap((int)Math.ceil(geo.right),126,Bitmap.Config.ARGB_8888);
   Canvas canvas=new Canvas(chrome);
-  OledNewsChrome.base(canvas,paint);
-  OledNewsChrome.tab(canvas,paint,title,true);
-  OledNewsChrome.tab(canvas,paint,status,false);
+  OledNewsChrome.base(canvas,paint,geo);
+  OledNewsChrome.tab(canvas,paint,title,true,geo);
+  OledNewsChrome.tab(canvas,paint,status,false,geo);
  }
  private void drawChrome(Canvas c,long elapsed){
   prepare();
@@ -312,8 +314,8 @@ final class BannerOpening {
   if(minute!=clockMinute){clockMinute=minute;clock=NewsBannerView.formatClock(now);}
   OledNewsChrome.clockPlate(c,paint,clock,elapsed,effects.mode());
   if(variant!=Variant.BREAKING)
-   TarjaViva.drawLiveDot(c,paint,status,elapsed,effects.mode());
-  OledNewsChrome.brandFooter(c,paint,elapsed,true);
-  BroadcastVisuals.radar(c,paint,android.os.SystemClock.uptimeMillis(),true);
+   TarjaViva.drawLiveDot(c,paint,status,elapsed,effects.mode(),geo);
+  OledNewsChrome.brandFooter(c,paint,elapsed,true,geo);
+  BroadcastVisuals.radar(c,paint,android.os.SystemClock.uptimeMillis(),true,geo);
  }
 }

@@ -18,8 +18,10 @@ class UnifiedChrome(unittest.TestCase):
         quake = source("NewsBannerView.java")
         other = source("TvBroadcastInfoView.java")
         shared = source("BroadcastVisuals.java")
-        self.assertIn("BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled())", quake)
-        self.assertIn("BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled())", other)
+        # Radar na geometria da tarja (borda parametrizada, Helber
+        # 2026-12-19); mesmo radar compartilhado.
+        self.assertIn("BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled(),geo)", quake)
+        self.assertIn("BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled(),geo)", other)
         # Mesma taxa compartilhada; a rolagem comeca quando o corpo
         # revela (bodySettle), nao escondida atras da abertura.
         self.assertIn("BroadcastVisuals.tickerOffset(\n   Math.max(0,elapsed-bodySettle()),length,motionEnabled())", quake)
@@ -31,7 +33,7 @@ class UnifiedChrome(unittest.TestCase):
         self.assertIn("TICKER_PX_PER_SECOND=40f", shared)
         self.assertIn("RADAR_X=960f-BRAND_RIGHT_INSET-RADAR_SIZE/2f,RADAR_Y=59f", shared)
         self.assertIn("BRAND_RIGHT_INSET=35f", shared)
-        self.assertIn("OledNewsChrome.brand(c,paint,elapsed,animated)",shared)
+        self.assertIn("OledNewsChrome.brand(c,paint,elapsed,animated,g)",shared)
         self.assertIn("RadarLogoView.drawArtwork(c,logo,sweep,open,false)",source("OledNewsChrome.java"))
         self.assertIn("RADAR_PERIOD_MS=7200L", shared)
         self.assertIn("postInvalidateOnAnimation()", other)

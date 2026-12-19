@@ -39,9 +39,11 @@ class AlexaVoiceBannerPlacementTest(unittest.TestCase):
         self.assertIn("TvBroadcastInfoView.marketPending(context,TvBannerHost.config(context))",banner)
         self.assertIn("marketPending=true",view)
         self.assertIn("if(marketPending)",view)
-        self.assertIn('OledNewsChrome.tab(c,p,bannerHeadline(),true)',view)
+        # Tarja encostando na borda da coluna (Helber, 2026-12-19):
+        # a geometria da tarja vai explicita na chamada; mesma aba.
+        self.assertIn('OledNewsChrome.tab(c,p,bannerHeadline(),true,geo)',view)
         self.assertIn('case MARKET:return "COTAÇÕES";',source("BannerOpening.java"))
-        self.assertIn("BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled())",view)
+        self.assertIn("BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled(),geo)",view)
         self.assertIn("BrentQuote.DISPLAY",overlay)
         self.assertNotIn('new VoiceStatusOverlay',overlay)
 
@@ -52,7 +54,7 @@ class AlexaVoiceBannerPlacementTest(unittest.TestCase):
         self.assertIn("fetchLatestBrazil(true)",service)
         self.assertIn("fetchLatestBrazil(false)",service)
         self.assertIn("scheduleLocal(Collections.singletonList(alert),false,true,delayMs)",service)
-        self.assertIn('OledNewsChrome.tab(c,paint,leftTitle(),true)',banner)
+        self.assertIn('OledNewsChrome.tab(c,paint,leftTitle(),true,geo)',banner)
         self.assertIn("drawMap(c,index,elapsed,fadeElapsed)",banner)
         self.assertIn('replay?"REPLAY"',banner)
 

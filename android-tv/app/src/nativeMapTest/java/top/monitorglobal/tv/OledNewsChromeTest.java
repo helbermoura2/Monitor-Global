@@ -218,6 +218,39 @@ public class OledNewsChromeTest {
    assertTrue("ticker exit softly fades",Color.alpha(b.getPixel(781,110))<48);
   }finally{b.recycle();}
  }
+ @Test public void stripStretchedTo948MeetsColumnEdgeWithoutRedrawing(){
+  // Foto 2026-12-19 (Mosaico L): inset/coluna terminam em 948 e a
+  // tarja terminava em 925 -- degrau entre mapa e aba AO VIVO.
+  // Com stripRightEdge=948 o bloco direito translada +23 inteiro.
+  StripGeometry g=StripGeometry.of(948f);
+  Bitmap b=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
+  try{
+   Canvas c=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+   OledNewsChrome.base(c,p,g);
+   OledNewsChrome.tab(c,p,"ALERTA SEVERO",true,g);
+   OledNewsChrome.tab(c,p,"AO VIVO",false,g);
+   BroadcastVisuals.radar(c,p,1200,false,g);
+   OledNewsChrome.brandFooter(c,p,1200,false,g);
+   int live=b.getPixel(940,12);
+   assertTrue("AO VIVO tab reaches the column edge",Color.red(live)>Color.green(live)*2);
+   assertEquals("OLED body reaches the column edge",Color.BLACK,b.getPixel(940,60));
+   assertEquals("grey brand plate reaches the column edge",0xff333436,b.getPixel(940,110));
+   assertEquals("nothing past the column edge",0,Color.alpha(b.getPixel(955,60)));
+   assertEquals("nothing past the tab edge",0,Color.alpha(b.getPixel(955,12)));
+   int gold=0;
+   for(int y=33;y<94;y++)for(int x=853;x<948;x++){
+    int rgb=b.getPixel(x,y);
+    if(Color.red(rgb)>120&&Color.green(rgb)>70&&Color.red(rgb)>Color.blue(rgb)+30)gold++;
+   }
+   assertTrue("official golden eye translated with the block",gold>15);
+  }finally{b.recycle();}
+  // Default continua terminando em 925, pixel a pixel como antes.
+  Bitmap d=skin("ALERTA SEVERO","AO VIVO");
+  try{
+   assertEquals(0,Color.alpha(d.getPixel(940,60)));
+   assertEquals(0,Color.alpha(d.getPixel(940,12)));
+  }finally{d.recycle();}
+ }
  @Test public void liveDataIsStillInTheNativeTvBanners(){
   Context c=RuntimeEnvironment.getApplication();
   long now=System.currentTimeMillis();

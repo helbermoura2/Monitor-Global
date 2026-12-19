@@ -25,8 +25,11 @@ final class BroadcastVisuals {
   canvas.drawRoundRect(x,DIVIDER_TOP,x+1.6f,DIVIDER_BOTTOM,.8f,.8f,paint);
  }
  static void newsroomDividers(Canvas canvas,Paint paint,float sourceX){
+  newsroomDividers(canvas,paint,sourceX,StripGeometry.DEFAULT);
+ }
+ static void newsroomDividers(Canvas canvas,Paint paint,float sourceX,StripGeometry g){
   sectionDivider(canvas,paint,sourceX);
-  sectionDivider(canvas,paint,BRAND_DIVIDER_X);
+  sectionDivider(canvas,paint,g.brandDividerX);
  }
  // Shared geometry for seismic, weather, rain, and market broadcasts.
  static final float BREAKING_WIDTH=190f,FOOTER_TOP=94f,FOOTER_HEIGHT=32f;
@@ -134,8 +137,11 @@ final class BroadcastVisuals {
   return animated&&length>0?(elapsed/1000f*Math.max(0f,speed))%length:0f;
  }
  static void radar(Canvas c,Paint paint,long elapsed,boolean animated){
+  radar(c,paint,elapsed,animated,StripGeometry.DEFAULT);
+ }
+ static void radar(Canvas c,Paint paint,long elapsed,boolean animated,StripGeometry g){
   // Full official Argos Orbis radar-eye plus wordmark, same pixel geometry in every strip.
   // Pointer and eyelid keep their existing 7200ms / 11000ms animation periods.
-  OledNewsChrome.brand(c,paint,elapsed,animated);
+  OledNewsChrome.brand(c,paint,elapsed,animated,g);
  }
 }

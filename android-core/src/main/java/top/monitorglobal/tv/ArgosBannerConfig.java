@@ -29,6 +29,12 @@ public final class ArgosBannerConfig {
   * as the Argos TV overlay has always anchored it. A host drawing the map
   * in a side column (Mosaico L) passes that column's right edge instead. */
  public static final float DEFAULT_MAP_RIGHT_EDGE=BannerMapPlacement.DEFAULT_RIGHT_EDGE;
+ /** Strip right edge in virtual units: 925, as the Argos TV overlay
+  * has always drawn it. A host whose side column/inset ends further
+  * right (Mosaico L: 948) passes that same edge here so the ready
+  * strip stretches to meet the column -- right block translated,
+  * nothing redrawn. Clamped to [925,960]. */
+ public static final float DEFAULT_STRIP_RIGHT_EDGE=StripGeometry.DEFAULT_RIGHT;
 
  private final EffectsMode effectsMode;
  private final int accentColor;
@@ -36,6 +42,7 @@ public final class ArgosBannerConfig {
  private final int mapSpace;
  private final MapHostFactory mapHostFactory;
  private final float mapRightEdge;
+ private final float stripRightEdge;
  private final boolean globalM6IntroEnabled;
  private final boolean cinemaModeEnabled;
  private final boolean brazilAlert;
@@ -52,6 +59,7 @@ public final class ArgosBannerConfig {
   mapSpace=Math.max(0,b.mapSpace);
   mapHostFactory=b.mapHostFactory;
   mapRightEdge=BannerMapPlacement.sanitizeRightEdge(b.mapRightEdge);
+  stripRightEdge=StripGeometry.sanitize(b.stripRightEdge);
   globalM6IntroEnabled=b.globalM6IntroEnabled;
   cinemaModeEnabled=b.cinemaModeEnabled;
   brazilAlert=b.brazilAlert;
@@ -71,6 +79,9 @@ public final class ArgosBannerConfig {
  public MapHostFactory mapHostFactory(){return mapHostFactory;}
  /** Virtual right edge the map frame anchors to; see DEFAULT_MAP_RIGHT_EDGE. */
  public float mapRightEdge(){return mapRightEdge;}
+ /** Virtual right edge the strip itself ends at; see DEFAULT_STRIP_RIGHT_EDGE. */
+ public float stripRightEdge(){return stripRightEdge;}
+ StripGeometry stripGeometry(){return StripGeometry.of(stripRightEdge);}
  public boolean globalM6IntroEnabled(){return globalM6IntroEnabled;}
  public boolean cinemaModeEnabled(){return cinemaModeEnabled;}
  public boolean brazilAlert(){return brazilAlert;}
@@ -103,7 +114,8 @@ public final class ArgosBannerConfig {
   return new Builder()
    .effectsMode(effectsMode).accentColor(accentColor).mapBelow(mapBelow)
    .mapSpace(mapSpace).mapHostFactory(mapHostFactory)
-   .mapRightEdge(mapRightEdge).globalM6IntroEnabled(globalM6IntroEnabled)
+   .mapRightEdge(mapRightEdge).stripRightEdge(stripRightEdge)
+   .globalM6IntroEnabled(globalM6IntroEnabled)
    .cinemaModeEnabled(cinemaModeEnabled).brazilAlert(brazilAlert)
    .brazilBackupModel(brazilBackupModel)
    .weatherMapEnabled(weatherMapEnabled).rainAmbient(rainAmbient)
@@ -138,6 +150,7 @@ public final class ArgosBannerConfig {
   private int mapSpace;
   private MapHostFactory mapHostFactory;
   private float mapRightEdge=DEFAULT_MAP_RIGHT_EDGE;
+  private float stripRightEdge=DEFAULT_STRIP_RIGHT_EDGE;
   private boolean globalM6IntroEnabled=true;
   private boolean cinemaModeEnabled;
   private boolean brazilAlert;
@@ -154,6 +167,8 @@ public final class ArgosBannerConfig {
   public Builder mapHostFactory(MapHostFactory factory){mapHostFactory=factory;return this;}
   /** Invalid/absent edge (NaN, <=0) falls back to DEFAULT_MAP_RIGHT_EDGE. */
   public Builder mapRightEdge(float rightEdge){mapRightEdge=rightEdge;return this;}
+  /** Invalid/absent edge (NaN, <=0) falls back to DEFAULT_STRIP_RIGHT_EDGE. */
+  public Builder stripRightEdge(float rightEdge){stripRightEdge=rightEdge;return this;}
   public Builder globalM6IntroEnabled(boolean enabled){globalM6IntroEnabled=enabled;return this;}
   public Builder cinemaModeEnabled(boolean enabled){cinemaModeEnabled=enabled;return this;}
   public Builder brazilAlert(boolean brazil){brazilAlert=brazil;return this;}

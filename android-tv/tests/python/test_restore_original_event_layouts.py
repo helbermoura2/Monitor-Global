@@ -70,7 +70,10 @@ class OriginalEventLayoutsTest(unittest.TestCase):
             self.assertIn(piece, WEATHER)
 
     def test_sismos_tsunami_replay_and_summary_have_original_caption_space(self):
-        self.assertIn('c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP)', SEISMIC)
+        # Limite de conteudo derivado da geometria da tarja (borda
+        # parametrizada, Helber 2026-12-19); no default 925 vale
+        # CONTENT_RIGHT_LIMIT, mesma intencao de clip.
+        self.assertIn('c.clipRect(0,31,geo.contentRight,BroadcastVisuals.FOOTER_TOP)', SEISMIC)
         # Caption no mesmo espaco/geometria de sempre, agora com
         # stagger vivo das letras (sismo vivo premium).
         self.assertIn('TarjaViva.drawStaggerText(c,paint,p.caption,HEADLINE_X,45,13,11.5f,', SEISMIC)
@@ -82,7 +85,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         self.assertNotIn('magnitudeHalo(', SEISMIC)
         self.assertIn('centerText(c,countedMagnitude(p,elapsed),BroadcastVisuals.EVENT_CENTER_X,BroadcastVisuals.SEISMIC_MAGNITUDE_BASELINE,36,', SEISMIC)
         self.assertIn('SEISMIC_MAGNITUDE_BASELINE=79f', CHROME)
-        self.assertIn('OledNewsChrome.tab(c,paint,badgeLabel(),false)', SEISMIC)
+        self.assertIn('OledNewsChrome.tab(c,paint,badgeLabel(),false,geo)', SEISMIC)
 
     def test_shared_vertical_alignment_is_used_for_weather_rain_market_satellite_voice(self):
         self.assertIn("BroadcastVisuals.centeredBodyBaseline(p,brand,chosen)", WEATHER)
@@ -98,7 +101,9 @@ class OriginalEventLayoutsTest(unittest.TestCase):
     def test_header_footer_and_position_stay_as_pre_redesign(self):
         self.assertIn('BREAKING_WIDTH=190f,FOOTER_TOP=94f,FOOTER_HEIGHT=32f', CHROME)
         self.assertNotIn('newsroomBody(', CHROME)
-        self.assertIn('OledNewsChrome.base(c,p)', WEATHER)
+        # Base na geometria da tarja (borda da coluna, Helber
+        # 2026-12-19); mesma base OLED de sempre.
+        self.assertIn('OledNewsChrome.base(c,p,geo)', WEATHER)
         skin=(CORE / "OledNewsChrome.java").read_text(encoding="utf-8")
         self.assertIn('static final int OLED=Color.BLACK', skin)
         self.assertIn('static final float LEFT=8f', skin)

@@ -18,6 +18,7 @@ final class TvEffectsController {
  private long started;
  private boolean stopped;
  private final ArgosBannerConfig.FrameListener frameListener;
+ final StripGeometry geometry;
  TvEffectsController(EffectsCategory type,boolean historical,EffectsMode mode){
   this(type,historical,false,mode,null);
  }
@@ -26,8 +27,13 @@ final class TvEffectsController {
  }
  TvEffectsController(EffectsCategory type,boolean historical,boolean demo,EffectsMode mode,
                      ArgosBannerConfig.FrameListener listener){
+  this(type,historical,demo,mode,listener,StripGeometry.DEFAULT);
+ }
+ TvEffectsController(EffectsCategory type,boolean historical,boolean demo,EffectsMode mode,
+                     ArgosBannerConfig.FrameListener listener,StripGeometry geometry){
   category=type;replay=historical;demonstration=demo;
   requested=mode==null?EffectsMode.FULL:mode;frameListener=listener;
+  this.geometry=geometry==null?StripGeometry.DEFAULT:geometry;
  }
  static EffectsMode fromConfig(ArgosBannerConfig.EffectsMode mode){
   if(mode==null)return EffectsMode.FULL;
@@ -89,20 +95,20 @@ final class TvEffectsController {
  /** Ornament stays in the 2px body edge, away from every text/number column. */
  void draw(Canvas c,long elapsed,boolean wet,boolean storm){
   if(!animated()||category==EffectsCategory.SUMMARY||elapsed<0||elapsed>=entranceMs())return;
-  float t=progress(elapsed),x=8+804*t;
+  float t=progress(elapsed),x=8+(geometry.accentRight-8)*t;
   brush.setShader(null);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(full()?2:1);
   int tint=category==EffectsCategory.GLOBAL_M6?0xffee3048:category==EffectsCategory.TSUNAMI?0xffffc56b:category==EffectsCategory.MARKET?0xff3166b4:category==EffectsCategory.REGIONAL?0xfff47a89:category==EffectsCategory.CIVIL?0xffff526b:0xff58dce5;
   brush.setColor(tint);brush.setAlpha(Math.round((full()?160:80)*(1-t)));
-  c.save();c.clipRect(8,91.5f,812,94);
+  c.save();c.clipRect(8,91.5f,geometry.accentRight,94);
   switch(category){
    case REGIONAL:
     for(int i=0;i<7;i++){float a=x-48+i*8;c.drawLine(a,93,a+4,92+(i%2),brush);}break;
-   case TSUNAMI:c.drawLine(8,93,812,93,brush);break;
+   case TSUNAMI:c.drawLine(8,93,geometry.accentRight,93,brush);break;
    case MARKET:c.drawLine(8,93,x,93,brush);break;
    case RAIN:
     c.drawLine(Math.max(8,x-90),93,x,93,brush);
     if(full()&&wet){for(int i=0;i<3;i++)c.drawLine(x-i*15,92,x-i*15-2,94,brush);}
-    if(full()&&storm){brush.setColor(0x80ffe8b0);c.drawLine(8,92,812,92,brush);}break;
+    if(full()&&storm){brush.setColor(0x80ffe8b0);c.drawLine(8,92,geometry.accentRight,92,brush);}break;
    case VOICE:c.drawLine(8,93,8+65*(1-t),93,brush);break;
    default:c.drawLine(Math.max(8,x-100),93,x,93,brush);break;
   }

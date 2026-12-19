@@ -34,7 +34,9 @@ class RainAndReplayTest(unittest.TestCase):
   banner=self.read("NewsBannerView.java")
   self.assertIn("scheduleLocal(Collections.singletonList(alert),false,true,delayMs)",service)
   self.assertIn("scheduleVoiceBrazil(result.alerts.get(0),fromButton?10000:1500)",service)
-  self.assertIn('OledNewsChrome.tab(c,paint,leftTitle(),true)',banner)
+  # Geometria explicita da tarja (borda da coluna, Helber
+  # 2026-12-19); mesma aba do banner sismico.
+  self.assertIn('OledNewsChrome.tab(c,paint,leftTitle(),true,geo)',banner)
   self.assertIn("drawMap(c,index,elapsed,fadeElapsed)",banner)
   self.assertIn("String badgeLabel(){return demo?\"TESTE\":replay?\"REPLAY\"",banner)
 
@@ -44,7 +46,7 @@ class RainAndReplayTest(unittest.TestCase):
   self.assertIn("banner.showWeather(rain,weather,demo,duration",rain)
   self.assertIn("stopEffect()",rain)
   self.assertIn('case RAIN:return "CHUVA";',self.read("BannerOpening.java"))
-  self.assertIn('OledNewsChrome.tab(c,p,bannerHeadline(),true)',broadcast)
+  self.assertIn('OledNewsChrome.tab(c,p,bannerHeadline(),true,geo)',broadcast)
   self.assertIn("AO VIVO",broadcast)
   self.assertIn("LIBERDADE / SP",broadcast)
   self.assertIn("MAPA · LIBERDADE / SP",self.read("MapInset.java"))
