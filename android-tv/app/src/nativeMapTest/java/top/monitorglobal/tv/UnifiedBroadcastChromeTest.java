@@ -149,8 +149,9 @@ public class UnifiedBroadcastChromeTest {
   try{
    int qa=Banner.insetDp(context),qb=weather.mapSpace;
    Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+   // A view acima nao e regional: o rotulo real da aba e "SISMO".
    int quakePad=(int)(OledNewsChrome.LEFT
-    +OledNewsChrome.tabWidth(measure,"SISMO REGIONAL",true))-7;
+    +OledNewsChrome.tabWidth(measure,"SISMO",true))-7;
    int weatherPad=(int)(OledNewsChrome.LEFT
     +OledNewsChrome.tabWidth(measure,"TEMPERATURA",true))-7;
    for(int x:new int[]{15,quakePad})
