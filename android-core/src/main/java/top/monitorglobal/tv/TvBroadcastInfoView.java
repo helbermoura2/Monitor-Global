@@ -1078,7 +1078,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    else label(c,severePotential,170,91,13,0xffffd778,data,650);
    return;
   }
-  if(frame!=null&&frame.isRadar()){eventCategory(c,"RADAR",frame.radarSource());stagger(c,"RADAR OBSERVADO · "+frame.scope.name,142,BroadcastVisuals.centeredBodyBaseline(p,brand,28),28,16,foreground,brand,705,elapsed);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
+  if(frame!=null&&frame.isRadar()){eventCategory(c,frame.satelliteBase?"SATÉLITE + RADAR":"RADAR",frame.radarSource());stagger(c,(frame.satelliteBase?"SATÉLITE + RADAR · ":"RADAR OBSERVADO · ")+frame.scope.name,142,BroadcastVisuals.centeredBodyBaseline(p,brand,28),28,16,foreground,brand,705,elapsed);label(c,InfraredPlan.timing(frame.at,System.currentTimeMillis())+" · "+(frame.isRainViewer()?"COBERTURA VARIÁVEL":"dBZ, NÃO mm/h"),142,88,16,0xffb8d2df,data,705);return;}
   eventCategory(c,"SATÉLITE","GOES-EAST");
   stagger(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,BroadcastVisuals.centeredBodyBaseline(p,brand,28),28,16,foreground,brand,705,elapsed);
   label(c,frame==null?(satellite==null?satelliteStatus:"Imagem indisponível"):InfraredPlan.timing(frame.at,System.currentTimeMillis())+
@@ -1122,11 +1122,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(forecastScope!=null)drawForecastPoint(c,displayed);
   fill(c,0,0,200,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,200,1,OledNewsChrome.RED_DARK);
   // Cabecalho do inset encolhe antes de elipsar (nunca clip mudo).
-  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,184);
+  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.satelliteBase?"SATÉLITE + RADAR · "+displayed.scope.name:displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,184);
   fill(c,0,204,200,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,217,10,Color.WHITE,data,184);
-   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL · CINZA: SEM DADOS":"CINZA: SEM DADOS DE RADAR",8,232,8,0xffd3d7da,data,184);
+   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL":displayed.satelliteBase?"ECO SOBRE SATÉLITE GOES":"SEM DADO FORA DA COBERTURA",8,232,8,0xffd3d7da,data,184);
   }else if(forecastScope!=null){
    label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
@@ -1135,15 +1135,15 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     label(c,"CAPPI SEM IMAGEM NA ÁREA",8,217,8,Color.WHITE,data,184);
     label(c,"RADAR REGIONAL · RainViewer",8,232,9,0xffd3d7da,data,184);
    }else{
-    label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL · CINZA: SEM DADO":"REFLETIVIDADE · dBZ",8,217,8,Color.WHITE,data,184);
+    label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL DO RADAR":displayed.satelliteBase?"SATÉLITE + RADAR · dBZ":"REFLETIVIDADE · dBZ",8,217,8,Color.WHITE,data,184);
     label(c,"INPE · CAPPI 3 km · grade de 1 km",8,232,9,0xffd3d7da,data,184);
    }
   }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
-   label(c,"rainviewer.com · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
+   label(c,displayed.satelliteBase?"rainviewer.com · eco sobre satélite":"rainviewer.com · cobertura parcial",8,232,9,0xffd3d7da,data,184);
   }else if(radar){
    for(int i=0;i<RadarIntensity.count();i++){float x=9+i*26;fill(c,x,206,25,5,RadarIntensity.color(i)|0xff000000);label(c,RadarIntensity.label(i).split("–")[0],x,220,9,Color.WHITE,data,25);}
-   label(c,kind==WEATHER?"INPE · cinza: sem valor válido":"INPE/DECEA · dBZ · cinza: sem dado",8,232,9,0xffd3d7da,data,184);
+   label(c,displayed.satelliteBase?"INPE · eco sobre satélite GOES":kind==WEATHER?"INPE · sem valor fora da cobertura":"INPE/DECEA · dBZ · cobertura parcial",8,232,9,0xffd3d7da,data,184);
   }else if(displayed!=null){
    if(displayed.legend!=null&&!displayed.legend.isRecycled()){
     p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setAlpha(255);p.setFilterBitmap(true);
