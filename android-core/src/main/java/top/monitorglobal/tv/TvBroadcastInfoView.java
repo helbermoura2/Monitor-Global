@@ -921,7 +921,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(area.startsWith(capPrefix))area=area.substring(capPrefix.length()).trim();
   if(!area.isEmpty())return area.replaceAll("\\s*/\\s*", " – ");
   if(!civilFromPhone)return "São Paulo – SP";
-  return "Localidade não informada";
+  // Cell Broadcast não traz área estruturada: a localidade é o trecho
+  // que a própria mensagem nomeia, sem inventar município.
+  String declared=CellBroadcastLocality.extract(civilNotice.message);
+  return declared.isEmpty()?"Localidade não informada":declared;
  }
  // Placa-emblema da Defesa Civil: UM centro optico (x=97, entre a
  // borda e a divisoria civil em x=178) para DEFESA CIVIL no topo,
