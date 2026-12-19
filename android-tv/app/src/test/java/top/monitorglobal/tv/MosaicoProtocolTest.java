@@ -280,4 +280,37 @@ public class MosaicoProtocolTest {
   assertEquals(turn+55000+60000,
    MosaicoProtocol.expiresAtForTurnEpochMs(turn,55000));
  }
+ @Test public void mapSequenceBitIsSixtyFourAndNeedsRadarFrame(){
+  assertEquals(1,MosaicoProtocol.VERSION);
+  assertEquals(64,MosaicoProtocol.CAP_MAP_SEQUENCE);
+  assertEquals(6,MosaicoProtocol.MAX_SEQUENCE_FRAMES);
+  int both=MosaicoProtocol.CAP_RADAR_FRAME|MosaicoProtocol.CAP_MAP_SEQUENCE;
+  assertTrue(MosaicoProtocol.mapSequenceAllowed(both));
+  // Sem qualquer bit: frame unico de hoje, sem sequencia.
+  assertFalse(MosaicoProtocol.mapSequenceAllowed(
+   MosaicoProtocol.CAP_RADAR_FRAME));
+  assertFalse(MosaicoProtocol.mapSequenceAllowed(
+   MosaicoProtocol.CAP_MAP_SEQUENCE));
+  assertFalse(MosaicoProtocol.mapSequenceAllowed(0));
+ }
+ @Test public void sequenceAcceptanceIsByIdAndIndexNotClock(){
+  java.util.Set<Integer> accepted=new java.util.HashSet<>(
+   Arrays.asList(0,1,2));
+  // Duplicado exato nao reenvia; indice novo da mesma sequencia entra
+  // mesmo sendo frame historico (at menor nao recusa sequencia).
+  assertFalse(MosaicoProtocol.sequenceFrameAccepts(
+   "seq-1",accepted,"seq-1",1,6));
+  assertTrue(MosaicoProtocol.sequenceFrameAccepts(
+   "seq-1",accepted,"seq-1",3,6));
+  // Sequencia nova substitui a anterior inteira.
+  assertTrue(MosaicoProtocol.sequenceFrameAccepts(
+   "seq-1",accepted,"seq-2",0,6));
+  // Meta invalida descarta so o frame.
+  assertFalse(MosaicoProtocol.sequenceFrameAccepts(
+   null,null,"seq-1",6,6));
+  assertFalse(MosaicoProtocol.sequenceFrameAccepts(
+   null,null,"seq-1",0,7));
+  assertFalse(MosaicoProtocol.sequenceFrameAccepts(
+   null,null,"",0,6));
+ }
 }

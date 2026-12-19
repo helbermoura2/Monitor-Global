@@ -217,6 +217,71 @@ final class NationalStormClient implements AutoCloseable {
   }
   return new ArrayList<>(byState.values());
  }
+ /**
+  * Janelas GLM para o mapa animado: evolucao real 3x5 min quando
+  * o JSON traz windows5 valido (3 janelas contiguas de ~5 min,
+  * arquivos suficientes, fim fresco no gate de 35 min); senao a
+  * janela unica de 15 min de hoje, rotulada, sem fingir evolucao.
+  * Celulas cruas lon/lat/contagem (teto de desenho no plano).
+  */
+ List<MapSequencePlan.LightningWindow> lightningWindows(long now){
+  try{
+   return lightningWindows(new JSONObject(
+    readText(LIGHTNING,900000,SystemClock.elapsedRealtime()+10000)),now);
+  }catch(Exception unavailable){return Collections.emptyList();}
+ }
+ static List<MapSequencePlan.LightningWindow> lightningWindows(
+     JSONObject root,long now){
+  if(root==null||root.optInt("version")!=1
+    ||!"NOAA GOES-19 GLM".equals(root.optString("source"))
+    ||root.optDouble("resolution")!=.25)return Collections.emptyList();
+  JSONArray slices=root.optJSONArray("windows5");
+  if(slices!=null&&slices.length()==3){
+   List<MapSequencePlan.LightningWindow> out=new ArrayList<>();
+   long previousEnd=0;boolean valid=true;
+   for(int i=0;i<3&&valid;i++){
+    JSONObject slice=slices.optJSONObject(i);
+    if(slice==null){valid=false;break;}
+    long start=slice.optLong("start",0),end=slice.optLong("end",0);
+    int files=slice.optInt("files",0),expected=slice.optInt("expected",0);
+    // Cobertura honesta: >=85% dos arquivos de 20 s da janela.
+    if(start<=0||end<=start||end>now||now-end>LIGHTNING_MAX_AGE
+      ||end-start<3*60000L||end-start>7*60000L
+      ||expected!=15||files<13||files>15
+      ||previousEnd>0&&Math.abs(start-previousEnd)>90000L){
+     valid=false;break;
+    }
+    List<double[]> cells=lightningCells(slice.optJSONArray("cells"));
+    if(cells==null){valid=false;break;}
+    out.add(new MapSequencePlan.LightningWindow(start,end,cells));
+    previousEnd=end;
+   }
+   if(valid&&out.size()==3)return out;
+  }
+  long start=root.optLong("start",0),end=root.optLong("end",0);
+  if(root.optInt("expected")!=45||root.optInt("files")<38
+    ||root.optInt("files")>45||start<=0||end>now
+    ||now-end>LIGHTNING_MAX_AGE||end-start<11*60000L
+    ||end-start>16*60000L)return Collections.emptyList();
+  List<double[]> cells=lightningCells(root.optJSONArray("cells"));
+  if(cells==null)return Collections.emptyList();
+  return Collections.singletonList(
+   new MapSequencePlan.LightningWindow(start,end,cells));
+ }
+ private static List<double[]> lightningCells(JSONArray rows){
+  if(rows==null||rows.length()>8000)return null;
+  List<double[]> out=new ArrayList<>();
+  for(int i=0;i<rows.length();i++){
+   JSONArray cell=rows.optJSONArray(i);
+   if(cell==null||cell.length()!=3)continue;
+   double lon=cell.optDouble(0),lat=cell.optDouble(1);
+   int count=cell.optInt(2,0);
+   if(!Double.isFinite(lon)||!Double.isFinite(lat)
+     ||lon<-75||lon>-28||lat<-35||lat>6||count<=0)continue;
+   out.add(new double[]{lon,lat,count});
+  }
+  return out;
+ }
  static final class Risk {
   final double lat,lon;final int score;final boolean hail;final long at;final String models;
   Risk(double lat,double lon,int score,boolean hail,long at,String models){

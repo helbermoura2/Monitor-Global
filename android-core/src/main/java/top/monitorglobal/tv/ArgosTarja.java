@@ -276,7 +276,10 @@ public final class ArgosTarja {
   * the real scope of the frame, never invented. Invalid data (source
   * outside the whitelist, at<=0, unordered/out-of-globe scope) is
   * treated as no frame at all: no inset, no reserved space.
-  * Bitmap ownership stays with the host: the core never recycles it.
+  * Bitmap ownership stays with the host for the single frame
+  * (setMapFrame): the core never recycles it. Sequence frames
+  * (Handle.setMapSequence) transfer ownership to the core -- see
+  * ArgosMapSequence.
   */
  public static final class MapFrameData {
   public final Bitmap image;
@@ -290,6 +293,16 @@ public final class ArgosTarja {
    *  0 = sem estimativa confiavel, como no overlay. */
   public final String motionText;
   public final long motionNewerAtEpochMs,motionOlderAtEpochMs;
+  /** Composto satelite+radar: base GOES sob o eco translucido.
+   *  satelliteAtEpochMs e o horario da base; atEpochMs continua o
+   *  do radar. Antes nao atravessava o fio e o inset rotulava
+   *  "CAPPI/RADAR" em vez de "SATELITE + RADAR", sem validar a
+   *  idade da base no host. false/0 = frame sem base. */
+  public final boolean satelliteBase;
+  public final long satelliteAtEpochMs;
+  /** Fase protagonista na sequencia animada (variante B):
+   *  "CLOUD"|"RAIN"|"LIGHTNING"; "" = composto cronologico. */
+  public final String phase;
   public MapFrameData(Bitmap image,long atEpochMs,String source,String scopeName,
                       double west,double south,double east,double north,
                       String credit,boolean partialCoverage){
@@ -300,9 +313,12 @@ public final class ArgosTarja {
    this.credit=credit==null?"":credit;
    this.partialCoverage=partialCoverage;
    this.motionText="";this.motionNewerAtEpochMs=0;this.motionOlderAtEpochMs=0;
+   this.satelliteBase=false;this.satelliteAtEpochMs=0;this.phase="";
   }
   private MapFrameData(MapFrameData base,String motionText,
-                       long motionNewerAtEpochMs,long motionOlderAtEpochMs){
+                       long motionNewerAtEpochMs,long motionOlderAtEpochMs,
+                       boolean satelliteBase,long satelliteAtEpochMs,
+                       String phase){
    this.image=base.image;this.atEpochMs=base.atEpochMs;
    this.source=base.source;this.scopeName=base.scopeName;
    this.west=base.west;this.south=base.south;
@@ -311,6 +327,9 @@ public final class ArgosTarja {
    this.motionText=motionText==null?"":motionText;
    this.motionNewerAtEpochMs=motionNewerAtEpochMs;
    this.motionOlderAtEpochMs=motionOlderAtEpochMs;
+   this.satelliteBase=satelliteBase;
+   this.satelliteAtEpochMs=satelliteAtEpochMs;
+   this.phase=phase==null?"":phase;
   }
   /** Same frame plus the real cloud-motion estimate, when the
    *  producer computed one. */
@@ -318,7 +337,25 @@ public final class ArgosTarja {
                                  long motionNewerAtEpochMs,
                                  long motionOlderAtEpochMs){
    return new MapFrameData(this,motionText,
-    motionNewerAtEpochMs,motionOlderAtEpochMs);
+    motionNewerAtEpochMs,motionOlderAtEpochMs,
+    satelliteBase,satelliteAtEpochMs,phase);
+  }
+  /** Same frame as a satellite+radar composite: GOES base under
+   *  the translucent echo, base time satelliteAtEpochMs. */
+  public MapFrameData withSatelliteBase(long satelliteAtEpochMs){
+   return new MapFrameData(this,motionText,
+    motionNewerAtEpochMs,motionOlderAtEpochMs,
+    true,satelliteAtEpochMs,phase);
+  }
+  /** Same frame declaring its protagonist phase in the animated
+   *  sequence: "CLOUD", "RAIN" or "LIGHTNING" (anything else is
+   *  treated as no phase, the chronological composite). For
+   *  LIGHTNING the credit should carry the real window, e.g.
+   *  "raios · janela de 15 min até 11:03". */
+  public MapFrameData withPhase(String phase){
+   return new MapFrameData(this,motionText,
+    motionNewerAtEpochMs,motionOlderAtEpochMs,
+    satelliteBase,satelliteAtEpochMs,phase);
   }
   boolean valid(){
    return atEpochMs>0
@@ -338,12 +375,24 @@ public final class ArgosTarja {
   boolean motion=!data.motionText.isEmpty()
    &&data.motionOlderAtEpochMs>0
    &&data.motionNewerAtEpochMs>data.motionOlderAtEpochMs;
-  return new ArgosMapFrame(data.image,null,data.atEpochMs,
+  ArgosMapFrame frame=new ArgosMapFrame(data.image,null,data.atEpochMs,
    new InfraredPlan.Scope(data.scopeName,data.west,data.south,data.east,data.north),
    ArgosMapFrame.Source.valueOf(data.source),data.credit,data.partialCoverage,
    motion?data.motionText:null,
    motion?data.motionNewerAtEpochMs:0,
    motion?data.motionOlderAtEpochMs:0);
+  frame.satelliteBase=data.satelliteBase;
+  frame.satelliteAt=data.satelliteAtEpochMs;
+  frame.phase=phaseOf(data.phase);
+  return frame;
+ }
+
+ /** Wire phase name to the model; unknown/empty = composite. */
+ static ArgosMapFrame.Phase phaseOf(String phase){
+  if("CLOUD".equals(phase))return ArgosMapFrame.Phase.CLOUD;
+  if("RAIN".equals(phase))return ArgosMapFrame.Phase.RAIN;
+  if("LIGHTNING".equals(phase))return ArgosMapFrame.Phase.LIGHTNING;
+  return ArgosMapFrame.Phase.NONE;
  }
 
  /** Last-good rule for setMapFrame: only at >= the frame on screen. */
@@ -798,6 +847,46 @@ public final class ArgosTarja {
    if(!(row instanceof TvBroadcastInfoView))return false;
    ArgosMapFrame frame=toMapFrame(data);
    return frame!=null&&((TvBroadcastInfoView)row).setMapFrame(frame);
+  }
+
+  /**
+   * Mapa animado (item 3, variante B): entrega a sequencia de
+   * frames compostos do inset, cronologicos (ou agrupados por
+   * fase CLOUD/RAIN/LIGHTNING via MapFrameData.withPhase), cada um
+   * com atEpochMs e satelliteAtEpochMs proprios. O core ordena,
+   * deduplica e mantem os 6 mais novos, reduz cada bitmap para no
+   * maximo 512 px de aresta e anima: crossfade real ~250 ms entre
+   * vizinhos, hold de 2 s no mais novo, loop ~6 s em FULL, uma
+   * passada em SOFT, parado no mais novo em OFF/reduced-motion.
+   * O horario do footer do inset avanca frame a frame, com ticks
+   * discretos no footer preto; sem Ken Burns, sem interpolar
+   * eco/raio. A tarja nao espera a sequencia: ela chega tarde e
+   * opcional, depois do frame unico, sem re-entrada.
+   *
+   * Posse: os bitmaps da sequencia passam ao core (nao reusar nem
+   * cachear no host/produtor; decodificar copias dedicadas). A
+   * sequencia substituida e reciclada pelo core; clearMapSequence
+   * libera a atual. Last-good: sequencia cujo frame mais novo e
+   * mais velho que o frame na tela e recusada inteira. Lista com
+   * 1 frame valido equivale a setMapFrame. Retorna false sem
+   * inset reservado ou sem nenhum frame valido; a tarja e o frame
+   * atual ficam intactos.
+   */
+  public boolean setMapSequence(java.util.List<MapFrameData> data){
+   if(!(row instanceof TvBroadcastInfoView)||data==null)return false;
+   java.util.List<ArgosMapFrame> frames=new java.util.ArrayList<>();
+   for(MapFrameData item:data){
+    ArgosMapFrame frame=toMapFrame(item);
+    if(frame!=null)frames.add(frame);
+   }
+   return ((TvBroadcastInfoView)row).setMapSequence(frames);
+  }
+
+  /** Libera a sequencia atual (recicla os bitmaps dela, menos o
+   *  mais novo) e volta ao frame unico mais novo, parado. */
+  public void clearMapSequence(){
+   if(row instanceof TvBroadcastInfoView)
+    ((TvBroadcastInfoView)row).clearMapSequence();
   }
 
   /** Wipe progress: 0 hidden, 1 fully revealed. */

@@ -118,8 +118,49 @@ final class RainViewerTvRadar implements AutoCloseable {
   if(closed||System.currentTimeMillis()-stamp.at>MAX_AGE){image.recycle();return null;}
   return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope,satellite);
  }
+ /**
+  * Fonte de eco da sequencia: past inteiro do RainViewer (tempos
+  * reais de 10 em 10 min), composto por timestamp sobre a base
+  * GOES do slot em 512px. Tiles por frame sao os mesmos do frame
+  * unico; sem eco real no slot, render devolve null e o slot cai
+  * (nunca animar so a base com eco no evento).
+  */
+ WeatherSatelliteClient.EchoSource echoSource(){
+  return new WeatherSatelliteClient.EchoSource(){
+   private List<Stamp> stamps=Collections.emptyList();
+   public List<Long> echoTimes(long now,long deadline)throws Exception{
+    stamps=observations(new String(reader.read(META,30000,deadline),
+     StandardCharsets.UTF_8),now,MAX_AGE);
+    List<Long> times=new ArrayList<>();
+    for(Stamp stamp:stamps)times.add(stamp.at);
+    Collections.sort(times);
+    return times;
+   }
+   public WeatherSatelliteClient.Echo echo(long echoAt){
+    for(Stamp stamp:stamps)if(stamp.at==echoAt)
+     return new WeatherSatelliteClient.Echo(stamp.at,
+      WeatherSatelliteClient.Source.RAINVIEWER,
+      "RainViewer · rainviewer.com · cobertura parcial possível",
+      true,(geography,scope,base,pins,deadline)->{
+       WeatherSatelliteClient.Frame satelliteFrame=base==null?null
+        :new WeatherSatelliteClient.Frame(base,null,echoAt,scope,
+          Collections.singletonList(echoAt));
+       Bitmap image=render(geography,scope,stamp,deadline,false,
+        satelliteFrame,pins,MapSequencePlan.WIDTH,base);
+       return image;
+      });
+    return null;
+   }
+  };
+ }
  private Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline,boolean local,
                        WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins)throws Exception{
+  return render(geography,scope,stamp,deadline,local,satellite,pins,
+   InfraredPlan.WIDTH,satellite==null?null:satellite.image);
+ }
+ private Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline,boolean local,
+                       WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins,
+                       int targetWidth,Bitmap baseImage)throws Exception{
   int left=(int)Math.floor(worldX(scope.west)/SIZE),right=(int)Math.floor(worldX(scope.east)/SIZE);
   int top=(int)Math.floor(worldY(scope.north)/SIZE),bottom=(int)Math.floor(worldY(scope.south)/SIZE);
   int cols=right-left+1,rows=bottom-top+1;if(cols<1||rows<1||cols*rows>6)throw new IOException("Região radar extensa");
@@ -128,7 +169,9 @@ final class RainViewerTvRadar implements AutoCloseable {
    Bitmap coverage=png(mask(x,y),deadline);try{masks[index]=new int[SIZE*SIZE];coverage.getPixels(masks[index],0,SIZE,0,0,SIZE,SIZE);}finally{coverage.recycle();}
    Bitmap echo=png(tile(stamp,x,y),deadline);try{radar[index]=new int[SIZE*SIZE];echo.getPixels(radar[index],0,SIZE,0,0,SIZE,SIZE);}finally{echo.recycle();}
   }
-  int w=InfraredPlan.WIDTH,h=scope.height,count=0,echo=0;int[] pixels=new int[w*h];double x0=worldX(scope.west),x1=worldX(scope.east),y0=worldY(scope.north),y1=worldY(scope.south);
+  int w=Math.min(InfraredPlan.WIDTH,Math.max(1,targetWidth));
+  int h=Math.max(1,(int)Math.round((double)scope.height*w/InfraredPlan.WIDTH));
+  int count=0,echo=0;int[] pixels=new int[w*h];double x0=worldX(scope.west),x1=worldX(scope.east),y0=worldY(scope.north),y1=worldY(scope.south);
   if(local){
    int x=(int)worldX((scope.west+scope.east)/2),y=(int)worldY((scope.south+scope.north)/2);
    int index=(y/SIZE-top)*cols+x/SIZE-left;
@@ -146,15 +189,17 @@ final class RainViewerTvRadar implements AutoCloseable {
   if(echo==0&&satellite!=null)return null;
   Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
   try{Canvas canvas=new Canvas(out);Path outline=geography.outline(scope);
+   float scale=(float)w/InfraredPlan.WIDTH;canvas.scale(scale,scale);
    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-   if(satellite!=null&&!satellite.image.isRecycled()){
-    canvas.drawBitmap(satellite.image,null,new RectF(0,0,w,h),p);
+   if(baseImage!=null&&!baseImage.isRecycled()){
+    canvas.drawBitmap(baseImage,null,
+     new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);
    }else{
-    p.setShader(new LinearGradient(0,0,0,h,0xff07131f,0xff03080f,Shader.TileMode.CLAMP));
-    canvas.drawRect(0,0,w,h,p);p.setShader(null);
+    p.setShader(new LinearGradient(0,0,0,scope.height,0xff07131f,0xff03080f,Shader.TileMode.CLAMP));
+    canvas.drawRect(0,0,InfraredPlan.WIDTH,scope.height,p);p.setShader(null);
     p.setColor(0xff0e2233);canvas.drawPath(outline,p);
    }
-   Bitmap layer=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);try{canvas.drawBitmap(layer,0,0,null);}finally{layer.recycle();}
+   Bitmap layer=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);try{canvas.drawBitmap(layer,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),null);}finally{layer.recycle();}
    p.setStyle(Paint.Style.STROKE);p.setColor(0xccf2d492);p.setStrokeWidth(2);canvas.drawPath(outline,p);WeatherBroadcastCartography.states(geography.contextForMap(),canvas,scope);
    p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(24);p.setShadowLayer(3,0,1,Color.BLACK);
    boolean spPin=false,rioPin=false,bhPin=false;

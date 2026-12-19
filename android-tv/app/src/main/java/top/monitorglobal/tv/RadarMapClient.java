@@ -233,6 +233,35 @@ final class RadarMapClient implements AutoCloseable {
   return null;
  }
 
+ /**
+  * Fonte de eco CAPPI da sequencia: SO scans ja decodificados no
+  * cache (history, teto atual de 2) -- sequenciar CAPPI baixando
+  * .nc de ate 12 MB por timestamp nao e viavel no Fire Stick.
+  * Sem scan cacheado do slot, o slot cai; RainViewer e a fonte
+  * primaria da sequencia composta.
+  */
+ WeatherSatelliteClient.EchoSource cachedEchoSource(){
+  return new WeatherSatelliteClient.EchoSource(){
+   public List<Long> echoTimes(long now,long deadline){
+    List<Long> times=new ArrayList<>();
+    for(Long at:history.keySet())
+     if(at<=now&&now-at<=60*60000L)times.add(at);
+    Collections.sort(times);
+    return times;
+   }
+   public WeatherSatelliteClient.Echo echo(long echoAt){
+    Frame frame=history.get(echoAt);
+    if(frame==null)return null;
+    String credit="INPE / DECEA · "+String.join(" + ",frame.radars)
+     +" · CAPPI 3 km";
+    return new WeatherSatelliteClient.Echo(frame.at,
+     WeatherSatelliteClient.Source.RADAR,credit,false,
+     (geography,scope,base,pins,deadline)->
+      RadarMapRender.render(geography,scope,frame::sample,base,pins,
+       MapSequencePlan.WIDTH));
+   }
+  };
+ }
  List<Long> times(long now)throws Exception{
   refresh(now,SystemClock.elapsedRealtime()+25000);return new ArrayList<>(catalog.keySet());
  }
