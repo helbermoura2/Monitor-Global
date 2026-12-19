@@ -79,24 +79,52 @@ final class OledNewsChrome {
   // Grey brand block at the ticker's right edge, matching the Pixlr original.
   fill(c,p,g.brandPlateLeft,FOOTER_GREY_TOP,g.right,126,0xff333436);
  }
+ // CNN-style tab (Helber, 2026-12-19, demo v2 aprovada olhando
+ // quadros reais da CNN): the red tab hugs its label with a short
+ // pad, sits flush on the body top edge, top corners rounded and
+ // the square base fused into the body -- no fixed-width bar, no
+ // floating pill. LEFT_TAB_RIGHT/RIGHT_TAB_LEFT survive only as
+ // the historical width caps: a long label shrinks its type
+ // instead of growing past the old bar.
+ static final float TAB_PAD=14f,TAB_LIVE_EXTRA=16f,TAB_CORNER=8f;
+ /** Width of the hugging tab for a label; leaves p set to the
+  *  fitted type size so callers can draw/measure consistently. */
+ static float tabWidth(Paint p,String label,boolean left){
+  float max=left?LEFT_TAB_RIGHT-LEFT:RIGHT-RIGHT_TAB_LEFT;
+  float extra=!left&&"AO VIVO".equals(label)?TAB_LIVE_EXTRA:0f;
+  return tabWidth(p,label,left?21.5f:20f,max,extra,12f);
+ }
+ static float tabWidth(Paint p,String label,float desired,
+                       float maxWidth,float extra,float minSize){
+  p.setTypeface(titleFont(null));p.setTextScaleX(1f);
+  float size=desired;p.setTextSize(size);
+  while(size>minSize&&p.measureText(label)+2*TAB_PAD+extra>maxWidth){
+   size-=.5f;p.setTextSize(size);
+  }
+  return Math.min(maxWidth,p.measureText(label)+2*TAB_PAD+extra);
+ }
+ /** Tab silhouette: rounded top corners, square base at y=30. */
+ static void tabShape(Canvas c,Paint p,float l,float r){
+  Path path=new Path();
+  path.moveTo(l,TAB_BOTTOM);
+  path.lineTo(l,TAB_CORNER);
+  path.quadTo(l,0,l+TAB_CORNER,0);
+  path.lineTo(r-TAB_CORNER,0);
+  path.quadTo(r,0,r,TAB_CORNER);
+  path.lineTo(r,TAB_BOTTOM);
+  path.close();
+  c.drawPath(path,p);
+ }
  static void tab(Canvas c,Paint p,String label,boolean left){tab(c,p,label,left,StripGeometry.DEFAULT);}
  static void tab(Canvas c,Paint p,String label,boolean left,StripGeometry g){
-  final float l=left?LEFT:g.rightTabLeft,r=left?LEFT_TAB_RIGHT:g.right;
-  final float corner=7f;
-  // The opaque red foot meets the black body at the exact same y=30 boundary.
+  float extra=!left&&"AO VIVO".equals(label)?TAB_LIVE_EXTRA:0f;
+  float w=tabWidth(p,label,left);
+  final float l=left?LEFT:g.right-w,r=l+w;
   p.setShader(TAB_GRADIENT);
   p.setStyle(Paint.Style.FILL);
-  c.drawRoundRect(l,-6,r,TAB_BOTTOM,corner,corner,p);p.setShader(null);
-  fill(c,p,l+2,22,r-2,TAB_BOTTOM-3f,RED_DARK);
-  // Square the lower edges for a single connected red/black news unit.
-  fill(c,p,l,TAB_BOTTOM-3f,r,TAB_BOTTOM,RED_DARK);
-  Typeface face=titleFont(null);
-  p.setTypeface(face);p.setTextScaleX(1f);p.setTextSize(left?21.5f:20f);
-  float span=r-l,size=left?21.5f:20f;
-  while(size>12f&&p.measureText(label)>span-16){size-=.5f;p.setTextSize(size);}
-  float x=l+(span-p.measureText(label))/2f;
+  tabShape(c,p,l,r);p.setShader(null);
   p.setColor(INK);c.save();c.clipRect(l,0,r,TAB_BOTTOM);
-  c.drawText(label,x,20.4f,p);c.restore();
+  c.drawText(label,l+TAB_PAD+extra,20.4f,p);c.restore();
  }
  static void brand(Canvas c,Paint p,long elapsed,boolean animate){brand(c,p,elapsed,animate,StripGeometry.DEFAULT);}
  static void brand(Canvas c,Paint p,long elapsed,boolean animate,StripGeometry g){
