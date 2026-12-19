@@ -382,12 +382,12 @@ final class Banner {
    weather==null?"":weather.temperature+" · "+weather.condition,
    "","weather",mode,duration,expires,details);
   boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
-   attachment,TvSoundPattern.WEATHER,onDisplayed);
+   attachment,TvSoundPattern.WEATHER,onDisplayed,
+   supplierLive?mapSequenceSeed(initial):null);
   if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId)){
    startRainFramePoll(event.eventId,frameSupplier,duration,
     attachment!=null&&initial!=null?initial.at:0,
     attachment!=null&&initial!=null?initial.source.name():"");
-   if(initial!=null)startMapSequence(event.eventId,initial);
   }
   return shown;
  }
@@ -467,12 +467,12 @@ final class Banner {
    rain==null?System.currentTimeMillis()+duration:rain.expiresAt,
    details);
   boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
-   attachment,TvSoundPattern.RAIN);
+   attachment,TvSoundPattern.RAIN,null,
+   supplierLive?mapSequenceSeed(initial):null);
   if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId)){
    startRainFramePoll(event.eventId,frameSupplier,duration,
     attachment!=null&&initial!=null?initial.at:0,
     attachment!=null&&initial!=null?initial.source.name():"");
-   if(initial!=null)startMapSequence(event.eventId,initial);
   }
   return shown;
  }
@@ -525,6 +525,24 @@ final class Banner {
  // no frame inicial sem fonte de eco, nenhuma sequencia: nunca
  // animar so a base). Raios GLM entram como fase final.
  private String mapSequenceEventId;
+ /**
+  * Seed da sequencia capturada do frame REAL da rota, antes de
+  * qualquer cleanup fechar o frame: so scope/echoExpected, nenhum
+  * bitmap. Demo/replay/phone nao tem frame e nao ganham seed --
+  * ficticio nao ganha sequencia. Toda rota com inset real passa a
+  * seed ao redirect, que dispara apos exibicao confirmada.
+  */
+ static MapSequencePlan.Seed mapSequenceSeed(
+     WeatherSatelliteClient.Frame frame){
+  return frame==null?null
+   :MapSequencePlan.Seed.of(frame.scope,frame.isRadar());
+ }
+ private TvBroadcastInfoView currentOverlayView(){
+  View row=current instanceof BannerRevealLayout
+   ?((BannerRevealLayout)current).getChildAt(0):current;
+  return row instanceof TvBroadcastInfoView
+   ?(TvBroadcastInfoView)row:null;
+ }
  private static final java.util.concurrent.ExecutorService MAP_SEQUENCE_EXECUTOR=
   java.util.concurrent.Executors.newSingleThreadExecutor(runnable->{
    Thread thread=new Thread(runnable,"argos-map-sequence");
@@ -532,11 +550,20 @@ final class Banner {
   });
  private void startMapSequence(String eventId,
      WeatherSatelliteClient.Frame initial){
-  if(eventId==null||initial==null||initial.scope==null
-    ||eventId.equals(mapSequenceEventId))return;
+  startMapSequence(eventId,mapSequenceSeed(initial),null);
+ }
+ // overlayView!=null: exibicao confirmada foi o overlay local e a
+ // sequencia entra nele (TvBroadcastInfoView.setMapSequence, posse
+ // dos bitmaps transferida ao core). Null: redirect confirmado no
+ // Mosaico, sequencia vai pelo EVENT_FRAME. Uma vez por evento;
+ // falha opcional libera nova tentativa (poll da chuva).
+ private void startMapSequence(String eventId,
+     MapSequencePlan.Seed seed,TvBroadcastInfoView overlayView){
+  if(!MapSequencePlan.seedStarts(eventId,seed,mapSequenceEventId))
+   return;
   mapSequenceEventId=eventId;
-  InfraredPlan.Scope scope=initial.scope;
-  boolean echoExpected=initial.isRadar();
+  InfraredPlan.Scope scope=seed.scope;
+  boolean echoExpected=seed.echoExpected;
   java.util.List<StormLocation> pins=
    scope==WeatherSatelliteSequence.RADAR_REGION
     ?WeatherSatelliteSequence.regionPins()
@@ -557,7 +584,32 @@ final class Banner {
      scope==WeatherSatelliteSequence.RADAR_REGION
       ?rainViewer.echoSource():null,
      echoExpected,storm.lightningWindows(now));
-    if(frames.size()<2||!eventId.equals(mosaicoEventId))return;
+    if(frames.size()<2)return;
+    if(overlayView!=null){
+     // Overlay: so entrega se a MESMA view continua na tela; a
+     // posse dos bitmaps passa ao core (nao fechar os frames).
+     java.util.List<ArgosMapFrame> delivered=new java.util.ArrayList<>();
+     for(WeatherSatelliteClient.Frame frame:frames)
+      delivered.add(ArgosMapFrames.from(frame));
+     boolean[] accepted={false};
+     java.util.concurrent.CountDownLatch latch=
+      new java.util.concurrent.CountDownLatch(1);
+     main.post(()->{
+      try{
+       accepted[0]=currentOverlayView()==overlayView
+        &&overlayView.mapSpace>0
+        &&overlayView.setMapSequence(delivered);
+      }finally{latch.countDown();}
+     });
+     // Sem timeout: fechar os frames com a entrega ainda pendente
+     // reciclaria bitmap que o core acabou de assumir. Quem espera
+     // e so o executor opcional da sequencia, nunca a main/critico.
+     latch.await();
+     sent=accepted[0];
+     if(sent)frames=java.util.Collections.emptyList();
+     return;
+    }
+    if(!eventId.equals(mosaicoEventId))return;
     String sequenceId=MapSequencePlan.sequenceId(eventId,
      frames.get(frames.size()-1).at);
     java.util.List<MosaicoSinkClient.SequenceFrame> sequence=
@@ -679,7 +731,8 @@ final class Banner {
    MosaicoProtocol.infoMode(),duration,
    System.currentTimeMillis()+duration,details);
   return redirect(event,MosaicoProtocol.infoMode(),phrase,summary,
-   finished,null,false,overlay,attachment);
+   finished,null,false,overlay,attachment,null,null,
+   mapSequenceSeed(frame));
  }
  /** Generic voice responses also use the broadcast lower-third instead of VoiceStatusOverlay. */
  boolean showDailyWeather(String title,String detail,long duration,Runnable finished){
@@ -726,9 +779,12 @@ final class Banner {
   MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   if(attachment==null)details.framePresent=false;
   Runnable cleanup=radar==null?null:radar::close;
+  // Seed capturada ANTES do cleanup (radar::close): a sequencia
+  // tardia nao toca o bitmap fechado, so scope/echoExpected.
   return redirect(civilEvent(notice,"civil_defense",false,false,false,duration,details),
    MosaicoProtocol.civilMode(notice.severity),phrase,summary,finished,cleanup,false,overlay,
-   attachment,TvSoundPattern.civil(notice.severity,false,false),onDisplayed);
+   attachment,TvSoundPattern.civil(notice.severity,false,false),onDisplayed,
+   mapSequenceSeed(radar));
  }
  private void releaseCivilRadar(){
   if(ownedCivilRadar!=null){ownedCivilRadar.close();ownedCivilRadar=null;}
@@ -835,7 +891,7 @@ final class Banner {
    "hail","storm_hail",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
    details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
-   attachment,null,onDisplayed);
+   attachment,null,onDisplayed,mapSequenceSeed(radar));
  }
  boolean showPotentialForecast(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished,Runnable onDisplayed){
   // Storm periodico: coalesce 1 pendente com dado refrescado.
@@ -859,7 +915,7 @@ final class Banner {
    "severe_potential","storm_potential",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
    details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
-   attachment,null,onDisplayed);
+   attachment,null,onDisplayed,mapSequenceSeed(radar));
  }
  boolean showStormObservation(WeatherSatelliteClient.Frame frame,NationalStormClient.Potential potential,long duration,Runnable finished,Runnable onDisplayed){
   // Storm periodico: coalesce 1 pendente com dado refrescado.
@@ -888,7 +944,7 @@ final class Banner {
    detail,hail?"hail":"storm","storm_observation",MosaicoProtocol.stormMode(),duration,
    System.currentTimeMillis()+duration,details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
-   attachment,null,onDisplayed);
+   attachment,null,onDisplayed,mapSequenceSeed(frame));
  }
  boolean showWeatherObservation(NationalStormClient.Observation point,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,NationalStormClient.Potential potential,long duration,Runnable finished,Runnable onDisplayed){
   // Storm periodico: coalesce 1 pendente com dado refrescado.
@@ -916,7 +972,7 @@ final class Banner {
    "storm_observation",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
    details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
-   attachment,null,onDisplayed);
+   attachment,null,onDisplayed,mapSequenceSeed(radar));
  }
  boolean showEffectsDemo(TvEffectsController.EffectsCategory category){
   long duration=TvEffectsDemo.duration(category);
@@ -1041,6 +1097,22 @@ final class Banner {
                          boolean cinemaAllowed,java.util.function.BooleanSupplier overlay,
                          MosaicoFrameCodec.Attachment attachment,TvSoundPattern sound,
                          Runnable onDisplayed){
+  return redirect(event,mode,phrase,summary,finished,cleanup,
+   cinemaAllowed,overlay,attachment,sound,onDisplayed,null);
+ }
+ /**
+  * Ponto unico da sequencia tardia (item 3): rota com frame real
+  * passa a seed e o disparo acontece SO apos exibicao confirmada
+  * -- ACK_SHOWING do Mosaico ou overlay assumindo -- nunca antes,
+  * nunca atrasando critico (producao assincrona, falha opcional)
+  * e nunca em demo/replay/suprimido/cinema (sem seed ou sem
+  * exibicao). Uma vez por evento (mapSequenceEventId).
+  */
+ private boolean redirect(MosaicoProtocol.Event event,MosaicoProtocol.Mode mode,String phrase,
+                         java.util.List<String> summary,Runnable finished,Runnable cleanup,
+                         boolean cinemaAllowed,java.util.function.BooleanSupplier overlay,
+                         MosaicoFrameCodec.Attachment attachment,TvSoundPattern sound,
+                         Runnable onDisplayed,MapSequencePlan.Seed sequenceSeed){
   boolean critical=event.critical;
   GateItem gateItem=activeGateItem;
   java.util.concurrent.atomic.AtomicBoolean displayed=new java.util.concurrent.atomic.AtomicBoolean();
@@ -1067,7 +1139,8 @@ final class Banner {
    // suprime sem narrar nem tocar, encerrando como exibido p/ fila avancar.
    if(OverlayMode.allowsOverlay(context,critical)){
     boolean shown=overlay.getAsBoolean();
-    if(shown){confirmDisplayed.run();confirmGateShowing(gateItem);playSoundOnce.run();}
+    if(shown){confirmDisplayed.run();confirmGateShowing(gateItem);playSoundOnce.run();
+     startMapSequence(event.eventId,sequenceSeed,currentOverlayView());}
     else finishGate.run();
     return shown;
    }
@@ -1095,6 +1168,7 @@ final class Banner {
      confirmGateShowing(gateItem);
      playSoundOnce.run();
      TvNarration.announce(context,Banner.this,phrase,false,summary);
+     startMapSequence(event.eventId,sequenceSeed,null);
     }
    }
    @Override public void onFallback(String reason){
@@ -1113,7 +1187,8 @@ final class Banner {
      return;
     }
     boolean shown=overlay.getAsBoolean();
-    if(shown){confirmDisplayed.run();confirmGateShowing(gateItem);playSoundOnce.run();}
+    if(shown){confirmDisplayed.run();confirmGateShowing(gateItem);playSoundOnce.run();
+     startMapSequence(event.eventId,sequenceSeed,currentOverlayView());}
     else finishGate.run();
    }
    @Override public void onDone(String reason){
@@ -1142,7 +1217,8 @@ final class Banner {
    return true;
   }
   boolean shown=overlay.getAsBoolean();
-  if(shown){confirmDisplayed.run();confirmGateShowing(gateItem);playSoundOnce.run();}
+  if(shown){confirmDisplayed.run();confirmGateShowing(gateItem);playSoundOnce.run();
+   startMapSequence(event.eventId,sequenceSeed,currentOverlayView());}
   else finishGate.run();
   return shown;
  }

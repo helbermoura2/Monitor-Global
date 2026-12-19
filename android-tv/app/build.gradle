@@ -33,8 +33,9 @@ android {
   // Sismo vivo no L: tempo inteiro slot+tail tambem em L (M6 45s, M7 55s, M8 65s, Brasil/regional +15s, pareado 32s), expires com folga, seismicMmi + resumos reais no fio, ticker sem id interno, REPLAY uma vez sem NOVO SISMO, corpo/mapa premium continuo (replay incluso) com entrada Breaking intocada.
   // Satelite com pin no lugar do CAPPI cinza: GOES do escopo e a base da lateral (civil/hourly/chuva/tempestade), eco de radar translucido por cima so com chuva real, pins dos municipios do aviso, rotulo honesto satelite+radar com horarios, sem hatch cinza nem caixa vazia.
   // Fundo limpo, movimento nas letras (demo v3 aprovada): nenhum efeito/grafico/tint/anel/sweep atras das letras em nenhuma categoria (sem grafico azul atras do COTACOES, sem chuva ambiente nem brilho atras do texto); chamada entra do lado/baixo sob mascara com espacamento natural, EXTREMO pisca ao assentar e severo nao; cotacoes fora do L com grafico em painel proprio, nunca atras dos numeros.
-  versionCode 10236
-  versionName '1.0.236'
+  // Sequencia tardia do mapa em toda rota com frame real (civil/storm/satelite/chuva/temperatura), apos exibicao confirmada no L ou no overlay; demo/replay sem seed.
+  versionCode 10237
+  versionName '1.0.237'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

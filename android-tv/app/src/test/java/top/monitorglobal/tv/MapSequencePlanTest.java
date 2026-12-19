@@ -81,6 +81,27 @@ public class MapSequencePlanTest {
   assertTrue(whole.label().contains("janela de 15 min"));
  }
 
+ @Test public void civilSeedStartsOncePerEvent(){
+  // Regressao 2026-12-19: civil severo MG entrou no L com inset
+  // estatico porque so chuva/temperatura disparavam a sequencia.
+  // A seed do frame real (scope + eco) dispara uma vez por evento.
+  InfraredPlan.Scope scope=new InfraredPlan.Scope(
+   "MG",-51,-23,-39,-14);
+  MapSequencePlan.Seed seed=MapSequencePlan.Seed.of(scope,true);
+  assertNotNull(seed);
+  assertSame(scope,seed.scope);
+  assertTrue(seed.echoExpected);
+  assertTrue(MapSequencePlan.seedStarts("civil-1",seed,null));
+  assertTrue(MapSequencePlan.seedStarts("civil-1",seed,"rain-9"));
+  // Uma vez por evento: segundo disparo do mesmo evento nao entra.
+  assertFalse(MapSequencePlan.seedStarts("civil-1",seed,"civil-1"));
+  // Sem frame real nao ha seed: demo/replay/phone nao ganham
+  // sequencia, e evento nulo nunca dispara.
+  assertNull(MapSequencePlan.Seed.of(null,true));
+  assertFalse(MapSequencePlan.seedStarts("civil-1",null,null));
+  assertFalse(MapSequencePlan.seedStarts(null,seed,null));
+ }
+
  @Test public void sequenceMetaAllOrNothing(){
   assertTrue(MapSequencePlan.sequenceMetaValid("rain-1",0,6));
   assertTrue(MapSequencePlan.sequenceMetaValid("rain-1",5,6));

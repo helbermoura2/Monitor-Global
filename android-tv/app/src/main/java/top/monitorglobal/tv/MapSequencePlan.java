@@ -37,6 +37,30 @@ final class MapSequencePlan {
  static final int MAX_CELLS=200;
  private MapSequencePlan(){}
 
+ /**
+  * Seed da sequencia tardia: scope/echoExpected capturados do
+  * frame real da rota (civil, storm, satelite, chuva, temperatura)
+  * antes de qualquer cleanup fechar o frame. Nenhum bitmap viaja
+  * na seed. Sem frame real (demo/replay/phone) nao ha seed.
+  */
+ static final class Seed {
+  final InfraredPlan.Scope scope;
+  final boolean echoExpected;
+  private Seed(InfraredPlan.Scope scope,boolean echoExpected){
+   this.scope=scope;this.echoExpected=echoExpected;
+  }
+  static Seed of(InfraredPlan.Scope scope,boolean echoExpected){
+   return scope==null?null:new Seed(scope,echoExpected);
+  }
+ }
+
+ /** Uma vez por evento: seed presente e evento ainda nao disparado. */
+ static boolean seedStarts(String eventId,Seed seed,
+                           String startedEventId){
+  return eventId!=null&&seed!=null
+   &&!eventId.equals(startedEventId);
+ }
+
  /** Um tempo pareado: base GOES + eco opcional do mesmo instante. */
  static final class Slot {
   final long satelliteAt;

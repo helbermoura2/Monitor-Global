@@ -1,5 +1,5 @@
 """Satelite com pin no lugar do CAPPI cinza (Argos TV 1.0.234;
-guarda de versao acompanha a 1.0.236 do fundo limpo).
+guarda de versao acompanha a 1.0.237 da sequencia em toda rota).
 
 Guardas de proposito: base GOES do escopo, eco translucido so com
 chuva real, pins dos municipios do aviso, rotulo honesto das duas
@@ -84,13 +84,13 @@ class SatellitePinTest(unittest.TestCase):
             self.assertIn("satellite==null?null:satellite.image", text, name)
             self.assertIn(",satellite)", text, name)
 
-    def test_version_is_1_0_236(self):
-        # Fundo limpo/letras (PR #927) sobe a TV para 1.0.236; a guarda
+    def test_version_is_1_0_237(self):
+        # Sequencia tardia em toda rota com frame real sobe a TV para 1.0.237; a guarda
         # acompanha a versao nova, mesma intencao (versao exata no gradle).
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
-        self.assertIn("versionCode 10236", gradle)
-        self.assertIn("versionName '1.0.236'", gradle)
+        self.assertIn("versionCode 10237", gradle)
+        self.assertIn("versionName '1.0.237'", gradle)
 
 
 if __name__ == "__main__":
