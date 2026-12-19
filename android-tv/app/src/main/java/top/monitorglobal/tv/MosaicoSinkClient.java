@@ -34,6 +34,13 @@ import java.util.Map;
  * atual). Chuva pode mandar EVENT_FRAME tardio (sendLateFrame) com a
  * meta do frame que chegou. Mosaico antigo nunca recebe EVENT_FRAME;
  * falha de frame nunca afeta ack/fallback/narracao. Sem ducking.
+ * Mapa animado (item 3): com CAP_MAP_SEQUENCE o EVENT_FRAME se
+ * repete ate 6 vezes (frameIndex/frameCount/sequenceId +
+ * satelliteBase/satelliteAt); sem o bit, so o frame unico mais
+ * novo. Fila de encode <=6 jobs, aceitacao por (sequenceId,index)
+ * -- frame historico nao e recusado pelo relogio. Sequencia e
+ * tardia/opcional (sendSequence depois do SHOW_EVENT); critico
+ * nunca espera e falha nunca toca ack/fallback/narracao.
  *
  * O Argos continua decidindo fila, elegibilidade, anti-repeticao e narracao;
  * aqui so transportamos o evento ja decidido e devolvemos os acks. Sem
@@ -105,7 +112,9 @@ final class MosaicoSinkClient {
    this.entry=entry;this.details=details;this.attachment=attachment;
   }
  }
- private FrameJob queuedFrame;private boolean frameRunning;
+ private final java.util.ArrayDeque<FrameJob> queuedFrames=
+  new java.util.ArrayDeque<>();
+ private boolean frameRunning;
 
  private MosaicoSinkClient(Context context){this.context=context;}
 
@@ -150,8 +159,8 @@ final class MosaicoSinkClient {
   shutdown=true;
   main.removeCallbacks(heartbeat);
   synchronized(frameLock){
-   if(queuedFrame!=null)queuedFrame.attachment.close();
-   queuedFrame=null;
+   for(FrameJob job:queuedFrames)job.attachment.close();
+   queuedFrames.clear();
   }
   if(bound)send(MosaicoProtocol.BYE,0,0,null);
   failAllPending("shutdown");
@@ -355,6 +364,10 @@ final class MosaicoSinkClient {
   data.putLong("frameMotionNewerAtEpochMs",details.frameMotionNewerAtEpochMs);
   data.putLong("frameMotionOlderAtEpochMs",details.frameMotionOlderAtEpochMs);
   data.putBoolean("frameExpected",details.frameExpected);
+  // Base satelite do composto (furo corrigido): host rotula
+  // SATELITE + RADAR e valida a idade da base GOES.
+  data.putBoolean("satelliteBase",details.satelliteBase);
+  data.putLong("satelliteAt",details.satelliteAt);
   // Tudo em L: resumo diario + info generica + validade da
   // categoria para a lateral DETALHES.
   data.putString("summaryDay",details.summaryDay);
@@ -404,6 +417,9 @@ final class MosaicoSinkClient {
  /**
   * Agenda o EVENT_FRAME apos o SHOW_EVENT. Sem CAP_RADAR_FRAME o
   * snapshot e reciclado aqui e nada sai (Mosaico antigo nunca recebe).
+  * Frame unico substitui jobs ainda nao enviados do mesmo evento
+  * (sequencia velha nao atropela frame tardio novo) e a fila
+  * global nunca passa de 6 jobs.
   */
  private void submitFrame(Pending entry,MosaicoEventDetails details,
                           MosaicoFrameCodec.Attachment attachment){
@@ -414,12 +430,29 @@ final class MosaicoSinkClient {
    return;
   }
   synchronized(frameLock){
-   if(queuedFrame!=null)queuedFrame.attachment.close();
-   queuedFrame=new FrameJob(entry,details,attachment);
-   if(!frameRunning){
-    frameRunning=true;
-    frameExecutor.execute(this::drainFrames);
-   }
+   dropQueuedFor(entry);
+   enqueueLocked(new FrameJob(entry,details,attachment));
+  }
+ }
+ /** Remove (reciclando) jobs nao enviados do evento. frameLock. */
+ private void dropQueuedFor(Pending entry){
+  java.util.Iterator<FrameJob> it=queuedFrames.iterator();
+  while(it.hasNext()){
+   FrameJob job=it.next();
+   if(job.entry==entry){job.attachment.close();it.remove();}
+  }
+ }
+ /** Fila <=6: excedente descarta o job mais velho. frameLock. */
+ private void enqueueLocked(FrameJob job){
+  while(queuedFrames.size()>=MosaicoProtocol.MAX_SEQUENCE_FRAMES){
+   FrameJob oldest=queuedFrames.pollFirst();
+   if(oldest==null)break;
+   oldest.attachment.close();
+  }
+  queuedFrames.addLast(job);
+  if(!frameRunning){
+   frameRunning=true;
+   frameExecutor.execute(this::drainFrames);
   }
  }
  /**
@@ -439,7 +472,75 @@ final class MosaicoSinkClient {
    return false;
   MosaicoEventDetails details=meta.sanitized();
   if(!details.framePresent)return false;
+  // Frame unico tardio nao carrega meta de sequencia.
+  details.frameIndex=-1;details.frameCount=0;details.sequenceId="";
   submitFrame(entry,details,attachment);
+  return true;
+ }
+ /** Um frame da sequencia: meta saneada + snapshot ja tirado. */
+ static final class SequenceFrame {
+  final MosaicoEventDetails details;
+  final MosaicoFrameCodec.Attachment attachment;
+  SequenceFrame(MosaicoEventDetails details,
+                MosaicoFrameCodec.Attachment attachment){
+   this.details=details;this.attachment=attachment;
+  }
+ }
+ /**
+  * Sequencia tardia/opcional do mapa animado, depois da tarja.
+  * Com CAP_MAP_SEQUENCE: EVENT_FRAME repetido na ordem dos
+  * indices, aceitacao por (sequenceId,index), fila <=6. Sem o
+  * bit: so o frame mais novo, como frame unico de hoje, sem
+  * chaves de sequencia. Posse dos attachments e daqui quando
+  * retorna true; false = chamador recicla tudo. Nunca bloqueia
+  * ack/fallback/narracao; evento que deixou de ser o atual nao
+  * recebe nada.
+  */
+ boolean sendSequence(String eventId,List<SequenceFrame> frames){
+  if(eventId==null||frames==null||frames.isEmpty())return false;
+  Pending entry=pending.get(eventId);
+  if(entry==null||entry.terminal||entry.fallbackSent||!entry.current
+   ||!bound||!MosaicoProtocol.radarFrameAllowed(capabilities))
+   return false;
+  List<SequenceFrame> sane=new ArrayList<>();
+  String sequenceId=null;int frameCount=0;
+  java.util.Set<Integer> seen=new java.util.HashSet<>();
+  for(SequenceFrame frame:frames){
+   if(frame==null||frame.details==null||frame.attachment==null)continue;
+   MosaicoEventDetails details=frame.details.sanitized();
+   if(!details.framePresent){frame.attachment.close();continue;}
+   if(sequenceId==null&&MapSequencePlan.sequenceMetaValid(
+       details.sequenceId,details.frameIndex,details.frameCount)){
+    sequenceId=details.sequenceId;frameCount=details.frameCount;
+   }
+   if(!MosaicoProtocol.sequenceFrameAccepts(
+       sane.isEmpty()?null:sequenceId,seen,details.sequenceId,
+       details.frameIndex,details.frameCount)
+     ||details.frameCount!=frameCount){
+    frame.attachment.close();continue;
+   }
+   seen.add(details.frameIndex);
+   sane.add(new SequenceFrame(details,frame.attachment));
+  }
+  if(sane.isEmpty())return true;
+  sane.sort(java.util.Comparator.comparingInt(
+   frame->frame.details.frameIndex));
+  if(!MosaicoProtocol.mapSequenceAllowed(capabilities)
+    ||sane.size()<2){
+   // Host sem capability: frame unico mais novo, sem sequencia.
+   SequenceFrame newest=sane.get(sane.size()-1);
+   for(SequenceFrame frame:sane)
+    if(frame!=newest)frame.attachment.close();
+   newest.details.frameIndex=-1;newest.details.frameCount=0;
+   newest.details.sequenceId="";
+   submitFrame(entry,newest.details,newest.attachment);
+   return true;
+  }
+  synchronized(frameLock){
+   dropQueuedFor(entry);
+   for(SequenceFrame frame:sane)
+    enqueueLocked(new FrameJob(entry,frame.details,frame.attachment));
+  }
   return true;
  }
  /** Fora da main: encode um por vez; evento que deixou de ser o atual
@@ -448,7 +549,7 @@ final class MosaicoSinkClient {
   for(;;){
    FrameJob job;
    synchronized(frameLock){
-    job=queuedFrame;queuedFrame=null;
+    job=queuedFrames.pollFirst();
     if(job==null){frameRunning=false;return;}
    }
    if(!job.entry.current){job.attachment.close();continue;}
@@ -467,6 +568,8 @@ final class MosaicoSinkClient {
   Pending entry=job.entry;
   if(pending.get(entry.event.eventId)!=entry||entry.terminal||entry.fallbackSent
    ||!bound||!MosaicoProtocol.radarFrameAllowed(capabilities))return;
+  if(job.details.frameCount>=2
+    &&!MosaicoProtocol.mapSequenceAllowed(capabilities))return;
   send(MosaicoProtocol.EVENT_FRAME,0,0,
    frameBundle(entry.event.eventId,job.details,encoded));
  }
@@ -496,6 +599,15 @@ final class MosaicoSinkClient {
   data.putString("frameMotionText",details.frameMotionText);
   data.putLong("frameMotionNewerAtEpochMs",details.frameMotionNewerAtEpochMs);
   data.putLong("frameMotionOlderAtEpochMs",details.frameMotionOlderAtEpochMs);
+  data.putBoolean("satelliteBase",details.satelliteBase);
+  data.putLong("satelliteAt",details.satelliteAt);
+  // Sequencia (so com meta valida; frame unico nao leva as chaves).
+  if(MapSequencePlan.sequenceMetaValid(details.sequenceId,
+      details.frameIndex,details.frameCount)){
+   data.putInt("frameIndex",details.frameIndex);
+   data.putInt("frameCount",details.frameCount);
+   data.putString("sequenceId",details.sequenceId);
+  }
   data.putString("frameMime","image/jpeg");
   data.putInt("frameWidth",encoded.width);
   data.putInt("frameHeight",encoded.height);

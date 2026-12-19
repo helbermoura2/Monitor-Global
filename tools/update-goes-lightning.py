@@ -76,6 +76,11 @@ def generate(now):
             return time, None
 
     cells, recent = collections.Counter(), collections.Counter()
+    # Evolucao real 3x5 min: os mesmos arquivos ja baixados/parseados
+    # da janela de 15 min, agrupados por tempo. Nenhum download ou
+    # parse extra; so o JSON ganha as tres janelas (aditivo).
+    slices = [collections.Counter() for _ in range(3)]
+    slice_complete = [[] for _ in range(3)]
     complete, recent_complete = [], []
     with ThreadPoolExecutor(max_workers=8) as pool:
         for time, data in pool.map(download, sorted(candidates.items())):
@@ -86,6 +91,10 @@ def generate(now):
                     if time >= end - RECENT:
                         recent.update(counts)
                         recent_complete.append(time)
+                        index = int((time - (end - RECENT)).total_seconds()) // 300
+                        if 0 <= index < 3:
+                            slices[index].update(counts)
+                            slice_complete[index].append(time)
                 except (KeyError, OSError, ValueError):
                     continue
                 complete.append(time)
@@ -101,11 +110,29 @@ def generate(now):
             "files": len(timestamps), "expected": expected,
             "cells": [[x / 4 + .125, y / 4 + .125, count] for (x, y), count in sorted(sample.items())],
         }
-    return {
+    payload = {
         "version": 1, "source": "NOAA GOES-19 GLM", "resolution": .25,
         **window(recent, recent_complete, 45),
         "hour": window(cells, complete, expected),
     }
+    windows = slice_windows(slices, slice_complete, window)
+    if windows is not None:
+        payload["windows5"] = windows
+    return payload
+
+
+def slice_windows(slices, slice_complete, window):
+    """3 janelas de 5 min ou None (cobertura honesta).
+
+    Cada fatia precisa de >=13 dos 15 arquivos de 20 s (>=85%,
+    mesmo criterio da janela de 15 min); fatia fraca omite
+    windows5 inteiro e o cliente cai para a janela unica rotulada,
+    sem fingir evolucao.
+    """
+    if len(slices) != 3 or any(len(times) < 13 for times in slice_complete):
+        return None
+    return [window(sample, times, 15)
+            for sample, times in zip(slices, slice_complete)]
 
 
 

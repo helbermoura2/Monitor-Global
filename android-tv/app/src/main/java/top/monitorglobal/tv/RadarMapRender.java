@@ -36,7 +36,18 @@ final class RadarMapRender {
  static Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,
                       Sampler sampler,Bitmap base,List<StormLocation> pins)
      throws Exception{
-  int w=InfraredPlan.WIDTH,h=scope.height;int[] pixels=new int[w*h];
+  return render(geography,scope,sampler,base,pins,InfraredPlan.WIDTH);
+ }
+ /** Render reduzido da sequencia (512px): amostragem 1/4 dos
+  *  pixels, geometria 1024 escalada no canvas (contorno, estados,
+  *  cidades e pins no mesmo lugar). */
+ static Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,
+                      Sampler sampler,Bitmap base,List<StormLocation> pins,
+                      int targetWidth)
+     throws Exception{
+  int w=Math.min(InfraredPlan.WIDTH,Math.max(1,targetWidth));
+  int h=Math.max(1,(int)Math.round((double)scope.height*w/InfraredPlan.WIDTH));
+  int[] pixels=new int[w*h];
   double top=InfraredPlan.merc(scope.north),bottom=InfraredPlan.merc(scope.south);
   for(int y=0;y<h;y++){
    if(Thread.currentThread().isInterrupted())throw new java.io.IOException("Cancelado");
@@ -49,21 +60,26 @@ final class RadarMapRender {
   Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
   try{
    Canvas canvas=new Canvas(out);
+   float scale=(float)w/InfraredPlan.WIDTH;
+   canvas.scale(scale,scale);
    Path outline=geography.outline(scope);
    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
    if(base!=null&&!base.isRecycled()){
     // Satelite inteiro como base (inclui oceano e watermark da
     // fonte); o eco translucido entra por cima, sem apagar nuvens.
-    canvas.drawBitmap(base,null,new RectF(0,0,w,h),p);
+    canvas.drawBitmap(base,null,
+     new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);
    }else{
     // Sem satelite: oceano profundo em gradiente + terra azul
     // noite premium. Honesto pelo rotulo; nunca cinza claro.
-    p.setShader(new LinearGradient(0,0,0,h,0xff07131f,0xff03080f,Shader.TileMode.CLAMP));
-    canvas.drawRect(0,0,w,h,p);p.setShader(null);
+    p.setShader(new LinearGradient(0,0,0,scope.height,0xff07131f,0xff03080f,Shader.TileMode.CLAMP));
+    canvas.drawRect(0,0,InfraredPlan.WIDTH,scope.height,p);p.setShader(null);
     p.setColor(0xff0e2233);canvas.drawPath(outline,p);
    }
    Bitmap overlay=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
-   try{canvas.drawBitmap(overlay,0,0,null);}finally{overlay.recycle();}
+   try{canvas.drawBitmap(overlay,null,
+    new RectF(0,0,InfraredPlan.WIDTH,scope.height),null);}
+   finally{overlay.recycle();}
    p.setStyle(Paint.Style.STROKE);p.setColor(0xccf2d492);p.setStrokeWidth(2);
    canvas.drawPath(outline,p);
    if(scope==WeatherSatelliteSequence.RADAR_REGION)
@@ -102,7 +118,32 @@ final class RadarMapRender {
  static void drawPinsOn(Bitmap image,InfraredPlan.Scope scope,
                         List<StormLocation> pins){
   if(image==null||image.isRecycled()||pins==null||pins.isEmpty())return;
-  drawPins(new Canvas(image),scope,pins);
+  Canvas canvas=new Canvas(image);
+  float scale=(float)image.getWidth()/InfraredPlan.WIDTH;
+  canvas.scale(scale,scale);
+  drawPins(canvas,scope,pins);
+ }
+
+ /** Celulas GLM desenhadas: brilho dourado proporcional a
+  *  contagem real da janela (sem interpolar posicao nem tempo).
+  *  Pulso e animacao do host; aqui o dado assado e honesto. */
+ static void drawLightningCells(Bitmap image,InfraredPlan.Scope scope,
+                                List<double[]> cells){
+  if(image==null||image.isRecycled()||cells==null||cells.isEmpty())return;
+  Canvas canvas=new Canvas(image);
+  float scale=(float)image.getWidth()/InfraredPlan.WIDTH;
+  canvas.scale(scale,scale);
+  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  p.setStyle(Paint.Style.FILL);
+  for(double[] cell:cells){
+   float x=scope.x(cell[0]),y=scope.y(cell[1]);
+   if(x<0||y<0||x>InfraredPlan.WIDTH||y>scope.height)continue;
+   double count=Math.max(1,cell[2]);
+   float radius=(float)Math.min(26,7+4*Math.log10(count+1));
+   p.setColor(0x33ffd75e);canvas.drawCircle(x,y,radius*1.9f,p);
+   p.setColor(0x99ffbe2e);canvas.drawCircle(x,y,radius,p);
+   p.setColor(0xfffff3c4);canvas.drawCircle(x,y,radius*.38f,p);
+  }
  }
 
  static void drawPins(Canvas canvas,InfraredPlan.Scope scope,

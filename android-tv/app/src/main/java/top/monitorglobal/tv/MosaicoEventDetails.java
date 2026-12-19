@@ -158,6 +158,15 @@ final class MosaicoEventDetails {
  // ticker de chuva/temperatura no overlay).
  String frameMotionText="";
  long frameMotionNewerAtEpochMs,frameMotionOlderAtEpochMs;
+ // Mapa animado (item 3): base satelite do composto atravessa o
+ // fio (satelliteBase/satelliteAt) e a meta de sequencia do
+ // EVENT_FRAME repetido (frameIndex/frameCount/sequenceId).
+ // Ausencia honesta: satelliteBase=false/satelliteAt=0 e
+ // frameCount=0/frameIndex=-1/sequenceId="" (frame unico).
+ boolean satelliteBase;
+ long satelliteAt;
+ int frameIndex=-1,frameCount;
+ String sequenceId="";
  // Tudo em L (2026-12-18): resumo diario/previsao/voz/satelite/
  // cotacao pendente tambem redirecionam com a tarja pronta inteira.
  // Resumo: lista de sismos em JSON do AlertCodec (maximo 5, o
@@ -299,6 +308,18 @@ final class MosaicoEventDetails {
    out.frameScopeEast=frameScopeEast;out.frameScopeNorth=frameScopeNorth;
    out.frameCredit=text(frameCredit,160);
    out.framePartialCoverage=framePartialCoverage;
+   // Base satelite: tudo ou nada com a meta do frame. satelliteAt
+   // implausivel apaga a base (host nao rotula SATELITE + RADAR
+   // sem horario real da base).
+   if(satelliteBase&&epoch(satelliteAt)>0){
+    out.satelliteBase=true;out.satelliteAt=satelliteAt;
+   }
+   // Sequencia: tudo ou nada (count 2..6, index na faixa, id
+   // token). Meta parcial vira frame unico, nunca sequencia torta.
+   if(MapSequencePlan.sequenceMetaValid(sequenceId,frameIndex,frameCount)){
+    out.sequenceId=sequenceId;out.frameIndex=frameIndex;
+    out.frameCount=frameCount;
+   }
    // Movimento: tudo ou nada (texto + quadros ordenados).
    if(epoch(frameMotionOlderAtEpochMs)>0
     &&frameMotionNewerAtEpochMs>frameMotionOlderAtEpochMs
@@ -583,6 +604,8 @@ final class MosaicoEventDetails {
   frameScopeEast=frame.scope.east;frameScopeNorth=frame.scope.north;
   frameCredit=frame.credit();
   framePartialCoverage=frame.partialRadarCoverage;
+  satelliteBase=frame.satelliteBase;
+  satelliteAt=frame.satelliteBase?frame.satelliteAt:0;
   if(frame.motion!=null){
    frameMotionText=frame.motion.description()
     +" · "+frame.motion.coherence();

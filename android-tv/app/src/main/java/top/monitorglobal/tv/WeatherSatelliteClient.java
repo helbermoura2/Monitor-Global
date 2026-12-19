@@ -8,6 +8,8 @@ final class WeatherSatelliteClient implements AutoCloseable {
   final Bitmap image,legend;final long at;final InfraredPlan.Scope scope;final List<Long> times;final Source source;final String radarCredit;final boolean partialRadarCoverage;SatelliteMotion.Result motion;StormTrack storm;String stormPlace="";Frame alternate,previousObserved;
   /** Composto: base satelite sob o eco; satelliteAt = horario da base (at = radar). */
   boolean satelliteBase;long satelliteAt;
+  /** Rotulo honesto da fase (raios/janela) anexado ao credito. */
+  String sequenceLabel="";
   Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times){this(image,legend,at,scope,times,Source.NASA);}
   Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times,Source source){this(image,legend,at,scope,times,source,"");}
   private Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times,Source source,String radarCredit){
@@ -74,6 +76,24 @@ final class WeatherSatelliteClient implements AutoCloseable {
   Frame withPins(java.util.List<StormLocation> pins){
    RadarMapRender.drawPinsOn(image,scope,pins);return this;
   }
+  /** Composto generico da sequencia: eco do instante sobre a base
+   *  GOES do mesmo slot; at=eco, satelliteAt=base, credito nomeia
+   *  os dois relogios. */
+  static Frame composite(Bitmap image,long at,InfraredPlan.Scope scope,
+      Source source,String credit,boolean partial,Frame satellite){
+   return new Frame(image,null,at,scope,Collections.singletonList(at),
+    source,credit,partial).markSatellite(satellite);
+  }
+  /** Fase raios: celulas GLM da janela sobre a base mais nova
+   *  reaproveitada; at=fim da janela, satelliteAt=base. */
+  static Frame lightning(Bitmap image,long windowEnd,
+      InfraredPlan.Scope scope,Frame base,String label){
+   Frame f=new Frame(image,null,windowEnd,scope,
+    Collections.singletonList(windowEnd),
+    base==null?Source.NASA:base.source,
+    base==null?"NOAA GOES-19 GLM":base.credit()).markSatellite(base);
+   f.sequenceLabel=label==null?"":label;return f;
+  }
   boolean isStorm(){return storm!=null;}
   boolean hasHailSignal(){return source==Source.STORM&&storm!=null&&storm.hailPossible();}
   boolean isRadar(){return source==Source.RADAR||source==Source.RAINVIEWER||isStorm();}
@@ -81,7 +101,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
   String radarSource(){return isRainViewer()?"RAINVIEWER":isStorm()?"INPE / CAPPI":"INPE / DECEA";}
   String radarUnits(){return isRainViewer()?"Refletividade · escala RainViewer · cobertura variável":"Refletividade dBZ, não mm/h";}
   boolean validAt(long now){if(satelliteBase&&(satelliteAt<=0||satelliteAt>now||now-satelliteAt>InfraredPlan.MAX_AGE))return false;if(isStorm())return storm.fresh(now);return at>0&&at<=now&&now-at<=(isRadar()?60*60000L:InfraredPlan.MAX_AGE);}
-  String credit(){if(isRadar())return radarCredit;return source==Source.REALEARTH?"GOES-East · SSEC RealEarth / NOAA":"GOES-East · NASA GIBS / NOAA";}
+  String credit(){String base=isRadar()?radarCredit:source==Source.REALEARTH?"GOES-East · SSEC RealEarth / NOAA":"GOES-East · NASA GIBS / NOAA";return sequenceLabel==null||sequenceLabel.isEmpty()||base.contains(sequenceLabel)?base:base+" · "+sequenceLabel;}
   String legendDescription(){return source==Source.REALEARTH?"Legenda original infravermelha SSEC RealEarth":"Legenda original de temperatura infravermelha NASA";}
   public void close(){if(alternate!=null){alternate.close();alternate=null;}if(previousObserved!=null){previousObserved.close();previousObserved=null;}if(!image.isRecycled())image.recycle();if(legend!=null&&!legend.isRecycled())legend.recycle();}
  }
@@ -114,6 +134,148 @@ final class WeatherSatelliteClient implements AutoCloseable {
    long at=it.next();try{Frame f=frame(scope,at,now,deadline);if(f!=null){int index=f.times.indexOf(f.at);if(index>0&&SystemClock.elapsedRealtime()<deadline){Frame previous=null;try{previous=frame(scope,f.times.get(index-1),now,Math.min(deadline,SystemClock.elapsedRealtime()+4500));if(previous!=null&&previous.source==f.source)f.motion=rawMotion(previous,f,scope,Math.min(deadline,SystemClock.elapsedRealtime()+4500));}catch(Exception ignored){}finally{if(previous!=null)previous.close();}}return f;}}catch(IOException error){if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)break;rejected.add(key(scope,at));}
   }return null;
  }
+ /** Eco de um instante para o composto da sequencia (RainViewer
+  *  past ou CAPPI ja cacheado; nunca download pesado novo). */
+ static final class Echo {
+  final long at;final Source source;final String credit;
+  final boolean partial;
+  interface Renderer {Bitmap render(WeatherSatelliteClient geography,
+   InfraredPlan.Scope scope,Bitmap base,List<StormLocation> pins,
+   long deadline)throws Exception;}
+  final Renderer renderer;
+  Echo(long at,Source source,String credit,boolean partial,
+       Renderer renderer){
+   this.at=at;this.source=source;this.credit=credit;
+   this.partial=partial;this.renderer=renderer;
+  }
+ }
+ interface EchoSource {
+  List<Long> echoTimes(long now,long deadline)throws Exception;
+  Echo echo(long echoAt)throws Exception;
+ }
+ List<Frame> latestSequence(InfraredPlan.Scope scope,int maxFrames)
+     throws Exception{
+  return latestSequence(scope,maxFrames,System.currentTimeMillis(),
+   20000,Collections.emptyList(),null,false,Collections.emptyList());
+ }
+ /**
+  * Sequencia do mapa animado (item 3): ate 6 frames 512px em
+  * ordem cronologica, composto GOES+eco+pins por timestamp (com
+  * eco no evento, timestamp sem eco pareado cai -- nunca animar
+  * so a base) e fase raios GLM no fim (evolucao 3x5 quando ha
+  * windows5, senao janela unica de 15 min rotulada). Cada frame
+  * carrega at + satelliteAt reais; o mais novo respeita o gate
+  * de 35 min. Tardia/opcional por contrato: quem chama roda fora
+  * da main depois da tarja; vazio = fica o frame unico de hoje.
+  * Posse dos bitmaps e do chamador (close em cada frame).
+  */
+ List<Frame> latestSequence(InfraredPlan.Scope scope,int maxFrames,
+     long now,long budgetMs,List<StormLocation> pins,
+     EchoSource echoSource,boolean echoExpected,
+     List<MapSequencePlan.LightningWindow> lightning)throws Exception{
+  int cap=Math.max(0,Math.min(MapSequencePlan.MAX_FRAMES,maxFrames));
+  if(cap<2||closed)return Collections.emptyList();
+  long deadline=SystemClock.elapsedRealtime()+Math.max(1000,budgetMs);
+  available(now,false,deadline);
+  // Um provedor so na sequencia (misturar NASA/RealEarth pula o
+  // visual); times ja e o provedor do frame mais novo, <=6 tempos.
+  List<Long> satelliteTimes=new ArrayList<>(times);
+  if(satelliteTimes.size()>cap)
+   satelliteTimes=new ArrayList<>(satelliteTimes.subList(
+    satelliteTimes.size()-cap,satelliteTimes.size()));
+  List<Long> echoTimes=Collections.emptyList();
+  if(echoSource!=null){
+   try{echoTimes=echoSource.echoTimes(now,deadline);}
+   catch(Exception unavailable){echoTimes=Collections.emptyList();}
+  }
+  // Eco disponivel na fonte tambem exige pareamento total: frame
+  // composto e frame so-base misturados mentiriam o relogio.
+  boolean requireEcho=echoExpected||!echoTimes.isEmpty();
+  List<MapSequencePlan.Slot> slots=MapSequencePlan.pair(
+   satelliteTimes,echoTimes,requireEcho);
+  if(!MapSequencePlan.freshEnough(slots,now))
+   return Collections.emptyList();
+  // Fase raios: so janelas frescas com celula real no escopo.
+  List<MapSequencePlan.LightningWindow> windows=new ArrayList<>();
+  if(lightning!=null)for(MapSequencePlan.LightningWindow window:lightning){
+   if(MapSequencePlan.lightningFresh(window,now)
+     &&!MapSequencePlan.cellsInScope(window,scope.west,scope.south,
+       scope.east,scope.north).isEmpty())windows.add(window);
+  }
+  boolean evolution=windows.size()>=3
+   &&windows.get(0).evolutionSlice()
+   &&windows.get(windows.size()-1).evolutionSlice();
+  int lightningFrames=evolution?3:windows.isEmpty()?0:1;
+  if(!evolution&&windows.size()>1)
+   windows=new ArrayList<>(windows.subList(windows.size()-1,windows.size()));
+  if(evolution&&windows.size()>3)
+   windows=new ArrayList<>(windows.subList(windows.size()-3,windows.size()));
+  int compositeBudget=Math.min(cap-lightningFrames,
+   MapSequencePlan.compositeBudget(lightningFrames));
+  if(compositeBudget<1){lightningFrames=0;windows.clear();
+   compositeBudget=cap;}
+  slots=MapSequencePlan.thin(slots,compositeBudget);
+  if(slots.size()+lightningFrames<2)return Collections.emptyList();
+  List<Frame> out=new ArrayList<>();
+  Bitmap newestBase=null;Frame newestBaseFrame=null;
+  try{
+   for(MapSequencePlan.Slot slot:slots){
+    if(closed||SystemClock.elapsedRealtime()>=deadline)break;
+    Frame base=frame(scope,slot.satelliteAt,now,deadline,
+     MapSequencePlan.WIDTH);
+    if(base==null)continue;
+    if(slot.composite()){
+     Echo echo=null;
+     try{echo=echoSource==null?null:echoSource.echo(slot.echoAt);}
+     catch(Exception unavailable){echo=null;}
+     Bitmap image=null;
+     if(echo!=null)try{image=echo.renderer.render(this,scope,
+       base.image,pins,deadline);}catch(Exception unavailable){
+       image=null;}
+     if(image==null){base.close();continue;}
+     out.add(Frame.composite(image,echo.at,scope,echo.source,
+      compositeCredit(base,echo.credit),echo.partial,base));
+     if(newestBase!=null)newestBase.recycle();
+     newestBase=base.image.copy(Bitmap.Config.ARGB_8888,false);
+     newestBaseFrame=base;
+     base.close();
+    }else{
+     base.satelliteBase=true;base.satelliteAt=base.at;
+     base.withPins(pins);
+     out.add(base);
+     if(newestBase!=null)newestBase.recycle();
+     newestBase=base.image.copy(Bitmap.Config.ARGB_8888,false);
+     newestBaseFrame=base;
+    }
+   }
+   // Fase raios sobre copia da base mais nova (sem novo decode):
+   // celulas por janela, rotulo com a janela real no credito.
+   if(lightningFrames>0&&newestBase!=null&&!out.isEmpty()){
+    for(MapSequencePlan.LightningWindow window:windows){
+     if(out.size()>=cap
+       ||SystemClock.elapsedRealtime()>=deadline)break;
+     Bitmap image=newestBase.copy(Bitmap.Config.ARGB_8888,true);
+     if(image==null)continue;
+     RadarMapRender.drawLightningCells(image,scope,
+      MapSequencePlan.cellsInScope(window,scope.west,scope.south,
+       scope.east,scope.north));
+     RadarMapRender.drawPinsOn(image,scope,pins);
+     out.add(Frame.lightning(image,window.end,scope,
+      newestBaseFrame,window.label()));
+    }
+   }
+  }catch(Exception|OutOfMemoryError failure){
+   for(Frame frame:out)frame.close();
+   throw failure;
+  }finally{
+   if(newestBase!=null&&!newestBase.isRecycled())newestBase.recycle();
+  }
+  if(out.size()<2){
+   for(Frame frame:out)frame.close();
+   return Collections.emptyList();
+  }
+  return out;
+ }
  private SatelliteMotion.Result rawMotion(Frame older,Frame newer,InfraredPlan.Scope scope,long deadline)throws Exception{
   if(older.source!=newer.source)return null;
   // Use the cached original NASA tiles, before borders, labels or background.
@@ -131,17 +293,23 @@ final class WeatherSatelliteClient implements AutoCloseable {
  Frame frame(InfraredPlan.Scope scope,long at,long now)throws Exception{return frame(scope,at,now,SystemClock.elapsedRealtime()+15000);}
  Frame previousForBroadcast(Frame latest,long now)throws Exception{int i=latest.times.indexOf(latest.at);if(i<1)return null;long at=latest.times.get(i-1);Frame prior=frame(latest.scope,at,now,SystemClock.elapsedRealtime()+3000);if(prior!=null&&prior.source!=latest.source){prior.close();return null;}return prior;}
  private Frame frame(InfraredPlan.Scope scope,long at,long now,long deadline)throws Exception{
+  return frame(scope,at,now,deadline,InfraredPlan.WIDTH);
+ }
+ /** Frame com largura alvo: sequencia decodifica reduzido (512px,
+  *  inSampleSize) e desenha na geometria 1024 escalada -- contorno,
+  *  cidades e pins caem no mesmo lugar, memoria 1/4 por frame. */
+ private Frame frame(InfraredPlan.Scope scope,long at,long now,long deadline,int targetWidth)throws Exception{
   if(closed||!(nasaTimes.contains(at)||realTimes.contains(at))||now-at>InfraredPlan.MAX_AGE||at>now)return null;Source provider=source(at);String key=key(scope,at);if(rejected.contains(key))return null;byte[] bytes;synchronized(cache){bytes=cache.get(key);}boolean fresh=bytes==null;Bitmap decoded=null,output=null;
-  try{if(fresh)bytes=reader.read(provider==Source.REALEARTH?RealEarthPlan.image(scope,at):InfraredPlan.image(scope,at),1800000,deadline);if(closed)return null;BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);if(bounds.outWidth!=InfraredPlan.WIDTH||bounds.outHeight!=scope.height)return null;decoded=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(decoded==null)return null;
-   Path outline=outline(scope);output=Bitmap.createBitmap(InfraredPlan.WIDTH,scope.height,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(output);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);canvas.save();canvas.clipPath(outline);canvas.drawColor(Color.WHITE);canvas.restore();int[] pixels=new int[output.getWidth()*output.getHeight()];output.getPixels(pixels,0,output.getWidth(),0,0,output.getWidth(),output.getHeight());int expected=0;for(int i=0;i<pixels.length;i+=97)if(Color.alpha(pixels[i])>0)expected++;
-   canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);canvas.save();canvas.clipPath(outline);canvas.drawBitmap(decoded,0,0,paint);canvas.restore();output.getPixels(pixels,0,output.getWidth(),0,0,output.getWidth(),output.getHeight());int covered=0;for(int i=0;i<pixels.length;i+=97)if(Color.alpha(pixels[i])>0)covered++;if(expected<20||covered<expected*.98){rejected.add(key);output.recycle();output=null;return null;}
+  try{if(fresh)bytes=reader.read(provider==Source.REALEARTH?RealEarthPlan.image(scope,at):InfraredPlan.image(scope,at),1800000,deadline);if(closed)return null;BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);if(bounds.outWidth!=InfraredPlan.WIDTH||bounds.outHeight!=scope.height)return null;BitmapFactory.Options decode=new BitmapFactory.Options();decode.inSampleSize=Math.max(1,InfraredPlan.WIDTH/Math.max(1,targetWidth));decoded=BitmapFactory.decodeByteArray(bytes,0,bytes.length,decode);if(decoded==null)return null;
+   Path outline=outline(scope);int outWidth=Math.min(InfraredPlan.WIDTH,Math.max(1,targetWidth)),outHeight=Math.max(1,(int)Math.round((double)scope.height*outWidth/InfraredPlan.WIDTH));output=Bitmap.createBitmap(outWidth,outHeight,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(output);canvas.scale((float)outWidth/InfraredPlan.WIDTH,(float)outWidth/InfraredPlan.WIDTH);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);canvas.save();canvas.clipPath(outline);canvas.drawColor(Color.WHITE);canvas.restore();int[] pixels=new int[output.getWidth()*output.getHeight()];output.getPixels(pixels,0,output.getWidth(),0,0,output.getWidth(),output.getHeight());int expected=0;for(int i=0;i<pixels.length;i+=97)if(Color.alpha(pixels[i])>0)expected++;
+   canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);canvas.save();canvas.clipPath(outline);canvas.drawBitmap(decoded,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),paint);canvas.restore();output.getPixels(pixels,0,output.getWidth(),0,0,output.getWidth(),output.getHeight());int covered=0;for(int i=0;i<pixels.length;i+=97)if(Color.alpha(pixels[i])>0)covered++;if(expected<20||covered<expected*.98){rejected.add(key);output.recycle();output=null;return null;}
    // Keep the entire RealEarth product, including its attribution watermark, after coverage validation.
-   if(provider==Source.REALEARTH){canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);canvas.drawBitmap(decoded,0,0,paint);}
+   if(provider==Source.REALEARTH){canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);canvas.drawBitmap(decoded,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),paint);}
    canvas.drawColor(0xff0a2438,PorterDuff.Mode.DST_OVER);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.1f*InfraredPlan.WIDTH/512f);paint.setColor(0xaae7f5ff);canvas.drawPath(outline,paint);if(scope==WeatherSatelliteSequence.RADAR_REGION)WeatherBroadcastCartography.states(context,canvas,scope);paint.setStyle(Paint.Style.FILL);paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize((scope==InfraredPlan.SOUTHEAST?18:15)*InfraredPlan.WIDTH/512f);paint.setShadowLayer(3,0,1,Color.BLACK);city(canvas,paint,scope,-46.63,-23.55,"São Paulo");if(scope!=InfraredPlan.BRAZIL){city(canvas,paint,scope,-43.20,-22.90,"Rio de Janeiro");city(canvas,paint,scope,-43.94,-19.92,"Belo Horizonte");}
    if(fresh){synchronized(cache){if(!closed){cache.put(key,bytes);cacheBytes+=bytes.length;while(cache.size()>6||cacheBytes>4194304){String oldest=cache.keySet().iterator().next();cacheBytes-=cache.remove(oldest).length;}}}}
    String legendUrl=provider==Source.REALEARTH?RealEarthPlan.LEGEND:InfraredPlan.LEGEND;
-   if(!legends.containsKey(provider)&&!closed)try{byte[] fetched=reader.read(legendUrl,150000,deadline);if(!closed)legends.put(provider,fetched);}catch(Exception ignored){}
-   Bitmap scale=null;byte[] scaleBytes=legends.get(provider);if(scaleBytes!=null){BitmapFactory.Options b=new BitmapFactory.Options();b.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(scaleBytes,0,scaleBytes.length,b);boolean valid=provider==Source.REALEARTH?b.outWidth==320&&b.outHeight>0&&b.outHeight<=200:b.outWidth==420&&b.outHeight==95;if(valid)scale=BitmapFactory.decodeByteArray(scaleBytes,0,scaleBytes.length);}
+   if(targetWidth>=InfraredPlan.WIDTH&&!legends.containsKey(provider)&&!closed)try{byte[] fetched=reader.read(legendUrl,150000,deadline);if(!closed)legends.put(provider,fetched);}catch(Exception ignored){}
+   Bitmap scale=null;byte[] scaleBytes=targetWidth>=InfraredPlan.WIDTH?legends.get(provider):null;if(scaleBytes!=null){BitmapFactory.Options b=new BitmapFactory.Options();b.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(scaleBytes,0,scaleBytes.length,b);boolean valid=provider==Source.REALEARTH?b.outWidth==320&&b.outHeight>0&&b.outHeight<=200:b.outWidth==420&&b.outHeight==95;if(valid)scale=BitmapFactory.decodeByteArray(scaleBytes,0,scaleBytes.length);}
    if(closed){if(scale!=null)scale.recycle();output.recycle();output=null;return null;}List<Long> usable=new ArrayList<>();for(long time:provider==Source.REALEARTH?realTimes:nasaTimes)if(!rejected.contains(key(scope,time)))usable.add(time);Frame result=new Frame(output,scale,at,scope,usable,provider);output=null;return result;
   }finally{if(decoded!=null)decoded.recycle();if(output!=null&&!output.isRecycled())output.recycle();}
  }

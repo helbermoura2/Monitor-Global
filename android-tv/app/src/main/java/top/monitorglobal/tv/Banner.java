@@ -383,10 +383,12 @@ final class Banner {
    "","weather",mode,duration,expires,details);
   boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
    attachment,TvSoundPattern.WEATHER,onDisplayed);
-  if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId))
+  if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId)){
    startRainFramePoll(event.eventId,frameSupplier,duration,
     attachment!=null&&initial!=null?initial.at:0,
     attachment!=null&&initial!=null?initial.source.name():"");
+   if(initial!=null)startMapSequence(event.eventId,initial);
+  }
   return shown;
  }
  boolean showRain(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished){
@@ -466,10 +468,12 @@ final class Banner {
    details);
   boolean shown=redirect(event,mode,phrase,summary,finished,null,false,overlay,
    attachment,TvSoundPattern.RAIN);
-  if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId))
+  if(shown&&supplierLive&&event.eventId.equals(mosaicoEventId)){
    startRainFramePoll(event.eventId,frameSupplier,duration,
     attachment!=null&&initial!=null?initial.at:0,
     attachment!=null&&initial!=null?initial.source.name():"");
+   if(initial!=null)startMapSequence(event.eventId,initial);
+  }
   return shown;
  }
  // Poll do supplier vivo da chuva redirecionada: espelha a leitura do
@@ -500,6 +504,7 @@ final class Banner {
       if(MosaicoSinkClient.get(context).sendLateFrame(
           eventId,meta,attachment)){
        sentAt[0]=frame.at;sentSource[0]=frame.source.name();
+       startMapSequence(eventId,frame);
       }else attachment.close();
      }
     }
@@ -510,6 +515,82 @@ final class Banner {
  }
  private void stopRainFramePoll(){
   if(rainFramePoll!=null){main.removeCallbacks(rainFramePoll);rainFramePoll=null;}
+ }
+ // Mapa animado (item 3): sequencia tardia/opcional depois da
+ // tarja ja redirecionada. Producao fora da main, uma vez por
+ // evento; critico nunca passa por aqui esperando frame e falha
+ // nenhuma toca ack/fallback/narracao -- sem sequencia, fica o
+ // frame unico de hoje. Eco composto via RainViewer past na
+ // regiao validada; fora dela, satelite puro rotulado (e com eco
+ // no frame inicial sem fonte de eco, nenhuma sequencia: nunca
+ // animar so a base). Raios GLM entram como fase final.
+ private String mapSequenceEventId;
+ private static final java.util.concurrent.ExecutorService MAP_SEQUENCE_EXECUTOR=
+  java.util.concurrent.Executors.newSingleThreadExecutor(runnable->{
+   Thread thread=new Thread(runnable,"argos-map-sequence");
+   thread.setDaemon(true);return thread;
+  });
+ private void startMapSequence(String eventId,
+     WeatherSatelliteClient.Frame initial){
+  if(eventId==null||initial==null||initial.scope==null
+    ||eventId.equals(mapSequenceEventId))return;
+  mapSequenceEventId=eventId;
+  InfraredPlan.Scope scope=initial.scope;
+  boolean echoExpected=initial.isRadar();
+  java.util.List<StormLocation> pins=
+   scope==WeatherSatelliteSequence.RADAR_REGION
+    ?WeatherSatelliteSequence.regionPins()
+    :scope==WeatherSatelliteSequence.HOURLY_CAPPI
+     ?WeatherSatelliteSequence.hourlyPins()
+     :java.util.Collections.emptyList();
+  MAP_SEQUENCE_EXECUTOR.execute(()->{
+   WeatherSatelliteClient client=new WeatherSatelliteClient(context);
+   RainViewerTvRadar rainViewer=new RainViewerTvRadar(context);
+   NationalStormClient storm=new NationalStormClient(context);
+   java.util.List<WeatherSatelliteClient.Frame> frames=
+    java.util.Collections.emptyList();
+   boolean sent=false;
+   try{
+    long now=System.currentTimeMillis();
+    frames=client.latestSequence(scope,MapSequencePlan.MAX_FRAMES,
+     now,25000,pins,
+     scope==WeatherSatelliteSequence.RADAR_REGION
+      ?rainViewer.echoSource():null,
+     echoExpected,storm.lightningWindows(now));
+    if(frames.size()<2||!eventId.equals(mosaicoEventId))return;
+    String sequenceId=MapSequencePlan.sequenceId(eventId,
+     frames.get(frames.size()-1).at);
+    java.util.List<MosaicoSinkClient.SequenceFrame> sequence=
+     new java.util.ArrayList<>();
+    for(int i=0;i<frames.size();i++){
+     MosaicoEventDetails meta=new MosaicoEventDetails();
+     MosaicoFrameCodec.Attachment attachment=
+      attachFrame(meta,frames.get(i));
+     if(attachment==null)continue;
+     meta.sequenceId=sequenceId;
+     sequence.add(new MosaicoSinkClient.SequenceFrame(meta,attachment));
+    }
+    // Indices/contagem finais so dos frames que de fato saem.
+    for(int i=0;i<sequence.size();i++){
+     sequence.get(i).details.frameIndex=i;
+     sequence.get(i).details.frameCount=sequence.size();
+    }
+    sent=sequence.size()>=2
+     &&MosaicoSinkClient.get(context).sendSequence(eventId,sequence);
+    if(!sent){
+     for(MosaicoSinkClient.SequenceFrame frame:sequence)
+      frame.attachment.close();
+    }
+   }catch(Exception|OutOfMemoryError unavailable){
+    // Opcional: frame unico continua valendo.
+   }finally{
+    // Falha opcional nao bloqueia nova tentativa do mesmo evento.
+    if(!sent&&eventId.equals(mapSequenceEventId))
+     mapSequenceEventId=null;
+    for(WeatherSatelliteClient.Frame frame:frames)frame.close();
+    client.close();rainViewer.close();storm.close();
+   }
+  });
  }
  boolean showBrent(BrentQuote quote,DollarQuote dollar,boolean demo,long duration,Runnable finished){
   completeGatePlaceholder("marketPending");

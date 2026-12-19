@@ -13,8 +13,16 @@ import android.graphics.Bitmap;
  */
 final class ArgosMapFrame {
  enum Source { NASA, REALEARTH, RADAR, RAINVIEWER, STORM }
+ /** Fase protagonista do frame na sequencia animada (variante B
+  *  Moji: nuvem -> chuva -> raios, um protagonista por vez).
+  *  NONE = frame composto cronologico, sem chip. O produtor declara;
+  *  o core so rotula (chip discreto) e ordena o desempate de at. */
+ enum Phase { NONE, CLOUD, RAIN, LIGHTNING }
 
- final Bitmap image, legend;
+ /** Nao-final: a sequencia animada reduz o bitmap para 512 px na
+  *  entrada (ArgosMapSequence.MAX_EDGE_PX) e troca a referencia. */
+ Bitmap image;
+ final Bitmap legend;
  final long at;
  final InfraredPlan.Scope scope;
  final Source source;
@@ -37,6 +45,8 @@ final class ArgosMapFrame {
   *  O credito (radarCredit) nomeia as duas fontes e os horarios. */
  boolean satelliteBase;
  long satelliteAt;
+ /** Fase protagonista na sequencia (ver Phase); NONE fora dela. */
+ Phase phase=Phase.NONE;
 
  ArgosMapFrame(Bitmap image, Bitmap legend, long at, InfraredPlan.Scope scope,
                Source source, String radarCredit, boolean partialRadarCoverage,
@@ -79,6 +89,16 @@ final class ArgosMapFrame {
   if (radarValid && (!satValid || elapsed < 5000)) return root;
   if (!satValid) return radarValid ? root : null;
   return satellite;
+ }
+ /** Rotulo do chip de fase; vazio = sem chip (frame composto). */
+ String phaseLabel() {
+  if (phase == null) return "";
+  switch (phase) {
+   case CLOUD: return "NUVEM";
+   case RAIN: return "CHUVA";
+   case LIGHTNING: return "RAIOS";
+   default: return "";
+  }
  }
  String credit() {
   if (isRadar()) return radarCredit;

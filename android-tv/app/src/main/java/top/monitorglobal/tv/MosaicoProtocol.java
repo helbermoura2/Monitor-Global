@@ -55,6 +55,10 @@ final class MosaicoProtocol {
  static final int HELLO_ACK=101,HEARTBEAT_ACK=102,ACK_RECEIVED=103,ACK_SHOWING=104,ACK_DONE=105;
  static final int CAP_L=1,CAP_OVERLAY=2,CAP_OFFICIAL_TARJA=4,CAP_OFFICIAL_MAP=8,
   CAP_RADAR_FRAME=16;
+ /** Host aceita EVENT_FRAME repetido (sequencia do mapa animado). */
+ static final int CAP_MAP_SEQUENCE=64;
+ /** Teto da fila de frames da sequencia (produtor e host). */
+ static final int MAX_SEQUENCE_FRAMES=6;
  /**
   * Host com fila serial FIFO sem teto e tudo em L (regra do Helber,
   * 2026-12-18). Com o bit, ACK_RECEIVED = aceito/enfileirado (nao
@@ -70,6 +74,29 @@ final class MosaicoProtocol {
  /** EVENT_FRAME so sai com o bit anunciado; o bit sozinho nao libera modo. */
  static boolean radarFrameAllowed(int capabilities){
   return (capabilities&CAP_RADAR_FRAME)!=0;
+ }
+ /**
+  * Sequencia so sai com CAP_MAP_SEQUENCE E CAP_RADAR_FRAME: sem
+  * qualquer um dos bits o host recebe o frame unico de hoje.
+  */
+ static boolean mapSequenceAllowed(int capabilities){
+  return radarFrameAllowed(capabilities)
+   &&(capabilities&CAP_MAP_SEQUENCE)!=0;
+ }
+ /**
+  * Aceitacao de frame de sequencia por (sequenceId,index): meta
+  * valida e identidade nova para o evento. Frame historico com at
+  * menor que o exibido NAO e recusado (quem recusa at menor e o
+  * frame unico tardio, lateFrameAccepts). Duplicado exato do ja
+  * aceito nao reenvia; sequenceId novo substitui a sequencia.
+  */
+ static boolean sequenceFrameAccepts(String acceptedSequenceId,
+     java.util.Set<Integer> acceptedIndexes,String sequenceId,
+     int frameIndex,int frameCount){
+  if(!MapSequencePlan.sequenceMetaValid(sequenceId,frameIndex,frameCount))
+   return false;
+  if(!sequenceId.equals(acceptedSequenceId))return true;
+  return acceptedIndexes==null||!acceptedIndexes.contains(frameIndex);
  }
  /**
   * Frame tardio da chuva (supplier vivo): so sai frame novo de verdade

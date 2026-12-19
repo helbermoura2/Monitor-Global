@@ -68,6 +68,13 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  // Mutavel desde a Fase 3 r2: o placeholder reserva o inset e
  // setMapFrame troca a imagem quando o frame real chega, sem re-entrada.
  private ArgosMapFrame satellite;
+ // Mapa animado (item 3): sequencia saneada (2..6 frames) ou vazia
+ // no caminho de sempre (frame unico). satellite continua sendo o
+ // frame mais novo: ancora do last-good, do cabecalho e do ticker;
+ // so o inset anima, com o horario do footer avancando por frame.
+ private java.util.List<ArgosMapFrame> mapSequence=
+  java.util.Collections.emptyList();
+ private long mapSequenceStart;
  private java.util.function.Supplier<ArgosMapFrame> weatherSatellite;
  private final BroadcastIcons.Icon[] weatherIcons=new BroadcastIcons.Icon[4];
  private java.util.function.BooleanSupplier weatherMapLoading=()->false;
@@ -92,8 +99,105 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   }
   satellite=frame;
   if(forecastScope!=null&&frame.scope!=null)forecastScope=frame.scope;
+  // Frame unico mais novo encerra a sequencia (host antigo intacto);
+  // os bitmaps dela sao do core e sao liberados, exceto um eventual
+  // bitmap compartilhado com o frame que entra.
+  retireMapSequence(frame.image);
   invalidate();
   return true;
+ }
+ /**
+  * Mapa animado estilo Moji: sequencia de frames compostos (ver
+  * ArgosMapSequence para timeline, fases e posse dos bitmaps).
+  * Chega tarde e opcional, sem re-entrada: a tarja e o frame unico
+  * ja estao na tela. Last-good pelo frame mais novo; reentrega da
+  * mesma sequencia nao reinicia o loop. Um frame so equivale a
+  * setMapFrame. Sem inset reservado nao aceita.
+  */
+ boolean setMapSequence(java.util.List<ArgosMapFrame> delivered){
+  if(mapSpace<=0||delivered==null)return false;
+  java.util.List<ArgosMapFrame> frames=ArgosMapSequence.sanitize(delivered);
+  if(frames.isEmpty())return false;
+  if(frames.size()==1)return setMapFrame(frames.get(0));
+  ArgosMapFrame newest=frames.get(frames.size()-1);
+  if(!ArgosTarja.mapFrameAccepts(satellite==null?0:satellite.at,newest.at)){
+   recycleDelivered(delivered,mapSequence);
+   return false;
+  }
+  if(ArgosMapSequence.sameSequence(mapSequence,frames)){
+   recycleDelivered(delivered,mapSequence);
+   return true;
+  }
+  for(ArgosMapFrame frame:frames)downscaleForSequence(frame);
+  if(satellite!=null&&satellite.isStorm()&&!newest.isStorm()){
+   newest.stormPeakDbz=satellite.stormPeakDbz;
+   newest.stormPreviousAt=satellite.stormPreviousAt;
+   newest.stormMovementText=satellite.stormMovementText;
+   newest.stormHailSignal=satellite.stormHailSignal;
+   newest.stormPlace=satellite.stormPlace;
+  }
+  java.util.List<ArgosMapFrame> replaced=mapSequence;
+  mapSequence=frames;
+  mapSequenceStart=SystemClock.uptimeMillis();
+  satellite=newest;
+  if(forecastScope!=null&&newest.scope!=null)forecastScope=newest.scope;
+  recycleFrames(replaced,frames);
+  recycleDelivered(delivered,frames);
+  invalidate();
+  return true;
+ }
+ /** Libera a sequencia (bitmaps reciclados, menos o mais novo, que
+  *  fica na tela como frame unico parado). */
+ void clearMapSequence(){
+  if(mapSequence.isEmpty())return;
+  retireMapSequence(satellite==null?null:satellite.image);
+  invalidate();
+ }
+ private void retireMapSequence(Bitmap keep){
+  if(mapSequence.isEmpty())return;
+  java.util.List<ArgosMapFrame> replaced=mapSequence;
+  mapSequence=java.util.Collections.emptyList();
+  for(ArgosMapFrame frame:replaced)
+   if(frame.image!=null&&frame.image!=keep&&!frame.image.isRecycled())
+    frame.image.recycle();
+ }
+ private static void recycleFrames(java.util.List<ArgosMapFrame> frames,
+                                   java.util.List<ArgosMapFrame> keep){
+  java.util.Set<Bitmap> kept=java.util.Collections.newSetFromMap(
+   new java.util.IdentityHashMap<>());
+  for(ArgosMapFrame frame:keep)if(frame.image!=null)kept.add(frame.image);
+  for(ArgosMapFrame frame:frames)
+   if(frame.image!=null&&!kept.contains(frame.image)
+       &&!frame.image.isRecycled())frame.image.recycle();
+ }
+ /** Bitmaps entregues que nao entraram (duplicados, alem do teto,
+  *  sequencia recusada/repetida) tambem sao do core: libera. */
+ private void recycleDelivered(java.util.List<ArgosMapFrame> delivered,
+                               java.util.List<ArgosMapFrame> keep){
+  java.util.List<ArgosMapFrame> kept=new java.util.ArrayList<>(keep);
+  if(satellite!=null)kept.add(satellite);
+  recycleFrames(delivered,kept);
+ }
+ /** Teto de memoria do Fire Stick: aresta maxima de 512 px. */
+ private static void downscaleForSequence(ArgosMapFrame frame){
+  Bitmap image=frame.image;
+  if(image==null||image.isRecycled())return;
+  int edge=Math.max(image.getWidth(),image.getHeight());
+  if(edge<=ArgosMapSequence.MAX_EDGE_PX)return;
+  float ratio=ArgosMapSequence.MAX_EDGE_PX/(float)edge;
+  Bitmap scaled=Bitmap.createScaledBitmap(image,
+   Math.max(1,Math.round(image.getWidth()*ratio)),
+   Math.max(1,Math.round(image.getHeight()*ratio)),true);
+  if(scaled!=image){frame.image=scaled;image.recycle();}
+ }
+ private boolean sequenceAnimating(){
+  if(mapSequence.size()<2)return false;
+  TvEffectsController.EffectsMode mode=effects.bodyMode();
+  if(mode==TvEffectsController.EffectsMode.OFF)return false;
+  // SOFT: uma passada e para no mais novo -- sem redraw eterno.
+  return mode==TvEffectsController.EffectsMode.FULL
+   ||SystemClock.uptimeMillis()-mapSequenceStart
+     <ArgosMapSequence.cycleMs(mapSequence.size());
  }
  void satelliteSource(java.util.function.Supplier<ArgosMapFrame> source){satelliteSource(source,()->false);}
  void satelliteSource(java.util.function.Supplier<ArgosMapFrame> source,java.util.function.BooleanSupplier loading){weatherSatellite=source;weatherMapLoading=loading;invalidate();}
@@ -1113,7 +1217,16 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(mapFrameRoot!=frame){if(mapFrameRoot==null||frame==null)mapFrameStart=now;mapFrameRoot=frame;}
   return ArgosMapFrame.displayFrame(frame,Math.max(0,now-mapFrameStart),System.currentTimeMillis());
  }
- private void drawMap(Canvas c,ArgosMapFrame displayed,long now){
+ private void drawMap(Canvas c,ArgosMapFrame anchor,long now){
+  // Sequencia animada: o inset mostra o frame dominante da
+  // timeline (crossfade entre vizinhos); cabecalho/ticker da tarja
+  // continuam ancorados no mais novo (anchor). Sem sequencia, o
+  // desenho e exatamente o de sempre.
+  ArgosMapSequence.State sequence=mapSequence.size()>=2
+   ?ArgosMapSequence.stateAt(mapSequence.size(),now-mapSequenceStart,
+     effects.bodyMode()):null;
+  ArgosMapFrame displayed=sequence==null?anchor
+   :mapSequence.get(sequence.dominantIndex);
   if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST))return;
   if((kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST)&&displayed==null)return;
   float sx=getWidth()/960f,sy=getHeight()/(126f+mapSpace);if(sx<=0||sy<=0)return;
@@ -1124,11 +1237,17 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   int save=mapReveal<1?c.saveLayerAlpha(0,0,fw,fh,Math.round(255*mapReveal)):c.save();
   rounded(c,0,0,fw,fh,Color.BLACK,5);
   boolean radar=displayed!=null&&displayed.isRadar();
-  if(fadingFrame!=displayed){fadingFrame=displayed;imageReadyAt=now;}
-  if(displayed!=null&&displayed.image!=null&&!displayed.image.isRecycled()){
-   p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setShader(null);p.setFilterBitmap(true);p.setAlpha(effects.imageOpacity(now-imageReadyAt));
-   float ratio=Math.min((fw-4f)/displayed.image.getWidth(),(fh-70f)/displayed.image.getHeight());float w=displayed.image.getWidth()*ratio,h=displayed.image.getHeight()*ratio;
-   c.drawBitmap(displayed.image,null,new RectF((fw-w)/2,24+(fh-70f-h)/2,(fw+w)/2,24+(fh-70f+h)/2),p);p.setAlpha(255);
+  if(sequence==null){
+   if(fadingFrame!=displayed){fadingFrame=displayed;imageReadyAt=now;}
+   drawMapImage(c,displayed,fw,fh,effects.imageOpacity(now-imageReadyAt));
+  }else{
+   // Crossfade real: o anterior inteiro por baixo, o que entra por
+   // cima com o alpha da timeline. Sem Ken Burns, sem interpolar
+   // eco/raio -- so as duas imagens reais se cruzando.
+   if(sequence.previousIndex>=0)
+    drawMapImage(c,mapSequence.get(sequence.previousIndex),fw,fh,255);
+   drawMapImage(c,mapSequence.get(sequence.index),fw,fh,
+    sequence.incomingAlpha);
   }
   if(forecastScope!=null)drawForecastPoint(c,displayed,fw,fh);
   fill(c,0,0,fw,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,fw,1,OledNewsChrome.RED_DARK);
@@ -1165,9 +1284,59 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    label(c,"IR · °C",8,footerTop+14,9,Color.WHITE,data,40);
    label(c,displayed.source==ArgosMapFrame.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,footerTop+28,10,0xffd3d7da,data,textWidth);
   }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"CAPPI recente indisponível":"Dados indisponíveis",8,footerTop+28,11,Color.WHITE,data,textWidth);
-  if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,fh-5,10,0xffd3d7da,brand,textWidth);
+  if(sequence!=null){
+   // Horario do footer avanca frame a frame (dominante), ticks
+   // discretos no footer preto -- fundo limpo, nada sobre letras.
+   float ticksWidth=mapSequence.size()*13f;
+   fitted(c,sequenceTiming(displayed,System.currentTimeMillis()),8,fh-5,
+    10,8,0xffd3d7da,brand,textWidth-ticksWidth);
+   for(int i=0;i<mapSequence.size();i++){
+    float x=fw-8f-ticksWidth+i*13f;
+    fill(c,x,fh-9f,10f,3f,i==sequence.dominantIndex?0xffffd778:0xff3a3f45);
+   }
+   String phase=displayed.phaseLabel();
+   if(!phase.isEmpty()){
+    p.setTypeface(brand);p.setTextSize(9);
+    float chipWidth=p.measureText(phase)+14f;
+    rounded(c,fw-8f-chipWidth,27f,chipWidth,15f,0xd9000000,7f);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);
+    p.setColor(0xffffd778);
+    c.drawRoundRect(fw-8f-chipWidth,27f,fw-8f,42f,7f,7f,p);
+    p.setStyle(Paint.Style.FILL);
+    label(c,phase,fw-8f-chipWidth+7f,38f,9,0xffffd778,brand,chipWidth);
+   }
+  }else if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,fh-5,10,0xffd3d7da,brand,textWidth);
   p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,fw,fh,5,5,p);p.setStyle(Paint.Style.FILL);
   c.restoreToCount(save);c.restoreToCount(placement);
+ }
+ private void drawMapImage(Canvas c,ArgosMapFrame frame,float fw,float fh,
+                           int alpha){
+  if(frame==null||frame.image==null||frame.image.isRecycled()||alpha<=0)
+   return;
+  p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setShader(null);
+  p.setFilterBitmap(true);p.setAlpha(alpha);
+  float ratio=Math.min((fw-4f)/frame.image.getWidth(),
+   (fh-70f)/frame.image.getHeight());
+  float w=frame.image.getWidth()*ratio,h=frame.image.getHeight()*ratio;
+  c.drawBitmap(frame.image,null,
+   new RectF((fw-w)/2,24+(fh-70f-h)/2,(fw+w)/2,24+(fh-70f+h)/2),p);
+  p.setAlpha(255);
+ }
+ /** Horario compacto do footer da sequencia: o instante real do
+  *  frame dominante (e o da base GOES, quando difere do radar). */
+ static String sequenceTiming(ArgosMapFrame frame,long now){
+  String text=clockBrt(frame.at)+" BRT · há "
+   +Math.max(0,(now-frame.at)/60000)+" min";
+  if(frame.satelliteBase&&frame.satelliteAt>0
+      &&frame.satelliteAt!=frame.at)
+   text+=" · sat "+clockBrt(frame.satelliteAt);
+  return text;
+ }
+ private static String clockBrt(long at){
+  return java.time.format.DateTimeFormatter.ofPattern("HH:mm",
+   Locale.forLanguageTag("pt-BR"))
+   .withZone(java.time.ZoneId.of("America/Sao_Paulo"))
+   .format(java.time.Instant.ofEpochMilli(at));
  }
  private void drawForecastPoint(Canvas c,ArgosMapFrame displayed,float fw,float fh){
   InfraredPlan.Scope scope=forecastScope;
@@ -1196,7 +1365,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   drawMap(canvas,frame,now);canvas.restore();
   if(config.frameListener()!=null)config.frameListener().frame(drawStarted,SystemClock.elapsedRealtimeNanos()-drawStarted,motionEnabled());
   if(running&&isShown()){
-   if(motionEnabled())postInvalidateOnAnimation();
+   if(motionEnabled()||sequenceAnimating())postInvalidateOnAnimation();
    else if(kind==SATELLITE||kind==WEATHER||kind==RAIN)postInvalidateDelayed(500);
    else postInvalidateDelayed(60000-Math.floorMod(System.currentTimeMillis(),60000));
   }
