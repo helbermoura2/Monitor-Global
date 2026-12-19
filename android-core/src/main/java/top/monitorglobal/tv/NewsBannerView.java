@@ -32,7 +32,9 @@ final class NewsBannerView extends View implements BannerScene {
   boolean changed=false;
   for(int i=0;i<pages.length;i++){
    if(!SeismicSummaryMerge.applyUpdate(pages[i].alert,update))continue;
-   String footer=SeismicFooter.forEvent(pages[i].alert,demo,replay,summary,summaryDay,completedSummary);
+   String footer=ArgosBannerConfig.appendTickerDetails(
+    SeismicFooter.forEvent(pages[i].alert,demo,replay,summary,summaryDay,completedSummary),
+    config.footerTickerDetails());
    pageTickerDisplays[i]=OledNewsChrome.tickerDisplay(footer);
    changed=true;
   }
@@ -157,7 +159,9 @@ final class NewsBannerView extends View implements BannerScene {
   String firstTicker="";
   for(int i=0;i<pages.length;i++){
    Page page=pages[i];
-   String footer=SeismicFooter.forEvent(page.alert,demo,replay,summary,summaryDay,complete);
+   String footer=ArgosBannerConfig.appendTickerDetails(
+    SeismicFooter.forEvent(page.alert,demo,replay,summary,summaryDay,complete),
+    this.config.footerTickerDetails());
    pageTickerDisplays[i]=OledNewsChrome.tickerDisplay(footer);
    if(i==0)firstTicker=footer;
    if(i>0)description.append(" · PRÓXIMO REGISTRO · ");
@@ -216,8 +220,10 @@ final class NewsBannerView extends View implements BannerScene {
   float fade=Math.max(0,Math.min(1,(seismicTailMs-tailAge)/350f));
   int outer=c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
   c.translate(0,126f*slide);
-  int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,false,1f,false,config.mapRightEdge());
-  int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*fade));
+  float fw=BannerMapPlacement.frameWidth(config.mapLeftEdge(),config.mapRightEdge());
+  float fh=BannerMapPlacement.frameHeight(config.mapLeftEdge(),config.mapRightEdge(),mapSpace);
+  int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,false,1f,false,config.mapRightEdge(),config.mapLeftEdge());
+  int layer=c.saveLayerAlpha(0,0,fw,fh,Math.round(255*fade));
   mapInset.draw(c,root,brand,accent,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO",elapsed,ArgosBannerMapHost.motionCode(bodyMode()));
   c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
   if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
@@ -303,11 +309,13 @@ final class NewsBannerView extends View implements BannerScene {
  }
  private void drawMap(Canvas c,int index,long elapsed,long fadeElapsed){
   if(mapInset==null||mapReveal<=0||mapSpace==0)return;
-  int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,mapBelow,mapReveal,effects.full(),config.mapRightEdge());
-  int mapLayer=mapReveal<1?c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
+  float fw=BannerMapPlacement.frameWidth(config.mapLeftEdge(),config.mapRightEdge());
+  float fh=BannerMapPlacement.frameHeight(config.mapLeftEdge(),config.mapRightEdge(),mapSpace);
+  int placement=BannerMapPlacement.begin(c,getWidth()/960f,getHeight()/(126f+mapSpace),mapSpace,126f,mapBelow,mapReveal,effects.full(),config.mapRightEdge(),config.mapLeftEdge());
+  int mapLayer=mapReveal<1?c.saveLayerAlpha(0,0,fw,fh,Math.round(255*mapReveal)):c.save();
   boolean fading=root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS;
   int motion=ArgosBannerMapHost.motionCode(bodyMode());
-  if(fading){float t=effects.pageProgress(fadeElapsed);int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,(int)(255*(1-t)));mapInset.draw(c,pages[(index+pages.length-1)%pages.length].alert,brand,accent,1f,summary?1f:seismicProgress(elapsed),"",elapsed,motion);c.restoreToCount(layer);layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,(int)(255*t));mapInset.draw(c,pages[index].alert,brand,accent,1f,summary?1f:seismicProgress(elapsed),"",elapsed,motion);c.restoreToCount(layer);}
+  if(fading){float t=effects.pageProgress(fadeElapsed);int layer=c.saveLayerAlpha(0,0,fw,fh,(int)(255*(1-t)));mapInset.draw(c,pages[(index+pages.length-1)%pages.length].alert,brand,accent,1f,summary?1f:seismicProgress(elapsed),"",elapsed,motion);c.restoreToCount(layer);layer=c.saveLayerAlpha(0,0,fw,fh,(int)(255*t));mapInset.draw(c,pages[index].alert,brand,accent,1f,summary?1f:seismicProgress(elapsed),"",elapsed,motion);c.restoreToCount(layer);}
   else{
    long markerElapsed=Math.max(0,elapsed-(regional?1650:0));
    float marker=regional&&motionEnabled()&&elapsed>=1650?TvEffectsController.phase(markerElapsed,550):1f;
@@ -654,6 +662,6 @@ final class NewsBannerView extends View implements BannerScene {
  private static String formatRecordTime(long at){return date(at,"dd/MM/yyyy HH:mm 'BRT'");}
  private static String date(long at,String pattern){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat(pattern,java.util.Locale.forLanguageTag("pt-BR"));f.setTimeZone(java.util.TimeZone.getTimeZone("America/Sao_Paulo"));return f.format(new java.util.Date(at));}
  static String tsunamiLabel(String state){switch(state){case "warning":return "AVISO DE TSUNAMI";case "watch":return "VIGILÂNCIA DE TSUNAMI";case "advisory":return "ATENÇÃO PARA TSUNAMI";case "ended":return "AVISO ENCERRADO · COSTAS CITADAS";case "noThreat":return "SEM AMEAÇA · COSTAS CITADAS";case "unknown":return "SITUAÇÃO DE TSUNAMI NÃO CONFIRMADA";default:return "BOLETIM INFORMATIVO DE TSUNAMI";}}
- @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(config.frameListener()!=null)config.frameListener().resetFrameClock();running=true;if(mapSpace>0&&config.mapHostFactory()!=null){mapInset=config.mapHostFactory().create(getContext(),this::invalidate);for(Page p:pages)mapInset.prepare(p.alert,!summary);}invalidate();}
+ @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(config.frameListener()!=null)config.frameListener().resetFrameClock();running=true;if(mapSpace>0&&config.mapHostFactory()!=null){mapInset=config.mapHostFactory().create(getContext(),this::invalidate);mapInset.setFrameSize(BannerMapPlacement.frameWidth(config.mapLeftEdge(),config.mapRightEdge()),BannerMapPlacement.frameHeight(config.mapLeftEdge(),config.mapRightEdge(),mapSpace));for(Page p:pages)mapInset.prepare(p.alert,!summary);}invalidate();}
  @Override protected void onDetachedFromWindow(){if(config.frameListener()!=null)config.frameListener().resetFrameClock();running=false;effects.stop();if(mapInset!=null){mapInset.close();mapInset=null;}super.onDetachedFromWindow();}
 }

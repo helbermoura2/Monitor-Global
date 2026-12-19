@@ -84,7 +84,9 @@ final class BrazilNationalBannerView extends View implements BannerScene {
    "MMI EST. %.1f",mmi):"";
   // Only complementary source facts in the moving footer; the main strip
   // already shows place, depth and event time.
-  ticker=SeismicFooter.forEvent(event,demo,replay,false,"",false);
+  ticker=ArgosBannerConfig.appendTickerDetails(
+   SeismicFooter.forEvent(event,demo,replay,false,"",false),
+   this.config.footerTickerDetails());
   setContentDescription((demo?"Simulação, não é um alerta real. ":replay?
    "Replay histórico, não é um novo alerta. ":"Registro sísmico no Brasil. ")
    +headline+". "+place+". Magnitude "+magnitude+". "+depth+". "+time+". "+source+"."
@@ -96,7 +98,9 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  /** Silent context refresh; see NewsBannerView.updateContext. */
  boolean updateContext(Alert update){
   if(!SeismicSummaryMerge.applyUpdate(alert,update))return false;
-  ticker=SeismicFooter.forEvent(alert,demo,replay,false,"",false);
+  ticker=ArgosBannerConfig.appendTickerDetails(
+   SeismicFooter.forEvent(alert,demo,replay,false,"",false),
+   config.footerTickerDetails());
   invalidate();return true;
  }
  static boolean isBrazilAlert(Alert event){
@@ -202,8 +206,10 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   float fade=Math.max(0,Math.min(1,(seismicTailMs-tailAge)/350f));
   int outer=c.save();c.scale(getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace));
   c.translate(0,HEIGHT*slide);
-  int placement=BannerMapPlacement.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,false,1f,false,config.mapRightEdge());
-  int layer=c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*fade));
+  float fw=BannerMapPlacement.frameWidth(config.mapLeftEdge(),config.mapRightEdge());
+  float fh=BannerMapPlacement.frameHeight(config.mapLeftEdge(),config.mapRightEdge(),mapSpace);
+  int placement=BannerMapPlacement.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,false,1f,false,config.mapRightEdge(),config.mapLeftEdge());
+  int layer=c.saveLayerAlpha(0,0,fw,fh,Math.round(255*fade));
   detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed),demo?"TESTE":replay?"REPLAY":"AO VIVO",elapsed,ArgosBannerMapHost.motionCode(bodyMode()));
   c.restoreToCount(layer);c.restoreToCount(placement);c.restoreToCount(outer);
   if(running&&tailAge<seismicTailMs)postInvalidateDelayed(33);
@@ -235,8 +241,10 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  @Override public void mapReveal(float reveal){if(mapReveal!=reveal){mapReveal=reveal;invalidate();}}
  private void drawDetailMap(Canvas c){
   if(mapSpace<=0||detailMap==null||mapReveal<=0)return;
-  int placement=BannerMapPlacement.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,mapBelow,mapReveal,effects.full(),config.mapRightEdge());
-  int layer=mapReveal<1?c.saveLayerAlpha(0,0,BannerMapPlacement.FRAME_WIDTH,BannerMapPlacement.FRAME_HEIGHT,Math.round(255*mapReveal)):c.save();
+  float fw=BannerMapPlacement.frameWidth(config.mapLeftEdge(),config.mapRightEdge());
+  float fh=BannerMapPlacement.frameHeight(config.mapLeftEdge(),config.mapRightEdge(),mapSpace);
+  int placement=BannerMapPlacement.begin(c,getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace),mapSpace,HEIGHT,mapBelow,mapReveal,effects.full(),config.mapRightEdge(),config.mapLeftEdge());
+  int layer=mapReveal<1?c.saveLayerAlpha(0,0,fw,fh,Math.round(255*mapReveal)):c.save();
   long elapsed=Math.max(0,SystemClock.uptimeMillis()-started);
   detailMap.draw(c,alert,bold,0xff38bdf8,1f,seismicProgress(elapsed),"",elapsed,ArgosBannerMapHost.motionCode(bodyMode()));
   c.restoreToCount(layer);c.restoreToCount(placement);
@@ -353,6 +361,6 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   OledNewsChrome.fadeTickerEdges(c,left,right);
   c.restoreToCount(layer);
  }
- @Override protected void onAttachedToWindow(){super.onAttachedToWindow();prepareMapArtwork();if(mapSpace>0&&config.mapHostFactory()!=null){detailMap=config.mapHostFactory().create(getContext(),this::invalidate);detailMap.prepare(alert,true);}running=true;invalidate();}
+ @Override protected void onAttachedToWindow(){super.onAttachedToWindow();prepareMapArtwork();if(mapSpace>0&&config.mapHostFactory()!=null){detailMap=config.mapHostFactory().create(getContext(),this::invalidate);detailMap.setFrameSize(BannerMapPlacement.frameWidth(config.mapLeftEdge(),config.mapRightEdge()),BannerMapPlacement.frameHeight(config.mapLeftEdge(),config.mapRightEdge(),mapSpace));detailMap.prepare(alert,true);}running=true;invalidate();}
  @Override protected void onDetachedFromWindow(){running=false;effects.stop();if(detailMap!=null){detailMap.close();detailMap=null;}if(mapArtwork!=null){mapArtwork.recycle();mapArtwork=null;}epicenter=null;super.onDetachedFromWindow();}
 }

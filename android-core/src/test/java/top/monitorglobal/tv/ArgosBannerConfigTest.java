@@ -14,6 +14,8 @@ public class ArgosBannerConfigTest {
   assertEquals(0,config.mapSpace());
   assertNull(config.mapHostFactory());
   assertEquals(925f,config.mapRightEdge(),0f);
+  assertEquals(0f,config.mapLeftEdge(),0f);
+  assertEquals("",config.footerTickerDetails());
   assertEquals(925f,config.stripRightEdge(),0f);
   assertEquals(ArgosBannerConfig.DEFAULT_STRIP_RIGHT_EDGE,config.stripRightEdge(),0f);
   assertEquals(ArgosBannerConfig.DEFAULT_MAP_RIGHT_EDGE,config.mapRightEdge(),0f);
@@ -82,6 +84,73 @@ public class ArgosBannerConfigTest {
   assertEquals(960f,new ArgosBannerConfig.Builder().stripRightEdge(1200f).build().stripRightEdge(),0f);
   assertEquals(925f,new ArgosBannerConfig.Builder().stripRightEdge(0f).build().stripRightEdge(),0f);
   assertEquals(925f,new ArgosBannerConfig.Builder().stripRightEdge(Float.NaN).build().stripRightEdge(),0f);
+ }
+ @Test public void mapLeftEdgeStretchesColumnFrameAndSanitizes(){
+  // Coluna do L (Helber 2026-12-19): esquerda 739, borda
+  // vermelha 948, mapSpace 356 => quadro 209x352.
+  ArgosBannerConfig config=new ArgosBannerConfig.Builder()
+   .mapLeftEdge(739f).mapRightEdge(948f).mapSpace(356).build();
+  assertEquals(739f,config.mapLeftEdge(),0f);
+  assertEquals(209f,BannerMapPlacement.frameWidth(
+   config.mapLeftEdge(),config.mapRightEdge()),0f);
+  assertEquals(352f,BannerMapPlacement.frameHeight(
+   config.mapLeftEdge(),config.mapRightEdge(),config.mapSpace()),0f);
+  // Ordem no builder nao importa; toBuilder preserva.
+  assertEquals(739f,new ArgosBannerConfig.Builder()
+   .mapRightEdge(948f).mapLeftEdge(739f).build().mapLeftEdge(),0f);
+  assertEquals(739f,config.toBuilder().build().mapLeftEdge(),0f);
+  // Sem esquerda valida: quadro historico 200x250 exato.
+  assertEquals(200f,BannerMapPlacement.frameWidth(0f,925f),0f);
+  assertEquals(250f,BannerMapPlacement.frameHeight(0f,925f,356),0f);
+  // Sanitize: finito, >0 e < mapRightEdge, senao 0.
+  assertEquals(0f,new ArgosBannerConfig.Builder().mapLeftEdge(0f).build().mapLeftEdge(),0f);
+  assertEquals(0f,new ArgosBannerConfig.Builder().mapLeftEdge(-40f).build().mapLeftEdge(),0f);
+  assertEquals(0f,new ArgosBannerConfig.Builder().mapLeftEdge(Float.NaN).build().mapLeftEdge(),0f);
+  assertEquals(0f,new ArgosBannerConfig.Builder()
+   .mapLeftEdge(Float.POSITIVE_INFINITY).build().mapLeftEdge(),0f);
+  assertEquals(0f,new ArgosBannerConfig.Builder()
+   .mapLeftEdge(948f).mapRightEdge(948f).build().mapLeftEdge(),0f);
+  assertEquals(0f,new ArgosBannerConfig.Builder()
+   .mapLeftEdge(1000f).mapRightEdge(948f).build().mapLeftEdge(),0f);
+  assertEquals(0f,BannerMapPlacement.sanitizeLeftEdge(925f,925f),0f);
+ }
+ @Test public void columnMapImageAreaAndGeographyKeepAspect(){
+  // Area de imagem da coluna: largura-4 x altura-70; historica
+  // full-bleed 200x180 (overlay pixel-igual).
+  assertEquals(205f,MapInset.imageBoxWidth(209f,352f),0f);
+  assertEquals(282f,MapInset.imageBoxHeight(352f),0f);
+  assertEquals(200f,MapInset.imageBoxWidth(200f,250f),0f);
+  assertEquals(180f,MapInset.imageBoxHeight(250f),0f);
+  // Geografia sem distorcao: o frame geografico assume o aspecto
+  // da area nova (205/282), centro preservado.
+  MapFrame stretched=MapInset.portraitFrame(
+   new MapFrame(-50,-40,-20,-10),209f,352f);
+  assertEquals(205d/282d,
+   (stretched.east-stretched.west)/(stretched.north-stretched.south),1e-9);
+  assertEquals(-45d,(stretched.west+stretched.east)/2,1e-9);
+  assertEquals(-15d,(stretched.south+stretched.north)/2,1e-9);
+  MapFrame historical=MapInset.portraitFrame(new MapFrame(-50,-40,-20,-10));
+  assertEquals(200d/180d,
+   (historical.east-historical.west)/(historical.north-historical.south),1e-9);
+ }
+ @Test public void footerTickerDetailsAppendToExistingTicker(){
+  ArgosBannerConfig config=new ArgosBannerConfig.Builder()
+   .footerTickerDetails("Validade ate 18h · Municipios: A, B").build();
+  assertEquals("Validade ate 18h · Municipios: A, B",
+   config.footerTickerDetails());
+  assertEquals(config.footerTickerDetails(),
+   config.toBuilder().build().footerTickerDetails());
+  assertEquals("",new ArgosBannerConfig.Builder()
+   .footerTickerDetails(null).build().footerTickerDetails());
+  // Apensado com separador; vazio = ticker identico ao atual.
+  assertEquals("TICKER DA ROTA • Validade ate 18h",
+   ArgosBannerConfig.appendTickerDetails("TICKER DA ROTA","Validade ate 18h"));
+  assertEquals("TICKER DA ROTA",
+   ArgosBannerConfig.appendTickerDetails("TICKER DA ROTA",""));
+  assertEquals("TICKER DA ROTA",
+   ArgosBannerConfig.appendTickerDetails("TICKER DA ROTA",null));
+  assertEquals("Validade ate 18h",
+   ArgosBannerConfig.appendTickerDetails("","Validade ate 18h"));
  }
  @Test public void negativeMapSpaceClampsToStripOnly(){
   assertEquals(0,new ArgosBannerConfig.Builder().mapSpace(-40).build().mapSpace());

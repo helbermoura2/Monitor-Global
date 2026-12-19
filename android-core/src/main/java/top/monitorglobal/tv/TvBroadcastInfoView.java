@@ -558,6 +558,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?stormHeadline(frame):frame.isRadar()?(frame.satelliteBase?"SATÉLITE + RADAR":"RADAR OBSERVADO"):"SATÉLITE GOES-EAST")):ticker;
   if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
   if(!severePotential.isEmpty())visibleTicker=severePotential+" · "+visibleTicker;
+  // Detalhes do host no ticker rolante existente (coluna do L);
+  // vazio = ticker identico ao de sempre, tarja intocada.
+  visibleTicker=ArgosBannerConfig.appendTickerDetails(visibleTicker,config.footerTickerDetails());
   if(!visibleTicker.equals(tickerSource)){tickerSource=visibleTicker;tickerDisplay=OledNewsChrome.tickerDisplay(visibleTicker);}
   String display=tickerDisplay;
   Typeface tickerFace=OledNewsChrome.tickerFont();
@@ -1114,58 +1117,62 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST))return;
   if((kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST)&&displayed==null)return;
   float sx=getWidth()/960f,sy=getHeight()/(126f+mapSpace);if(sx<=0||sy<=0)return;
-  int placement=BannerMapPlacement.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full(),config.mapRightEdge());
-  int save=mapReveal<1?c.saveLayerAlpha(0,0,200,250,Math.round(255*mapReveal)):c.save();
-  rounded(c,0,0,200,250,Color.BLACK,5);
+  float fw=BannerMapPlacement.frameWidth(config.mapLeftEdge(),config.mapRightEdge());
+  float fh=BannerMapPlacement.frameHeight(config.mapLeftEdge(),config.mapRightEdge(),mapSpace);
+  float footerTop=fh-46f,textWidth=fw-16f;
+  int placement=BannerMapPlacement.begin(c,sx,sy,mapSpace,126f,mapBelow,mapReveal,effects.full(),config.mapRightEdge(),config.mapLeftEdge());
+  int save=mapReveal<1?c.saveLayerAlpha(0,0,fw,fh,Math.round(255*mapReveal)):c.save();
+  rounded(c,0,0,fw,fh,Color.BLACK,5);
   boolean radar=displayed!=null&&displayed.isRadar();
   if(fadingFrame!=displayed){fadingFrame=displayed;imageReadyAt=now;}
   if(displayed!=null&&displayed.image!=null&&!displayed.image.isRecycled()){
    p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setShader(null);p.setFilterBitmap(true);p.setAlpha(effects.imageOpacity(now-imageReadyAt));
-   float ratio=Math.min(196f/displayed.image.getWidth(),180f/displayed.image.getHeight());float w=displayed.image.getWidth()*ratio,h=displayed.image.getHeight()*ratio;
-   c.drawBitmap(displayed.image,null,new RectF((200-w)/2,24+(180-h)/2,(200+w)/2,24+(180+h)/2),p);p.setAlpha(255);
+   float ratio=Math.min((fw-4f)/displayed.image.getWidth(),(fh-70f)/displayed.image.getHeight());float w=displayed.image.getWidth()*ratio,h=displayed.image.getHeight()*ratio;
+   c.drawBitmap(displayed.image,null,new RectF((fw-w)/2,24+(fh-70f-h)/2,(fw+w)/2,24+(fh-70f+h)/2),p);p.setAlpha(255);
   }
-  if(forecastScope!=null)drawForecastPoint(c,displayed);
-  fill(c,0,0,200,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,200,1,OledNewsChrome.RED_DARK);
+  if(forecastScope!=null)drawForecastPoint(c,displayed,fw,fh);
+  fill(c,0,0,fw,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,fw,1,OledNewsChrome.RED_DARK);
   // Cabecalho do inset encolhe antes de elipsar (nunca clip mudo).
-  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.satelliteBase?"SATÉLITE + RADAR · "+displayed.scope.name:displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,184);
-  fill(c,0,204,200,46,Color.BLACK);
+  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.satelliteBase?"SATÉLITE + RADAR · "+displayed.scope.name:displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,textWidth);
+  fill(c,0,footerTop,fw,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
-   label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,217,10,Color.WHITE,data,184);
-   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL":displayed.satelliteBase?"ECO SOBRE SATÉLITE GOES":"SEM DADO FORA DA COBERTURA",8,232,8,0xffd3d7da,data,184);
+   label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,footerTop+13,10,Color.WHITE,data,textWidth);
+   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL":displayed.satelliteBase?"ECO SOBRE SATÉLITE GOES":"SEM DADO FORA DA COBERTURA",8,footerTop+28,8,0xffd3d7da,data,textWidth);
   }else if(forecastScope!=null){
-   label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,217,9,0xffffd778,data,184);
-   label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,232,9,0xffd3d7da,data,184);
+   label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,footerTop+13,9,0xffffd778,data,textWidth);
+   label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,footerTop+28,9,0xffd3d7da,data,textWidth);
   }else if(radar&&kind==CIVIL_ALERT){
    if(displayed.isRainViewer()){
-    label(c,"CAPPI SEM IMAGEM NA ÁREA",8,217,8,Color.WHITE,data,184);
-    label(c,"RADAR REGIONAL · RainViewer",8,232,9,0xffd3d7da,data,184);
+    label(c,"CAPPI SEM IMAGEM NA ÁREA",8,footerTop+13,8,Color.WHITE,data,textWidth);
+    label(c,"RADAR REGIONAL · RainViewer",8,footerTop+28,9,0xffd3d7da,data,textWidth);
    }else{
-    label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL DO RADAR":displayed.satelliteBase?"SATÉLITE + RADAR · dBZ":"REFLETIVIDADE · dBZ",8,217,8,Color.WHITE,data,184);
-    label(c,"INPE · CAPPI 3 km · grade de 1 km",8,232,9,0xffd3d7da,data,184);
+    label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL DO RADAR":displayed.satelliteBase?"SATÉLITE + RADAR · dBZ":"REFLETIVIDADE · dBZ",8,footerTop+13,8,Color.WHITE,data,textWidth);
+    label(c,"INPE · CAPPI 3 km · grade de 1 km",8,footerTop+28,9,0xffd3d7da,data,textWidth);
    }
   }else if(radar&&displayed.isRainViewer()){
-   label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,217,10,Color.WHITE,data,184);
-   label(c,displayed.satelliteBase?"rainviewer.com · eco sobre satélite":"rainviewer.com · cobertura parcial",8,232,9,0xffd3d7da,data,184);
+   label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,footerTop+13,10,Color.WHITE,data,textWidth);
+   label(c,displayed.satelliteBase?"rainviewer.com · eco sobre satélite":"rainviewer.com · cobertura parcial",8,footerTop+28,9,0xffd3d7da,data,textWidth);
   }else if(radar){
-   for(int i=0;i<RadarIntensity.count();i++){float x=9+i*26;fill(c,x,206,25,5,RadarIntensity.color(i)|0xff000000);label(c,RadarIntensity.label(i).split("–")[0],x,220,9,Color.WHITE,data,25);}
-   label(c,displayed.satelliteBase?"INPE · eco sobre satélite GOES":kind==WEATHER?"INPE · sem valor fora da cobertura":"INPE/DECEA · dBZ · cobertura parcial",8,232,9,0xffd3d7da,data,184);
+   float legendStep=(fw-18f)/RadarIntensity.count();
+   for(int i=0;i<RadarIntensity.count();i++){float x=9+i*legendStep;fill(c,x,footerTop+2,legendStep-1,5,RadarIntensity.color(i)|0xff000000);label(c,RadarIntensity.label(i).split("–")[0],x,footerTop+16,9,Color.WHITE,data,legendStep-1);}
+   label(c,displayed.satelliteBase?"INPE · eco sobre satélite GOES":kind==WEATHER?"INPE · sem valor fora da cobertura":"INPE/DECEA · dBZ · cobertura parcial",8,footerTop+28,9,0xffd3d7da,data,textWidth);
   }else if(displayed!=null){
    if(displayed.legend!=null&&!displayed.legend.isRecycled()){
     p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setAlpha(255);p.setFilterBitmap(true);
-    float r=Math.min(142f/displayed.legend.getWidth(),20f/displayed.legend.getHeight());float w=displayed.legend.getWidth()*r,h=displayed.legend.getHeight()*r;
-    c.drawBitmap(displayed.legend,null,new RectF(49,205,49+w,205+h),p);
+    float r=Math.min((fw-58f)/displayed.legend.getWidth(),20f/displayed.legend.getHeight());float w=displayed.legend.getWidth()*r,h=displayed.legend.getHeight()*r;
+    float legendX=49+(fw-200f)/2;c.drawBitmap(displayed.legend,null,new RectF(legendX,footerTop+1,legendX+w,footerTop+1+h),p);
    }
-   label(c,"IR · °C",8,218,9,Color.WHITE,data,40);
-   label(c,displayed.source==ArgosMapFrame.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,232,10,0xffd3d7da,data,184);
-  }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"CAPPI recente indisponível":"Dados indisponíveis",8,232,11,Color.WHITE,data,184);
-  if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,245,10,0xffd3d7da,brand,184);
-  p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,200,250,5,5,p);p.setStyle(Paint.Style.FILL);
+   label(c,"IR · °C",8,footerTop+14,9,Color.WHITE,data,40);
+   label(c,displayed.source==ArgosMapFrame.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,footerTop+28,10,0xffd3d7da,data,textWidth);
+  }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"CAPPI recente indisponível":"Dados indisponíveis",8,footerTop+28,11,Color.WHITE,data,textWidth);
+  if(displayed!=null)label(c,InfraredPlan.timing(displayed.at,System.currentTimeMillis()),8,fh-5,10,0xffd3d7da,brand,textWidth);
+  p.setColor(0xff45484d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRoundRect(0,0,fw,fh,5,5,p);p.setStyle(Paint.Style.FILL);
   c.restoreToCount(save);c.restoreToCount(placement);
  }
- private void drawForecastPoint(Canvas c,ArgosMapFrame displayed){
+ private void drawForecastPoint(Canvas c,ArgosMapFrame displayed,float fw,float fh){
   InfraredPlan.Scope scope=forecastScope;
-  float ratio=Math.min(196f/InfraredPlan.WIDTH,180f/scope.height);
-  float left=(200-InfraredPlan.WIDTH*ratio)/2,top=24+(180-scope.height*ratio)/2;
+  float ratio=Math.min((fw-4f)/InfraredPlan.WIDTH,(fh-70f)/scope.height);
+  float left=(fw-InfraredPlan.WIDTH*ratio)/2,top=24+(fh-70f-scope.height*ratio)/2;
   float y=top+scope.y((scope.south+scope.north)/2)*ratio;
   if(displayed==null){
    if(forecastStateLines==null)forecastStateLines=new Path();
@@ -1175,8 +1182,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    c.drawPath(forecastStateLines,p);c.restore();
   }
   p.setShader(null);p.setStyle(Paint.Style.STROKE);
-  p.setColor(Color.BLACK);p.setStrokeWidth(4);c.drawCircle(100,y,8,p);
-  p.setColor(0xffffd778);p.setStrokeWidth(2);c.drawCircle(100,y,8,p);
+  p.setColor(Color.BLACK);p.setStrokeWidth(4);c.drawCircle(fw/2,y,8,p);
+  p.setColor(0xffffd778);p.setStrokeWidth(2);c.drawCircle(fw/2,y,8,p);
   p.setStyle(Paint.Style.FILL);
  }
  @Override protected void onDraw(Canvas canvas){
