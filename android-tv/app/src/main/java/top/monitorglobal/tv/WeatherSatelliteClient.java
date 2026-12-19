@@ -234,7 +234,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
        image=null;}
      if(image==null){base.close();continue;}
      out.add(Frame.composite(image,echo.at,scope,echo.source,
-      compositeCredit(base,echo.credit),echo.partial,base));
+      Frame.compositeCredit(base,echo.credit),echo.partial,base));
      if(newestBase!=null)newestBase.recycle();
      newestBase=base.image.copy(Bitmap.Config.ARGB_8888,false);
      newestBaseFrame=base;
