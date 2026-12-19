@@ -141,11 +141,17 @@ public class MapResourcesTest {
    // DENTRO da faixa escaneada, a direita dos glifos -- era ela
    // (488,279, cinza 42 sobre o preto esperado), nao tinta
    // sobrando do headline. O oraculo de glifos exclui so o
-   // retangulo dela (moldura dourada e respiro inclusos), e a
-   // geometria abaixo prova que nenhum glifo mora sob ela:
-   // ou a bandeira comeca 10px depois do fim desenhado, ou
-   // comeca depois da faixa escaneada. Corte do pais continua
-   // derrubando glifos fora dela e quebra o piso.
+   // retangulo dela com a franja inteira da moldura: o traco
+   // dourado de 1px em x-.5..x+32.5 / y+bob-.5..y+24.5
+   // (bob do respiro +-0,8) antialiasa ~1px alem da borda --
+   // era essa franja (485,282, cinza 4) que escapava da
+   // exclusao x-1..x+34 / y48..76. Exclusao x-2..x+35 /
+   // y47..78 cobre moldura, respiro e franja; a geometria
+   // abaixo prova que nenhum glifo mora sob ela (bandeira
+   // comeca 10px depois do fim desenhado, exclusao comeca
+   // 8px depois; ou comeca depois da faixa escaneada).
+   // Corte do pais continua derrubando glifos fora dela e
+   // quebra o piso.
    float flagX=value(page,"flag")==null?Float.MAX_VALUE
     :124+Math.min(drawnWidth,width)+10;
    if(flagX!=Float.MAX_VALUE)
@@ -165,8 +171,8 @@ public class MapResourcesTest {
    // pais/fim do headline derrubaria glifos inteiros sobre o
    // fundo preto e quebra o piso; tinta sobrando quebra o teto.
    int bright=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
-    if(x>=flagX-1&&x<flagX+34
-     &&y>=mapSpace+48&&y<mapSpace+76)continue;
+    if(x>=flagX-2&&x<flagX+35
+     &&y>=mapSpace+47&&y<mapSpace+78)continue;
     int e=expected.getPixel(x,y),v=actual.getPixel(x,y);
     int expectedGray=Color.red(e),actualGray=Color.red(v);
     if(Color.alpha(e)>200&&expectedGray>200)bright++;
