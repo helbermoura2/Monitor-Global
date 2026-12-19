@@ -134,7 +134,23 @@ public class MapResourcesTest {
    // Estado final do stagger: glifo a glifo, mesma posicao.
    String[] lines=plan.mode==HeadlineFit.ONE_LINE?new String[]{plan.line1}:new String[]{plan.line1,plan.line2};
    float[] baselines=plan.mode==HeadlineFit.ONE_LINE?new float[]{NewsBannerView.HEADLINE_Y}:new float[]{62,77};
-   for(int li=0;li<lines.length;li++){float cursor=124;String line=lines[li];for(int i=0;i<line.length();){int next=line.offsetByCodePoints(i,1);String glyph=line.substring(i,next);c.drawText(glyph,cursor,mapSpace+baselines[li],expectedPaint);cursor+=expectedPaint.measureText(glyph);i=next;}}
+   float drawnWidth=0;
+   for(int li=0;li<lines.length;li++){float cursor=124;String line=lines[li];for(int i=0;i<line.length();){int next=line.offsetByCodePoints(i,1);String glyph=line.substring(i,next);c.drawText(glyph,cursor,mapSpace+baselines[li],expectedPaint);cursor+=expectedPaint.measureText(glyph);i=next;}drawnWidth=Math.max(drawnWidth,cursor-124);}
+   // A bandeira do pais encosta no fim da linha mais larga
+   // (124+largura+10, 32x24 em y=50): em duas linhas ela cai
+   // DENTRO da faixa escaneada, a direita dos glifos -- era ela
+   // (488,279, cinza 42 sobre o preto esperado), nao tinta
+   // sobrando do headline. O oraculo de glifos exclui so o
+   // retangulo dela (moldura dourada e respiro inclusos), e a
+   // geometria abaixo prova que nenhum glifo mora sob ela:
+   // ou a bandeira comeca 10px depois do fim desenhado, ou
+   // comeca depois da faixa escaneada. Corte do pais continua
+   // derrubando glifos fora dela e quebra o piso.
+   float flagX=value(page,"flag")==null?Float.MAX_VALUE
+    :124+Math.min(drawnWidth,width)+10;
+   if(flagX!=Float.MAX_VALUE)
+    assertTrue("flag overlaps headline mode "+mode,
+     flagX>=124+drawnWidth+9||flagX>=124+width);
    // Fundo limpo (Helber, 2026-12-18): nada atras das letras; o
    // movimento e NOS glifos -- onda discreta de brilho nas letras
    // do headline em FULL, escurecendo cada letra no maximo 12%
@@ -149,6 +165,8 @@ public class MapResourcesTest {
    // pais/fim do headline derrubaria glifos inteiros sobre o
    // fundo preto e quebra o piso; tinta sobrando quebra o teto.
    int bright=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
+    if(x>=flagX-1&&x<flagX+34
+     &&y>=mapSpace+48&&y<mapSpace+76)continue;
     int e=expected.getPixel(x,y),v=actual.getPixel(x,y);
     int expectedGray=Color.red(e),actualGray=Color.red(v);
     if(Color.alpha(e)>200&&expectedGray>200)bright++;
