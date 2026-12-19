@@ -610,6 +610,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   * canvas virtual; y recicla acima/abaixo do corpo e x deriva
   * com a inclinacao, sempre dentro da largura da tarja. */
  static float[] ambientDrop(int index,long elapsed){
+  return ambientDrop(index,elapsed,StripGeometry.DEFAULT);
+ }
+ static float[] ambientDrop(int index,long elapsed,StripGeometry geo){
   float[] seed=AMBIENT_TABLE[Math.floorMod(index,AMBIENT_DROPS)];
   float depth=seed[2];
   float speed=48f+depth*120f; // unidades virtuais/s por camada
@@ -628,7 +631,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   c.save();c.clipRect(8f,30f,geo.right,126f);
   p.setStyle(Paint.Style.FILL);p.setShader(null);
   for(int i=0;i<count;i++){
-   float[] drop=ambientDrop(i,elapsed);
+   float[] drop=ambientDrop(i,elapsed,geo);
    float depth=drop[2];
    float radiusX=0.7f+depth*1.1f,radiusY=2.2f+depth*3.4f;
    int alpha=Math.round((36f+depth*96f)*fade);
