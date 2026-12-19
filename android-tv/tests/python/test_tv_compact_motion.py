@@ -96,7 +96,15 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("AFTER_WEATHER=13000", satellite)
         self.assertIn("DURATION=15000", satellite)
         self.assertIn("WAIT_FOR_IMAGE=20000", satellite)
-        self.assertIn("c.drawBitmap(displayed.image", info)
+        # Mapa animado estilo Moji (Helber, item 3, 2026-12-19): o
+        # desenho da imagem do inset saiu do inline
+        # c.drawBitmap(displayed.image...) para drawMapImage, que
+        # desenha o frame exibido (sem sequencia, o mesmo de sempre)
+        # e cruza anterior/entrante no crossfade da sequencia.
+        # Mesma intencao: a imagem real do frame e desenhada no inset.
+        self.assertIn("drawMapImage(c,displayed,fw,fh,effects.imageOpacity(now-imageReadyAt))", info)
+        self.assertIn("drawMapImage(c,mapSequence.get(sequence.previousIndex),fw,fh,255)", info)
+        self.assertIn("c.drawBitmap(frame.image,null,", info)
         self.assertIn("satellite::currentFrame", source("RainMonitor.java"))
         self.assertNotIn("satellite.start()", source("RainMonitor.java"))
         self.assertIn('"INFRAVERMELHO · "+displayed.scope.name', info)
