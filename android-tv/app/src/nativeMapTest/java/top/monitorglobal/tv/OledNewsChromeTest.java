@@ -43,7 +43,9 @@ public class OledNewsChromeTest {
  @Test public void redTabsRemainSeparatedAndLegible(){
   Bitmap b=skin("BREAKING NEWS","AO VIVO");
   try{
-   int left=b.getPixel(37,12),live=b.getPixel(808,12);
+   Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+   float liveW=OledNewsChrome.tabWidth(measure,"AO VIVO",false);
+   int left=b.getPixel(15,12),live=b.getPixel((int)(OledNewsChrome.RIGHT-liveW)+4,12);
    assertTrue(Color.red(left)>Color.green(left)*2);
    assertTrue(Color.red(live)>Color.green(live)*2);
    assertEquals("no extra top-right floating boxes",0,Color.alpha(b.getPixel(700,12)));
@@ -158,7 +160,18 @@ public class OledNewsChromeTest {
    assertEquals(254f,OledNewsChrome.LEFT_TAB_RIGHT,0f);
    assertTrue("left badge ends before 260",OledNewsChrome.LEFT_TAB_RIGHT<260f);
    assertEquals("red tabs meet OLED band without a gap",OledNewsChrome.BODY_TOP,OledNewsChrome.TAB_BOTTOM,0f);
-   for(int x:new int[]{30,120,240,811,855,916}){
+   // CNN-style hugging tab (Helber 2026-12-19): width follows the
+   // label, nothing painted past the tab edge.
+   Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+   float breakingRight=OledNewsChrome.LEFT
+    +OledNewsChrome.tabWidth(measure,"BREAKING NEWS",true);
+   assertTrue("tab hugs the label instead of the old fixed bar",
+    breakingRight<OledNewsChrome.LEFT_TAB_RIGHT-20f);
+   assertEquals("nothing past the hugging tab edge",0,
+    Color.alpha(b.getPixel((int)breakingRight+8,12)));
+   float cotacoesW=OledNewsChrome.tabWidth(measure,"COTAÇÕES",false);
+   for(int x:new int[]{30,120,(int)breakingRight-4,
+    (int)(OledNewsChrome.RIGHT-cotacoesW)+4,855,916}){
     assertEquals("solid red tab bottom at "+x,255,Color.alpha(b.getPixel(x,29)));
     assertTrue("red tab bottom remains red at "+x,Color.red(b.getPixel(x,29))>Color.green(b.getPixel(x,29))*2);
     assertEquals("continuous opaque OLED body below "+x,255,Color.alpha(b.getPixel(x,30)));
@@ -166,7 +179,32 @@ public class OledNewsChromeTest {
    assertEquals("pitch black below left red tab",Color.BLACK,b.getPixel(180,31));
    assertEquals("pitch black below right red tab",Color.BLACK,b.getPixel(855,31));
    assertEquals("unused upper left area stays transparent",0,Color.alpha(b.getPixel(274,12)));
-   assertEquals("right tab remains visible",255,Color.alpha(b.getPixel(820,12)));
+   assertEquals("right tab remains visible",255,
+    Color.alpha(b.getPixel((int)(OledNewsChrome.RIGHT-cotacoesW)+4,12)));
+  }finally{b.recycle();}
+ }
+ @Test public void cnnTabHugsLabelAndLiveDotStaysInside(){
+  // Demo v2 aprovada: CHUVA curto = faixa curta; AO VIVO com o
+  // ponto vivo dentro da faixa, a esquerda do texto.
+  Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+  float chuva=OledNewsChrome.tabWidth(measure,"CHUVA",true);
+  float severo=OledNewsChrome.tabWidth(measure,"ALERTA SEVERO",true);
+  assertTrue("short label, short tab",chuva<severo-40f);
+  assertTrue("CHUVA far below the old 246 bar",chuva<150f);
+  Bitmap b=skin("CHUVA","AO VIVO");
+  try{
+   assertEquals("transparent past the CHUVA tab",0,
+    Color.alpha(b.getPixel((int)(OledNewsChrome.LEFT+chuva)+8,12)));
+   int inside=b.getPixel((int)(OledNewsChrome.LEFT+chuva)-4,26);
+   assertTrue("red inside the CHUVA tab",
+    Color.red(inside)>Color.green(inside)*2);
+   float liveW=OledNewsChrome.tabWidth(measure,"AO VIVO",false);
+   int dotArea=b.getPixel((int)(OledNewsChrome.RIGHT-liveW
+    +OledNewsChrome.TAB_PAD+2),15);
+   assertTrue("tab red where the live dot sits",
+    Color.alpha(dotArea)==255&&Color.red(dotArea)>Color.green(dotArea));
+   assertEquals("transparent before the AO VIVO tab",0,
+    Color.alpha(b.getPixel((int)(OledNewsChrome.RIGHT-liveW)-8,12)));
   }finally{b.recycle();}
  }
  @Test public void greyDestinationPlateIsFullHeightWithLegibleBrandInscriptions(){

@@ -35,8 +35,8 @@ android {
   // Fundo limpo, movimento nas letras (demo v3 aprovada): nenhum efeito/grafico/tint/anel/sweep atras das letras em nenhuma categoria (sem grafico azul atras do COTACOES, sem chuva ambiente nem brilho atras do texto); chamada entra do lado/baixo sob mascara com espacamento natural, EXTREMO pisca ao assentar e severo nao; cotacoes fora do L com grafico em painel proprio, nunca atras dos numeros.
   // Sequencia tardia do mapa em toda rota com frame real (civil/storm/satelite/chuva/temperatura), apos exibicao confirmada no L ou no overlay; demo/replay sem seed.
   // Localidade do Cell Broadcast: trecho que a propria mensagem nomeia (zonas/municipios), sem area estruturada nem GPS; sem padrao, segue 'Localidade nao informada'.
-  versionCode 10238
-  versionName '1.0.238'
+  versionCode 10239
+  versionName '1.0.239'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

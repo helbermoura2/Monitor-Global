@@ -88,7 +88,7 @@ public class UnifiedBroadcastChromeTest {
   Bitmap b=frame(market,960,126,1100);
   try{
    int map=Banner.insetDp(context);
-   for(int x:new int[]{36,220,825}){
+   for(int x:new int[]{15,910}){
     int seismic=a.getPixel(x,map+10),marketColor=b.getPixel(x,3);
     assertTrue("red Pixlr tabs remain visible",Color.red(seismic)>Color.green(seismic));
     assertTrue("market tabs use the same red chrome",Color.red(marketColor)>Color.blue(marketColor));
@@ -148,10 +148,16 @@ public class UnifiedBroadcastChromeTest {
   Bitmap b=frame(weather,960,126+weather.mapSpace,1100);
   try{
    int qa=Banner.insetDp(context),qb=weather.mapSpace;
-   for(int x:new int[]{36,220}){
+   Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+   // A view acima nao e regional: o rotulo real da aba e "SISMO".
+   int quakePad=(int)(OledNewsChrome.LEFT
+    +OledNewsChrome.tabWidth(measure,"SISMO",true))-7;
+   int weatherPad=(int)(OledNewsChrome.LEFT
+    +OledNewsChrome.tabWidth(measure,"TEMPERATURA",true))-7;
+   for(int x:new int[]{15,quakePad})
     assertTrue(Color.red(a.getPixel(x,qa+10))>Color.green(a.getPixel(x,qa+10)));
+   for(int x:new int[]{15,weatherPad})
     assertTrue(Color.red(b.getPixel(x,qb+3))>Color.blue(b.getPixel(x,qb+3)));
-   }
    for(int x:new int[]{400,540}){
     assertEquals(0,Color.alpha(a.getPixel(x,qa+12)));
     assertEquals(0,Color.alpha(b.getPixel(x,qb+12)));
