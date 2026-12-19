@@ -1,6 +1,10 @@
 name: Deploy monitor static assets
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Android TV official release"]
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -16,11 +20,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -40,14 +46,21 @@ jobs:
             live_version="$(curl --fail --silent -H 'Cache-Control: no-cache' "https://monitorglobal.top/android-tv/distribution/stable.json?cb=$attempt-$(date +%s)" | python3 -c "import json,sys; print(json.load(sys.stdin)['release']['versionName'])" || true)"
             echo "tentativa $attempt: dominio em ${live_version:-?}, esperado $expected_version"
             if [ "$live_version" = "$expected_version" ]; then
-              curl --fail --silent --show-error "$apk_url" -o "$RUNNER_TEMP/tv.apk"
-              actual_sha="$(sha256sum "$RUNNER_TEMP/tv.apk" | cut -d' ' -f1)"
-              echo "APK sha256: $actual_sha"
-              [ "$actual_sha" = "$expected_sha" ] || { echo "::error::sha256 do APK diverge do manifesto"; exit 1; }
-              echo "Canal oficial da TV verificado: $expected_version"
-              exit 0
+              if curl --fail --silent --show-error "$apk_url" -o "$RUNNER_TEMP/tv.apk"; then
+                actual_sha="$(sha256sum "$RUNNER_TEMP/tv.apk" | cut -d' ' -f1)"
+                echo "APK sha256: $actual_sha"
+                if [ "$actual_sha" = "$expected_sha" ]; then
+                  echo "Canal oficial da TV verificado: $expected_version"
+                  exit 0
+                fi
+                echo "::warning::sha256 do APK diverge do manifesto (tentativa $attempt de 18)"
+              else
+                echo "::warning::download do APK falhou (tentativa $attempt de 18)"
+              fi
             fi
-            sleep 10
+            if [ "$attempt" -lt 18 ]; then
+              sleep 10
+            fi
           done
-          echo "::error::Dominio nao publicou o manifesto esperado apos o deploy dos assets"
+          echo "::error::Dominio nao publicou o manifesto/APK esperado apos o deploy dos assets"
           exit 1
