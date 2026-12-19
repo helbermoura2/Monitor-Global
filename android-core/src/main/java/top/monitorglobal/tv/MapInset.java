@@ -35,7 +35,9 @@ final class MapInset implements ArgosBannerMapHost {
  static MapFrame portraitFrame(MapFrame f){return portraitFrame(f,FRAME_WIDTH,FRAME_HEIGHT);}
  static MapFrame portraitFrame(MapFrame f,float frameWidth,float frameHeight){
   double w=f.east-f.west,h=f.north-f.south,
-   ratio=imageBoxWidth(frameWidth,frameHeight)/imageBoxHeight(frameHeight);
+   // Double division: float ratio (205f/282f) carries ~7e-9 error,
+   // so the geography would miss the image-box aspect it must keep.
+   ratio=(double)imageBoxWidth(frameWidth,frameHeight)/imageBoxHeight(frameHeight);
   double halfW=Math.max(w,h*ratio)/2,halfH=halfW/ratio;
   if(halfW>180||halfH>90||f.south< -90||f.north>90)return f;
   double x=(f.west+f.east)/2,y=Math.max(-90+halfH,Math.min(90-halfH,(f.south+f.north)/2));
