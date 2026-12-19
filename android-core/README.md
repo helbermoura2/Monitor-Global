@@ -71,7 +71,16 @@ Argos TV consumes the default factory, so its overlay map is identical;
 Mosaico TV uses the same factory for the L side column. The map frame's
 right edge is a host parameter (`ArgosBannerConfig.mapRightEdge`, default
 925 = the strip's right edge; `BannerMapPlacement` takes it per call), so
-the column host anchors the frame to its own right edge.
+the column host anchors the frame to its own right edge. Passing
+`ArgosBannerConfig.mapLeftEdge` as well (default 0 = historical
+200x250 portrait frame) stretches the frame from that left edge to
+`mapRightEdge`, `mapSpace-4` tall, drawn 1:1 in virtual units with
+header 23, footer 46 and image area frameWidth-4 x frameHeight-70
+(Mosaico L column: 739..948 x 352). Host detail text for the column
+goes to the strip's existing scrolling footer ticker via
+`ArgosBannerConfig.footerTickerDetails` (default "" = ticker
+unchanged), appended with " • " on every route; the ready strip
+body/tabs/logo/clock/site are never redrawn.
 
 minSdk is 24 (Mosaico TV). `java.time` use in this module is covered by core
 library desugaring, which consuming apps must also enable.

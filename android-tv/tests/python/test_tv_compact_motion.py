@@ -47,6 +47,19 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("physicalHeight*.8f/xScale", inset)
         self.assertIn("DEFAULT_RIGHT_EDGE=OledNewsChrome.RIGHT", inset)
         self.assertIn("c.translate(leftEdge(edge,width),", inset)
+        # Coluna do L (Helber 2026-12-19): esquerda parametrica
+        # estica o quadro ate a borda da coluna; sem esquerda,
+        # 200x250 historico. Detalhes do host entram no ticker
+        # rolante existente das tres rotas, tarja intocada.
+        self.assertIn("sanitizeLeftEdge", inset)
+        self.assertIn("frameWidth", inset)
+        config = source("ArgosBannerConfig.java")
+        self.assertIn("public Builder mapLeftEdge(float leftEdge)", config)
+        self.assertIn("public Builder footerTickerDetails(String details)", config)
+        self.assertIn("appendTickerDetails(visibleTicker,config.footerTickerDetails())", card)
+        self.assertIn("config.footerTickerDetails()", source("NewsBannerView.java"))
+        self.assertIn("config.footerTickerDetails()", source("BrazilNationalBannerView.java"))
+        self.assertIn("config.mapLeftEdge()", card)
         self.assertIn("BannerMapPlacement.begin(", source("MapInset.java"))
         # Core seismic banner places via BannerMapPlacement directly; the
         # TV-only views still go through the delegating MapInset (core).

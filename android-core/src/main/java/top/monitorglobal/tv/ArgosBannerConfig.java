@@ -42,6 +42,8 @@ public final class ArgosBannerConfig {
  private final int mapSpace;
  private final MapHostFactory mapHostFactory;
  private final float mapRightEdge;
+ private final float mapLeftEdge;
+ private final String footerTickerDetails;
  private final float stripRightEdge;
  private final boolean globalM6IntroEnabled;
  private final boolean cinemaModeEnabled;
@@ -59,6 +61,8 @@ public final class ArgosBannerConfig {
   mapSpace=Math.max(0,b.mapSpace);
   mapHostFactory=b.mapHostFactory;
   mapRightEdge=BannerMapPlacement.sanitizeRightEdge(b.mapRightEdge);
+  mapLeftEdge=BannerMapPlacement.sanitizeLeftEdge(b.mapLeftEdge,mapRightEdge);
+  footerTickerDetails=b.footerTickerDetails==null?"":b.footerTickerDetails;
   stripRightEdge=StripGeometry.sanitize(b.stripRightEdge);
   globalM6IntroEnabled=b.globalM6IntroEnabled;
   cinemaModeEnabled=b.cinemaModeEnabled;
@@ -79,6 +83,28 @@ public final class ArgosBannerConfig {
  public MapHostFactory mapHostFactory(){return mapHostFactory;}
  /** Virtual right edge the map frame anchors to; see DEFAULT_MAP_RIGHT_EDGE. */
  public float mapRightEdge(){return mapRightEdge;}
+ /** Virtual left edge of the map frame; 0 (default) keeps the
+  * historical portrait frame anchored only by its right edge
+  * (200x250, Argos TV unchanged). A host whose side column is
+  * the map itself (Mosaico L, Helber 2026-12-19: details go to
+  * the strip footer ticker, only validity above the map) passes
+  * the column's left edge too: the frame then stretches from
+  * mapLeftEdge to mapRightEdge and mapSpace-4 tall, drawn in
+  * those exact virtual units, no anisotropic distortion. */
+ public float mapLeftEdge(){return mapLeftEdge;}
+ /** Host detail text appended to the strip's EXISTING scrolling
+  * footer ticker (separator " • "), on every route
+  * (TvBroadcastInfoView, NewsBannerView, BrazilNationalBannerView).
+  * Body, tabs, logo, clock and site of the ready strip are never
+  * touched. Default "" = ticker identical to today. */
+ public String footerTickerDetails(){return footerTickerDetails;}
+ /** Appends host details to a route ticker; empty details (the
+  * default) return the ticker byte-identical. */
+ static String appendTickerDetails(String ticker,String details){
+  if(details==null||details.isEmpty())return ticker;
+  if(ticker==null||ticker.isEmpty())return details;
+  return ticker+" • "+details;
+ }
  /** Virtual right edge the strip itself ends at; see DEFAULT_STRIP_RIGHT_EDGE. */
  public float stripRightEdge(){return stripRightEdge;}
  StripGeometry stripGeometry(){return StripGeometry.of(stripRightEdge);}
@@ -114,7 +140,9 @@ public final class ArgosBannerConfig {
   return new Builder()
    .effectsMode(effectsMode).accentColor(accentColor).mapBelow(mapBelow)
    .mapSpace(mapSpace).mapHostFactory(mapHostFactory)
-   .mapRightEdge(mapRightEdge).stripRightEdge(stripRightEdge)
+   .mapRightEdge(mapRightEdge).mapLeftEdge(mapLeftEdge)
+   .footerTickerDetails(footerTickerDetails)
+   .stripRightEdge(stripRightEdge)
    .globalM6IntroEnabled(globalM6IntroEnabled)
    .cinemaModeEnabled(cinemaModeEnabled).brazilAlert(brazilAlert)
    .brazilBackupModel(brazilBackupModel)
@@ -150,6 +178,8 @@ public final class ArgosBannerConfig {
   private int mapSpace;
   private MapHostFactory mapHostFactory;
   private float mapRightEdge=DEFAULT_MAP_RIGHT_EDGE;
+  private float mapLeftEdge;
+  private String footerTickerDetails="";
   private float stripRightEdge=DEFAULT_STRIP_RIGHT_EDGE;
   private boolean globalM6IntroEnabled=true;
   private boolean cinemaModeEnabled;
@@ -167,6 +197,11 @@ public final class ArgosBannerConfig {
   public Builder mapHostFactory(MapHostFactory factory){mapHostFactory=factory;return this;}
   /** Invalid/absent edge (NaN, <=0) falls back to DEFAULT_MAP_RIGHT_EDGE. */
   public Builder mapRightEdge(float rightEdge){mapRightEdge=rightEdge;return this;}
+  /** Invalid/absent edge (NaN, <=0, >= mapRightEdge) sanitizes to
+   * 0 = historical right-anchored portrait frame. */
+  public Builder mapLeftEdge(float leftEdge){mapLeftEdge=leftEdge;return this;}
+  /** Null becomes ""; see {@link ArgosBannerConfig#footerTickerDetails()}. */
+  public Builder footerTickerDetails(String details){footerTickerDetails=details;return this;}
   /** Invalid/absent edge (NaN, <=0) falls back to DEFAULT_STRIP_RIGHT_EDGE. */
   public Builder stripRightEdge(float rightEdge){stripRightEdge=rightEdge;return this;}
   public Builder globalM6IntroEnabled(boolean enabled){globalM6IntroEnabled=enabled;return this;}

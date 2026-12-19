@@ -13,9 +13,12 @@ import android.graphics.Typeface;
  * supplies it, so Argos TV and Mosaico TV draw the exact same map. A host
  * may still inject its own factory, or none (mapSpace 0, strip only).
  *
- * Coordinates are the virtual map frame: 200x250 units, already translated
- * and clipped by the strip. Implementations must tolerate being prepared
- * for several alerts and closed once, on detach.
+ * Coordinates are the virtual map frame, already translated and
+ * clipped by the strip: 200x250 units by default, or the host
+ * column's own frame (mapRightEdge-mapLeftEdge x mapSpace-4) when
+ * the host passes ArgosBannerConfig.mapLeftEdge -- announced via
+ * setFrameSize before prepare. Implementations must tolerate being
+ * prepared for several alerts and closed once, on detach.
  */
 public interface ArgosBannerMapHost {
  /** Movimento do mapa vivo: OFF parado, SOFT um gesto, FULL
@@ -26,6 +29,11 @@ public interface ArgosBannerMapHost {
   if(mode==TvEffectsController.EffectsMode.SOFT)return MOTION_SOFT;
   return MOTION_OFF;
  }
+ /** Virtual frame size the draw calls will use; called once right
+  * after creation, before prepare. Default ignores it (historical
+  * 200x250 hosts keep working); MapInset rebuilds its geometry
+  * for the column frame. */
+ default void setFrameSize(float frameWidth,float frameHeight){}
  void prepare(Alert alert,boolean intensity);
  void draw(Canvas canvas,Alert alert,Typeface font,int accentColor);
  void draw(Canvas canvas,Alert alert,Typeface font,int accentColor,

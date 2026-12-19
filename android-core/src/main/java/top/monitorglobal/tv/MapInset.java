@@ -20,17 +20,36 @@ final class MapInset implements ArgosBannerMapHost {
  static int begin(Canvas c,float sx,float sy,float mapSpace,float bodyHeight,boolean below,float reveal,boolean full,float rightEdge){
   return BannerMapPlacement.begin(c,sx,sy,mapSpace,bodyHeight,below,reveal,full,rightEdge);
  }
- static MapFrame portraitFrame(MapFrame f){
-  double w=f.east-f.west,h=f.north-f.south,ratio=FRAME_WIDTH/MAP_HEIGHT;
+ static int begin(Canvas c,float sx,float sy,float mapSpace,float bodyHeight,boolean below,float reveal,boolean full,float rightEdge,float leftEdge){
+  return BannerMapPlacement.begin(c,sx,sy,mapSpace,bodyHeight,below,reveal,full,rightEdge,leftEdge);
+ }
+ // Column frame (Helber 2026-12-19): header 23 + footer 46 anchored
+ // to the frame, image area frameWidth-4 x frameHeight-70. The
+ // historical 200x250 frame keeps its full-bleed 200x180 area, so
+ // the Argos TV overlay stays pixel-identical.
+ static float imageBoxWidth(float frameWidth,float frameHeight){
+  return frameWidth==FRAME_WIDTH&&frameHeight==FRAME_HEIGHT
+   ?FRAME_WIDTH:frameWidth-4f;
+ }
+ static float imageBoxHeight(float frameHeight){return frameHeight-70f;}
+ static MapFrame portraitFrame(MapFrame f){return portraitFrame(f,FRAME_WIDTH,FRAME_HEIGHT);}
+ static MapFrame portraitFrame(MapFrame f,float frameWidth,float frameHeight){
+  double w=f.east-f.west,h=f.north-f.south,
+   // Double division: float ratio (205f/282f) carries ~7e-9 error,
+   // so the geography would miss the image-box aspect it must keep.
+   ratio=(double)imageBoxWidth(frameWidth,frameHeight)/imageBoxHeight(frameHeight);
   double halfW=Math.max(w,h*ratio)/2,halfH=halfW/ratio;
   if(halfW>180||halfH>90||f.south< -90||f.north>90)return f;
   double x=(f.west+f.east)/2,y=Math.max(-90+halfH,Math.min(90-halfH,(f.south+f.north)/2));
   return new MapFrame(x-halfW,x+halfW,y-halfH,y+halfH);
  }
- static RectF mapArea(MapFrame f){
-  if(f==null)return new RectF(0,MAP_TOP,FRAME_WIDTH,MAP_TOP+MAP_HEIGHT);
-  double ratio=(f.east-f.west)/(f.north-f.south);float w=(float)Math.min(FRAME_WIDTH,MAP_HEIGHT*ratio),h=(float)Math.min(MAP_HEIGHT,FRAME_WIDTH/ratio);
-  return new RectF((FRAME_WIDTH-w)/2,MAP_TOP+(MAP_HEIGHT-h)/2,(FRAME_WIDTH+w)/2,MAP_TOP+(MAP_HEIGHT+h)/2);
+ static RectF mapArea(MapFrame f){return mapArea(f,FRAME_WIDTH,FRAME_HEIGHT);}
+ static RectF mapArea(MapFrame f,float frameWidth,float frameHeight){
+  float boxW=imageBoxWidth(frameWidth,frameHeight),boxH=imageBoxHeight(frameHeight);
+  float boxLeft=(frameWidth-boxW)/2;
+  if(f==null)return new RectF(boxLeft,MAP_TOP,boxLeft+boxW,MAP_TOP+boxH);
+  double ratio=(f.east-f.west)/(f.north-f.south);float w=(float)Math.min(boxW,boxH*ratio),h=(float)Math.min(boxH,boxW/ratio);
+  return new RectF(boxLeft+(boxW-w)/2,MAP_TOP+(boxH-h)/2,boxLeft+(boxW+w)/2,MAP_TOP+(boxH+h)/2);
  }
  static float mapX(MapFrame f,RectF area,double lon){return area.left+f.x(lon)*area.width()/310f;}
  static float mapY(MapFrame f,RectF area,double lat){return area.top+f.y(lat)*area.height()/150f;}
@@ -39,7 +58,13 @@ final class MapInset implements ArgosBannerMapHost {
  private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper()),retries=new android.os.Handler(android.os.Looper.getMainLooper());
  private final ExecutorService worker=Executors.newSingleThreadExecutor(),science=Executors.newSingleThreadExecutor();
  private final IdentityHashMap<Alert,Drawing> ready=new IdentityHashMap<>();
- private volatile boolean closed;private final SatelliteImage satellite=new SatelliteImage();private final ShakeMapGrid.Client shakeMap=new ShakeMapGrid.Client();
+ private volatile boolean closed;
+ private volatile float frameWidth=FRAME_WIDTH,frameHeight=FRAME_HEIGHT;
+ @Override public void setFrameSize(float width,float height){
+  if(!(width>0)||!(height>0)||!Float.isFinite(width)||!Float.isFinite(height))return;
+  frameWidth=width;frameHeight=height;
+  clip.reset();clip.addRoundRect(0,0,width,height,5,5,Path.Direction.CW);
+ }private final SatelliteImage satellite=new SatelliteImage();private final ShakeMapGrid.Client shakeMap=new ShakeMapGrid.Client();
  private final Context context;private final Runnable invalidate;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Path clip=new Path();
  private static final class Stroke {Path path;int color;Stroke(Path p,int c){path=p;color=c;}}
@@ -118,7 +143,8 @@ final class MapInset implements ArgosBannerMapHost {
    }
    if(halfLat<85&&halfLon<175&&Math.abs(a.originLatitude)+halfLat<90)f=new MapFrame(a.originLongitude-halfLon,a.originLongitude+halfLon,a.originLatitude-halfLat,a.originLatitude+halfLat);
   }
-  f=portraitFrame(f);d.frame=f;d.area=mapArea(f);
+  float fw=frameWidth,fh=frameHeight;
+  f=portraitFrame(f,fw,fh);d.frame=f;d.area=mapArea(f,fw,fh);
   d.land=new Path();d.land.setFillType(Path.FillType.EVEN_ODD);
   for(float[] ring:land(context)){
    if(Thread.currentThread().isInterrupted())throw new InterruptedException();
@@ -132,24 +158,31 @@ final class MapInset implements ArgosBannerMapHost {
    d.shores.add(new Stroke(path,Color.parseColor(line.getString("color"))));
   }}
   if(d.tsunami&&d.shores.isEmpty())d.partial=true;
-  if(intensity&&SeismicInsetModel.valid(a))prepareShaking(d,a,grid);
+  if(intensity&&SeismicInsetModel.valid(a))prepareShaking(d,a,grid,fw,fh);
   return d;
  }
- private static void prepareShaking(Drawing d,Alert a,ShakeMapGrid grid){
-  int[] pixels=new int[RASTER_WIDTH*RASTER_HEIGHT];double reach=0;
-  for(int y=0;y<RASTER_HEIGHT;y++){
+ private static void prepareShaking(Drawing d,Alert a,ShakeMapGrid grid,
+                                     float frameWidth,float frameHeight){
+  // Historical frame: the exact 200x180 raster of always. Column
+  // frame: raster at the real image-area size, no anisotropic
+  // stretch when the bitmap lands on the taller area.
+  boolean historical=frameWidth==FRAME_WIDTH&&frameHeight==FRAME_HEIGHT;
+  int rasterWidth=historical?RASTER_WIDTH:Math.max(1,Math.round(d.area.width()));
+  int rasterHeight=historical?RASTER_HEIGHT:Math.max(1,Math.round(d.area.height()));
+  int[] pixels=new int[rasterWidth*rasterHeight];double reach=0;
+  for(int y=0;y<rasterHeight;y++){
    if(Thread.currentThread().isInterrupted())return;
-   double lat=d.frame.north-(y+.5)/RASTER_HEIGHT*(d.frame.north-d.frame.south);
-   for(int x=0;x<RASTER_WIDTH;x++){
-    double lon=d.frame.west+(x+.5)/RASTER_WIDTH*(d.frame.east-d.frame.west);
+   double lat=d.frame.north-(y+.5)/rasterHeight*(d.frame.north-d.frame.south);
+   for(int x=0;x<rasterWidth;x++){
+    double lon=d.frame.west+(x+.5)/rasterWidth*(d.frame.east-d.frame.west);
     double km=ShakeMapGrid.distance(a.originLatitude,a.originLongitude,lat,lon);
     double mmi=grid==null?SeismicInsetModel.estimatedMmi(a.magnitude,a.depth,km):grid.sample(lon,lat);
-    int color=SeismicInsetModel.mmiColor(mmi);if(grid!=null&&color!=0)color=officialInk(color,grid,lon,lat);pixels[y*RASTER_WIDTH+x]=color;
+    int color=SeismicInsetModel.mmiColor(mmi);if(grid!=null&&color!=0)color=officialInk(color,grid,lon,lat);pixels[y*rasterWidth+x]=color;
     if((color>>>24)!=0){reach=Math.max(reach,km);d.strongest=Math.max(d.strongest,(int)Math.ceil(mmi)-1);}
    }
   }
   if(d.strongest<0)return;
-  d.shaking=Bitmap.createBitmap(pixels,RASTER_WIDTH,RASTER_HEIGHT,Bitmap.Config.ARGB_8888);d.official=grid!=null;
+  d.shaking=Bitmap.createBitmap(pixels,rasterWidth,rasterHeight,Bitmap.Config.ARGB_8888);d.official=grid!=null;
   if(Math.abs(a.originLatitude)+reach/111.2>=89.9)return;
   d.reveal=new Path[PAINT_STEPS+1];
   for(int step=1;step<PAINT_STEPS;step++){Path p=new Path();if(ring(p,d,a,reach*step/PAINT_STEPS))d.reveal[step]=p;}
@@ -195,8 +228,9 @@ final class MapInset implements ArgosBannerMapHost {
   * estado final legivel. elapsed<0 = desenho estatico antigo.
   */
  @Override public void draw(Canvas c,Alert a,Typeface font,int accent,float markerProgress,float shakingProgress,String mode,long elapsedMs,int motion){
-  c.save();c.clipPath(clip);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,paint);
-  Drawing d=ready.get(a);RectF area=d==null||d.area==null?mapArea(null):d.area;
+  float fw=frameWidth,fh=frameHeight,footerTop=fh-46f,textWidth=fw-16f;
+  c.save();c.clipPath(clip);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,fw,fh,paint);
+  Drawing d=ready.get(a);RectF area=d==null||d.area==null?mapArea(null,fw,fh):d.area;
   int map=c.save();c.clipRect(area);paint.setColor(0xff091f2c);c.drawRect(area,paint);
   if(shakingProgress>=0&&d!=null&&d.shaking!=null&&d.x!=null&&d.y!=null){float zoom=SeismicInsetModel.zoom(shakingProgress);c.scale(zoom,zoom,d.x,d.y);}
   if(d!=null&&d.land!=null){paint.setColor(0xff234653);c.drawPath(d.land,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.65f);paint.setColor(0xff456776);c.drawPath(d.land,paint);}
@@ -261,18 +295,18 @@ final class MapInset implements ArgosBannerMapHost {
     paint.setColor(Color.WHITE);c.drawCircle(d.x,d.y,4.5f+.7f*halo,paint);paint.setColor(a.kind.equals("weather")?0xff38bdf8:0xffef5350);c.drawCircle(d.x,d.y,3f+.5f*halo,paint);paint.setColor(Color.WHITE);c.drawCircle(d.x,d.y,1.2f,paint);}
   }
   c.restoreToCount(map);
-  paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,FRAME_WIDTH,23,paint);c.drawRect(0,204,FRAME_WIDTH,FRAME_HEIGHT,paint);
-  paint.setColor(OledNewsChrome.RED_DARK);c.drawRect(0,0,4,23,paint);c.drawRect(0,22,FRAME_WIDTH,23,paint);
+  paint.setStyle(Paint.Style.FILL);paint.setColor(Color.BLACK);c.drawRect(0,0,fw,23,paint);c.drawRect(0,footerTop,fw,fh,paint);
+  paint.setColor(OledNewsChrome.RED_DARK);c.drawRect(0,0,4,23,paint);c.drawRect(0,22,fw,23,paint);
   // Fundo limpo atras dos textos/legenda do mapa.
   boolean intensity=shakingProgress>=0&&d!=null&&d.shaking!=null;
-  fit(c,intensity?(d.official?(mode.isEmpty()?"USGS SHAKEMAP · MMI":mode+" · SHAKEMAP"):(mode.isEmpty()?"INTENSIDADE EST. · MMI":mode+" · MMI EST.")):d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,184);
+  fit(c,intensity?(d.official?(mode.isEmpty()?"USGS SHAKEMAP · MMI":mode+" · SHAKEMAP"):(mode.isEmpty()?"INTENSIDADE EST. · MMI":mode+" · MMI EST.")):d==null?"MAPA REGIONAL":d.heading,8,16,13,font,Color.WHITE,textWidth);
   String note=d==null?"Preparando mapa…":d.note;
   if(intensity){
-   int n=Math.max(2,Math.min(12,d.strongest+1));float w=184f/(n-1);
+   int n=Math.max(2,Math.min(12,d.strongest+1));float w=textWidth/(n-1);
    for(int i=1;i<n;i++){
     paint.setStyle(Paint.Style.FILL);
     paint.setColor(SeismicInsetModel.mmiColor(i+1)|0xff000000);
-    c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);
+    c.drawRect(8+(i-1)*w,footerTop+6,8+i*w-1,footerTop+12,paint);
     // Legenda viva: cada faixa acende em sequencia, rotulo
     // sempre legivel.
     if(elapsedMs>=0&&motion!=MOTION_OFF){
@@ -281,16 +315,16 @@ final class MapInset implements ArgosBannerMapHost {
      if(pulse>0){
       paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1f);
       paint.setColor(Color.argb(Math.round(200*pulse),255,255,255));
-      c.drawRect(8+(i-1)*w,210,8+i*w-1,216,paint);
+      c.drawRect(8+(i-1)*w,footerTop+6,8+i*w-1,footerTop+12,paint);
       paint.setStyle(Paint.Style.FILL);
      }
     }
-    fit(c,MMI_LABELS[i],8+(i-1)*w,226,8,font,Color.WHITE,w);
+    fit(c,MMI_LABELS[i],8+(i-1)*w,footerTop+22,8,font,Color.WHITE,w);
    }
-   fit(c,a.title,8,238,10,font,0xffd3d7da,184);
-   fit(c,(d.official?"USGS · MMI oficial":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,247,8,font,0xffd3d7da,184);
-  }else fit(c,note,8,232,10,font,0xffd3d7da,184);
-  c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,FRAME_WIDTH,FRAME_HEIGHT,5,5,paint);paint.setStyle(Paint.Style.FILL);
+   fit(c,a.title,8,footerTop+34,10,font,0xffd3d7da,textWidth);
+   fit(c,(d.official?"USGS · MMI oficial":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,footerTop+43,8,font,0xffd3d7da,textWidth);
+  }else fit(c,note,8,footerTop+28,10,font,0xffd3d7da,textWidth);
+  c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,fw,fh,5,5,paint);paint.setStyle(Paint.Style.FILL);
  }
  /**
   * Cabecalho/nota do inset: encolhe a fonte ANTES de elipsar
