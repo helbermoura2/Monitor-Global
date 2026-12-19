@@ -197,7 +197,9 @@ final class OledNewsChrome {
   int layer=c.save();
   c.clipRect(BRAND_PLATE_LEFT+2,FOOTER_GREY_TOP,RIGHT-2,126);
   // Center the single visible address optically, not against the left box edge.
-  String address=footerText(elapsed);
+  // OFF/reduced-motion: quadro parado de verdade -- o endereco
+  // congela no primeiro, sem trocar de slot com o elapsed.
+  String address=footerText(animated?elapsed:0L);
   p.setTypeface(regularFont());p.setTextScaleX(1f);p.setShader(null);
   float size=address.startsWith("@")?15.8f:14.8f, available=RIGHT-BRAND_PLATE_LEFT-12;
   p.setTextSize(size);

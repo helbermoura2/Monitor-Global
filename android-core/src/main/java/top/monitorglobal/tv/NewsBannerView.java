@@ -281,8 +281,7 @@ final class NewsBannerView extends View implements BannerScene {
   final int[] values=summaryTotals.countUpValues(progress);
   if(counting)labels[0]="CONTAGEM";
   c.save();c.clipRect(left,BroadcastVisuals.FOOTER_TOP+1,right,125);
-  // Brilho atras dos numeros: viaja na caixa sem tingir o dado.
-  TarjaViva.drawTextShine(c,paint,left,96,right,124,contentElapsed,0,bodyMode());
+  // Fundo limpo atras dos numeros (Helber, 2026-12-18).
   for(int i=0;i<5;i++){
    float x=left+i*width,center=x+width/2f;
    if(i>0){paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff315169);paint.setStrokeWidth(.75f);c.drawLine(x,105,x,123,paint);}
@@ -332,7 +331,13 @@ final class NewsBannerView extends View implements BannerScene {
  static String formatClock(long at){return date(at,"HH:mm");}
  private void drawClock(Canvas c){
   long now=System.currentTimeMillis(),minute=now/60000;
-  if(minute!=clockMinute){clockMinute=minute;clockText=formatClock(now);}
+  // OFF/reduced-motion: relogio congela no primeiro desenho do
+  // quadro parado (virada de minuto nao mexe no quadro); FULL/
+  // SOFT seguem com a hora certa viva.
+  if(minute!=clockMinute
+   &&(effects.animated()||clockMinute==Long.MIN_VALUE)){
+   clockMinute=minute;clockText=formatClock(now);
+  }
   c.save();c.clipRect(OledNewsChrome.LEFT,94,106,126);
   OledNewsChrome.clockPlate(c,paint,clockText,
    Math.max(0,SystemClock.uptimeMillis()-started),bodyMode());
@@ -474,11 +479,7 @@ final class NewsBannerView extends View implements BannerScene {
    demo?Color.rgb(255,214,119):foreground,brand,HEADLINE_WIDTH,
    bodyElapsed,bodyMode(),false);
   float width=p.flag==null?HEADLINE_WIDTH:HEADLINE_WIDTH-FLAG_RESERVE,size=BannerTimeline.magnitudeChanged(a)?26:31;
-  // Brilho atras do headline: viaja na caixa sem tingir as
-  // letras (glifo branco continua branco, dado nao muda de cor
-  // para animar).
-  TarjaViva.drawTextShine(c,paint,HEADLINE_X,HEADLINE_TOP,
-   HEADLINE_X+width,HEADLINE_BOTTOM,elapsed,bodySettle(),bodyMode());
+  // Fundo limpo atras do headline: movimento nas letras.
   float headlineWidth=drawHeadline(c,p,elapsed,width,size);
   if(p.flag!=null){float x=HEADLINE_X+Math.min(headlineWidth,width)+10;drawFlag(c,p.flag,x,50,32,24,elapsed);}
   // Linha de baixo viva e completa: profundidade/situacao
@@ -566,9 +567,7 @@ final class NewsBannerView extends View implements BannerScene {
    locationX+=42;
   }
   float available=BroadcastVisuals.CONTENT_RIGHT_LIMIT-locationX-10f;
-  // Brilho atras do headline regional, sem tingir as letras.
-  TarjaViva.drawTextShine(c,paint,locationX,HEADLINE_TOP,
-   locationX+available,HEADLINE_BOTTOM,elapsed,bodySettle(),bodyMode());
+  // Fundo limpo atras do headline regional.
   // Mesmo encaixe do headline global: encolhe (27 -> piso 22),
   // depois duas linhas (19, piso 16), so entao reticencias.
   HeadlineFit.Plan plan=HeadlineFit.plan(page.headline,27,
@@ -576,14 +575,14 @@ final class NewsBannerView extends View implements BannerScene {
   if(plan.mode==HeadlineFit.ONE_LINE){
    TarjaViva.drawStaggerText(c,paint,plan.line1,locationX,72,
     plan.size,plan.size,Color.WHITE,brand,available,
-    bodyElapsed,bodyMode(),false);
+    bodyElapsed,bodyMode(),false,true);
   }else{
    TarjaViva.drawStaggerText(c,paint,plan.line1,locationX,61,
     plan.size,plan.size,Color.WHITE,brand,available,
-    bodyElapsed,bodyMode(),false);
+    bodyElapsed,bodyMode(),false,true);
    TarjaViva.drawStaggerText(c,paint,plan.line2,locationX,76,
     plan.size,plan.size,Color.WHITE,brand,available,
-    Math.max(0,bodyElapsed-160),bodyMode(),false);
+    Math.max(0,bodyElapsed-160),bodyMode(),false,true);
   }
   String depth=Double.isFinite(a.depth)&&a.depth>=0
     ?String.format(java.util.Locale.forLanguageTag("pt-BR"),"PROF. %.0f KM",a.depth)
@@ -622,14 +621,14 @@ final class NewsBannerView extends View implements BannerScene {
   if(plan.mode==HeadlineFit.ONE_LINE){
    return TarjaViva.drawStaggerText(c,paint,plan.line1,HEADLINE_X,
     HEADLINE_Y,plan.size,plan.size,foreground,brand,width,
-    bodyElapsed,bodyMode(),false);
+    bodyElapsed,bodyMode(),false,true);
   }
   float first=TarjaViva.drawStaggerText(c,paint,plan.line1,HEADLINE_X,62,
    plan.size,plan.size,foreground,brand,width,
-   bodyElapsed,bodyMode(),false);
+   bodyElapsed,bodyMode(),false,true);
   float second=TarjaViva.drawStaggerText(c,paint,plan.line2,HEADLINE_X,77,
    plan.size,plan.size,foreground,brand,width,
-   Math.max(0,bodyElapsed-160),bodyMode(),false);
+   Math.max(0,bodyElapsed-160),bodyMode(),false,true);
   return Math.max(first,second);
  }
  private HeadlineFit.Measure headlineMeasure(){

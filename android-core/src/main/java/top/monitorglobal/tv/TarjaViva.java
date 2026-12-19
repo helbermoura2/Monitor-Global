@@ -209,6 +209,33 @@ final class TarjaViva {
                               long elapsedMs,
                               TvEffectsController.EffectsMode mode,
                               boolean critical){
+  return drawStaggerText(c,p,raw,x,baseline,size,minimum,color,
+   face,maxWidth,elapsedMs,mode,critical,false);
+ }
+ /** Headline sismico vivo sem efeito atras das letras (fundo
+  *  limpo, Helber 2026-12-18): depois do stagger, em FULL uma
+  *  onda discreta de brilho viaja NOS glifos (ate -12% de
+  *  luminosidade, leitura intacta), letra a letra. SOFT/OFF
+  *  repousam no texto final exato. Nada pintado atras. */
+ static float drawStaggerText(Canvas c,Paint p,String raw,float x,
+                              float baseline,float size,float minimum,
+                              int color,Typeface face,float maxWidth,
+                              long elapsedMs,
+                              TvEffectsController.EffectsMode mode,
+                              boolean critical,boolean livingLetters){
+  return drawStaggerText(c,p,raw,x,baseline,size,minimum,color,
+   face,maxWidth,elapsedMs,mode,critical,livingLetters,false);
+ }
+ /** Titulo pre-encaixado (livingLetters) ou titulo da tarja
+  *  (noEllipsis): nunca perde caractere nem ganha reticencias --
+  *  encolhe abaixo do minimo ate caber inteiro, fundo limpo. */
+ static float drawStaggerText(Canvas c,Paint p,String raw,float x,
+                              float baseline,float size,float minimum,
+                              int color,Typeface face,float maxWidth,
+                              long elapsedMs,
+                              TvEffectsController.EffectsMode mode,
+                              boolean critical,boolean livingLetters,
+                              boolean noEllipsis){
   String text=raw==null?"":raw;
   p.setTypeface(face);p.setTextScaleX(1f);p.setShader(null);
   p.setStyle(Paint.Style.FILL);
@@ -216,7 +243,20 @@ final class TarjaViva {
   while(chosen>minimum&&p.measureText(text)>maxWidth){
    chosen-=.5f;p.setTextSize(chosen);
   }
-  while(!text.isEmpty()&&p.measureText(text)>maxWidth){
+  // Titulo integro: encolhe abaixo do minimo antes de qualquer
+  // reticencia (piso de leitura 8); so texto corrido elipsa.
+  if(livingLetters||noEllipsis){
+   while(chosen>8f&&p.measureText(text)>maxWidth){
+    chosen-=.5f;p.setTextSize(chosen);
+   }
+  }
+  // Headline pre-encaixado pelo HeadlineFit (livingLetters):
+  // encolheu/quebrou em duas linhas antes; nunca reticencias
+  // aqui -- o fim do titulo sempre aparece inteiro. A soma dos
+  // avancos glifo a glifo pode passar um fio da medida da string
+  // inteira (kerning), e era isso que cortava o fim com "…".
+  while(!livingLetters&&!noEllipsis&&!text.isEmpty()
+   &&p.measureText(text)>maxWidth){
    String cut=text.substring(0,text.offsetByCodePoints(
     text.length(),-1));
    if(p.measureText(cut+"…")<=maxWidth){text=cut+"…";break;}
@@ -230,8 +270,21 @@ final class TarjaViva {
    String glyph=text.substring(i,next);
    float progress=letterProgress(index,elapsedMs,mode,critical);
    if(progress>0){
+    int red=Color.red(color),green=Color.green(color),
+     blue=Color.blue(color);
+    if(livingLetters&&progress>=1f
+     &&mode==TvEffectsController.EffectsMode.FULL){
+     float phase=loopPhase(elapsedMs,900L,TEXT_SHINE_CYCLE_MS,mode);
+     if(phase>=0){
+      double wave=Math.max(0,Math.sin(
+       2*Math.PI*(phase-index*0.045)));
+      float factor=1f-.12f*(float)wave;
+      red=Math.round(red*factor);green=Math.round(green*factor);
+      blue=Math.round(blue*factor);
+     }
+    }
     p.setColor(Color.argb(Math.round(baseAlpha*progress),
-     Color.red(color),Color.green(color),Color.blue(color)));
+     red,green,blue));
     c.drawText(glyph,cursor,baseline+(1f-progress)*4f,p);
    }
    cursor+=p.measureText(glyph);
@@ -331,6 +384,14 @@ final class TarjaViva {
                               TvEffectsController.EffectsMode mode){
   float[] points=chartPoints(series,left,top,right,bottom);
   if(points.length<4)return false;
+  // O Paint e compartilhado pela tarja inteira: cap/join/width
+  // do fio do grafico nao podem vazar para o proximo quadro --
+  // a borda do painel de cotacoes desenhava BUTT/MITER no
+  // primeiro quadro e ROUND/ROUND nos seguintes, e o quadro
+  // parado do reduced-motion mexia entre um desenho e outro.
+  Paint.Cap capBefore=p.getStrokeCap();
+  Paint.Join joinBefore=p.getStrokeJoin();
+  float widthBefore=p.getStrokeWidth();
   float progress=chartProgress(elapsedMs,settleMs,mode);
   float limitX=left+(right-left)*progress;
   c.save();c.clipRect(left,top-3,right+3,bottom+3);
@@ -392,7 +453,9 @@ final class TarjaViva {
   p.setColor(Color.WHITE);
   c.drawCircle(lastX,lastY,1.2f,p);
   c.restore();
-  p.setAlpha(255);p.setStyle(Paint.Style.FILL);
+  p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setShader(null);
+  p.setStrokeCap(capBefore);p.setStrokeJoin(joinBefore);
+  p.setStrokeWidth(widthBefore);
   return true;
  }
 

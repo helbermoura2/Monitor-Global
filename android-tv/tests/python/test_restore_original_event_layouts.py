@@ -41,9 +41,15 @@ class OriginalEventLayoutsTest(unittest.TestCase):
             self.assertIn(piece, WEATHER)
 
     def test_market_retains_independent_quote_columns(self):
+        # Fundo limpo/cotacoes em painel proprio (Helber, 2026-12-18):
+        # o rotulo BRENT assenta na baseline de preco compartilhada
+        # (MARKET_PRICE_BASELINE=69) em vez do 71 antigo e o DOLAR
+        # sobe de 48 para 46 no mesmo reequilibrio, para o grafico
+        # morar no painel sob status/pilula e nunca atras dos numeros.
+        # Colunas independentes e intencao da guarda intactas.
         for piece in (
-            'stagger(c,"BRENT",20,71',
-            'stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,48',
+            'stagger(c,"BRENT",20,MARKET_PRICE_BASELINE',
+            'stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,46',
             'brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed)',
             'dollar==null?"R$ —":counted("R$ "+fxAmount(dollar.price),elapsed)',
             'marketHeaderStatus(brentSession)',

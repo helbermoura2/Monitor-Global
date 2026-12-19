@@ -134,23 +134,55 @@ public class MapResourcesTest {
    // Estado final do stagger: glifo a glifo, mesma posicao.
    String[] lines=plan.mode==HeadlineFit.ONE_LINE?new String[]{plan.line1}:new String[]{plan.line1,plan.line2};
    float[] baselines=plan.mode==HeadlineFit.ONE_LINE?new float[]{NewsBannerView.HEADLINE_Y}:new float[]{62,77};
-   for(int li=0;li<lines.length;li++){float cursor=124;String line=lines[li];for(int i=0;i<line.length();){int next=line.offsetByCodePoints(i,1);String glyph=line.substring(i,next);c.drawText(glyph,cursor,mapSpace+baselines[li],expectedPaint);cursor+=expectedPaint.measureText(glyph);i=next;}}
-   // O brilho vivo atras do headline levanta poucos pixels de
-   // borda antialiasing (cinza ~200) acima do limiar de tinta:
-   // divergencia legitima so nesses pixels de borda, em numero
-   // pequeno. Corte do pais/fim do headline derrubaria glifos
-   // inteiros (tinta cheia faltando ou sobrando), nao borda.
-   int bright=0,edgeDiffs=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
-    int e=expected.getPixel(x,y),v=actual.getPixel(x,y);boolean ink=Color.alpha(e)>200&&Color.red(e)>200&&Color.green(e)>200&&Color.blue(e)>200;
-    if(ink)bright++;
-    boolean actualInk=Color.red(v)>200&&Color.green(v)>200&&Color.blue(v)>200;
-    if(ink!=actualInk){
-     int gray=Math.min(Color.red(e),Math.min(Color.green(e),Color.blue(e)));
-     assertTrue("country clipping mode "+mode+" at "+x+","+y,
-      gray>150&&gray<=235);
-     edgeDiffs++;
-    }
-   }assertTrue("edge diffs mode "+mode+": "+edgeDiffs,edgeDiffs<=24);
+   float drawnWidth=0;
+   for(int li=0;li<lines.length;li++){float cursor=124;String line=lines[li];for(int i=0;i<line.length();){int next=line.offsetByCodePoints(i,1);String glyph=line.substring(i,next);c.drawText(glyph,cursor,mapSpace+baselines[li],expectedPaint);cursor+=expectedPaint.measureText(glyph);i=next;}drawnWidth=Math.max(drawnWidth,cursor-124);}
+   // A bandeira do pais encosta no fim da linha mais larga
+   // (124+largura+10, 32x24 em y=50): em duas linhas ela cai
+   // DENTRO da faixa escaneada, a direita dos glifos -- era ela
+   // (488,279, cinza 42 sobre o preto esperado), nao tinta
+   // sobrando do headline. O oraculo de glifos exclui so o
+   // retangulo dela com a franja inteira da moldura: o traco
+   // dourado de 1px em x-.5..x+32.5 / y+bob-.5..y+24.5
+   // (bob do respiro +-0,8) antialiasa ~1px alem da borda --
+   // era essa franja (485,282, cinza 4) que escapava da
+   // exclusao x-1..x+34 / y48..76. Exclusao x-2..x+35 /
+   // y47..78 cobre moldura, respiro e franja; a geometria
+   // abaixo prova que nenhum glifo mora sob ela (bandeira
+   // comeca 10px depois do fim desenhado, exclusao comeca
+   // 8px depois; ou comeca depois da faixa escaneada).
+   // Corte do pais continua derrubando glifos fora dela e
+   // quebra o piso.
+   float flagX=value(page,"flag")==null?Float.MAX_VALUE
+    :124+Math.min(drawnWidth,width)+10;
+   if(flagX!=Float.MAX_VALUE)
+    assertTrue("flag overlaps headline mode "+mode,
+     flagX>=124+drawnWidth+9||flagX>=124+width);
+   // Fundo limpo (Helber, 2026-12-18): nada atras das letras; o
+   // movimento e NOS glifos -- onda discreta de brilho nas letras
+   // do headline em FULL, escurecendo cada letra no maximo 12%
+   // (fator 0,88..1 por letra). Nenhum limiar unico de tinta
+   // modela isso: a banda antialiasing inteira (cinza 171..235)
+   // cruza qualquer corte conforme a fase da letra, e contar
+   // essas travessias media a onda, nao o corte do titulo. O
+   // oraculo exato e por pixel: o quadro real e o esperado
+   // escurecido no maximo 12% (margem de arredondamento de 2),
+   // nunca mais claro que o esperado -- geometria identica,
+   // glifo nenhum faltando, sobrando ou deslocado. Corte do
+   // pais/fim do headline derrubaria glifos inteiros sobre o
+   // fundo preto e quebra o piso; tinta sobrando quebra o teto.
+   int bright=0;for(int y=mapSpace+(int)NewsBannerView.HEADLINE_TOP;y<mapSpace+(int)NewsBannerView.HEADLINE_BOTTOM;y++)for(int x=124;x<124+(int)width;x++){
+    if(x>=flagX-2&&x<flagX+35
+     &&y>=mapSpace+47&&y<mapSpace+78)continue;
+    int e=expected.getPixel(x,y),v=actual.getPixel(x,y);
+    int expectedGray=Color.red(e),actualGray=Color.red(v);
+    if(Color.alpha(e)>200&&expectedGray>200)bright++;
+    assertTrue("country clipping mode "+mode+" at "+x+","+y
+     +" expected "+expectedGray+" was "+actualGray,
+     actualGray<=expectedGray+2
+      &&actualGray>=expectedGray*0.86f-2
+      &&Math.abs(Color.green(v)-actualGray)<=2
+      &&Math.abs(Color.blue(v)-actualGray)<=2);
+   }
    assertTrue(bright>100);actual.recycle();expected.recycle();
   }
  }

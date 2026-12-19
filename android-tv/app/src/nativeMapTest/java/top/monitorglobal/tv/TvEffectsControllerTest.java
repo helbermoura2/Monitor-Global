@@ -130,19 +130,29 @@ public class TvEffectsControllerTest {
       // animate in FULL/SOFT and rest in OFF; those boxes are the
       // only allowed differences. Every other settled pixel keeps
       // the exact same layout across modes.
+      // Fundo limpo (Helber, 2026-12-18): o grafico de cotacoes
+      // saiu de tras dos numeros e vive em painel proprio sob
+      // status/pilula (y78-91 no corpo); a caixa permitida do
+      // endpoint acompanha o painel novo, ate o fim da faixa
+      // escaneada (top+60). Intencao identica: so pilula e ponta
+      // viva do grafico podem diferir; layout fora disso exato.
+      // Pilula MARKET: topo real = baseline69-tamanho25+2-balanco1,6
+      // = 44,4 (top+13,4); a caixa permitida cobre a pilula inteira
+      // balancando, sem afrouxar o resto do layout assentado.
       boolean heroBox=category==TvEffectsController.EffectsCategory.WEATHER
        &&x>=246&&x<286&&y>=top+5&&y<top+46
        ||category==TvEffectsController.EffectsCategory.MARKET
-       &&((x>=336&&x<488&&y>=top+17&&y<top+51)
+       &&((x>=336&&x<488&&y>=top+13&&y<top+60)
         ||(x>=468&&x<488&&y>=top+7&&y<top+60)
-        ||(x>=709&&y>=top+17&&y<top+51));
+        ||(x>=709&&y>=top+13&&y<top+60));
       if(heroBox){if(baseline.getPixel(x,y)!=next.getPixel(x,y))heroDifferences++;continue;}
       // Sismo vivo premium (2026-12-18): em FULL o corpo sismico
-      // continua animado depois de assentado -- brilho dourado
-      // viajando sobre o headline, bandeira respirando com
+      // continua animado depois de assentado -- onda discreta de
+      // brilho NOS glifos do headline (fundo limpo atras das
+      // letras, sem efeito atras), bandeira respirando com
       // moldura pulsando e ponto do MMI EST. pulsando. Layout
       // (posicao/texto) nao muda: fora da caixa da bandeira/MMI
-      // a diferenca e so o brilho (alpha <=34, delta <=40 por
+      // a diferenca e so a onda nas letras (delta <=40 por
       // canal; deslocamento de glifo daria delta cheio). SOFT
       // repousa depois de um gesto e segue pixel-identico ao OFF.
       boolean seismic=category==TvEffectsController.EffectsCategory.GLOBAL_M6
@@ -161,7 +171,7 @@ public class TvEffectsControllerTest {
       if(living){
        int before=baseline.getPixel(x,y),after=next.getPixel(x,y);
        if(before!=after)heroDifferences++;
-       assertTrue("settled seismic layout, living shine only: "
+       assertTrue("settled seismic layout, living letters only: "
         +category+" / "+mode+" at "+x+","+y,
         Math.abs(Color.red(before)-Color.red(after))<=40
         &&Math.abs(Color.green(before)-Color.green(after))<=40
@@ -203,6 +213,39 @@ public class TvEffectsControllerTest {
    if(mode==TvEffectsController.EffectsMode.FULL&&opening)assertTrue(red>100);
    export(b,"GLOBAL_M6-"+mode+"-opening-"+opening);
    }finally{b.recycle();}
+  }
+ }
+ // Pos-entrada sem overlay residual (Helber, 2026-12-18: "parece
+ // que todas as tarjas tem um overlay por cima depois que entra o
+ // efeito de entrada"): em TODAS as categorias, FULL e SOFT, a
+ // cena de abertura (tint/motivo/sweep) some no fim da gramatica,
+ // a costura entrega o corpo inteiro e a opacidade do corpo volta
+ // a 255 -- nenhuma camada de entrada fica parada por cima. O que
+ // segue vivo e so o corpo premium (icones/brilhos/numeros).
+ @Test public void entranceLayersAllEndNoResidualVeil(){
+  for(TvEffectsController.EffectsMode mode:new
+   TvEffectsController.EffectsMode[]{
+    TvEffectsController.EffectsMode.FULL,
+    TvEffectsController.EffectsMode.SOFT}){
+   TvEffectsPrefs.select(c,mode);
+   for(TvEffectsController.EffectsCategory category:
+    TvEffectsController.EffectsCategory.values()){
+    TvEffectsController policy=new TvEffectsController(category,
+     false,mode);
+    BannerOpening opening=new BannerOpening(policy,30000);
+    assertTrue(category+" abertura visivel no inicio",
+     opening.visible(100));
+    assertFalse(category+" abertura some no fim",
+     opening.visible(opening.duration()));
+    assertFalse(category+" abertura nao volta",
+     opening.visible(opening.duration()+10000));
+    assertEquals(category+" costura entrega o corpo inteiro",
+     1f,opening.contentFraction(opening.duration()),0f);
+    assertEquals(category+" corpo opaco apos a entrada",255,
+     policy.opacity(policy.entranceMs()));
+    assertEquals(category+" corpo opaco assentado",255,
+     policy.opacity(30000));
+   }
   }
  }
 }
