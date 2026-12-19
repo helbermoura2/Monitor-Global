@@ -69,6 +69,9 @@ public final class AlertProbeDiagnostics extends Activity {
   pref(c).edit().putLong("rejectedAt",System.currentTimeMillis())
    .putString("rejectedPackage",pkg).putString("rejectedReason",reason).apply();
  }
+ private static String display(String safe){
+  return safe.length()>650?safe.substring(0,650):safe;
+ }
  static void found(Context c,String source,String pkg,String value){
   found(c,source,pkg,value,System.currentTimeMillis());
  }
@@ -80,15 +83,39 @@ public final class AlertProbeDiagnostics extends Activity {
   long now=System.currentTimeMillis();
   if(simulation && (p.getLong("simulationUntil",0)<now))return;
   String kind=simulation?"SIMULACAO":pkg.contains("settings")?"HISTORICO":"SISTEMA";
-  String safe=value.replaceAll("[\\r\\n\\t]+"," ").replaceAll(" +"," ").trim();
-  if(safe.length()>650)safe=safe.substring(0,650);
-  String fingerprint=normalized(safe);
-  if(fingerprint.equals(p.getString("fingerprint",""))&&now-p.getLong("last",0)<30_000)return;
-  SharedPreferences.Editor e=p.edit().putString("fingerprint",fingerprint)
-   .putLong("last",now).putString("source",source).putString("package",pkg)
-   .putString("type",kind).putString("text",safe).putInt("count",p.getInt("count",0)+1);
-  if(simulation)e.putLong("simulationUntil",0);
-  e.apply();
+  // Identidade e texto pelo conteúdo substantivo: o chrome volátil da
+  // cortina ("Google · 8 minutos atrás Recolher ...") muda a cada
+  // minuto e furava o dedupe antigo de 1 slot/30 s, repetindo o
+  // EXTREMO na TV. O texto guardado/encaminhado já vai limpo.
+  String safe=PhoneCivilRelayPolicy.canonicalText(value);
+  if(safe.isEmpty()){rejected(c,pkg,value);return;}
+  String fingerprint=PhoneCivilRelayPolicy.fingerprint(value);
+  if(simulation){
+   // Simulação local continua repetível: só a rajada da mesma janela
+   // é ignorada, sem memória longa.
+   if(fingerprint.equals(p.getString("fingerprint",""))&&now-p.getLong("last",0)<30_000)return;
+   p.edit().putString("fingerprint",fingerprint)
+    .putLong("last",now).putString("source",source).putString("package",pkg)
+    .putString("type",kind).putString("text",display(safe))
+    .putInt("count",p.getInt("count",0)+1).putLong("simulationUntil",0).apply();
+   return;
+  }
+  // Diagnóstico com memória longa multi-slot (6 h persistidas): a
+  // releitura do mesmo aviso não infla a contagem nem troca a última
+  // detecção, e um aviso diferente no meio não apaga o anterior.
+  java.util.Map<String,PhoneCivilRelayPolicy.Seen> seen=
+   PhoneCivilRelayPolicy.decodeSeen(p.getString("seenV2",""),now);
+  if(!PhoneCivilRelayPolicy.seenRecently(seen,fingerprint,now)){
+   PhoneCivilRelayPolicy.ackSeen(seen,fingerprint,now);
+   p.edit().putString("seenV2",PhoneCivilRelayPolicy.encodeSeen(seen,now))
+    .putString("fingerprint",fingerprint)
+    .putLong("last",now).putString("source",source).putString("package",pkg)
+    .putString("type",kind).putString("text",display(safe))
+    .putInt("count",p.getInt("count",0)+1).commit();
+  }
+  // Encaminhar não é gated pelo diagnóstico: quem decide é o dedupe
+  // com ack do relay. Se o envio falhou ou o envio estava desligado,
+  // a releitura ainda entrega; se já foi consumido, o relay ignora.
   if("SISTEMA".equals(kind))PhoneCivilRelay.forward(c,safe,source,pkg,observedAt);
  }
  public static final class WindowCapture extends AccessibilityService {
@@ -112,7 +139,8 @@ public final class AlertProbeDiagnostics extends Activity {
    // race after this event, so the first read may still see the app
    // underneath and the static dialog may never fire another content
    // event. Re-read the windows a few times instead of one shot;
-   // dedup in found() keeps this from forwarding twice.
+   // the relay's canonical-fingerprint dedupe (6 h, ack-aware) keeps
+   // this from forwarding twice.
    for(long delay:new long[]{350,1000,2500,5000})
     handler.postDelayed(()->{
      if(pref(this).getBoolean("armed",false))readWindows(from,"");
@@ -283,7 +311,9 @@ public final class AlertProbeDiagnostics extends Activity {
    +new SimpleDateFormat("dd/MM HH:mm:ss",Locale.forLanguageTag("pt-BR")).format(new Date(rejectedAt))
    +" • "+p.getString("rejectedPackage","")+" • "+p.getString("rejectedReason",""));
   button("Atualizar resultado",this::draw);
-  button("Limpar resultados locais",()->{p.edit().remove("last").remove("count").remove("fingerprint").remove("text").remove("source").remove("type").remove("package").apply();draw();});
+  // Limpar o diagnóstico não apaga a memória de consumidos do relay:
+  // isso reabriria a repetição do mesmo aviso na TV.
+  button("Limpar resultados locais",()->{p.edit().remove("last").remove("count").remove("fingerprint").remove("seenV2").remove("text").remove("source").remove("type").remove("package").apply();draw();});
   root.addView(text("COMO TESTAR",17,ACCENT));
   line("1. Ative o diagnóstico e autorize Acessibilidade e, opcionalmente, Acesso às notificações.");
   line("2. Use SIMULAR para confirmar que o serviço funciona. Este teste não confirma a leitura do Cell Broadcast.");

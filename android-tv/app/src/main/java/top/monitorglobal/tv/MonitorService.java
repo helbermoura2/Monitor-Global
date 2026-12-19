@@ -612,18 +612,34 @@ public final class MonitorService extends Service {
   if(destroyed||!Prefs.get(this).getBoolean("enabled",false))return;
   android.content.SharedPreferences prefs=Prefs.get(this);
   java.util.Set<String> seen=new java.util.HashSet<>(prefs.getStringSet("civilPhoneShown",java.util.Collections.emptySet()));
+  // Identidade do aviso do celular = fingerprint do conteudo
+  // substantivo sem o chrome volatil. A releitura da acessibilidade
+  // ("Google - 8 minutos atras Recolher ...") traz UUID novo a
+  // cada minuto e furava o dedupe por UUID: o EXTREMO repetia.
+  // Fingerprint ja exibido (persistido, marcado so na exibicao
+  // confirmada) nao reentra; distinto (outro texto ou severo vs
+  // extremo) entra; primeira captura, mesmo velha, mostra uma vez.
+  String shownFingerprints=prefs.getString(
+   CivilPhoneShownFingerprints.PREF_KEY,"");
+  java.util.Set<String> queuedFingerprints=new java.util.HashSet<>();
   for(TvCivilPhoneRelay.Event event:events){
    if(seen.contains(event.id))continue;
+   String fingerprint=event.test?"":CellBroadcastText.fingerprint(
+    event.notice.severity,event.notice.message);
+   if(!event.test&&(CivilPhoneShownFingerprints.contains(
+        shownFingerprints,fingerprint)
+       ||queuedFingerprints.contains(fingerprint)))continue;
    if(event.test){
     if(CinemaMode.enabled(this)||event.expiresAt<=now+5000||now-event.receivedAt>5*60000)continue;
    }else if(now-event.receivedAt>2*60*60000L)continue;
    if(!event.test&&Banner.gateContainsExact(
       Banner.civilGateKey("civil_phone",event.notice)))continue;
-   showPhoneCivilEvent(event,prefs,now);
+   if(!event.test)queuedFingerprints.add(fingerprint);
+   showPhoneCivilEvent(event,prefs,now,fingerprint);
   }
  }
  private void showPhoneCivilEvent(TvCivilPhoneRelay.Event event,
-     android.content.SharedPreferences prefs,long now){
+     android.content.SharedPreferences prefs,long now,String fingerprint){
   final TvCivilPhoneRelay.Event e=event;
   long duration=e.test?Math.min(20000,e.expiresAt-now-1000):20000;
   Runnable onDisplayed=()->{
@@ -632,7 +648,15 @@ public final class MonitorService extends Service {
    shown.add(e.id);
    if(shown.size()>40){shown.clear();shown.add(e.id);}
    android.content.SharedPreferences.Editor displayed=prefs.edit()
-    .putStringSet("civilPhoneShown",shown).putString("civilPhoneLastType",e.test?"SIMULAÇÃO":"CELULAR")
+    .putStringSet("civilPhoneShown",shown).putString("civilPhoneLastType",e.test?"SIMULAÇÃO":"CELULAR");
+   // Fingerprint marcado SO aqui, na exibicao confirmada: sem
+   // confirmacao nada e marcado e o aviso volta, nunca se perde.
+   // Simulacao nao marca (teste continua repetivel e nao bloqueia
+   // um aviso real de mesmo texto).
+   if(!e.test)displayed.putString(CivilPhoneShownFingerprints.PREF_KEY,
+    CivilPhoneShownFingerprints.remember(
+     prefs.getString(CivilPhoneShownFingerprints.PREF_KEY,""),fingerprint));
+   displayed
     .putLong("civilPhoneLastAt",e.receivedAt)
     .putLong("civilPhoneLastDisplayedAt",System.currentTimeMillis())
     .putString("civilPhoneLastDisplayStatus",e.test?"Simulação exibida":"Alerta do celular exibido");

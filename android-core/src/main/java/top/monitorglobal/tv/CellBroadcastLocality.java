@@ -43,7 +43,8 @@ final class CellBroadcastLocality {
 
  static String extract(String message){
   if(message==null)return "";
-  String text=message.replaceAll("\\s+"," ").trim();
+  // Chrome da notificacao fora antes de procurar o lugar nomeado.
+  String text=CellBroadcastText.clean(message);
   Matcher zonas=ZONAS.matcher(text);
   if(zonas.find()){
    StringBuilder out=new StringBuilder();

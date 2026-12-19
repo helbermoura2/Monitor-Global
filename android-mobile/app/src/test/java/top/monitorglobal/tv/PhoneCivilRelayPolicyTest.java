@@ -2,6 +2,7 @@ package top.monitorglobal.tv;
 
 import org.junit.Test;
 import static org.junit.Assert.*;
+import java.util.Map;
 
 public class PhoneCivilRelayPolicyTest {
  private static final String REAL="Alerta extremo da Defesa Civil. Mensagem pública de risco elevado.";
@@ -45,5 +46,118 @@ public class PhoneCivilRelayPolicyTest {
   assertFalse(PhoneCivilRelayPolicy.freshObservation(1800000000001L,1800000000000L));
   assertTrue(PhoneCivilRelayPolicy.isSupportedPackage("top.monitorglobal.mobile.dev"));
   assertFalse(PhoneCivilRelayPolicy.isSupportedPackage("top.monitorglobal.mobile"));
+ }
+ private static final String BODY="Alerta extremo Defesa Civil: Chuva extrema em São Paulo, risco de alagamento. Busque abrigo imediatamente.";
+ @Test public void curtainChromeDoesNotChangeIdentityOrSentText(){
+  String fingerprint=PhoneCivilRelayPolicy.fingerprint(BODY);
+  String[] variants={
+   "Google · agora Recolher "+BODY,
+   "Google · agora mesmo Expandir "+BODY,
+   "Google · 0 minutos atrás Recolher "+BODY,
+   "Google · 1 minuto atrás Recolher "+BODY,
+   "Google · 8 minutos atrás Recolher "+BODY,
+   "Google · há 8 min Recolher "+BODY,
+   "Google · 1 hora atrás Recolher "+BODY,
+   "8 minutos atrás Recolher "+BODY,
+   BODY+" Google · 3 minutos atrás Recolher",
+   BODY+" Recolher OK",
+   "17:03 · Google · 8 minutos atrás Recolher "+BODY,
+   // Título repetido e caixa/acento diferentes: mesmo aviso.
+   "ALERTA EXTREMO "+BODY,
+   BODY.replace("São Paulo","Sao Paulo").replace("imediatamente","imediatamente")
+  };
+  for(String variant:variants){
+   assertEquals(variant,fingerprint,PhoneCivilRelayPolicy.fingerprint(variant));
+   String clean=PhoneCivilRelayPolicy.clean(variant);
+   assertFalse(clean,clean.contains("Google"));
+   assertFalse(clean,clean.contains("Recolher"));
+   assertFalse(clean,clean.contains("atrás"));
+   assertTrue(clean,clean.contains("risco de alagamento"));
+   assertTrue(clean,clean.contains("Busque abrigo imediatamente"));
+  }
+  assertEquals(BODY,PhoneCivilRelayPolicy.clean("Google · 8 minutos atrás Recolher "+BODY));
+ }
+ @Test public void substantiveDifferencesStayDistinct(){
+  String fingerprint=PhoneCivilRelayPolicy.fingerprint(BODY);
+  // Localidade, instrução e severidade distinguem avisos.
+  assertNotEquals(fingerprint,PhoneCivilRelayPolicy.fingerprint(BODY.replace("São Paulo","Campinas")));
+  assertNotEquals(fingerprint,PhoneCivilRelayPolicy.fingerprint(BODY.replace("Busque abrigo","Evite sair de casa")));
+  assertNotEquals(fingerprint,PhoneCivilRelayPolicy.fingerprint(BODY.replace("extremo","severo")));
+  // Duração e tempo decorrido substantivos não são chrome.
+  String duration="Alerta extremo Defesa Civil: Rio pode transbordar em 1 hora em São Paulo. Busque abrigo.";
+  assertNotEquals(PhoneCivilRelayPolicy.fingerprint(duration),
+   PhoneCivilRelayPolicy.fingerprint(duration.replace("1 hora","2 horas")));
+  String elapsed="Alerta extremo Defesa Civil: Chuva intensa há 30 minutos em São Paulo. Busque abrigo.";
+  assertNotEquals(PhoneCivilRelayPolicy.fingerprint(elapsed),
+   PhoneCivilRelayPolicy.fingerprint(elapsed.replace("30 minutos","40 minutos")));
+  assertTrue(PhoneCivilRelayPolicy.clean(elapsed).contains("há 30 minutos"));
+ }
+ @Test public void replayZeroToEightMinutesEntersOnlyOnce(){
+  long start=1800000000000L;
+  String persisted="";
+  int entered=0;
+  for(int minute=0;minute<=8;minute++){
+   String chrome=minute==0?"Google · agora Recolher "
+    :"Google · "+minute+(minute==1?" minuto":" minutos")+" atrás Recolher ";
+   long now=start+minute*60_000L;
+   // Cada releitura relê a memória persistida, como após reiniciar
+   // o processo entre um minuto e outro.
+   Map<String,PhoneCivilRelayPolicy.Seen> seen=PhoneCivilRelayPolicy.decodeSeen(persisted,now);
+   String fingerprint=PhoneCivilRelayPolicy.fingerprint(chrome+BODY);
+   if(PhoneCivilRelayPolicy.claimSeen(seen,fingerprint,now)){
+    entered++;
+    // Ack de consumo da ponte na primeira entrega.
+    PhoneCivilRelayPolicy.ackSeen(seen,fingerprint,now);
+   }
+   persisted=PhoneCivilRelayPolicy.encodeSeen(seen,now);
+  }
+  assertEquals("replay 0..8 min só entra uma vez",1,entered);
+  // Aviso diferente no meio entra, e não apaga a memória do primeiro
+  // (o dedupe antigo tinha 1 slot só).
+  long later=start+9*60_000L;
+  Map<String,PhoneCivilRelayPolicy.Seen> seen=PhoneCivilRelayPolicy.decodeSeen(persisted,later);
+  String other=PhoneCivilRelayPolicy.fingerprint(BODY.replace("São Paulo","Campinas"));
+  assertTrue(PhoneCivilRelayPolicy.claimSeen(seen,other,later));
+  PhoneCivilRelayPolicy.ackSeen(seen,other,later);
+  persisted=PhoneCivilRelayPolicy.encodeSeen(seen,later);
+  seen=PhoneCivilRelayPolicy.decodeSeen(persisted,later+60_000L);
+  assertFalse(PhoneCivilRelayPolicy.claimSeen(seen,
+   PhoneCivilRelayPolicy.fingerprint("Google · 10 minutos atrás Recolher "+BODY),later+60_000L));
+  // Depois de 6 h o mesmo texto é um aviso novo e entra de novo.
+  long afterWindow=start+PhoneCivilRelayPolicy.DEDUPE_WINDOW_MS+1;
+  seen=PhoneCivilRelayPolicy.decodeSeen(persisted,afterWindow);
+  assertTrue(PhoneCivilRelayPolicy.claimSeen(seen,
+   PhoneCivilRelayPolicy.fingerprint(BODY),afterWindow));
+ }
+ @Test public void claimWithoutAckNeverLosesTheWarning(){
+  long start=1800000000000L;
+  String fingerprint=PhoneCivilRelayPolicy.fingerprint(BODY);
+  Map<String,PhoneCivilRelayPolicy.Seen> seen=PhoneCivilRelayPolicy.decodeSeen("",start);
+  assertTrue(PhoneCivilRelayPolicy.claimSeen(seen,fingerprint,start));
+  // Releitura concorrente enquanto aguarda ack: não duplica o envio.
+  assertFalse(PhoneCivilRelayPolicy.claimSeen(seen,fingerprint,start+30_000L));
+  // Envio falhou e liberou o claim: próxima releitura tenta de novo.
+  PhoneCivilRelayPolicy.releaseSeen(seen,fingerprint,start);
+  assertTrue(PhoneCivilRelayPolicy.claimSeen(seen,fingerprint,start+60_000L));
+  // Ack nunca chegou (processo morreu): passado o claim, reenvia.
+  assertTrue(PhoneCivilRelayPolicy.claimSeen(seen,fingerprint,
+   start+60_000L+PhoneCivilRelayPolicy.PENDING_WINDOW_MS));
+  // Release atrasado não apaga claim mais novo nem aviso consumido.
+  PhoneCivilRelayPolicy.ackSeen(seen,fingerprint,start+300_000L);
+  PhoneCivilRelayPolicy.releaseSeen(seen,fingerprint,start+60_000L);
+  assertFalse(PhoneCivilRelayPolicy.claimSeen(seen,fingerprint,start+360_000L));
+ }
+ @Test public void seenMemoryPrunesAndCaps(){
+  long start=1800000000000L;
+  Map<String,PhoneCivilRelayPolicy.Seen> seen=PhoneCivilRelayPolicy.decodeSeen("",start);
+  for(int i=0;i<PhoneCivilRelayPolicy.DEDUPE_MAX+10;i++)
+   PhoneCivilRelayPolicy.ackSeen(seen,String.format("%064x",i),start+i);
+  String encoded=PhoneCivilRelayPolicy.encodeSeen(seen,start+1000);
+  assertEquals(PhoneCivilRelayPolicy.DEDUPE_MAX,
+   PhoneCivilRelayPolicy.decodeSeen(encoded,start+1000).size());
+  // Entrada vencida/corrompida não bloqueia aviso novo.
+  assertTrue(PhoneCivilRelayPolicy.decodeSeen(encoded,
+   start+PhoneCivilRelayPolicy.DEDUPE_WINDOW_MS+1000).isEmpty());
+  assertTrue(PhoneCivilRelayPolicy.decodeSeen("lixo;zz:1:a",start).isEmpty());
  }
 }

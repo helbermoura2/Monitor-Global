@@ -136,7 +136,12 @@ final class TvCivilPhoneRelay {
   List<Event> events=new ArrayList<>();
   for(int i=0;i<arr.length();i++){
    JSONObject item=arr.getJSONObject(i);
-   String id=item.optString("id"),text=item.optString("text"),type=item.optString("type");
+   String id=item.optString("id"),type=item.optString("type");
+   // Chrome da notificação ("Google · 8 minutos atrás Recolher")
+   // fora do texto exibido/narrado e da localidade; o teto bruto e
+   // maior que o substantivo para o chrome nao derrubar o aviso.
+   String rawText=item.optString("text");
+   String text=rawText.length()<=700?CellBroadcastText.clean(rawText):"";
    String severity=item.optString("severity"),origin=item.optString("packageName");
    long time=item.optLong("receivedAt"),expiry=item.optLong("expiresAt");
    boolean demo="test".equals(type);

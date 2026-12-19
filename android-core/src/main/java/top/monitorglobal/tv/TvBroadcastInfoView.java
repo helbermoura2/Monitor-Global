@@ -498,6 +498,13 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return civilPhone(c,notice,simulated,"Celular sem identificação",config);
  }
  static TvBroadcastInfoView civilPhone(Context c,DefesaCivilSp.Notice notice,boolean simulated,String sender,ArgosBannerConfig config){
+  // Texto exibido sem o chrome da notificacao do celular, mesmo
+  // quando o host entrega a captura bruta (ajuda tambem a localidade).
+  String cleaned=CellBroadcastText.clean(notice.message);
+  if(!cleaned.equals(notice.message)&&!cleaned.isEmpty())
+   notice=new DefesaCivilSp.Notice(notice.id,notice.issuer,cleaned,
+    notice.severity,notice.sent,notice.expires,notice.area,
+    notice.municipalities,notice.safetyInstructions);
   TvBroadcastInfoView v=civilAlert(c,notice,simulated,false,config);
   v.civilFromPhone=true;
   v.ticker=CivilSourceContext.describe(notice,System.currentTimeMillis(),true,false,simulated)+" · "+notice.message;

@@ -188,6 +188,13 @@ final class Banner {
  private static String civilExactKey(String category,
      DefesaCivilSp.Notice notice,boolean demo,boolean replay){
   if(demo||replay||notice==null)return null;
+  // Celular: a identidade e o fingerprint do conteudo substantivo.
+  // A releitura da acessibilidade traz UUID e tempo de chrome novos
+  // ("8 minutos atras") para o MESMO aviso; id+sent deixava cada
+  // releitura enfileirar de novo atras da exibicao em curso.
+  if("civil_phone".equals(category))
+   return "civil:civil_phone:fp:"
+    +CellBroadcastText.fingerprint(notice.severity,notice.message);
   return "civil:"+category+":"+notice.id+":"+notice.sent;
  }
  private WeatherForecast.Summary lastWeatherSummary;private boolean mosaicoCinemaAllowed;private Runnable mosaicoCleanup;private android.animation.ValueAnimator wipe;private Runnable exitDeadline,onFinished;private TvEffectsController activeEffects;private boolean slotAnimated,mapOnly,cinemaAllowed;private long seismicTail;private String narration="";private java.util.List<String> narrationSummary=java.util.Collections.emptyList();private View awaiting;private ViewTreeObserver.OnPreDrawListener starter;private final Runnable dismiss=this::dismiss;

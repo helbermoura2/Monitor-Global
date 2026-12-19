@@ -261,3 +261,110 @@ test('Overlay (tarjas da TV) commands use their own scope and a monotonic versio
  await call(db,'tv/overlay',{allowed:false,enabled:false},tv,now+5000);
  assert.equal((await status(now+5000)).command.state,'cancelled');
 });
+
+test('fingerprint canonico: chrome volatil da cortina nao muda a identidade do aviso',()=>{
+ const body='Alerta extremo Defesa Civil: Chuva extrema em São Paulo, risco de alagamento. Busque abrigo imediatamente.';
+ const canon=civilBroadcastFingerprintText(body,'Extreme');
+ const variants=[
+  'Google · agora Recolher '+body,
+  'Google · agora mesmo Expandir '+body,
+  'Google · 0 minutos atrás Recolher '+body,
+  'Google · 1 minuto atrás Recolher '+body,
+  'Google · 8 minutos atrás Recolher '+body,
+  'Google · há 8 min Recolher '+body,
+  'Google · 1 hora atrás Recolher '+body,
+  '8 minutos atrás Recolher '+body,
+  body+' Google · 3 minutos atrás Recolher',
+  body+' Recolher OK'
+ ];
+ for(const v of variants)assert.equal(civilBroadcastFingerprintText(v,'Extreme'),canon,v);
+ // Conteudo substantivo continua distinguindo: lugar, duracao e instrucao.
+ assert.notEqual(civilBroadcastFingerprintText(body.replace('São Paulo','Campinas'),'Extreme'),canon);
+ const duracao='Alerta extremo Defesa Civil: Rio pode transbordar em 1 hora em São Paulo. Busque abrigo.';
+ assert.notEqual(civilBroadcastFingerprintText(duracao,'Extreme'),
+  civilBroadcastFingerprintText(duracao.replace('1 hora','2 horas'),'Extreme'));
+ const decorrido='Alerta extremo Defesa Civil: Chuva intensa há 30 minutos em São Paulo. Busque abrigo.';
+ assert.notEqual(civilBroadcastFingerprintText(decorrido,'Extreme'),
+  civilBroadcastFingerprintText(decorrido.replace('30 minutos','40 minutos'),'Extreme'));
+});
+
+test('replay da cortina 0..8 minutos atras: um evento, um UUID, tombstone de 24h',async()=>{
+ const now=1795386000000,db=new Memory(),{tv,phone}=await setup(db,now);
+ const body='Alerta extremo Defesa Civil: Chuva extrema em São Paulo, risco de alagamento. Busque abrigo imediatamente.';
+ const base={severity:'Extreme',source:'ACESSIBILIDADE',
+  packageName:'com.google.android.cellbroadcastreceiver',test:false,deviceLabel:'Nothing Phone 1'};
+ const send=(text,at)=>call(db,'phone/send',{...base,text,observedAt:at},phone,at);
+ // A acessibilidade rele a mesma notificacao a cada minuto; so o tempo
+ // relativo do chrome muda ("agora", "1 minuto atras", ..., "8 minutos atras").
+ let firstId='';
+ for(let m=0;m<=8;m++){
+  const chrome=m===0?'Google · agora Recolher '
+   :'Google · '+m+(m===1?' minuto':' minutos')+' atrás Recolher ';
+  const r=await send(chrome+body,now+m*60000);
+  assert.equal(r.code,200,'minuto '+m);
+  assert.equal(r.data.accepted,true,'minuto '+m);
+  assert.equal(r.data.duplicate,m>0,'minuto '+m);
+  if(m===0)firstId=r.data.id;
+  assert.equal(r.data.id,firstId,'minuto '+m+': UUID nao pode mudar');
+ }
+ const during=await call(db,'tv/poll',undefined,tv,now+4*60000);
+ assert.equal(during.data.events.length,1);
+ assert.equal(during.data.events[0].id,firstId);
+ assert.match(during.data.events[0].fingerprint,/^[0-9a-f]{64}$/);
+ // Evento expira em 5 min e o replay nao recria nada na fila da TV.
+ assert.equal((await call(db,'tv/poll',undefined,tv,now+8*60000)).data.events.length,0);
+ // Aviso substantivamente diferente entra normalmente dentro da janela.
+ const distinct=await send(body.replace('São Paulo','Campinas'),now+9*60000);
+ assert.equal(distinct.data.duplicate,false);
+ assert.notEqual(distinct.data.id,firstId);
+ assert.equal((await call(db,'tv/poll',undefined,tv,now+9*60000)).data.events.length,1);
+ // Tombstone vale 24h da primeira aceitacao, sem renovar a cada releitura.
+ const late=await send('Google · 23 horas atrás Recolher '+body,now+23*3600000);
+ assert.equal(late.data.duplicate,true);
+ assert.equal(late.data.id,firstId);
+ assert.equal(late.data.firstDevice,'Nothing Phone 1');
+ assert.equal(late.data.firstReceivedAt,now);
+ // Passadas 24h, o mesmo texto e um aviso novo de verdade.
+ const nextDay=await send(body,now+24*3600000+1000);
+ assert.equal(nextDay.data.duplicate,false);
+ assert.notEqual(nextDay.data.id,firstId);
+});
+
+test('ack de consumo da TV retira da fila, e idempotente e nao fura o tombstone',async()=>{
+ const now=1795386000000,db=new Memory(),{tv,phone}=await setup(db,now);
+ const real={text:official,observedAt:now,severity:'Severe',source:'ACESSIBILIDADE',
+  packageName:'com.google.android.cellbroadcastreceiver',test:false};
+ const sent=await call(db,'phone/send',real,phone,now);
+ assert.equal(sent.data.duplicate,false);
+ assert.equal((await call(db,'tv/poll',undefined,tv,now)).data.events.length,1);
+ assert.equal((await call(db,'tv/ack',{ids:[sent.data.id]},'a'.repeat(64),now)).code,401);
+ assert.equal((await call(db,'tv/ack',{ids:['nao-e-uuid']},tv,now)).code,400);
+ assert.equal((await call(db,'tv/ack',{},tv,now)).code,400);
+ const ack=await call(db,'tv/ack',{ids:[sent.data.id]},tv,now+30000);
+ assert.equal(ack.code,200);
+ assert.deepEqual(ack.data.acked,[sent.data.id]);
+ assert.equal((await call(db,'tv/poll',undefined,tv,now+30000)).data.events.length,0);
+ // Replay do celular depois do ack continua duplicado, mesmo UUID.
+ const replay=await call(db,'phone/send',{...real,observedAt:now+60000},phone,now+60000);
+ assert.equal(replay.data.duplicate,true);
+ assert.equal(replay.data.id,sent.data.id);
+ assert.equal(replay.data.consumed,true);
+ assert.equal((await call(db,'tv/poll',undefined,tv,now+60000)).data.events.length,0);
+ // Ack repetido e ack de id desconhecido nao quebram o protocolo.
+ assert.deepEqual((await call(db,'tv/ack',{id:sent.data.id},tv,now+70000)).data.acked,[sent.data.id]);
+ assert.deepEqual((await call(db,'tv/ack',
+  {ids:['123e4567-e89b-12d3-a456-426614174000']},tv,now+70000)).data.acked,[]);
+});
+
+test('simulacao manual nao fica presa no tombstone de 24h',async()=>{
+ const now=1795386000000,db=new Memory(),{tv,phone}=await setup(db,now);
+ const sim={test:true,text:'Alerta severo Defesa Civil: TESTE SIMULADO do Argos Orbis. Não é uma emergência.',
+  severity:'Severe',source:'MANUAL_TEST',packageName:'top.monitorglobal.mobile.dev',observedAt:now};
+ const first=await call(db,'phone/send',sim,phone,now);
+ assert.equal(first.data.duplicate,false);
+ assert.equal((await call(db,'phone/send',{...sim,observedAt:now+1000},phone,now+1000)).data.duplicate,true);
+ const again=await call(db,'phone/send',{...sim,observedAt:now+151000},phone,now+151000);
+ assert.equal(again.data.duplicate,false);
+ assert.notEqual(again.data.id,first.data.id);
+ assert.equal((await call(db,'tv/poll',undefined,tv,now+151000)).data.events.length,1);
+});
