@@ -92,7 +92,7 @@ final class BannerRevealLayout extends FrameLayout {
    float arrival=opening.standard()?opening.arrival(elapsed):1;
    if(arrival<1){
     canvas.translate(0,(1-arrival)*10*(config.mapBelow()?-1:1));
-    int layer=canvas.saveLayerAlpha(8,0,925,bodyHeight(),Math.round(255*arrival));
+    int layer=canvas.saveLayerAlpha(8,0,config.stripRightEdge(),bodyHeight(),Math.round(255*arrival));
     opening.draw(canvas,elapsed,bodyHeight());canvas.restoreToCount(layer);
    }else opening.draw(canvas,elapsed,bodyHeight());
    canvas.restoreToCount(intro);

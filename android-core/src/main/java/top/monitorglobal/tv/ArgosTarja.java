@@ -728,9 +728,19 @@ public final class ArgosTarja {
   */
  public static boolean drawOfficialBrand(Canvas canvas,long elapsedMs,
                                          boolean animate,int alpha){
+  return drawOfficialBrand(canvas,elapsedMs,animate,alpha,
+   ArgosBannerConfig.DEFAULT_STRIP_RIGHT_EDGE);
+ }
+ /** Same official brand, translated so its right edge meets
+  * stripRightEdge (see ArgosBannerConfig.stripRightEdge): the mark
+  * keeps size and animation, only the block moves right. */
+ public static boolean drawOfficialBrand(Canvas canvas,long elapsedMs,
+                                         boolean animate,int alpha,
+                                         float stripRightEdge){
   if(canvas==null||!OfficialArgosLogo.available())return false;
   OfficialArgosLogo.draw(canvas,elapsedMs,animate,
-   Math.max(0,Math.min(255,alpha)));
+   Math.max(0,Math.min(255,alpha)),
+   StripGeometry.of(stripRightEdge).dx);
   return true;
  }
 

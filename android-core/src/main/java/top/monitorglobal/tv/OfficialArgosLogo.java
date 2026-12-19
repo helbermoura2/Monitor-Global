@@ -58,13 +58,16 @@ final class OfficialArgosLogo {
     ?Math.max(.015f,Math.abs(2f*(phase-.81f)/.08f-1f)):1f;
  }
  static void draw(Canvas c,long elapsed,boolean animate){draw(c,elapsed,animate,255);}
- static void draw(Canvas c,long elapsed,boolean animate,int alpha){
+ static void draw(Canvas c,long elapsed,boolean animate,int alpha){draw(c,elapsed,animate,alpha,0f);}
+ /** dx translates the whole official mark right (strip stretched to
+  * a host column edge); artwork, size and animation unchanged. */
+ static void draw(Canvas c,long elapsed,boolean animate,int alpha,float dx){
   Bitmap artwork=base!=null?base:still;
   if(artwork==null)return;
   Paint p=BRUSH.get();p.reset();p.setAntiAlias(true);p.setFilterBitmap(true);p.setAlpha(alpha);
-  c.save();c.clipRect(X,Y,X+W,Y+H);
-  c.drawBitmap(artwork,null,DESTINATION,p);
-  c.save();c.translate(X,Y);c.scale(W/ART_W,H/ART_H);
+  c.save();c.clipRect(X+dx,Y,X+dx+W,Y+H);
+  c.drawBitmap(artwork,null,dx==0f?DESTINATION:new RectF(X+dx,Y,X+dx+W,Y+H),p);
+  c.save();c.translate(X+dx,Y);c.scale(W/ART_W,H/ART_H);
   p.setColor(Color.BLACK);p.setAlpha(alpha);p.setStyle(Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(13f);
   c.drawPath(OPEN_EYE,p);
   float open=eyeOpenness(elapsed,animate);
@@ -80,7 +83,7 @@ final class OfficialArgosLogo {
   p.setColor(0xffc4a16a);p.setAlpha(alpha);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(7f);
   c.drawPath(eye,p);
   c.restore();
-  drawInscriptions(c,p,alpha);
+  drawInscriptions(c,p,alpha,dx);
   c.restore();
  }
  private static Path eye(float open,Path path){
@@ -89,14 +92,14 @@ final class OfficialArgosLogo {
   path.quadTo(CX,CY+266*open,59,CY);path.close();
   return path;
  }
- private static void drawInscriptions(Canvas c,Paint p,int alpha){
+ private static void drawInscriptions(Canvas c,Paint p,int alpha,float dx){
   // The faithful 664px official image is 95px wide on TV. Repaint its
   // inscriptions using broadcast-sized letters instead of illegible 3px pixels.
   p.reset();p.setAntiAlias(true);p.setShader(null);
   p.setTypeface(INSCRIPTION);
   p.setTextAlign(Paint.Align.CENTER);p.setColor(0xffc4a16a);p.setAlpha(alpha);p.setStyle(Paint.Style.FILL);
-  p.setTextSize(7.5f);c.drawText("ΠΑΝΟΠΤΗΣ",878f,42f,p);
-  p.setTextSize(7.2f);c.drawText("CUSTOS ORBIS",878f,89.5f,p);
+  p.setTextSize(7.5f);c.drawText("ΠΑΝΟΠΤΗΣ",878f+dx,42f,p);
+  p.setTextSize(7.2f);c.drawText("CUSTOS ORBIS",878f+dx,89.5f,p);
   p.setTextAlign(Paint.Align.LEFT);
  }
 }

@@ -43,6 +43,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  final int mapSpace;
  private final boolean mapBelow;
  private final ArgosBannerConfig config;
+ private final StripGeometry geo;
  private ArgosBannerMapHost detailMap;
  private final RectF stateArea=new RectF();
  private Bitmap mapArtwork;private float[] epicenter;
@@ -53,11 +54,11 @@ final class BrazilNationalBannerView extends View implements BannerScene {
  BrazilNationalBannerView(Context context,Alert event,boolean demonstration,boolean repeated,
                           ArgosBannerConfig config){
   super(context);
-  this.config=config==null?ArgosBannerConfig.defaults(context):config;
+  this.config=config==null?ArgosBannerConfig.defaults(context):config;geo=this.config.stripGeometry();
   alert=event;demo=demonstration;replay=repeated;
   mapSpace=this.config.mapSpace();mapBelow=this.config.mapBelow();
   effects=new TvEffectsController(TvEffectsController.EffectsCategory.BRAZIL,replay,demo,
-   TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener());
+   TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener(),geo);
   if(!event.revision.isEmpty()||event.companion!=null)effects.disableOpening();
   backup=this.config.brazilBackupModel();
   geography=BrazilGeoStates.load(context);
@@ -213,17 +214,17 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   long elapsed=effects.elapsed(SystemClock.uptimeMillis());
   canvas.save();canvas.scale(getWidth()/WIDTH,getHeight()/(HEIGHT+mapSpace));
   canvas.save();canvas.translate(0,mapBelow?0:mapSpace);
-  OledNewsChrome.base(canvas,p);
-  OledNewsChrome.tab(canvas,p,"SISMO NO BRASIL",true);
-  OledNewsChrome.tab(canvas,p,demo?"TESTE FICTÍCIO":replay?"REPLAY":"AO VIVO",false);
+  OledNewsChrome.base(canvas,p,geo);
+  OledNewsChrome.tab(canvas,p,"SISMO NO BRASIL",true,geo);
+  OledNewsChrome.tab(canvas,p,demo?"TESTE FICTÍCIO":replay?"REPLAY":"AO VIVO",false,geo);
   TarjaViva.drawLiveDot(canvas,p,demo?"TESTE FICTÍCIO":replay?"REPLAY":"AO VIVO",
-   elapsed,bodyMode());
+   elapsed,bodyMode(),geo);
   drawBody(canvas,elapsed);
-  TarjaViva.drawShineLine(canvas,p,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
+  TarjaViva.drawShineLine(canvas,p,TarjaViva.ACCENT_LEFT,geo.accentRight,TarjaViva.ACCENT_Y,elapsed,
    bodyMode(),false,bodySettle);
   // The state map begins at x124, safely after the shared source divider.
-  BroadcastVisuals.newsroomDividers(canvas,p,BroadcastVisuals.SOURCE_DIVIDER_X);
-  BroadcastVisuals.radar(canvas,p,SystemClock.uptimeMillis(),animated);
+  BroadcastVisuals.newsroomDividers(canvas,p,BroadcastVisuals.SOURCE_DIVIDER_X,geo);
+  BroadcastVisuals.radar(canvas,p,SystemClock.uptimeMillis(),animated,geo);
   drawFooter(canvas,elapsed);
   canvas.restore();drawDetailMap(canvas);
   canvas.restore();
@@ -251,7 +252,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   }
   float textX=mapArtwork==null?124:mapRight+12;
   int alpha=animated?effects.opacity(elapsed):255;
-  int layer=alpha==255?c.save():c.saveLayerAlpha(20,31,829,94,alpha);
+  int layer=alpha==255?c.save():c.saveLayerAlpha(20,31,geo.contentRight,94,alpha);
   // Emblema animado ~18x18 no topo da placa (centro 68,41),
   // nunca 52x52 atras do numero (anel cruzando o digito, foto
   // Curilas); magnitude desce limpa e MAGNITUDE vira legenda
@@ -270,7 +271,7 @@ final class BrazilNationalBannerView extends View implements BannerScene {
   centered(c,"MAGNITUDE",68,BroadcastVisuals.SEISMIC_CAPTION_BASELINE,
    10.5f,0xffecb8bf,bold,99);
   // Reserve a few pixels for the permanent red rule before the official logo.
-  float storyWidth=BroadcastVisuals.BRAND_DIVIDER_X-8f-textX;
+  float storyWidth=geo.brandDividerX-8f-textX;
   // Fundo limpo atras do headline: movimento nas letras.
   TarjaViva.drawStaggerText(c,p,headline,textX,55,24,18,WHITE,bold,
    storyWidth,bodyElapsed,bodyMode(),false,true);
@@ -339,8 +340,8 @@ final class BrazilNationalBannerView extends View implements BannerScene {
    clockMinute=minute;clock=NewsBannerView.formatClock(System.currentTimeMillis());
   }
   OledNewsChrome.clockPlate(c,p,clock,elapsed,bodyMode());
-  OledNewsChrome.brandFooter(c,p,elapsed,animated&&effects.animated());
-  float left=112,right=OledNewsChrome.BRAND_PLATE_LEFT-8;
+  OledNewsChrome.brandFooter(c,p,elapsed,animated&&effects.animated(),geo);
+  float left=112,right=geo.brandPlateLeft-8;
   int layer=c.saveLayer(left,95,right,124,null);
   c.clipRect(left,95,right,124);
   p.setTypeface(OledNewsChrome.tickerFont());p.setTextSize(14);

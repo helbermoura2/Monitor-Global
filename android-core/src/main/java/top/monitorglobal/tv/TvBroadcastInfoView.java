@@ -113,12 +113,13 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private ArgosMapFrame fadingFrame;private long imageReadyAt=-1;
 
  private final ArgosBannerConfig config;
+ private final StripGeometry geo;
  private TvBroadcastInfoView(Context c,int kind,RainForecast.Summary rain,WeatherForecast.Summary weather,
                              BrentQuote brent,DollarQuote dollar,ArgosMapFrame satellite,
                              String status,boolean demo,ArgosBannerConfig config){
   super(c);OfficialArgosLogo.prepare(c);
-  this.config=config==null?ArgosBannerConfig.defaults(c):config;
-  effects=new TvEffectsController(kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:TvEffectsController.EffectsCategory.VOICE,false,demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener());
+  this.config=config==null?ArgosBannerConfig.defaults(c):config;geo=this.config.stripGeometry();
+  effects=new TvEffectsController(kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:TvEffectsController.EffectsCategory.VOICE,false,demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener(),geo);
   animate=effects.animated();this.kind=kind;this.rain=rain;this.rainFacts=kind==RAIN?new RainBannerContent(rain):null;this.weather=weather;this.brent=brent;this.dollar=dollar;
   brentSession=brent==null?closedBrentOrUnknown():brent.session;dollarSession=dollar==null?MarketState.unknown():dollar.session;
   this.satellite=satellite;this.satelliteStatus=status==null?"":status;this.demo=demo;
@@ -519,14 +520,14 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   drawRadar(c,elapsed);
  }
  private void drawRadar(Canvas c,long elapsed){
-  BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled());
+  BroadcastVisuals.radar(c,p,SystemClock.uptimeMillis(),motionEnabled(),geo);
  }
  private float identityLeft(long elapsed){
   int current=BannerTimeline.page(elapsed,2),within=(int)(elapsed%BannerTimeline.PAGE_MS);
   float width=identityWidths[current];
   if(motionEnabled()&&elapsed>=BannerTimeline.PAGE_MS&&within<BannerTimeline.FADE_MS)
    width=Math.max(identityWidths[0],identityWidths[1]);
-  return OledNewsChrome.BRAND_PLATE_LEFT;
+  return geo.brandPlateLeft;
  }
  private String satelliteMotionTicker(ArgosMapFrame frame){
   if(frame==null)return "";
@@ -550,7 +551,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    clockMinute=minute;clockText=NewsBannerView.formatClock(now);
   }
   OledNewsChrome.clockPlate(c,p,clockText,elapsed,effects.mode());
-  OledNewsChrome.brandFooter(c,p,elapsed,motionEnabled());
+  OledNewsChrome.brandFooter(c,p,elapsed,motionEnabled(),geo);
   float tickerLeft=112f,tickerRight=identityLeft(elapsed)-8f;
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
@@ -618,13 +619,13 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   // inclinacao (150*0.18=27), entao a gota deriva sempre para o
   // mesmo lado ao descer e nunca salta da borda direita para a
   // esquerda no meio da queda.
-  float x=8f+seed[0]*(917f-travel*0.18f)+(y+12f)*0.18f;
+  float x=8f+seed[0]*((geo.right-8f)-travel*0.18f)+(y+12f)*0.18f;
   return new float[]{x,y,depth};
  }
  private void drawAmbientRain(Canvas c,long elapsed){
   int count=effects.full()?AMBIENT_DROPS:AMBIENT_DROPS/2;
   float fade=Math.min(1f,Math.max(0,elapsed)/600f);
-  c.save();c.clipRect(8f,30f,925f,126f);
+  c.save();c.clipRect(8f,30f,geo.right,126f);
   p.setStyle(Paint.Style.FILL);p.setShader(null);
   for(int i=0;i<count;i++){
    float[] drop=ambientDrop(i,elapsed);
@@ -661,14 +662,14 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     +TarjaViva.accentThickness(extreme);
    p.setColor(Color.argb(46,255,255,255));
    c.drawRect(TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_Y,
-    TarjaViva.ACCENT_RIGHT,accentBottom,p);
+    geo.accentRight,accentBottom,p);
    p.setColor(extreme?BroadcastIcons.TINT_EXTREME
     :BroadcastIcons.TINT_SEVERE);
    c.drawRect(TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_Y,
-    TarjaViva.ACCENT_LEFT+(TarjaViva.ACCENT_RIGHT
+    TarjaViva.ACCENT_LEFT+(geo.accentRight
      -TarjaViva.ACCENT_LEFT)*remaining,accentBottom,p);
   }
-  TarjaViva.drawShineLine(c,p,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,effects.mode(),
+  TarjaViva.drawShineLine(c,p,TarjaViva.ACCENT_LEFT,geo.accentRight,TarjaViva.ACCENT_Y,elapsed,effects.mode(),
    extreme);
  }
  /** Titulo com stagger de letras (nunca em critico: civil nao usa). */
@@ -684,15 +685,15 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return TarjaViva.countText(value,elapsed,0,effects.mode());
  }
  private void drawHeader(Canvas c,long elapsed,ArgosMapFrame frame){
-  OledNewsChrome.base(c,p);
+  OledNewsChrome.base(c,p,geo);
   // Fundo limpo: nada pintado atras das letras do corpo.
-  OledNewsChrome.tab(c,p,bannerHeadline(),true);
-  OledNewsChrome.tab(c,p,bannerStatus(),false);
-  TarjaViva.drawLiveDot(c,p,bannerStatus(),elapsed,effects.mode());
+  OledNewsChrome.tab(c,p,bannerHeadline(),true,geo);
+  OledNewsChrome.tab(c,p,bannerStatus(),false,geo);
+  TarjaViva.drawLiveDot(c,p,bannerStatus(),elapsed,effects.mode(),geo);
   // Retain every event-specific native metric, status, timestamp and dynamic value.
-  c.save();c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP);
+  c.save();c.clipRect(0,31,geo.contentRight,BroadcastVisuals.FOOTER_TOP);
   int alpha=effects.opacity(elapsed);
-  int effectLayer=alpha==255?c.save():c.saveLayerAlpha(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP,alpha);
+  int effectLayer=alpha==255?c.save():c.saveLayerAlpha(0,31,geo.contentRight,BroadcastVisuals.FOOTER_TOP,alpha);
   effects.behindContent(c,elapsed);
   if(kind==RAIN)drawRain(c,elapsed);
   else if(kind==WEATHER)drawWeather(c,elapsed);
@@ -703,7 +704,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,TvEffectsController.wet(rain),TvEffectsController.storm(rain,weather));
   // Shared source / content / logo divisions in every information banner.
   BroadcastVisuals.newsroomDividers(c,p,kind==CIVIL_ALERT
-    ?BroadcastVisuals.CIVIL_SOURCE_DIVIDER_X:BroadcastVisuals.SOURCE_DIVIDER_X);
+    ?BroadcastVisuals.CIVIL_SOURCE_DIVIDER_X:BroadcastVisuals.SOURCE_DIVIDER_X,geo);
   // Brent and USD/BRL have two distinct market columns within the content.
   if(kind==BRENT&&!marketHeadlineOnly)BroadcastVisuals.sectionDivider(c,p,BroadcastVisuals.MARKET_DIVIDER_X);
   c.restore();
@@ -747,8 +748,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private void metric(Canvas c,int index,String value,String caption,float x,long elapsed){
   // Every value/icon shares the same center as TEMPO, CHUVA and BRENT.
   icon(c,index,x,51,20);
-  primary(c,counted(value,elapsed),x+27,19,effects.valueInk(foreground,0xff92e4ff,elapsed),Math.min(95,BroadcastVisuals.CONTENT_RIGHT_LIMIT-x-31));
-  fitted(c,caption,x,86,13,10,0xffd8e4ee,brand,Math.min(112,BroadcastVisuals.CONTENT_RIGHT_LIMIT-x-4));
+  primary(c,counted(value,elapsed),x+27,19,effects.valueInk(foreground,0xff92e4ff,elapsed),Math.min(95,geo.contentRight-x-31));
+  fitted(c,caption,x,86,13,10,0xffd8e4ee,brand,Math.min(112,geo.contentRight-x-4));
  }
  private void drawRain(Canvas c,long elapsed){
   RainBannerContent facts=rainFacts;
@@ -876,15 +877,16 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   p.setTypeface(data);p.setTextScaleX(1f);p.setTextSize(15);
   float length=p.measureText(message)+104;
   float offset=BroadcastVisuals.tickerOffset(Math.max(0L,elapsed-3500L),length,motionEnabled(),BroadcastVisuals.TICKER_PX_PER_SECOND);
-  c.save();c.clipRect(190f,56f,812f,94f);
-  int layer=c.saveLayer(190f,56f,812f,94f,null);
+  c.save();c.clipRect(190f,56f,geo.accentRight,94f);
+  int layer=c.saveLayer(190f,56f,geo.accentRight,94f,null);
   // Single line centered in the 56..94 message band (15px line height 18, baseline 80).
   label(c,message,190f-offset,80f,15,foreground,data,Float.MAX_VALUE);
   label(c,message,190f-offset+length,80f,15,foreground,data,Float.MAX_VALUE);
   // Fade the edges so the line never hard-cuts a glyph, like the footer ticker.
   civilFadePaint.setStyle(Paint.Style.FILL);civilFadePaint.setXfermode(civilFadeMask);
   civilFadePaint.setShader(civilFadeLeading);c.drawRect(190f,56f,209f,94f,civilFadePaint);
-  civilFadePaint.setShader(civilFadeTrailing);c.drawRect(793f,56f,812f,94f,civilFadePaint);
+  android.graphics.Matrix fadeShift=new android.graphics.Matrix();fadeShift.setTranslate(geo.dx,0f);civilFadeTrailing.setLocalMatrix(fadeShift);
+  civilFadePaint.setShader(civilFadeTrailing);c.drawRect(793f+geo.dx,56f,geo.accentRight,94f,civilFadePaint);
   civilFadePaint.setShader(null);civilFadePaint.setXfermode(null);
   c.restoreToCount(layer);c.restore();
  }

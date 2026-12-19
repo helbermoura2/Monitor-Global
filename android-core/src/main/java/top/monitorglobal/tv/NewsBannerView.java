@@ -47,6 +47,7 @@ final class NewsBannerView extends View implements BannerScene {
  final TvEffectsController effects;
  private boolean running;private ArgosBannerMapHost mapInset;private float mapReveal=1;
  private final ArgosBannerConfig config;
+ private final StripGeometry geo;
  private final boolean mapBelow;private final int mapSpace;
  @Override public void mapReveal(float p){if(mapReveal!=p){mapReveal=p;invalidate();}}
  @Override public int mapSpace(){return mapSpace;}
@@ -138,8 +139,8 @@ final class NewsBannerView extends View implements BannerScene {
    totals,false,config);
  }
  private NewsBannerView(Context context,Alert a,boolean demonstration,boolean repeated,java.util.List<Alert> daily,String day,boolean complete,DailySeismicTotals totals,boolean isRegional,ArgosBannerConfig config){
-  super(context);this.config=config==null?ArgosBannerConfig.defaults(context):config;OfficialArgosLogo.prepare(context);mapSpace=this.config.mapSpace();mapBelow=this.config.mapBelow();summary=daily!=null;completedSummary=summary&&complete;summaryTotals=summary&&totals!=null&&!totals.partial&&totals.day.equals(day)?totals:null;summaryDay=BrDates.day(day);pageMillis=summary?BannerTimeline.SUMMARY_PAGE_MS:BannerTimeline.PAGE_MS;root=a;demo=demonstration;replay=repeated;regional=isRegional&&!summary;globalM6Intro=GlobalM6Intro.eligible(a,demo,replay,summary,regional,this.config.cinemaModeEnabled(),this.config.globalM6IntroEnabled(),this.config.brazilAlert());
-  effects=new TvEffectsController(summary?TvEffectsController.EffectsCategory.SUMMARY:regional?TvEffectsController.EffectsCategory.REGIONAL:"tsunami".equals(a.kind)||a.companion!=null?TvEffectsController.EffectsCategory.TSUNAMI:TvEffectsController.EffectsCategory.GLOBAL_M6,replay||!a.revision.isEmpty(),demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener());
+  super(context);this.config=config==null?ArgosBannerConfig.defaults(context):config;geo=this.config.stripGeometry();OfficialArgosLogo.prepare(context);mapSpace=this.config.mapSpace();mapBelow=this.config.mapBelow();summary=daily!=null;completedSummary=summary&&complete;summaryTotals=summary&&totals!=null&&!totals.partial&&totals.day.equals(day)?totals:null;summaryDay=BrDates.day(day);pageMillis=summary?BannerTimeline.SUMMARY_PAGE_MS:BannerTimeline.PAGE_MS;root=a;demo=demonstration;replay=repeated;regional=isRegional&&!summary;globalM6Intro=GlobalM6Intro.eligible(a,demo,replay,summary,regional,this.config.cinemaModeEnabled(),this.config.globalM6IntroEnabled(),this.config.brazilAlert());
+  effects=new TvEffectsController(summary?TvEffectsController.EffectsCategory.SUMMARY:regional?TvEffectsController.EffectsCategory.REGIONAL:"tsunami".equals(a.kind)||a.companion!=null?TvEffectsController.EffectsCategory.TSUNAMI:TvEffectsController.EffectsCategory.GLOBAL_M6,replay||!a.revision.isEmpty(),demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener(),geo);
   if(!summary&&(!a.revision.isEmpty()||a.companion!=null||urgentTsunami(a)||effects.category==TvEffectsController.EffectsCategory.GLOBAL_M6&&!globalM6Intro))effects.disableOpening();
   animate=effects.animated();
   brand=OledNewsChrome.titleFont(null);data=OledNewsChrome.regularFont();
@@ -224,27 +225,27 @@ final class NewsBannerView extends View implements BannerScene {
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);if(started==0)return;if(seismicMapOnly){drawSeismicMapOnly(c);return;}long drawStarted=SystemClock.elapsedRealtimeNanos();long elapsed=SystemClock.uptimeMillis()-started;c.save();c.scale(getWidth()/960f,getHeight()/(126f+mapSpace));
   c.save();c.translate(0,mapBelow?0:mapSpace);
-  OledNewsChrome.base(c,paint);
+  OledNewsChrome.base(c,paint,geo);
   breaking(c,elapsed);
-  OledNewsChrome.tab(c,paint,badgeLabel(),false);
+  OledNewsChrome.tab(c,paint,badgeLabel(),false,geo);
   // Corpo vivo tambem no Breaking (a ENTRADA Breaking segue
   // intocada na abertura; isto e o corpo depois dela).
-  TarjaViva.drawLiveDot(c,paint,badgeLabel(),elapsed,bodyMode());
-  BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled());
+  TarjaViva.drawLiveDot(c,paint,badgeLabel(),elapsed,bodyMode(),geo);
+  BroadcastVisuals.radar(c,paint,SystemClock.uptimeMillis(),motionEnabled(),geo);
   drawClock(c);
   drawIdentity(c,elapsed);
   long contentElapsed=summary?BannerTimeline.summaryElapsed(elapsed,presentationAnimated):elapsed;
   int index=summary?BannerTimeline.summaryPage(contentElapsed,pages.length,presentationAnimated):BannerTimeline.page(elapsed,pages.length);long within=elapsed%pageMillis;
   long fadeElapsed=summary?BannerTimeline.summaryFadeElapsed(contentElapsed,index):within;
   int alpha=effects.opacity(elapsed);
-  int effectLayer=alpha==255?c.save():c.saveLayerAlpha(8,31,829,94,alpha);
+  int effectLayer=alpha==255?c.save():c.saveLayerAlpha(8,31,geo.contentRight,94,alpha);
   if(root.companion==null&&effects.animated()&&(summary?presentationAnimated:motionEnabled())&&pages.length>1&&(summary?index>0:elapsed>=pageMillis)&&fadeElapsed>=0&&fadeElapsed<BannerTimeline.PAGE_FADE_MS){
    float t=effects.pageProgress(fadeElapsed);drawPage(c,pages[(index+pages.length-1)%pages.length],elapsed,(int)(255*(1-t)),-18*t);drawPage(c,pages[index],elapsed,(int)(255*t),18*(1-t));
   }else drawPage(c,pages[index],elapsed,255,0);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,false,false);
   // Permanent newsroom structure, outside the page fade: source | story | logo.
-  BroadcastVisuals.newsroomDividers(c,paint,BroadcastVisuals.SOURCE_DIVIDER_X);
-  TarjaViva.drawShineLine(c,paint,TarjaViva.ACCENT_LEFT,TarjaViva.ACCENT_RIGHT,TarjaViva.ACCENT_Y,elapsed,
+  BroadcastVisuals.newsroomDividers(c,paint,BroadcastVisuals.SOURCE_DIVIDER_X,geo);
+  TarjaViva.drawShineLine(c,paint,TarjaViva.ACCENT_LEFT,geo.accentRight,TarjaViva.ACCENT_Y,elapsed,
    bodyMode(),false,bodySettle());
   if(summary&&summaryTotals!=null)drawSummaryTotals(c,contentElapsed);
   else{
@@ -379,7 +380,7 @@ final class NewsBannerView extends View implements BannerScene {
    c.save();c.clipRect(l,0,r,OledNewsChrome.TAB_BOTTOM);c.drawText(label,l+(r-l-paint.measureText(label))/2,20.4f,paint);c.restore();paint.setTextScaleX(1f);
    return;
   }
-  OledNewsChrome.tab(c,paint,leftTitle(),true);
+  OledNewsChrome.tab(c,paint,leftTitle(),true,geo);
   // Keep the native breaking-news shine, clipped to the approved left red label.
   if(effects.full()&&!replay&&!summary){
    float phase=(elapsed%3200)/3200f;
@@ -392,9 +393,9 @@ final class NewsBannerView extends View implements BannerScene {
    }
   }
  }
- float identityLeft(long elapsed){return OledNewsChrome.BRAND_PLATE_LEFT;}
+ float identityLeft(long elapsed){return geo.brandPlateLeft;}
  private void drawIdentity(Canvas c,long elapsed){
-  OledNewsChrome.brandFooter(c,paint,elapsed,motionEnabled());
+  OledNewsChrome.brandFooter(c,paint,elapsed,motionEnabled(),geo);
  }
  // Emblema animado premium ~18x18 no TOPO da placa (centro
  // 68,41), nunca atras do dado: era 52x52 centrado em (68,60),
@@ -452,7 +453,7 @@ final class NewsBannerView extends View implements BannerScene {
   paint.setAlpha(255);
  }
  private void drawPage(Canvas c,Page p,long elapsed,int opacity,float shift){
-  if(opacity<=0)return; int layer=opacity<255?c.saveLayerAlpha(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP,opacity):c.save();c.clipRect(0,31,BroadcastVisuals.CONTENT_RIGHT_LIMIT,BroadcastVisuals.FOOTER_TOP);c.translate(0,shift);
+  if(opacity<=0)return; int layer=opacity<255?c.saveLayerAlpha(0,31,geo.contentRight,BroadcastVisuals.FOOTER_TOP,opacity):c.save();c.clipRect(0,31,geo.contentRight,BroadcastVisuals.FOOTER_TOP);c.translate(0,shift);
   Alert a=p.alert;
   eventIcon(c,a,elapsed);
   if(regional){
@@ -527,12 +528,12 @@ final class NewsBannerView extends View implements BannerScene {
   if(p.dateText.isEmpty())return;
   paint.setTypeface(data);paint.setTextSize(size);
   float x=timeX+paint.measureText(p.time)+18f;
-  if(x+paint.measureText(p.dateText)>812f)return;
+  if(x+paint.measureText(p.dateText)>geo.accentRight)return;
   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.7f);
   paint.setColor(0xff80313b);
   c.drawLine(x-9,baseline-11,x-9,baseline+1,paint);
   paint.setStyle(Paint.Style.FILL);
-  fitText(c,p.dateText,x,baseline,size,0xffdbe5ed,data,812f-x);
+  fitText(c,p.dateText,x,baseline,size,0xffdbe5ed,data,geo.accentRight-x);
  }
  /** M5.0–5.9 is an informational notice for a selected target area,
   * not a second global Breaking News event. Keep the magnitude's exact M6
@@ -566,7 +567,7 @@ final class NewsBannerView extends View implements BannerScene {
    drawFlag(c,page.flag,HEADLINE_X,52,30,22,elapsed);
    locationX+=42;
   }
-  float available=BroadcastVisuals.CONTENT_RIGHT_LIMIT-locationX-10f;
+  float available=geo.contentRight-locationX-10f;
   // Fundo limpo atras do headline regional.
   // Mesmo encaixe do headline global: encolhe (27 -> piso 22),
   // depois duas linhas (19, piso 16), so entao reticencias.

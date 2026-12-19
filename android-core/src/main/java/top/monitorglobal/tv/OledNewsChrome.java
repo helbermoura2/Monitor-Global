@@ -66,20 +66,22 @@ final class OledNewsChrome {
   p.setColor(color);p.setShader(null);p.setStyle(Paint.Style.FILL);
   c.drawText(display,x,baseline,p);
  }
- static void base(Canvas c,Paint p){
+ static void base(Canvas c,Paint p){base(c,p,StripGeometry.DEFAULT);}
+ static void base(Canvas c,Paint p,StripGeometry g){
   // The original white banner is now pitch-black OLED with a thin old-news red left edge.
-  fill(c,p,LEFT,BODY_TOP,RIGHT,BODY_END,OLED);
+  fill(c,p,LEFT,BODY_TOP,g.right,BODY_END,OLED);
   fill(c,p,LEFT,BODY_TOP,LEFT+3f,BODY_END,RED_DARK);
-  fill(c,p,LEFT+3f,BODY_TOP,RIGHT,BODY_END,OLED);
+  fill(c,p,LEFT+3f,BODY_TOP,g.right,BODY_END,OLED);
   // Only the original lower ticker; no floating right-hand boxes above the banner.
   p.setShader(FOOTER_GRADIENT);
-  p.setStyle(Paint.Style.FILL);c.drawRoundRect(LEFT,94,RIGHT,126,0,0,p);p.setShader(null);
-  fill(c,p,LEFT,94,RIGHT,95,0xff36383f);
+  p.setStyle(Paint.Style.FILL);c.drawRoundRect(LEFT,94,g.right,126,0,0,p);p.setShader(null);
+  fill(c,p,LEFT,94,g.right,95,0xff36383f);
   // Grey brand block at the ticker's right edge, matching the Pixlr original.
-  fill(c,p,BRAND_PLATE_LEFT,FOOTER_GREY_TOP,RIGHT,126,0xff333436);
+  fill(c,p,g.brandPlateLeft,FOOTER_GREY_TOP,g.right,126,0xff333436);
  }
- static void tab(Canvas c,Paint p,String label,boolean left){
-  final float l=left?LEFT:RIGHT_TAB_LEFT,r=left?LEFT_TAB_RIGHT:RIGHT;
+ static void tab(Canvas c,Paint p,String label,boolean left){tab(c,p,label,left,StripGeometry.DEFAULT);}
+ static void tab(Canvas c,Paint p,String label,boolean left,StripGeometry g){
+  final float l=left?LEFT:g.rightTabLeft,r=left?LEFT_TAB_RIGHT:g.right;
   final float corner=7f;
   // The opaque red foot meets the black body at the exact same y=30 boundary.
   p.setShader(TAB_GRADIENT);
@@ -96,11 +98,12 @@ final class OledNewsChrome {
   p.setColor(INK);c.save();c.clipRect(l,0,r,TAB_BOTTOM);
   c.drawText(label,x,20.4f,p);c.restore();
  }
- static void brand(Canvas c,Paint p,long elapsed,boolean animate){
+ static void brand(Canvas c,Paint p,long elapsed,boolean animate){brand(c,p,elapsed,animate,StripGeometry.DEFAULT);}
+ static void brand(Canvas c,Paint p,long elapsed,boolean animate,StripGeometry g){
   // Detailed official logo shared by every TV lower third.
   // Only its eyelids compress: the frame, labels and four icons stay still.
   if(OfficialArgosLogo.available()){
-   OfficialArgosLogo.draw(c,elapsed,animate);
+   OfficialArgosLogo.draw(c,elapsed,animate,255,g.dx);
    return;
   }
   // Native fallback if the detailed asset is unavailable.
@@ -112,11 +115,11 @@ final class OledNewsChrome {
    open=Math.max(.015f,Math.abs(2f*((blink-.81f)/.08f)-1f));
   // The right-hand panel carries ONLY the official animated radar-eye artwork.
   // Center the complete vector (including its corner symbols) inside the safe area.
-  c.save();c.clipRect(830,31,RIGHT,94);
+  c.save();c.clipRect(g.logoX,31,g.right,94);
   Paint logo=LOGO_BRUSH.get();
   logo.reset();logo.setAntiAlias(true);
   // Slightly smaller eye provides independent space for both official inscriptions.
-  c.save();c.translate(LOGO_CENTER_X-LOGO_SIZE/2f,36);
+  c.save();c.translate(g.logoCenterX-LOGO_SIZE/2f,36);
   c.scale(LOGO_SIZE/128f,LOGO_SIZE/128f);
   RadarLogoView.drawArtwork(c,logo,sweep,open,false);
   c.restore();
@@ -125,9 +128,9 @@ final class OledNewsChrome {
   logo.setTypeface(INSCRIPTION);
   logo.setTextAlign(Paint.Align.CENTER);logo.setColor(0xffc4a16a);
   logo.setTextSize(7.5f);
-  c.drawText("ΠΑΝΟΠΤΗΣ",LOGO_CENTER_X,42f,logo);
+  c.drawText("ΠΑΝΟΠΤΗΣ",g.logoCenterX,42f,logo);
   logo.setTextSize(7.2f);
-  c.drawText("CUSTOS ORBIS",LOGO_CENTER_X,89.5f,logo);
+  c.drawText("CUSTOS ORBIS",g.logoCenterX,89.5f,logo);
   logo.setTextAlign(Paint.Align.LEFT);
   c.restore();
  }
@@ -189,26 +192,27 @@ final class OledNewsChrome {
   fade.setShader(cache.trailing);c.drawRect(right-spread,95,right,124,fade);
   fade.setShader(null);fade.setXfermode(null);
  }
- static void brandFooter(Canvas c,Paint p,long elapsed,boolean animated){
+ static void brandFooter(Canvas c,Paint p,long elapsed,boolean animated){brandFooter(c,p,elapsed,animated,StripGeometry.DEFAULT);}
+ static void brandFooter(Canvas c,Paint p,long elapsed,boolean animated,StripGeometry g){
   int opacity=footerOpacity(elapsed,animated);
   if(opacity<=0)return;
   // Paint just one address over the grey plate already drawn by base().
   // A fade-through-blank guarantees both labels are never present together.
   int layer=c.save();
-  c.clipRect(BRAND_PLATE_LEFT+2,FOOTER_GREY_TOP,RIGHT-2,126);
+  c.clipRect(g.brandPlateLeft+2,FOOTER_GREY_TOP,g.right-2,126);
   // Center the single visible address optically, not against the left box edge.
   // OFF/reduced-motion: quadro parado de verdade -- o endereco
   // congela no primeiro, sem trocar de slot com o elapsed.
   String address=footerText(animated?elapsed:0L);
   p.setTypeface(regularFont());p.setTextScaleX(1f);p.setShader(null);
-  float size=address.startsWith("@")?15.8f:14.8f, available=RIGHT-BRAND_PLATE_LEFT-12;
+  float size=address.startsWith("@")?15.8f:14.8f, available=g.right-g.brandPlateLeft-12;
   p.setTextSize(size);
   while(size>9.5f&&p.measureText(address)>available){size-=.5f;p.setTextSize(size);}
   p.setColor(INK);p.setStyle(Paint.Style.FILL);
   p.setAlpha(opacity);
   float centerY=(FOOTER_GREY_TOP+126f)/2f;
   float baseline=centerY-(p.ascent()+p.descent())/2f;
-  c.drawText(address,(BRAND_PLATE_LEFT+RIGHT-p.measureText(address))/2f,baseline,p);
+  c.drawText(address,(g.brandPlateLeft+g.right-p.measureText(address))/2f,baseline,p);
   p.setAlpha(255);
   c.restoreToCount(layer);
  }
