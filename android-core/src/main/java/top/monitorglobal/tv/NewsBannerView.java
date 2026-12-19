@@ -377,15 +377,17 @@ final class NewsBannerView extends View implements BannerScene {
     case "information":label="TSUNAMI - INFORMATIVO";color=0xff2563eb;break;
     default:label="TSUNAMI - NÃO CONFIRMADO";color=0xff6b7280;break;
    }
-   float l=OledNewsChrome.LEFT,r=OledNewsChrome.LEFT_TAB_RIGHT;
+   // Mesma aba abraçando o texto do tab() (estilo CNN), na cor do
+   // estado do tsunami; rotulo longo encolhe a fonte no teto antigo.
+   float max=OledNewsChrome.LEFT_TAB_RIGHT-OledNewsChrome.LEFT;
+   float w=OledNewsChrome.tabWidth(paint,label,18f,max,0f,10f);
+   float l=OledNewsChrome.LEFT,r=l+w;
+   if(paint.measureText(label)>w-2*OledNewsChrome.TAB_PAD)
+    paint.setTextScaleX((w-2*OledNewsChrome.TAB_PAD)/paint.measureText(label));
    paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(color);
-   c.drawRoundRect(l,-6,r,OledNewsChrome.TAB_BOTTOM,7,7,paint);
-   c.drawRect(l,22,r,OledNewsChrome.TAB_BOTTOM,paint);
-   paint.setTypeface(OledNewsChrome.titleFont(null));paint.setTextScaleX(1f);paint.setTextSize(18f);
-   while(paint.measureText(label)>r-l-16&&paint.getTextSize()>10f)paint.setTextSize(paint.getTextSize()-.5f);
-   if(paint.measureText(label)>r-l-16)paint.setTextScaleX((r-l-16)/paint.measureText(label));
+   OledNewsChrome.tabShape(c,paint,l,r);
    paint.setColor("watch".equals(active.state)?Color.BLACK:Color.WHITE);
-   c.save();c.clipRect(l,0,r,OledNewsChrome.TAB_BOTTOM);c.drawText(label,l+(r-l-paint.measureText(label))/2,20.4f,paint);c.restore();paint.setTextScaleX(1f);
+   c.save();c.clipRect(l,0,r,OledNewsChrome.TAB_BOTTOM);c.drawText(label,l+OledNewsChrome.TAB_PAD,20.4f,paint);c.restore();paint.setTextScaleX(1f);
    return;
   }
   OledNewsChrome.tab(c,paint,leftTitle(),true,geo);
@@ -393,7 +395,8 @@ final class NewsBannerView extends View implements BannerScene {
   if(effects.full()&&!replay&&!summary){
    float phase=(elapsed%3200)/3200f;
    if(phase<.7f){
-    float left=OledNewsChrome.LEFT,right=OledNewsChrome.LEFT_TAB_RIGHT,width=right-left;
+    float left=OledNewsChrome.LEFT;
+    float right=left+OledNewsChrome.tabWidth(paint,leftTitle(),true),width=right-left;
     shineMatrix.setTranslate(left-70+phase/.7f*(width+70),0);
     shine.setLocalMatrix(shineMatrix);
     c.save();c.clipRect(left,0,right,OledNewsChrome.TAB_BOTTOM);paint.setShader(shine);

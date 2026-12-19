@@ -147,14 +147,11 @@ final class TarjaViva {
  static void drawLiveDot(Canvas c,Paint p,String label,long elapsedMs,
                          TvEffectsController.EffectsMode mode,StripGeometry g){
   if(!liveLabel(label))return;
-  // Aba direita x=804..925, rotulo centrado: o ponto mora a esquerda
-  // do texto medido, sem mover nem cobrir o rotulo.
+  // Aba direita abraçando o rotulo (estilo CNN): o ponto vivo mora
+  // dentro da faixa, no respiro extra a esquerda do texto medido.
   p.setShader(null);p.setStyle(Paint.Style.FILL);
-  p.setTypeface(OledNewsChrome.titleFont(null));p.setTextScaleX(1f);
-  p.setTextSize(20f);
-  float textLeft=(g.rightTabLeft+g.right
-   -p.measureText(label))/2f;
-  float cx=Math.max(814f+g.dx,textLeft-13f),cy=15f;
+  float w=OledNewsChrome.tabWidth(p,label,false);
+  float cx=g.right-w+OledNewsChrome.TAB_PAD+2f,cy=15f;
   float pulse=livePulse(elapsedMs,mode);
   if(pulse>0){
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);
