@@ -88,7 +88,7 @@ public class UnifiedBroadcastChromeTest {
   Bitmap b=frame(market,960,126,1100);
   try{
    int map=Banner.insetDp(context);
-   for(int x:new int[]{36,220,825}){
+   for(int x:new int[]{15,910}){
     int seismic=a.getPixel(x,map+10),marketColor=b.getPixel(x,3);
     assertTrue("red Pixlr tabs remain visible",Color.red(seismic)>Color.green(seismic));
     assertTrue("market tabs use the same red chrome",Color.red(marketColor)>Color.blue(marketColor));

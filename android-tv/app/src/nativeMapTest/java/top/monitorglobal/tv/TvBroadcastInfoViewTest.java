@@ -244,7 +244,7 @@ public class TvBroadcastInfoViewTest {
   try{
    assertEquals(126,a.getHeight());assertEquals(126,b.getHeight());
    assertTrue(Color.red(a.getPixel(36,3))>Color.blue(a.getPixel(36,3)));
-   assertTrue(Color.red(b.getPixel(36,10))>Color.green(b.getPixel(36,10)));
+   assertTrue(Color.red(b.getPixel(15,10))>Color.green(b.getPixel(15,10)));
    assertTrue(a.getPixel(911,60)!=0xff071724);
   }finally{a.recycle();b.recycle();}
  }

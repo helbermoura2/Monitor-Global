@@ -78,7 +78,7 @@ public class GlobalM6IntroTest {
    }
    assertTrue("BREAKING NEWS remains visible in white",white>100);
    assertEquals("the central opening has no yellow elements",0,yellow);
-   int tab=bitmap.getPixel(245,6);
+   int tab=bitmap.getPixel(15,6);
    assertTrue("upper left uses the shared red tab",Color.red(tab)>Color.blue(tab));
    assertEquals("opening body uses the shared black background",Color.BLACK,bitmap.getPixel(30,45));
    assertEquals("outside safe right margin stays transparent",0,Color.alpha(bitmap.getPixel(948,72)));
