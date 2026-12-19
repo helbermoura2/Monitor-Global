@@ -731,7 +731,7 @@ final class Banner {
    MosaicoProtocol.infoMode(),duration,
    System.currentTimeMillis()+duration,details);
   return redirect(event,MosaicoProtocol.infoMode(),phrase,summary,
-   finished,null,false,overlay,attachment,null,
+   finished,null,false,overlay,attachment,null,null,
    mapSequenceSeed(frame));
  }
  /** Generic voice responses also use the broadcast lower-third instead of VoiceStatusOverlay. */
