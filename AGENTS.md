@@ -1,0 +1,102 @@
+# Argos Orbis — regras do projeto
+
+Repo do Argos Orbis inteiro: app mobile (`android-mobile/`), app de TV
+(`android-tv/`), núcleo compartilhado das tarjas (`android-core/`,
+consumido também pelo Mosaico TV via pin), site `argosorbis.com.br`,
+Workers e o canal do Telegram. O Argos é o cérebro dos avisos: decide
+fila, elegibilidade, anti-repetição e narração; as telas desenham.
+
+## Regras firmadas pelo Helber
+
+- Sempre o máximo, nunca o mínimo. Visual sempre premium e sempre
+  animado enquanto está na tela; um pulinho só não é animação. Ícones,
+  botões, transições, números e letras vivos em todas as tarjas e
+  eventos, não só nos graves.
+- Demo do real antes de implementar visual novo; inventar nada. A tarja
+  pronta não se troca nem se redesenha: melhora acabamento e animação
+  sem mudar estrutura, conteúdo nem derrubar informação real. Escopo
+  exato: "só o mapa" muda só o mapa.
+- Olhar minuciosamente tudo em volta do que ele apontou antes de
+  corrigir — foto, vídeo, código e repositório antes de perguntar.
+  Causa raiz com evidência antes da correção, e corrigir a classe do
+  erro com teste de regressão, não só o sintoma. Conferir os irmãos
+  (categorias, overlay e L, TV e mobile) em toda correção.
+- Nada pago: ferramentas e tiers gratuitos apenas; nunca vincular
+  billing. Nunca expor tokens, chaves ou segredos em chat ou arquivos.
+- Comunicação e textos dos apps em português (pt-BR).
+
+## Tarjas e entradas
+
+- Identidade: tarja vermelha de verdade, fundo preto OLED, logo oficial
+  animado do Argos (olho dourado com radar), rodapé com relógio, ticker
+  e site. Nunca substituir o logo por marca inventada.
+- Fundo limpo sempre: nada pintado atrás das letras competindo com a
+  leitura; gráfico de cotações em painel próprio, nunca atrás dos
+  números. Letras entram dos lados ou de baixo para cima; a abertura é
+  só a chamada (ALERTA SEVERO/EXTREMO primeiro, informação depois, aí a
+  tarja oficial inteira). EXTREMO pode piscar e é bem mais forte que o
+  severo.
+- O efeito de entrada de cada evento é só na tarja, nada na tela da TV,
+  centrado nela. Breaking News é intocado: entrada fiel à real do
+  código, nunca banner genérico inventado.
+- Ícone nunca atrás de número ou letras. Título longo encolhe antes de
+  rolar; rolante é devagar, com pausas, e a lateral nunca usa "...".
+- Mapa: base de satélite com pin dourado das cidades do aviso e eco de
+  chuva translúcido só quando há chuva real; sem caixa cinza nem vazia.
+  Mapa animado com frescor honesto: horário e idade rotulados, gate de
+  frescor nunca afrouxado para caber, sem interpolar eco nem raio.
+
+## Fila, tempos e o que nunca pode falhar
+
+- Fila única serial: tudo entra em L, um aviso espera o outro acabar,
+  tempo cheio contado da exibição confirmada (cauda incluída), nada
+  atropela, fura, se perde ou é recusado. Som e narração só na exibição
+  confirmada.
+- Cell broadcast/CAP severo e extremo sempre na tela, sem falhas: som
+  imediato e fallback em overlay sem confirmação do L em ~1,5 s, mesmo
+  com o botão do celular desligado. Captura desligada no celular nunca
+  falha em silêncio: tem que deixar evidência no diagnóstico.
+- Tempos firmados não se mexem sem ele pedir: Defesa Civil no máximo
+  ~17 s; cell broadcast 20 s; Breaking M6+/sismo no Brasil/tsunami 20 s
+  (32 s em par); regional 15 s; chuva 12 s; temperatura 15 s;
+  tempestade/granizo 15 s; cotações 12 s; resumo 6 s por página;
+  boletim/satélite 15 s; voz 12 s. Em L o tempo é o mesmo do overlay.
+
+## Conteúdo e honestidade do dado
+
+- Narração: Camila gera a frase inteira e fala a cidade (Defesa Civil:
+  cidade e estado); Thiago nas frases fixas; Dora só reserva offline.
+  Cotações: só os valores de Brent e dólar, sem percentuais, narrados.
+- Sismos sem enquadramento "perto de você"; piso de magnitude 0 no
+  Brasil; magnitude em cada ponto do mapa mobile, no epicentro.
+- Ruptura de falha finita só quando o modelo USGS existe publicado;
+  sem modelo, nunca fingir "como foi" — alcance sentido é estimativa de
+  cenário rotulada, nunca ShakeMap oficial nem promessa de dano.
+- Telegram: evento que nasceu M6+ mantém o layout bronze mesmo se for
+  rebaixado depois; bandeira do país ao lado do lugar, sem bandeira
+  inventada para evento no oceano. Vídeo M6+ só vai ao Telegram com a
+  aprovação dele.
+- Radar AI projeta ~2 h à frente com trajetória e ETA, com honestidade
+  na incerteza. GPS opcional, sem rastreamento em segundo plano.
+
+## Publicação
+
+- Autorização permanente dele: merge e publicação por conta própria com
+  CI verde, avisando o resultado; nunca publicar com CI vermelho e
+  nunca pedir autorização de novo para o que já está autorizado.
+- Verificar no canal que o aparelho realmente lê antes de anunciar:
+  TV em `monitorglobal.top` (`stable.json` e o APK respondendo, com
+  SHA), mobile no canal stable (`mobile-update.json` e o APK stable;
+  preview não é stable). O deploy do domínio roda sozinho após o
+  release oficial da TV; confirmar que rodou.
+- Mudança no `android-core/` atravessa para o Mosaico: depois do merge
+  aqui, o pin de lá troca para o SHA do merge e revalida lá.
+- A integração do GitHub não escreve nem dispara workflows: isso é pelo
+  navegador logado. Log de CI se lê literal (método, assert, linha)
+  antes de corrigir; relato parafraseado não é evidência. Os guards
+  Python conferem literais do código: quando o comportamento muda por
+  ordem dele, atualiza-se o literal com justificativa, sem enfraquecer
+  nem remover assert.
+- Flake conhecido do harness do mapa mobile (timeout com tiles
+  carregando e `errors=[]`): rerun uma vez e acompanhar; vermelho real
+  nunca mergeia.
