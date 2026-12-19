@@ -28,7 +28,9 @@ class ArgosOrbisIdentity(unittest.TestCase):
   self.assertIn("FOOTER_FADE_MS=400L",oled)
   self.assertIn("footerOpacity(long elapsed,boolean animated)",oled)
   radar=(CORE/"BroadcastVisuals.java").read_text(encoding="utf-8")
-  self.assertIn("OledNewsChrome.brand(c,paint,elapsed,animated)",radar)
+  # Marca oficial na geometria da tarja (borda parametrizada,
+  # Helber 2026-12-19); mesma arte, so a borda muda.
+  self.assertIn("OledNewsChrome.brand(c,paint,elapsed,animated,g)",radar)
   self.assertIn("RadarLogoView.drawArtwork(c,logo,sweep,open,false)",(CORE/"OledNewsChrome.java").read_text(encoding="utf-8"))
   self.assertIn("BRAND_RIGHT_INSET=35f",radar)
   self.assertIn("c.rotate(sweep,64,64)",(CORE/"RadarLogoView.java").read_text(encoding="utf-8"))
