@@ -17,7 +17,7 @@ public class BroadcastBannerTest {
  @Test public void joinedStripsHaveNoTransparentSeamAndBadgesFitTheirLabels()throws Exception{
   NewsBannerView view=new NewsBannerView(c,alert(),true,false,TvBannerHost.config(c,alert()));Bitmap b=render(view,1000);
   try{for(int y=31;y<126;y++)assertEquals("continuous OLED body and ticker",255,Color.alpha(b.getPixel(500,y)));assertEquals("pure OLED black",Color.BLACK,b.getPixel(805,60));
-   assertTrue("status panel is wide enough for broadcast framing",(Float)field(view,"badgeWidth")>=BroadcastVisuals.STATUS_MIN_WIDTH);assertEquals("gap before expanded status",0,Color.alpha(b.getPixel(780,10)));assertTrue("approved left red news panel",Color.red(b.getPixel(36,10))>Color.green(b.getPixel(36,10))*2);assertEquals("top labels stay separate",0,Color.alpha(b.getPixel(300,10)));
+   assertTrue("status panel is wide enough for broadcast framing",(Float)field(view,"badgeWidth")>=BroadcastVisuals.STATUS_MIN_WIDTH);assertEquals("gap before expanded status",0,Color.alpha(b.getPixel(780,10)));assertTrue("approved left red news panel",Color.red(b.getPixel(15,10))>Color.green(b.getPixel(15,10))*2);assertEquals("top labels stay separate",0,Color.alpha(b.getPixel(300,10)));
    assertEquals(NewsBannerView.formatClock(System.currentTimeMillis()),field(view,"clockText"));
    int white=0;for(int y=121;y<125;y++)for(int x=10;x<80;x++){int p=b.getPixel(x,y);if(Color.green(p)>200&&Color.blue(p)>200)white++;}assertEquals("no Brasilia subtitle under clock",0,white);export(b,"quake");
   }finally{b.recycle();}

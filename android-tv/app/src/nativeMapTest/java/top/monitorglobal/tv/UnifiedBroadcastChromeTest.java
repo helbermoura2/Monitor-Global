@@ -148,10 +148,15 @@ public class UnifiedBroadcastChromeTest {
   Bitmap b=frame(weather,960,126+weather.mapSpace,1100);
   try{
    int qa=Banner.insetDp(context),qb=weather.mapSpace;
-   for(int x:new int[]{15,120}){
+   Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+   int quakePad=(int)(OledNewsChrome.LEFT
+    +OledNewsChrome.tabWidth(measure,"SISMO REGIONAL",true))-7;
+   int weatherPad=(int)(OledNewsChrome.LEFT
+    +OledNewsChrome.tabWidth(measure,"TEMPERATURA",true))-7;
+   for(int x:new int[]{15,quakePad})
     assertTrue(Color.red(a.getPixel(x,qa+10))>Color.green(a.getPixel(x,qa+10)));
+   for(int x:new int[]{15,weatherPad})
     assertTrue(Color.red(b.getPixel(x,qb+3))>Color.blue(b.getPixel(x,qb+3)));
-   }
    for(int x:new int[]{400,540}){
     assertEquals(0,Color.alpha(a.getPixel(x,qa+12)));
     assertEquals(0,Color.alpha(b.getPixel(x,qb+12)));
