@@ -46,6 +46,28 @@ public class BrentQuoteTest {
   // No minute-by-minute wakeups during the Friday/Saturday market closure.
   assertEquals(60*60000,BrentQuote.delay(time("2026-11-14T13:15:00Z"),0));
  }
+
+ @Test public void lastKnownBrentOnlyWhenClosedWithRealFridayClose()
+   throws Exception{
+  // Domingo 19h15 BRT: Brent fechado, ultimo negocio sexta 18h59 BRT.
+  long sunday1915=1797804900000L,fridayClose=1797631170000L;
+  JSONObject raw=new JSONObject().put("chart",new JSONObject()
+   .put("error",JSONObject.NULL).put("result",new JSONArray().put(
+    new JSONObject().put("meta",new JSONObject()
+     .put("symbol","BZ=F").put("currency","USD")
+     .put("regularMarketPrice",87.80)
+     .put("regularMarketTime",fridayClose/1000)
+     .put("chartPreviousClose",87.71)))));
+  BrentQuote quote=BrentMonitor.lastKnownBrent(raw,sunday1915);
+  assertNotNull(quote);
+  assertEquals(87.80,quote.price,0.001);
+  assertEquals(fridayClose,quote.at);
+  assertTrue(quote.session.closed());
+  // Mercado aberto: ultimo fechamento nunca substitui preco vivo.
+  assertNull(BrentMonitor.lastKnownBrent(raw,1797876900000L));
+  // Velho demais (>7 dias) nao entra.
+  assertNull(BrentMonitor.lastKnownBrent(raw,sunday1915+8*86400000L));
+ }
  @Test public void staleMarketPriceAndWeekendCannotBePresented()throws Exception {
   long now=time("2026-11-10T13:15:00Z");
   BrentQuote value=BrentQuote.parse(quote(now),now);

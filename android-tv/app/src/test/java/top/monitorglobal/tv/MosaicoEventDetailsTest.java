@@ -414,7 +414,7 @@ public class MosaicoEventDetailsTest {
    MarketState.unknown(),new double[]{81.0,82.0,82.35});
   DollarQuote dollar=new DollarQuote(5.2345,0.01,0.19,at-60000,"Yahoo Finance",
    MarketState.unknown(),new double[]{5.20,5.2345});
-  MosaicoEventDetails d=MosaicoEventDetails.market(brent,dollar,false).sanitized();
+  MosaicoEventDetails d=MosaicoEventDetails.market(brent,dollar,false,1797876900000L).sanitized();
   // So os dois indices reais da fonte atual, arrays paralelos.
   assertEquals(java.util.Arrays.asList("DÓLAR USD/BRL","BRENT"),d.marketLabels);
   assertEquals(java.util.Arrays.asList("R$ 5,2345","US$ 82,35"),d.marketValues);
@@ -429,11 +429,29 @@ public class MosaicoEventDetailsTest {
   assertFalse(d.ticker.contains("82"));
   assertFalse(d.ticker.contains("5,23"));
  }
+
+ @Test public void marketClosedBrentStaysBesideOpenDollarOnSunday(){
+  // Domingo 19h15 BRT (2026-12-20): cambio ja abriu (19h05), Brent
+  // so abre 20h. O ultimo fechamento real de sexta entra rotulado
+  // FECHADO ao lado do dolar -- nao some da lateral do L.
+  long sunday1915=1797804900000L,fridayClose=1797631170000L;
+  BrentQuote brent=new BrentQuote(87.80,null,null,0.10,fridayClose,
+   "Yahoo Finance",MarketState.brentRegular(sunday1915));
+  DollarQuote dollar=new DollarQuote(5.6522,-0.0142,-0.25,
+   sunday1915-900000L,"Yahoo Finance",MarketState.unknown());
+  MosaicoEventDetails d=MosaicoEventDetails
+   .market(brent,dollar,false,sunday1915).sanitized();
+  assertEquals(java.util.Arrays.asList("DÓLAR USD/BRL","BRENT · FECHADO"),
+   d.marketLabels);
+  assertEquals(java.util.Arrays.asList("R$ 5,6522","US$ 87,80"),
+   d.marketValues);
+  assertTrue(d.marketContext.contains("última conhecida"));
+ }
  @Test public void marketAbsentQuoteAndAbsentSeriesStayAbsent(){
   long at=1700000000000L;
   // Sem serie da fonte: campo vazio, nunca grafico inventado.
   DollarQuote dollar=new DollarQuote(5.23,null,null,at,"Yahoo Finance");
-  MosaicoEventDetails d=MosaicoEventDetails.market(null,dollar,false).sanitized();
+  MosaicoEventDetails d=MosaicoEventDetails.market(null,dollar,false,1797876900000L).sanitized();
   assertEquals(java.util.Collections.singletonList("DÓLAR USD/BRL"),d.marketLabels);
   assertEquals(java.util.Collections.singletonList(""),d.marketChanges);
   assertEquals(java.util.Collections.singletonList(""),d.marketSeries);
@@ -503,7 +521,7 @@ public class MosaicoEventDetailsTest {
   // Com cotacao real, o contexto de sessao viaja (teto 320).
   DollarQuote dollar=new DollarQuote(5.23,null,0.1,1700000000000L,
    "Yahoo Finance");
-  MosaicoEventDetails market=MosaicoEventDetails.market(null,dollar,false)
+  MosaicoEventDetails market=MosaicoEventDetails.market(null,dollar,false,1797876900000L)
    .sanitized();
   assertTrue(market.marketContext.contains("USD/BRL"));
   assertTrue(market.marketContext.length()<=320);

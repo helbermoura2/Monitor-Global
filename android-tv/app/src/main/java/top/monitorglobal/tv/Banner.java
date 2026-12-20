@@ -668,8 +668,11 @@ final class Banner {
  }
  private boolean showMarketNow(BrentQuote quote,DollarQuote dollar,MarketState bs,MarketState ds,boolean demo,long duration,Runnable finished){
   String phrase=quote!=null||dollar!=null?TvNarration.category("Cotações.",demo,false):"";
+  long now=System.currentTimeMillis();
+  BrentQuote spokenBrent=demo||bs==null||!bs.closed()?quote:null;
+  DollarQuote spokenDollar=demo||ds==null||!ds.closed()?dollar:null;
   return showMarketRedirect(quote,dollar,demo,duration,finished,phrase,
-   ()->narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(quote,dollar,demo,phrase)));
+   ()->narrated(showView(TvBroadcastInfoView.market(context,quote,dollar,bs,ds,demo,TvBannerHost.config(context)),duration,0,finished),phrase,TvNarration.marketSummary(spokenBrent,spokenDollar,demo,phrase)));
  }
  /**
   * Cotacao no L estilo CNN Money (Helber, 2026-12-16): pede
@@ -690,9 +693,16 @@ final class Banner {
    (demo?"TESTE · ":"")+"COTAÇÕES","",
    "","market",MosaicoProtocol.marketMode(),duration,
    System.currentTimeMillis()+duration,details);
+  // Ultimo fechamento de mercado fechado aparece rotulado FECHADO,
+  // mas a Camila nao o fala como preco vivo.
+  long now=System.currentTimeMillis();
+  BrentQuote spokenBrent=demo||!MarketState.brentRegular(now).closed()
+   ?quote:null;
+  DollarQuote spokenDollar=demo||!MarketState.forexRegular(now).closed()
+   ?dollar:null;
   return redirect(event,MosaicoProtocol.marketMode(),phrase,
-   TvNarration.marketSummary(quote,dollar,demo,phrase),finished,null,false,
-   overlay,TvSoundPattern.MARKET);
+   TvNarration.marketSummary(spokenBrent,spokenDollar,demo,phrase),
+   finished,null,false,overlay,TvSoundPattern.MARKET);
  }
  /** On-demand Alexa Brent opens the SAME hourly strip immediately, never a second corner window. */
  boolean showMarketPending(long duration,Runnable finished){
