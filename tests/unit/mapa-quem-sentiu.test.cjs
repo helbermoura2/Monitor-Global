@@ -59,3 +59,17 @@ test('expressão de cor do mapa nasce das mesmas faixas da legenda',()=>{
  assert.equal(expr[0],'case');
  for(const b of M.BANDS)assert.ok(expr.includes(b.color),b.id);
 });
+
+test('folha no celular flutua acima da barra de detalhes, sem sobreposição',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const css=fs.readFileSync(path.join(__dirname,'../../css/mapa-quem-sentiu.css'),'utf8');
+ const mobile=css.match(/@media\(max-width:700px\) and \(orientation:portrait\)\{[^}]*\}/);
+ assert.ok(mobile,'regra de celular em retrato existe');
+ // Barra recolhida: 68px de altura + 10px de margem inferior + 8px de respiro.
+ assert.match(mobile[0],/bottom:calc\(86px \+ env\(safe-area-inset-bottom\)\)/);
+ // Camada acima do #painel-direito (z-index 500005), mesmo expandido.
+ const z=Number(mobile[0].match(/z-index:(\d+)/)[1]);
+ assert.ok(z>500005,'folha acima da barra de detalhes');
+ assert.match(mobile[0],/width:min\(460px,calc\(100% - 20px\)\)/);
+ assert.match(mobile[0],/overflow-y:auto/);
+});
