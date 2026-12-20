@@ -13,6 +13,9 @@ on:
       - wrangler-monitor.toml
       - .assetsignore
       - .github/workflows/monitor-assets-deploy.yml
+      - index.html
+      - css/**
+      - js/**
 permissions:
   contents: read
 concurrency:
