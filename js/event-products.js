@@ -40,6 +40,20 @@ async function shaking(q){
   updatedAt:num(product.updateTime),note:'Intensidade estimada publicada pelo USGS.'};
 }
 root.addEventListener?.('pagehide',()=>{epoch++;cache.clear();retainedBytes=0;});
-root.EventProducts={stats:()=>{prune();return {entries:cache.size,inflight:pending.size,estimatedTextBytes:retainedBytes,maxEstimatedTextBytes:MAX_BYTES};},detail,felt,shaking,cells,reportId,products,matches};
+async function feltEmsc(q){
+ const model=root.MapaQuemSentiuModel,unid=model?.emscUnid(q);
+ if(!unid)return {status:'unsupported',count:null,updatedAt:null};
+ const url='https://www.seismicportal.eu/testimonies-ws/api/search?unids='+encodeURIComponent(unid)+'&format=json';
+ const data=await remember('felt-emsc:'+unid,async()=>{
+  const fetcher=typeof root.fetchWithCorsFallback==='function'?root.fetchWithCorsFallback:null;
+  const r=fetcher?await fetcher(url,12000):await fetch(url,{signal:AbortSignal.timeout(12000)});
+  if(!r||!r.ok)throw Error('EMSC relatos indisponível');
+  const t=await r.text();if(t.length>500000)throw Error('EMSC relatos excessivo');
+  return JSON.parse(t);});
+ const found=model.normalizeEmsc(data,unid);
+ return found?{status:'available',count:found.count,updatedAt:found.updatedAt,unid,
+  url:'https://www.seismicportal.eu/testimonies-ws/'}:{status:'unpublished',count:null,updatedAt:null,unid};
+}
+root.EventProducts={stats:()=>{prune();return {entries:cache.size,inflight:pending.size,estimatedTextBytes:retainedBytes,maxEstimatedTextBytes:MAX_BYTES};},detail,felt,feltEmsc,shaking,cells,reportId,products,matches};
 if(typeof module!=='undefined')module.exports=root.EventProducts;
 })(typeof window!=='undefined'?window:globalThis);
