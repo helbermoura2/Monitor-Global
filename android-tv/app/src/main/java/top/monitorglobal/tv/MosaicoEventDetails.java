@@ -508,12 +508,24 @@ final class MosaicoEventDetails {
   * ticker sem valores: a tarja inferior e so "COTAÇÕES".
   */
  static MosaicoEventDetails market(BrentQuote brent,DollarQuote dollar,boolean demo){
+  return market(brent,dollar,demo,System.currentTimeMillis());
+ }
+ static MosaicoEventDetails market(BrentQuote brent,DollarQuote dollar,
+   boolean demo,long now){
   MosaicoEventDetails out=new MosaicoEventDetails();
   out.demo=demo;
   long asOf=0;
+  // Mercado fechado com ultimo fechamento real NAO some da lateral
+  // (domingo 19h15: cambio ja abriu, Brent so as 20h; dia util a
+  // pausa diaria do Brent cai no mesmo horario): a linha entra
+  // rotulada FECHADO, igual a tarja overlay, nunca como preco vivo.
+  boolean dollarClosed=dollar!=null
+   &&MarketState.forexRegular(now).closed();
+  boolean brentClosed=brent!=null
+   &&MarketState.brentRegular(now).closed();
   if(dollar!=null&&Double.isFinite(dollar.price)
    &&dollar.price>=1&&dollar.price<=15&&dollar.at>0){
-   out.marketLabels.add("DÓLAR USD/BRL");
+   out.marketLabels.add(dollarClosed?"DÓLAR · FECHADO":"DÓLAR USD/BRL");
    out.marketValues.add("R$ "+String.format(
     Locale.forLanguageTag("pt-BR"),"%.4f",dollar.price));
    out.marketChanges.add(percentText(dollar.percent));
@@ -522,7 +534,7 @@ final class MosaicoEventDetails {
   }
   if(brent!=null&&Double.isFinite(brent.price)
    &&brent.price>=5&&brent.price<=400&&brent.at>0){
-   out.marketLabels.add("BRENT");
+   out.marketLabels.add(brentClosed?"BRENT · FECHADO":"BRENT");
    out.marketValues.add("US$ "+String.format(
     Locale.forLanguageTag("pt-BR"),"%.2f",brent.price));
    out.marketChanges.add(percentText(brent.percent));
@@ -534,7 +546,6 @@ final class MosaicoEventDetails {
   // Mesmo segmento que o ticker da tarja normal rola
   // (TvBroadcastInfoView.refreshMarket), das sessoes reais.
   if(!out.marketLabels.isEmpty()){
-   long now=System.currentTimeMillis();
    MarketState brentSession=brent==null
     ?(MarketState.brentRegular(now).closed()
       ?MarketState.brentRegular(now):MarketState.unknown())
@@ -544,7 +555,11 @@ final class MosaicoEventDetails {
       ?MarketState.forexRegular(now)
       :dollar.session.current(now,false);
    out.marketContext=MarketState.brazilDollarContext(now)
-    +" · "+brentSession.basis+" · "+dollarSession.basis;
+    +" · "+brentSession.basis+" · "+dollarSession.basis
+    +(brentClosed&&brent!=null
+      ?" · Brent última conhecida "+BrentQuote.reference(brent.at):"")
+    +(dollarClosed&&dollar!=null
+      ?" · Dólar última conhecida "+BrentQuote.reference(dollar.at):"");
   }
   out.marketSource=out.marketLabels.isEmpty()?""
    :demo?"SIMULAÇÃO":"Yahoo Finance";

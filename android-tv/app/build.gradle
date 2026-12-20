@@ -36,8 +36,11 @@ android {
   // Sequencia tardia do mapa em toda rota com frame real (civil/storm/satelite/chuva/temperatura), apos exibicao confirmada no L ou no overlay; demo/replay sem seed.
   // Localidade do Cell Broadcast: trecho que a propria mensagem nomeia (zonas/municipios), sem area estruturada nem GPS; sem padrao, segue 'Localidade nao informada'.
   // Cell Broadcast do celular sem repetir: fingerprint canonico do conteudo substantivo sem o chrome volatil da notificacao ("Google - 8 minutos atras Recolher"), hash persistido marcado so na exibicao confirmada e chave da fila pelo fingerprint; texto exibido limpo do chrome.
-  versionCode 10240
-  versionName '1.0.240'
+  // Cotacoes no L com mercado fechado: Brent (domingo antes das 20h,
+  // pausa diaria) entra com ultimo fechamento real rotulado FECHADO
+  // ao lado do dolar, em vez de sumir; narracao so preco de sessao aberta.
+  versionCode 10241
+  versionName '1.0.241'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
