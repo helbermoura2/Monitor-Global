@@ -73,3 +73,18 @@ test('folha no celular flutua acima da barra de detalhes, sem sobreposição',()
  assert.match(mobile[0],/width:min\(460px,calc\(100% - 20px\)\)/);
  assert.match(mobile[0],/overflow-y:auto/);
 });
+
+
+test('folha e legenda opacas: resumo atrás nunca vaza no celular',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const css=fs.readFileSync(path.join(__dirname,'../../css/mapa-quem-sentiu.css'),'utf8');
+ for(const sel of ['.mqs-sheet{','.felt-reports-legend.mqs-legend{']){
+  const rule=css.slice(css.indexOf(sel),css.indexOf('}',css.indexOf(sel)));
+  assert.match(rule,/background:linear-gradient\(180deg,#191307,#050505/,sel+' fundo sólido premium');
+  assert.match(rule,/backdrop-filter:none/,sel+' sem desfoque translúcido');
+ }
+ // Nenhum fundo com alfa (hex de 8 dígitos ou rgba) em folha/legenda/chips.
+ assert.doesNotMatch(css,/background:#[0-9a-f]{8}\b/i);
+ assert.doesNotMatch(css,/background:rgba\(/i);
+ assert.doesNotMatch(css,/opacity:/,'animação só desliza, nunca translúcida');
+});

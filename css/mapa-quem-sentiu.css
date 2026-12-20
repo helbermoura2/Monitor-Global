@@ -1,27 +1,27 @@
 /* Mapa de quem sentiu — legenda premium e folha inferior da cidade.
    Fundo preto, dourado, celular primeiro. Cor = intensidade relatada. */
-.felt-reports-legend.mqs-legend{border:1px solid #d4af3766;border-radius:14px;background:#050505f2;color:#f5ecd7;box-shadow:0 10px 34px #000a;padding:12px 14px}
+.felt-reports-legend.mqs-legend{border:1px solid #8a6d1f;border-radius:14px;background:linear-gradient(180deg,#191307,#050505 45%);backdrop-filter:none;isolation:isolate;color:#f5ecd7;box-shadow:0 10px 34px #000a;padding:12px 14px}
 .mqs-legend h3{margin:0 0 2px;font:700 13px/1.3 system-ui;letter-spacing:.04em;color:#f3d27a}
 .mqs-legend .mqs-sub{font-size:10.5px;color:#cbbd97;margin:0 0 8px}
 .mqs-bands{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;padding:0;list-style:none}
-.mqs-bands li{display:flex;align-items:center;gap:5px;font-size:10.5px;color:#efe6cf;background:#ffffff10;border:1px solid #ffffff1f;border-radius:999px;padding:3px 8px}
+.mqs-bands li{display:flex;align-items:center;gap:5px;font-size:10.5px;color:#efe6cf;background:#1c1a14;border:1px solid #4a4230;border-radius:999px;padding:3px 8px}
 .mqs-dot{width:10px;height:10px;border-radius:50%;border:1.5px solid #fff;flex:none}
-.mqs-legend .mqs-note{font-size:10px;color:#b8a97f;margin:0 0 8px}
+.mqs-legend .mqs-note{font-size:11px;color:#d8c491;margin:0 0 8px}
 .mqs-legend .mqs-source{font-size:10.5px;color:#e8dcc0;margin:0 0 8px}
-.mqs-sheet{position:absolute;left:50%;transform:translateX(-50%);bottom:0;z-index:520;box-sizing:border-box;width:min(460px,100%);border:1px solid #d4af3766;border-bottom:none;border-radius:18px 18px 0 0;background:#050505f7;color:#f5ecd7;box-shadow:0 -12px 40px #000c;padding:10px 16px calc(14px + env(safe-area-inset-bottom));font:13px/1.5 system-ui;animation:mqs-up .28s ease-out}
-@keyframes mqs-up{from{transform:translate(-50%,24px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.mqs-sheet{position:absolute;left:50%;transform:translateX(-50%);bottom:0;z-index:520;box-sizing:border-box;width:min(460px,100%);border:1px solid #8a6d1f;border-bottom:none;border-radius:18px 18px 0 0;background:linear-gradient(180deg,#191307,#050505 42%);backdrop-filter:none;isolation:isolate;color:#f5ecd7;box-shadow:0 -12px 40px #000c;padding:10px 16px calc(14px + env(safe-area-inset-bottom));font:13px/1.5 system-ui;animation:mqs-up .28s ease-out}
+@keyframes mqs-up{from{transform:translate(-50%,24px)}to{transform:translate(-50%,0)}}
 @media(prefers-reduced-motion:reduce){.mqs-sheet{animation:none}}
-.mqs-sheet::before{content:"";display:block;width:44px;height:4px;border-radius:99px;background:#d4af3780;margin:0 auto 10px}
+.mqs-sheet::before{content:"";display:block;width:44px;height:4px;border-radius:99px;background:#d4af37;margin:0 auto 10px}
 .mqs-sheet h3{margin:0 28px 2px 0;font-size:16px;color:#fff}
 .mqs-sheet .mqs-level{display:flex;align-items:center;gap:7px;font-weight:700;color:#f3d27a;margin:2px 0 8px}
 .mqs-sheet dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:0 0 8px}
-.mqs-sheet dt{font-size:10.5px;color:#b8a97f;text-transform:uppercase;letter-spacing:.05em}
+.mqs-sheet dt{font-size:11px;color:#d8c491;text-transform:uppercase;letter-spacing:.05em}
 .mqs-sheet dd{margin:0;font-size:14px;color:#fff}
-.mqs-sheet .mqs-note{font-size:10.5px;color:#b8a97f;margin:0}
-.mqs-sheet .mqs-close{position:absolute;top:10px;right:10px;min-width:44px;min-height:44px;border:1px solid #d4af3755;border-radius:12px;background:#141414;color:#f3d27a;font-size:16px;cursor:pointer}
-@media(min-width:1001px){.mqs-sheet{left:auto;right:18px;transform:none;bottom:18px;border-radius:18px;border-bottom:1px solid #d4af3766;width:min(360px,calc(100% - 36px))}@keyframes mqs-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}}
+.mqs-sheet .mqs-note{font-size:11.5px;color:#d8c491;margin:0}
+.mqs-sheet .mqs-close{position:absolute;top:10px;right:10px;min-width:44px;min-height:44px;border:1px solid #8a6d1f;border-radius:12px;background:#141414;color:#f3d27a;font-size:16px;cursor:pointer}
+@media(min-width:1001px){.mqs-sheet{left:auto;right:18px;transform:none;bottom:18px;border-radius:18px;border-bottom:1px solid #8a6d1f;width:min(360px,calc(100% - 36px))}@keyframes mqs-up{from{transform:translateY(24px)}to{transform:none}}}
 /* Celular em retrato: a barra de detalhes do sismo (#painel-direito) é fixa
    no rodapé (68px + 10px de margem, z-index 500005). A folha flutua acima
    dela, com respiro, e em camada superior para nunca ser coberta quando o
    painel expande — distância e aviso ficam sempre legíveis. */
-@media(max-width:700px) and (orientation:portrait){.mqs-sheet{bottom:calc(86px + env(safe-area-inset-bottom));z-index:500006;width:min(460px,calc(100% - 20px));max-height:calc(100dvh - 260px);overflow-y:auto;border-bottom:1px solid #d4af3766;border-radius:18px;padding-bottom:14px}}
+@media(max-width:700px) and (orientation:portrait){.mqs-sheet{bottom:calc(86px + env(safe-area-inset-bottom));z-index:500006;width:min(460px,calc(100% - 20px));max-height:calc(100dvh - 260px);overflow-y:auto;border-bottom:1px solid #8a6d1f;border-radius:18px;padding-bottom:14px}}
