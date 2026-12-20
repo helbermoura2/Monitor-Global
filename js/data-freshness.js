@@ -26,13 +26,13 @@ configure(['REDEMET'],'Clima e observações',600000,25*60000);
 configure(['Chuva SP · modelo (Open-Meteo)'],'Clima e observações',120000,10*60000);
 let updating=false,dialog=null,opener=null,renderPending=false;
 function scheduleRender(){if(renderPending)return;if(typeof root.queueMicrotask!=='function'){render();return;}renderPending=true;root.queueMicrotask(()=>{renderPending=false;render();});}
-const get=name=>{if(!sources.has(name))sources.set(name,{lastOk:0,lastAttempt:0,status:'waiting',dataAt:0,error:''});return sources.get(name)};
+const get=name=>{if(!sources.has(name))sources.set(name,{lastOk:0,lastAttempt:0,status:'waiting',dataAt:0,error:'',lastDurationMs:null});return sources.get(name)};
 const cfg=name=>settings[name]||{group:/^(ECCC|BOM|MeteoAlarm)/.test(name)?'Meteorologia':'Outras fontes',interval:600000,limit:25*60000};
 function age(ts,now=Date.now()){if(!ts)return 'sem consulta válida';const seconds=Math.max(0,Math.floor((now-ts)/1000));return seconds<60?seconds+' s':seconds<3600?Math.floor(seconds/60)+' min':Math.floor(seconds/3600)+' h';}
-function recordStatus(name,status,error='',dataAt=0,checkedAt=0){
+function recordStatus(name,status,error='',dataAt=0,checkedAt=0,durationMs=null){
  const delivery=status==='ok'?root.SharedSourceDelivery?.forName(name):null;
  if(delivery){if(delivery.at>0)checkedAt=delivery.at;if(['stale','partial','unavailable'].includes(delivery.state)){status='warn';error=delivery.state==='stale'?'Fonte indisponível; exibindo a última resposta válida.':delivery.state==='partial'?'Resposta compartilhada parcial.':'Fonte aguardando nova tentativa.';}}
- const s=get(name);if(delivery?.at>0&&status==='warn')s.lastOk=delivery.at;s.sharedRetained=delivery?.state==='stale';if(status!=='paused')s.lastAttempt=Date.now();s.status=status==='ok'?'ok':status==='paused'?'paused':status==='warn'?'warn':'error';s.error=String(error||'');
+ const s=get(name);if(delivery?.at>0&&status==='warn')s.lastOk=delivery.at;s.sharedRetained=delivery?.state==='stale';if(status!=='paused')s.lastAttempt=Date.now();s.status=status==='ok'?'ok':status==='paused'?'paused':status==='warn'?'warn':'error';s.error=String(error||'');if(durationMs!=null&&Number.isFinite(Number(durationMs))&&Number(durationMs)>=0)s.lastDurationMs=Number(durationMs);
  if(status==='ok'){s.lastOk=Number.isFinite(Number(checkedAt))&&Number(checkedAt)>0?Math.min(s.lastAttempt,Number(checkedAt)):s.lastAttempt;s.dataAt=Number(dataAt)||0;}
  scheduleRender();
 }
