@@ -20,3 +20,8 @@
 .mqs-sheet .mqs-note{font-size:10.5px;color:#b8a97f;margin:0}
 .mqs-sheet .mqs-close{position:absolute;top:10px;right:10px;min-width:44px;min-height:44px;border:1px solid #d4af3755;border-radius:12px;background:#141414;color:#f3d27a;font-size:16px;cursor:pointer}
 @media(min-width:1001px){.mqs-sheet{left:auto;right:18px;transform:none;bottom:18px;border-radius:18px;border-bottom:1px solid #d4af3766;width:min(360px,calc(100% - 36px))}@keyframes mqs-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}}
+/* Celular em retrato: a barra de detalhes do sismo (#painel-direito) é fixa
+   no rodapé (68px + 10px de margem, z-index 500005). A folha flutua acima
+   dela, com respiro, e em camada superior para nunca ser coberta quando o
+   painel expande — distância e aviso ficam sempre legíveis. */
+@media(max-width:700px) and (orientation:portrait){.mqs-sheet{bottom:calc(86px + env(safe-area-inset-bottom));z-index:500006;width:min(460px,calc(100% - 20px));max-height:calc(100dvh - 260px);overflow-y:auto;border-bottom:1px solid #d4af3766;border-radius:18px;padding-bottom:14px}}
