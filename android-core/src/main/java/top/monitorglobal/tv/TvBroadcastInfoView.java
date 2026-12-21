@@ -1282,7 +1282,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,footerTop+28,9,0xffd3d7da,data,textWidth);
   }else if(radar&&kind==CIVIL_ALERT){
    if(displayed.isRainViewer()){
-    label(c,"CAPPI SEM IMAGEM NA ÁREA",8,footerTop+13,8,Color.WHITE,data,textWidth);
+    label(c,displayed.satelliteBase?"ECO SOBRE SATÉLITE GOES":"ECO DE RADAR OBSERVADO",8,footerTop+13,9,Color.WHITE,data,textWidth);
     label(c,"RADAR REGIONAL · RainViewer",8,footerTop+28,9,0xffd3d7da,data,textWidth);
    }else{
     label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL DO RADAR":displayed.satelliteBase?"SATÉLITE + RADAR · dBZ":"REFLETIVIDADE · dBZ",8,footerTop+13,8,Color.WHITE,data,textWidth);

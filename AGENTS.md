@@ -43,6 +43,11 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   rolar; rolante é devagar, com pausas, e a lateral nunca usa "...".
 - Mapa: base de satélite com pin dourado das cidades do aviso e eco de
   chuva translúcido só quando há chuva real; sem caixa cinza nem vazia.
+  Pin e nome da cidade grandes e legíveis na TV (geometria 1024
+  exibida em ~209 na coluna do L: texto do pin >=54), placas sem
+  sobrepor; eco RainViewer em zoom nativo adaptativo (<=7), tile
+  512 suavizado, nunca zoom 5 esticado em escopo pequeno; com imagem
+  de radar na tela, nunca rotular "CAPPI SEM IMAGEM".
   Mapa animado com frescor honesto: horário e idade rotulados, gate de
   frescor nunca afrouxado para caber, sem interpolar eco nem raio.
 

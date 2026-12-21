@@ -202,6 +202,6 @@ final class StormLocation {
  }
 
  void draw(Canvas canvas,WeatherSatelliteClient geography,InfraredPlan.Scope scope){
-  RadarMapRender.drawPin(canvas,scope,this,38f);
+  RadarMapRender.drawPin(canvas,scope,this,RadarMapRender.PIN_TEXT_SIZE);
  }
 }

@@ -42,8 +42,8 @@ android {
   // Dolar sem cotacao recente da fonte (domingo 21h15, Yahoo parado
   // as 19h45) entra com a ultima conhecida real rotulada FECHADO ao
   // lado do Brent, em vez de o card sumir; narracao so preco vivo.
-  versionCode 10242
-  versionName '1.0.242'
+  versionCode 10243
+  versionName '1.0.243'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

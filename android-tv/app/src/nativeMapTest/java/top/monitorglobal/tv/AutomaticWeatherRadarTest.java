@@ -67,7 +67,9 @@ public class AutomaticWeatherRadarTest {
   }finally{f.close();}
  }
  private static byte[] tilePng(int color)throws Exception{
-  Bitmap b=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);b.eraseColor(color);
+  // Render le tile 512 em zoom nativo; a fixture acompanha o
+  // tamanho real da fonte (asserts de cobertura/cor intactos).
+  Bitmap b=Bitmap.createBitmap(RainViewerTvRadar.TILE,RainViewerTvRadar.TILE,Bitmap.Config.ARGB_8888);b.eraseColor(color);
   try(java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));return out.toByteArray();}finally{b.recycle();}
  }
  @Test public void rainViewerRenderRequiresCoverageAndPreservesScope()throws Exception{

@@ -45,8 +45,29 @@ final class RainViewerTvRadar implements AutoCloseable {
   return frames;
  }
  static String trackingTile(Stamp frame,int x,int y){return HOST+frame.path+"/256/"+Z+"/"+x+"/"+y+"/2/0_1.png";}
+ /** Contrato padrao 256/z5 sem suavizar: quem le grade (tracking,
+  *  testes) espera SIZE; o render usa a versao com zoom explicito. */
  static String tile(Stamp frame,int x,int y){return HOST+frame.path+"/256/"+Z+"/"+x+"/"+y+"/2/0_0.png";}
+ /** Tile de render: 512px, zoom adaptativo e suavizado (1_0) --
+  *  zoom 5 fixo sem suavizar esticava ~70px de eco num escopo
+  *  civil pequeno e o mapa nascia pixelado (foto SC 21/12). */
+ static final int TILE=512,MAX_ZOOM=7;
+ static String tile(Stamp frame,int x,int y,int z){return HOST+frame.path+"/"+TILE+"/"+z+"/"+x+"/"+y+"/2/1_0.png";}
  static String mask(int x,int y){return HOST+"/v2/coverage/0/256/"+Z+"/"+x+"/"+y+"/0/0_0.png";}
+ static String mask(int x,int y,int z){return HOST+"/v2/coverage/0/"+TILE+"/"+z+"/"+x+"/"+y+"/0/0_0.png";}
+ static double worldX(double lon,int z){return (lon+180)/360*TILE*(1<<z);}
+ static double worldY(double lat,int z){return (1-InfraredPlan.merc(lat)/Math.PI)*TILE*(1<<z)/2;}
+ /** Maior zoom nativo (<=7) que cobre o escopo com <=6 tiles. */
+ static int zoomFor(InfraredPlan.Scope scope){
+  for(int z=MAX_ZOOM;z>Z;z--){
+   int cols=(int)Math.floor(worldX(scope.east,z)/TILE)
+     -(int)Math.floor(worldX(scope.west,z)/TILE)+1;
+   int rows=(int)Math.floor(worldY(scope.south,z)/TILE)
+     -(int)Math.floor(worldY(scope.north,z)/TILE)+1;
+   if(cols>=1&&rows>=1&&cols*rows<=6)return z;
+  }
+  return Z;
+ }
  static double worldX(double lon){return (lon+180)/360*WORLD;}
  static double worldY(double lat){return (1-InfraredPlan.merc(lat)/Math.PI)*WORLD/2;}
  static boolean covered(int maskPixel){return Color.alpha(maskPixel)<32;}
@@ -55,11 +76,12 @@ final class RainViewerTvRadar implements AutoCloseable {
   return new String(reader.read(META,30000,deadline),StandardCharsets.UTF_8);
  }
  void check(long deadline)throws IOException{if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)throw new IOException("Tempo de radar esgotado");}
- Bitmap png(String url,long deadline)throws Exception{
+ Bitmap png(String url,long deadline)throws Exception{return png(url,deadline,SIZE);}
+ Bitmap png(String url,long deadline,int size)throws Exception{
   check(deadline);byte[] bytes=reader.read(url,512*1024,deadline);
   if(bytes.length<24||(bytes[0]&255)!=137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71)throw new IOException("Radar não é PNG");
   BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
-  if(opts.outWidth!=SIZE||opts.outHeight!=SIZE)throw new IOException("Dimensão de radar inválida");
+  if(opts.outWidth!=size||opts.outHeight!=size)throw new IOException("Dimensão de radar inválida");
   Bitmap b=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(b==null)throw new IOException("Radar inválido");return b;
  }
  private static WeatherSatelliteClient.Frame cached(long now,InfraredPlan.Scope scope,boolean recentOnly){
@@ -161,24 +183,25 @@ final class RainViewerTvRadar implements AutoCloseable {
  private Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline,boolean local,
                        WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins,
                        int targetWidth,Bitmap baseImage)throws Exception{
-  int left=(int)Math.floor(worldX(scope.west)/SIZE),right=(int)Math.floor(worldX(scope.east)/SIZE);
-  int top=(int)Math.floor(worldY(scope.north)/SIZE),bottom=(int)Math.floor(worldY(scope.south)/SIZE);
+  int z=zoomFor(scope);
+  int left=(int)Math.floor(worldX(scope.west,z)/TILE),right=(int)Math.floor(worldX(scope.east,z)/TILE);
+  int top=(int)Math.floor(worldY(scope.north,z)/TILE),bottom=(int)Math.floor(worldY(scope.south,z)/TILE);
   int cols=right-left+1,rows=bottom-top+1;if(cols<1||rows<1||cols*rows>6)throw new IOException("Região radar extensa");
   int[][] radar=new int[cols*rows][],masks=new int[cols*rows][];
   for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){int index=(y-top)*cols+x-left;
-   Bitmap coverage=png(mask(x,y),deadline);try{masks[index]=new int[SIZE*SIZE];coverage.getPixels(masks[index],0,SIZE,0,0,SIZE,SIZE);}finally{coverage.recycle();}
-   Bitmap echo=png(tile(stamp,x,y),deadline);try{radar[index]=new int[SIZE*SIZE];echo.getPixels(radar[index],0,SIZE,0,0,SIZE,SIZE);}finally{echo.recycle();}
+   Bitmap coverage=png(mask(x,y,z),deadline,TILE);try{masks[index]=new int[TILE*TILE];coverage.getPixels(masks[index],0,TILE,0,0,TILE,TILE);}finally{coverage.recycle();}
+   Bitmap echo=png(tile(stamp,x,y,z),deadline,TILE);try{radar[index]=new int[TILE*TILE];echo.getPixels(radar[index],0,TILE,0,0,TILE,TILE);}finally{echo.recycle();}
   }
   int w=Math.min(InfraredPlan.WIDTH,Math.max(1,targetWidth));
   int h=Math.max(1,(int)Math.round((double)scope.height*w/InfraredPlan.WIDTH));
-  int count=0,echo=0;int[] pixels=new int[w*h];double x0=worldX(scope.west),x1=worldX(scope.east),y0=worldY(scope.north),y1=worldY(scope.south);
+  int count=0,echo=0;int[] pixels=new int[w*h];double x0=worldX(scope.west,z),x1=worldX(scope.east,z),y0=worldY(scope.north,z),y1=worldY(scope.south,z);
   if(local){
-   int x=(int)worldX((scope.west+scope.east)/2),y=(int)worldY((scope.south+scope.north)/2);
-   int index=(y/SIZE-top)*cols+x/SIZE-left;
-   if(!covered(masks[index][(y%SIZE)*SIZE+x%SIZE]))throw new IOException("Ponto fora da cobertura do radar");
+   int x=(int)worldX((scope.west+scope.east)/2,z),y=(int)worldY((scope.south+scope.north)/2,z);
+   int index=(y/TILE-top)*cols+x/TILE-left;
+   if(!covered(masks[index][(y%TILE)*TILE+x%TILE]))throw new IOException("Ponto fora da cobertura do radar");
   }
   for(int y=0;y<h;y++){if((y&63)==0)check(deadline);int gy=(int)(y0+(y+.5)*(y1-y0)/h);
-   for(int x=0;x<w;x++){int gx=(int)(x0+(x+.5)*(x1-x0)/w),idx=(gy/SIZE-top)*cols+gx/SIZE-left,offset=(gy%SIZE)*SIZE+gx%SIZE;
+   for(int x=0;x<w;x++){int gx=(int)(x0+(x+.5)*(x1-x0)/w),idx=(gy/TILE-top)*cols+gx/TILE-left,offset=(gy%TILE)*TILE+gx%TILE;
     int coverage=masks[idx][offset];if(covered(coverage))count++;
     int pixel=overlayPixel(radar[idx][offset],coverage);
     if(Color.alpha(pixel)>16)echo++;
@@ -199,9 +222,9 @@ final class RainViewerTvRadar implements AutoCloseable {
     canvas.drawRect(0,0,InfraredPlan.WIDTH,scope.height,p);p.setShader(null);
     p.setColor(0xff0e2233);canvas.drawPath(outline,p);
    }
-   Bitmap layer=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);try{canvas.drawBitmap(layer,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),null);}finally{layer.recycle();}
+   Bitmap layer=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);try{p.setShader(null);canvas.drawBitmap(layer,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);}finally{layer.recycle();}
    p.setStyle(Paint.Style.STROKE);p.setColor(0xccf2d492);p.setStrokeWidth(2);canvas.drawPath(outline,p);WeatherBroadcastCartography.states(geography.contextForMap(),canvas,scope);
-   p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(24);p.setShadowLayer(3,0,1,Color.BLACK);
+   p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(36);p.setShadowLayer(3,0,1,Color.BLACK);
    boolean spPin=false,rioPin=false,bhPin=false;
    if(pins!=null)for(StormLocation pin:pins){
     if("São Paulo".equals(pin.pinName()))spPin=true;
@@ -220,7 +243,7 @@ final class RainViewerTvRadar implements AutoCloseable {
   private volatile boolean closed;private volatile HttpURLConnection active;
   public byte[] read(String address,int limit,long deadline)throws Exception{
    if(closed||Thread.currentThread().isInterrupted())throw new IOException("Cancelado");
-   URI uri=URI.create(address);if(!META.equals(address)&&!("https".equals(uri.getScheme())&&"tilecache.rainviewer.com".equals(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getPath().matches("/v2/(?:radar/[A-Za-z0-9_-]{1,64}/256/5/[0-9]{1,2}/[0-9]{1,2}/2/0_[01]|coverage/0/256/5/[0-9]{1,2}/[0-9]{1,2}/0/0_0)[.]png")))throw new IOException("Fonte inválida");
+   URI uri=URI.create(address);if(!META.equals(address)&&!("https".equals(uri.getScheme())&&"tilecache.rainviewer.com".equals(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getPath().matches("/v2/(?:radar/[A-Za-z0-9_-]{1,64}/(?:256/5/[0-9]{1,2}/[0-9]{1,2}/2/0_[01]|512/[567]/[0-9]{1,3}/[0-9]{1,3}/2/1_0)|coverage/0/(?:256/5/[0-9]{1,2}/[0-9]{1,2}|512/[567]/[0-9]{1,3}/[0-9]{1,3})/0/0_0)[.]png")))throw new IOException("Fonte inválida");
    long left=deadline-SystemClock.elapsedRealtime();if(left<=0)throw new IOException("Tempo esgotado");
    HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();active=c;c.setInstanceFollowRedirects(false);c.setConnectTimeout((int)Math.min(3000,left));c.setReadTimeout((int)Math.min(4000,left));c.setRequestProperty("User-Agent","ArgosOrbisTV/"+BuildConfig.VERSION_NAME);
    try{if(closed||c.getResponseCode()!=200||c.getContentLengthLong()>limit)throw new IOException("Fonte indisponível");ByteArrayOutputStream out=new ByteArrayOutputStream();
