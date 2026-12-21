@@ -68,6 +68,28 @@ public class BrentQuoteTest {
   // Velho demais (>7 dias) nao entra.
   assertNull(BrentMonitor.lastKnownBrent(raw,sunday1915+8*86400000L));
  }
+ @Test public void lastKnownDollarOnlyWhenSourceStaleSundayNight()
+   throws Exception{
+  // Domingo 21h15 BRT: Brent aberto, Yahoo BRL=X parado as
+  // 19h45 (idade 90 min > gate de 75). A ultima conhecida real
+  // entra rotulada FECHADO; o card nao some deixando so o Brent.
+  long sunday2115=1797812100000L,dollarAt=1797806700000L;
+  JSONObject raw=new JSONObject().put("chart",new JSONObject()
+   .put("error",JSONObject.NULL).put("result",new JSONArray().put(
+    new JSONObject().put("meta",new JSONObject()
+     .put("symbol","BRL=X").put("currency","BRL")
+     .put("regularMarketPrice",5.6522)
+     .put("regularMarketTime",dollarAt/1000)
+     .put("chartPreviousClose",5.6664)))));
+  assertNull(DollarQuote.fromYahoo(raw,sunday2115));
+  DollarQuote quote=BrentMonitor.lastKnownDollar(raw,sunday2115);
+  assertNotNull(quote);
+  assertEquals(5.6522,quote.price,0.0001);
+  assertEquals(dollarAt,quote.at);
+  assertTrue(quote.session.closed());
+  assertNull(BrentMonitor.lastKnownDollar(raw,dollarAt+600000L));
+  assertNull(BrentMonitor.lastKnownDollar(raw,sunday2115+8*86400000L));
+ }
  @Test public void staleMarketPriceAndWeekendCannotBePresented()throws Exception {
   long now=time("2026-11-10T13:15:00Z");
   BrentQuote value=BrentQuote.parse(quote(now),now);

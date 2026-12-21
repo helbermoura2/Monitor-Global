@@ -77,11 +77,11 @@ class CivilPhoneDedupeTest(unittest.TestCase):
         self.assertIn("firstCaptureAlreadyOldShowsOnceAndNeverLost", test)
         self.assertIn("distinctSevereExtremeAndTextEnter", test)
 
-    def test_version_is_1_0_241(self):
+    def test_version_is_1_0_242(self):
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
-        self.assertIn("versionCode 10241", gradle)
-        self.assertIn("versionName '1.0.241'", gradle)
+        self.assertIn("versionCode 10242", gradle)
+        self.assertIn("versionName '1.0.242'", gradle)
 
 
 if __name__ == "__main__":

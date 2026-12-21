@@ -409,7 +409,9 @@ public class MosaicoEventDetailsTest {
  }
 
  @Test public void marketPacksOnlyRealDollarAndBrentParallel(){
-  long at=1700000000000L;
+  // Cotacao fresca em relacao ao now injetado (segunda 15h15 BRT):
+  // dolar velho da fonte entra FECHADO, coberto pelo teste de domingo.
+  long at=1797876900000L;
   BrentQuote brent=new BrentQuote(82.35,83.0,-0.65,-0.78,at,"Yahoo Finance",
    MarketState.unknown(),new double[]{81.0,82.0,82.35});
   DollarQuote dollar=new DollarQuote(5.2345,0.01,0.19,at-60000,"Yahoo Finance",
@@ -447,8 +449,23 @@ public class MosaicoEventDetailsTest {
    d.marketValues);
   assertTrue(d.marketContext.contains("última conhecida"));
  }
+ @Test public void marketStaleDollarStaysBesideOpenBrentSundayNight(){
+  long sunday2115=1797812100000L,dollarAt=1797806700000L;
+  BrentQuote brent=new BrentQuote(88.39,null,null,0.67,
+   sunday2115-480000L,"Yahoo Finance",MarketState.unknown());
+  DollarQuote dollar=new DollarQuote(5.6522,null,-0.25,dollarAt,
+   "Yahoo Finance",BrentMonitor.staleDollarState(sunday2115));
+  MosaicoEventDetails d=MosaicoEventDetails
+   .market(brent,dollar,false,sunday2115).sanitized();
+  assertEquals(java.util.Arrays.asList("DÓLAR · FECHADO","BRENT"),
+   d.marketLabels);
+  assertEquals(java.util.Arrays.asList("R$ 5,6522","US$ 88,39"),
+   d.marketValues);
+  assertTrue(d.marketContext.contains("última conhecida"));
+ }
  @Test public void marketAbsentQuoteAndAbsentSeriesStayAbsent(){
-  long at=1700000000000L;
+  // Fresca em relacao ao now injetado, como no teste acima.
+  long at=1797876900000L;
   // Sem serie da fonte: campo vazio, nunca grafico inventado.
   DollarQuote dollar=new DollarQuote(5.23,null,null,at,"Yahoo Finance");
   MosaicoEventDetails d=MosaicoEventDetails.market(null,dollar,false,1797876900000L).sanitized();
@@ -519,7 +536,7 @@ public class MosaicoEventDetailsTest {
   raw.rainBriefing="x".repeat(900);
   assertEquals(800,raw.sanitized().rainBriefing.length());
   // Com cotacao real, o contexto de sessao viaja (teto 320).
-  DollarQuote dollar=new DollarQuote(5.23,null,0.1,1700000000000L,
+  DollarQuote dollar=new DollarQuote(5.23,null,0.1,1797876900000L,
    "Yahoo Finance");
   MosaicoEventDetails market=MosaicoEventDetails.market(null,dollar,false,1797876900000L)
    .sanitized();

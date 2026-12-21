@@ -44,6 +44,17 @@ public class MarketBannerTest {
   assertTrue(TvBroadcastInfoView.MARKET_DOLLAR_X+
    TvBroadcastInfoView.MARKET_DOLLAR_REFERENCE_MAX<
    TvBroadcastInfoView.MARKET_DOLLAR_CHART_LEFT);
+  // Grade simetrica: rotulos dos dois ativos na mesma linha,
+  // acima da linha do preco, sem tocar o topo do preco; e a
+  // subcoluna preco->pilula com a mesma largura nos dois cards
+  // (Brent depois do icone, dolar na borda do painel).
+  assertTrue(TvBroadcastInfoView.MARKET_LABEL_BASELINE<
+   TvBroadcastInfoView.MARKET_PRICE_BASELINE-18f);
+  assertEquals(130f,TvBroadcastInfoView.MARKET_BRENT_PRICE_X,0.01f);
+  assertEquals(TvBroadcastInfoView.MARKET_DOLLAR_STATUS_X-
+   TvBroadcastInfoView.MARKET_DOLLAR_X,
+   TvBroadcastInfoView.MARKET_BRENT_STATUS_X-
+   TvBroadcastInfoView.MARKET_BRENT_PRICE_X,1f);
   Context c=RuntimeEnvironment.getApplication();
   Prefs.get(c).edit().clear().commit();
   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.FULL);
@@ -78,7 +89,7 @@ public class MarketBannerTest {
    (int)TvBroadcastInfoView.MARKET_CHART_BOTTOM)>20);
   // ...e nenhum pixel do grafico atras dos precos.
   assertEquals("sem grafico atras do preco Brent",0,greenish(image,
-   130,38,330,76));
+   20,38,330,76));
   assertEquals("sem grafico atras do preco Dolar",0,greenish(image,
    502,38,700,76));
   // Fundo do corpo assentado: preto OLED puro, sem tint/veu.

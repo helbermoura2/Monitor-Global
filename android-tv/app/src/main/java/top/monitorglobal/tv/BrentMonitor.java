@@ -99,13 +99,20 @@ final class BrentMonitor {
    // some da tarja/L deixando so o dolar sem explicacao.
    BrentQuote shownBrent=valid!=null?valid
     :bs.closed()?previousBrent(now):null;
+   // Dolar sem cotacao recente da fonte (domingo 21h15: Yahoo
+   // BRL=X parado as 19h45, idade >75 min recusada pelo gate de
+   // preco vivo) entra com a ultima conhecida real rotulada
+   // FECHADO, nao some da tarja/L deixando so o Brent.
+   DollarQuote shownDollar=dollar!=null?dollar:previousDollar(now);
+   MarketState shownDollarState=dollar!=null?dollarState
+    :shownDollar==null?dollarState:staleDollarState(now);
    boolean displayed=valid!=null||bs.closed()
-    ?overlay.showMarket(shownBrent,dollar,bs,dollarState,false,markSlot)
-    :overlay.showUnavailable(dollar,bs,dollarState,markSlot);
+    ?overlay.showMarket(shownBrent,shownDollar,bs,shownDollarState,false,markSlot)
+    :overlay.showUnavailable(shownDollar,bs,shownDollarState,markSlot);
    if(displayed){
     status("COTAÇÕES · "+(shownBrent==null?"Brent sem preço confirmado":("Brent US$ "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f",shownBrent.price)+(valid==null?" · "+bs.label()+" · última conhecida "+BrentQuote.reference(shownBrent.at):"")))+
-      " · "+(dollar==null?"USD/BRL indisponível":"Yahoo USD/BRL R$ "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.3f",dollar.price)+
-       " · "+BrentQuote.clock(dollar.at))+" · referência internacional");
+      " · "+(shownDollar==null?"USD/BRL indisponível":"Yahoo USD/BRL R$ "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.3f",shownDollar.price)+
+       (shownDollarState.closed()?" · "+shownDollarState.label()+" · última conhecida "+BrentQuote.reference(shownDollar.at):" · "+BrentQuote.clock(shownDollar.at)))+" · referência internacional");
    }
    return;
   }
@@ -141,7 +148,7 @@ final class BrentMonitor {
     busy=false;
     boolean requested=manual||manualRequest;
     if(closed||!requested&&requestSlot!=knownSlot)return;
-    quote=result;dollar=verifiedDollar.quote;dollarState=verifiedDollar.state;BrentQuote observed=BrentQuote.parse(result,System.currentTimeMillis());brentState=observed==null?MarketState.fromWorker(result,System.currentTimeMillis()):observed.session;if(observed!=null)rememberBrent(observed);else if(verifiedLastKnown!=null)rememberBrent(verifiedLastKnown);if(dollar!=null)lastDollar=dollar;
+    quote=result;dollar=verifiedDollar.quote;dollarState=verifiedDollar.state;BrentQuote observed=BrentQuote.parse(result,System.currentTimeMillis());brentState=observed==null?MarketState.fromWorker(result,System.currentTimeMillis()):observed.session;if(observed!=null)rememberBrent(observed);else if(verifiedLastKnown!=null)rememberBrent(verifiedLastKnown);if(dollar!=null)rememberDollar(dollar);
     if((result==null||!result.optBoolean("ok"))&&dollar==null
       &&verifiedLastKnown==null)status(problem(result));
     else if(BrentQuote.parse(result,System.currentTimeMillis())==null
@@ -160,18 +167,25 @@ final class BrentMonitor {
       long current=System.currentTimeMillis();
       boolean closed=brentState.closed();
       BrentQuote previous=closed?previousBrent(current):null;
-      DollarQuote usd=dollar!=null?dollar:closed&&lastDollar!=null&&current-lastDollar.at<=7*86400000L?lastDollar:null;
+      DollarQuote usd=dollar!=null?dollar:previousDollar(current);
+      MarketState usdState=dollar!=null?dollarState
+       :usd==null?dollarState:staleDollarState(current);
       boolean shown=closed
-       ?overlay.showMarket(previous,usd,brentState,dollarState,false)
-       :overlay.showUnavailable(usd,brentState,dollarState);
+       ?overlay.showMarket(previous,usd,brentState,usdState,false)
+       :overlay.showUnavailable(usd,brentState,usdState);
       if(shown){
        presented();
-       if(closed)status("BRENT · "+brentState.label()+" · DÓLAR · "+dollarState.label()+" · valores anteriores, quando disponíveis, identificados por data e hora.");
+       if(closed)status("BRENT · "+brentState.label()+" · DÓLAR · "+usdState.label()+" · valores anteriores, quando disponíveis, identificados por data e hora.");
        else status("BRENT · sem cotação confirmada nesta consulta. A tarja mostra o estado do mercado, sem valor inventado.");
       }else status("Consulta do Brent sem cotação e sem permissão para exibir tarja. Confira sobreposição.");
       manualRequest=false;return;
      }
-     if(overlay.showMarket(valid,dollar,valid.session,dollarState,false)){
+     DollarQuote shownDollar=dollar!=null?dollar
+      :previousDollar(System.currentTimeMillis());
+     MarketState shownDollarState=dollar!=null?dollarState
+      :shownDollar==null?dollarState
+      :staleDollarState(System.currentTimeMillis());
+     if(overlay.showMarket(valid,shownDollar,valid.session,shownDollarState,false)){
       presented();
       long now=System.currentTimeMillis(),slot=BrentQuote.slot(now);
       android.content.SharedPreferences.Editor update=Prefs.get(context).edit();
@@ -207,6 +221,39 @@ final class BrentMonitor {
    .putLong("brentLastKnownAt",quote.at)
    .putLong("brentLastKnownPrice",Double.doubleToLongBits(quote.price))
    .apply();
+ }
+ /** Ultimo dolar real conhecido (memoria ou persistido, ate 7
+  *  dias): sobrevive a reinicio e a fonte parada no domingo. */
+ private DollarQuote previousDollar(long now){
+  if(lastDollar==null){
+   android.content.SharedPreferences prefs=Prefs.get(context);
+   long at=prefs.getLong("dollarLastKnownAt",0);
+   double price=Double.longBitsToDouble(
+    prefs.getLong("dollarLastKnownPrice",0));
+   long pctBits=prefs.getLong("dollarLastKnownPercent",0);
+   Double percent=pctBits==0?null:Double.longBitsToDouble(pctBits);
+   if(at>0&&Double.isFinite(price)&&price>=1&&price<=15)
+    lastDollar=new DollarQuote(price,null,percent,at,"Yahoo Finance",
+     staleDollarState(now));
+  }
+  return lastDollar!=null&&now-lastDollar.at<=7*86400000L
+   &&lastDollar.at<=now+120000L?lastDollar:null;
+ }
+ private void rememberDollar(DollarQuote quote){
+  lastDollar=quote;
+  Prefs.get(context).edit()
+   .putLong("dollarLastKnownAt",quote.at)
+   .putLong("dollarLastKnownPrice",Double.doubleToLongBits(quote.price))
+   .putLong("dollarLastKnownPercent",quote.percent==null?0
+    :Double.doubleToLongBits(quote.percent))
+   .apply();
+ }
+ /** Dolar velho da fonte nunca e preco vivo: FECHADO rotulado,
+  *  com a referencia da ultima conhecida ao lado do valor. */
+ static MarketState staleDollarState(long now){
+  MarketState regular=MarketState.forexRegular(now);
+  return regular.closed()?regular:new MarketState(MarketState.CLOSED,
+   "Dólar sem cotação recente da fonte · última conhecida identificada");
  }
  private BrentQuote readLastKnownBrent(){
   for(String host:new String[]{"query1.finance.yahoo.com","query2.finance.yahoo.com"})try{
@@ -250,7 +297,32 @@ final class BrentMonitor {
    }
   }
   return new BrentQuote(price,null,null,percent,at,"Yahoo Finance",
-   MarketState.brentRegular(now));
+   MarketState.brentRegular(now),chartCloses(row,at,5,400));
+ }
+ /** Closes reais do chart ate o instante da ultima conhecida,
+  *  timestamp e close casando no indice: o card fechado ganha o
+  *  mesmo mini grafico do card vivo, sem serie inventada. */
+ private static double[] chartCloses(JSONObject row,long at,
+                                     double min,double max){
+  JSONArray times=row==null?null:row.optJSONArray("timestamp");
+  JSONObject indicators=row==null?null:row.optJSONObject("indicators");
+  JSONArray quotes=indicators==null?null:indicators.optJSONArray("quote");
+  JSONObject item=quotes==null?null:quotes.optJSONObject(0);
+  JSONArray closes=item==null?null:item.optJSONArray("close");
+  if(times==null||closes==null||times.length()!=closes.length()
+   ||times.length()>2000)return new double[0];
+  java.util.List<Double> out=new java.util.ArrayList<>();
+  for(int i=0;i<times.length();i++){
+   Object time=times.opt(i),close=closes.opt(i);
+   if(!(time instanceof Number)||!(close instanceof Number))continue;
+   long candle=((Number)time).longValue()*1000L;
+   double value=((Number)close).doubleValue();
+   if(candle>0&&candle<=at&&Double.isFinite(value)
+    &&value>=min&&value<=max)out.add(value);
+  }
+  double[] raw=new double[out.size()];
+  for(int i=0;i<raw.length;i++)raw[i]=out.get(i);
+  return DollarQuote.cleanSeries(raw);
  }
  private JSONObject read()throws Exception{
   // Prefer the reviewed Cloudflare service. Its real session check may return
@@ -288,10 +360,50 @@ final class BrentMonitor {
   MarketState last=MarketState.unknown();
   for(String host:new String[]{"query1.finance.yahoo.com","query2.finance.yahoo.com"})try{
    JSONObject raw=readRemote("https://"+host+"/v8/finance/chart/BRL=X?interval=1m&range=1d",180000,3000,3500);long now=System.currentTimeMillis();DollarQuote q=DollarQuote.fromYahoo(raw,now);if(q!=null)return new DollarResult(q,q.session);
+   // Fonte parada (idade >75 min): a ultima conhecida real do
+   // mesmo chart entra rotulada FECHADO em vez de o card sumir.
+   DollarQuote known=lastKnownDollar(raw,now);
+   if(known!=null)return new DollarResult(known,known.session);
    JSONObject chart=raw.optJSONObject("chart");JSONArray rows=chart==null?null:chart.optJSONArray("result");JSONObject item=rows!=null&&rows.length()==1?rows.optJSONObject(0):null,meta=item==null?null:item.optJSONObject("meta");
    if(chart!=null&&chart.isNull("error")&&meta!=null&&"BRL".equals(meta.optString("currency"))){MarketState state=MarketState.fromMeta(meta,"BRL=X",now);if(state.value!=MarketState.UNKNOWN)last=state;if(state.closed())return new DollarResult(null,state);}
   }catch(Exception ignored){}
   return new DollarResult(null,last);
+ }
+ /** Ultima conhecida real do chart BRL=X quando o preco vivo e
+  *  recusado por idade: regularMarketPrice/Time casados, ate 7
+  *  dias, sessao FECHADA. Cotacao fresca retorna null -- preco
+  *  vivo e so pelo gate estrito de DollarQuote.fromYahoo. */
+ static DollarQuote lastKnownDollar(JSONObject raw,long now){
+  if(raw==null||now<=0)return null;
+  JSONObject chart=raw.optJSONObject("chart");
+  if(chart==null||!chart.isNull("error"))return null;
+  JSONArray result=chart.optJSONArray("result");
+  if(result==null||result.length()!=1)return null;
+  JSONObject row=result.optJSONObject(0),
+   meta=row==null?null:row.optJSONObject("meta");
+  if(meta==null||!"BRL=X".equals(meta.optString("symbol"))
+   ||!"BRL".equals(meta.optString("currency")))return null;
+  Object rawPrice=meta.opt("regularMarketPrice"),
+   rawTime=meta.opt("regularMarketTime");
+  double price=rawPrice instanceof Number
+   ?((Number)rawPrice).doubleValue():Double.NaN;
+  long at=rawTime instanceof Number
+   ?((Number)rawTime).longValue()*1000L:0;
+  if(!Double.isFinite(price)||price<1||price>15||at<=0
+   ||at>now+120000L||now-at>7*86400000L)return null;
+  if(now-at<=DollarQuote.MAX_AGE)return null;
+  Double percent=null;
+  Object rawPrevious=meta.opt("chartPreviousClose");
+  if(!(rawPrevious instanceof Number))rawPrevious=meta.opt("previousClose");
+  if(rawPrevious instanceof Number){
+   double prev=((Number)rawPrevious).doubleValue();
+   if(Double.isFinite(prev)&&prev>=1&&prev<=15){
+    double pct=Math.round((price-prev)/prev*10000d)/100d;
+    if(Double.isFinite(pct)&&Math.abs(pct)<25)percent=pct;
+   }
+  }
+  return new DollarQuote(price,null,percent,at,"Yahoo Finance",
+   staleDollarState(now),chartCloses(row,at,1,15));
  }
  private JSONObject readRemote(String endpoint,int maxBytes,int connectMs,int readMs)throws Exception{
   HttpURLConnection c=(HttpURLConnection)new URL(endpoint).openConnection();connection=c;

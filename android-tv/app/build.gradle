@@ -39,8 +39,11 @@ android {
   // Cotacoes no L com mercado fechado: Brent (domingo antes das 20h,
   // pausa diaria) entra com ultimo fechamento real rotulado FECHADO
   // ao lado do dolar, em vez de sumir; narracao so preco de sessao aberta.
-  versionCode 10241
-  versionName '1.0.241'
+  // Dolar sem cotacao recente da fonte (domingo 21h15, Yahoo parado
+  // as 19h45) entra com a ultima conhecida real rotulada FECHADO ao
+  // lado do Brent, em vez de o card sumir; narracao so preco vivo.
+  versionCode 10242
+  versionName '1.0.242'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

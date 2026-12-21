@@ -1051,6 +1051,16 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  }
  // Dedicated, balanced Brent and USD/BRL panels sharing the full OLED band.
  // Always keep state and variation inside their own columns.
+ // Diagramação simétrica (Helber, 2026-12-20: cards nao pareciam
+ // diagramados): os dois ativos na MESMA grade -- rotulo+status
+ // na linha de cima, preco+pilula na linha do meio, referencia+
+ // grafico na linha de baixo. Antes o BRENT morava na linha do
+ // preco e o DOLAR acima dele. A coluna do preco do Brent comeca
+ // depois do icone (130) para a subcoluna preco->pilula ter a
+ // mesma largura da do dolar (208 x 209): preco colado na borda
+ // esquerda afastava a pilula do valor e quebrava a grade.
+ static final float MARKET_LABEL_BASELINE=44f;
+ static final float MARKET_BRENT_LABEL_X=52f;
  static final float MARKET_BRENT_PRICE_X=130f, MARKET_BRENT_STATUS_X=338f;
  static final float MARKET_DIVIDER_X=485f, MARKET_DOLLAR_X=502f, MARKET_DOLLAR_STATUS_X=711f;
  // Overlay (fora do L): o grafico NUNCA fica atras dos numeros
@@ -1149,10 +1159,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    BroadcastIcons.TINT_MARKET,elapsed,iconOpeningDelay,effects.mode(),
    false,direction);
   final int ink=Color.WHITE, muted=0xffc5d6df;
-  stagger(c,"BRENT",20,MARKET_PRICE_BASELINE,25,19,0xffff7687,brand,100,elapsed);
-  stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,46,18,15,ink,brand,199,elapsed);
+  stagger(c,"BRENT",MARKET_BRENT_LABEL_X,MARKET_LABEL_BASELINE,18,15,0xffff7687,brand,100,elapsed);
+  stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,MARKET_LABEL_BASELINE,18,15,ink,brand,199,elapsed);
   // Red Brent / USD divider is drawn by the shared newsroom template.
-  fitted(c,brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed),MARKET_BRENT_PRICE_X,MARKET_PRICE_BASELINE,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
+  fitted(c,brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed),MARKET_BRENT_PRICE_X,MARKET_PRICE_BASELINE,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,MARKET_BRENT_REFERENCE_MAX);
   fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(brentSession),MARKET_BRENT_STATUS_X,44,16,12,demo?muted:brentStateChanged?effects.valueInk(sessionColor(brentSession),Color.WHITE,elapsed):sessionColor(brentSession),brand,135);
   String oil=brent==null||brent.percent==null?"VAR. —":(brent.percent>=0?"▲ +":"▼ ")+amount(brent.percent)+"%";
   percentPill(c,oil,brent==null?null:brent.percent,MARKET_BRENT_STATUS_X,MARKET_PRICE_BASELINE,135,elapsed);
