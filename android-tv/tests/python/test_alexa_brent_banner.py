@@ -19,9 +19,14 @@ class AlexaBrentNewsroomTest(unittest.TestCase):
         b=source("BrentMonitor.java")
         overlay=source("BrentOverlay.java")
         tv=source("TvBroadcastInfoView.java")
-        assert 'overlay.showUnavailable(usd,brentState,dollarState)' in b
-        assert 'showMarket(previous,usd,brentState,dollarState,false)' in b
-        assert 'overlay.showMarket(valid,dollar,valid.session,dollarState,false)' in b
+        # Dolar sem cotacao recente entra com a ultima conhecida
+        # rotulada FECHADO (usdState/shownDollarState), nunca some
+        # da tarja deixando so o Brent (domingo 21h15).
+        assert 'overlay.showUnavailable(usd,brentState,usdState)' in b
+        assert 'showMarket(previous,usd,brentState,usdState,false)' in b
+        assert 'overlay.showMarket(valid,shownDollar,valid.session,shownDollarState,false)' in b
+        assert 'previousDollar(current)' in b
+        assert 'staleDollarState(current)' in b
         assert 'banner.showMarket(null,dollar,' in overlay
         assert 'sem cotação confirmada' in b
         assert 'sem cotação confirmada' in tv
