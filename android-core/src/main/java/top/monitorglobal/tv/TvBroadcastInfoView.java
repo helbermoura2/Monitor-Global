@@ -1054,11 +1054,14 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  // Diagramação simétrica (Helber, 2026-12-20: cards nao pareciam
  // diagramados): os dois ativos na MESMA grade -- rotulo+status
  // na linha de cima, preco+pilula na linha do meio, referencia+
- // grafico na linha de baixo, tudo alinhado a esquerda da coluna.
- // Antes o BRENT morava na linha do preco e o DOLAR acima dele.
+ // grafico na linha de baixo. Antes o BRENT morava na linha do
+ // preco e o DOLAR acima dele. A coluna do preco do Brent comeca
+ // depois do icone (130) para a subcoluna preco->pilula ter a
+ // mesma largura da do dolar (208 x 209): preco colado na borda
+ // esquerda afastava a pilula do valor e quebrava a grade.
  static final float MARKET_LABEL_BASELINE=44f;
  static final float MARKET_BRENT_LABEL_X=52f;
- static final float MARKET_BRENT_PRICE_X=20f, MARKET_BRENT_STATUS_X=338f;
+ static final float MARKET_BRENT_PRICE_X=130f, MARKET_BRENT_STATUS_X=338f;
  static final float MARKET_DIVIDER_X=485f, MARKET_DOLLAR_X=502f, MARKET_DOLLAR_STATUS_X=711f;
  // Overlay (fora do L): o grafico NUNCA fica atras dos numeros
  // (Helber, 2026-12-18: "os graficos aparecem atras dos numeros
@@ -1076,7 +1079,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  static final float MARKET_DOLLAR_CHART_LEFT=711f,
   MARKET_DOLLAR_CHART_RIGHT=824f;
  static final float MARKET_REFERENCE_BASELINE=88f;
- static final float MARKET_BRENT_REFERENCE_MAX=310f,
+ static final float MARKET_BRENT_REFERENCE_MAX=200f,
   MARKET_DOLLAR_REFERENCE_MAX=200f;
  /** Painel proprio do grafico da serie real no overlay: vidro
   *  discreto na cor do sinal, area viva desenhando e ponta

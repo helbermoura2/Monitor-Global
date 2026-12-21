@@ -45,10 +45,16 @@ public class MarketBannerTest {
    TvBroadcastInfoView.MARKET_DOLLAR_REFERENCE_MAX<
    TvBroadcastInfoView.MARKET_DOLLAR_CHART_LEFT);
   // Grade simetrica: rotulos dos dois ativos na mesma linha,
-  // acima da linha do preco, sem tocar o topo do preco.
+  // acima da linha do preco, sem tocar o topo do preco; e a
+  // subcoluna preco->pilula com a mesma largura nos dois cards
+  // (Brent depois do icone, dolar na borda do painel).
   assertTrue(TvBroadcastInfoView.MARKET_LABEL_BASELINE<
    TvBroadcastInfoView.MARKET_PRICE_BASELINE-18f);
-  assertEquals(TvBroadcastInfoView.MARKET_BRENT_PRICE_X,20f,0.01f);
+  assertEquals(130f,TvBroadcastInfoView.MARKET_BRENT_PRICE_X,0.01f);
+  assertEquals(TvBroadcastInfoView.MARKET_DOLLAR_STATUS_X-
+   TvBroadcastInfoView.MARKET_DOLLAR_X,
+   TvBroadcastInfoView.MARKET_BRENT_STATUS_X-
+   TvBroadcastInfoView.MARKET_BRENT_PRICE_X,1f);
   Context c=RuntimeEnvironment.getApplication();
   Prefs.get(c).edit().clear().commit();
   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.FULL);
