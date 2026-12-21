@@ -45,13 +45,15 @@ final class RainViewerTvRadar implements AutoCloseable {
   return frames;
  }
  static String trackingTile(Stamp frame,int x,int y){return HOST+frame.path+"/256/"+Z+"/"+x+"/"+y+"/2/0_1.png";}
- static String tile(Stamp frame,int x,int y){return tile(frame,x,y,Z);}
+ /** Contrato padrao 256/z5 sem suavizar: quem le grade (tracking,
+  *  testes) espera SIZE; o render usa a versao com zoom explicito. */
+ static String tile(Stamp frame,int x,int y){return HOST+frame.path+"/256/"+Z+"/"+x+"/"+y+"/2/0_0.png";}
  /** Tile de render: 512px, zoom adaptativo e suavizado (1_0) --
   *  zoom 5 fixo sem suavizar esticava ~70px de eco num escopo
   *  civil pequeno e o mapa nascia pixelado (foto SC 21/12). */
  static final int TILE=512,MAX_ZOOM=7;
  static String tile(Stamp frame,int x,int y,int z){return HOST+frame.path+"/"+TILE+"/"+z+"/"+x+"/"+y+"/2/1_0.png";}
- static String mask(int x,int y){return mask(x,y,Z);}
+ static String mask(int x,int y){return HOST+"/v2/coverage/0/256/"+Z+"/"+x+"/"+y+"/0/0_0.png";}
  static String mask(int x,int y,int z){return HOST+"/v2/coverage/0/"+TILE+"/"+z+"/"+x+"/"+y+"/0/0_0.png";}
  static double worldX(double lon,int z){return (lon+180)/360*TILE*(1<<z);}
  static double worldY(double lat,int z){return (1-InfraredPlan.merc(lat)/Math.PI)*TILE*(1<<z)/2;}
@@ -241,7 +243,7 @@ final class RainViewerTvRadar implements AutoCloseable {
   private volatile boolean closed;private volatile HttpURLConnection active;
   public byte[] read(String address,int limit,long deadline)throws Exception{
    if(closed||Thread.currentThread().isInterrupted())throw new IOException("Cancelado");
-   URI uri=URI.create(address);if(!META.equals(address)&&!("https".equals(uri.getScheme())&&"tilecache.rainviewer.com".equals(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getPath().matches("/v2/(?:radar/[A-Za-z0-9_-]{1,64}/(?:256/5/[0-9]{1,2}/[0-9]{1,2}/2/0_1|512/[567]/[0-9]{1,3}/[0-9]{1,3}/2/1_0)|coverage/0/512/[567]/[0-9]{1,3}/[0-9]{1,3}/0/0_0)[.]png")))throw new IOException("Fonte inválida");
+   URI uri=URI.create(address);if(!META.equals(address)&&!("https".equals(uri.getScheme())&&"tilecache.rainviewer.com".equals(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getPath().matches("/v2/(?:radar/[A-Za-z0-9_-]{1,64}/(?:256/5/[0-9]{1,2}/[0-9]{1,2}/2/0_[01]|512/[567]/[0-9]{1,3}/[0-9]{1,3}/2/1_0)|coverage/0/(?:256/5/[0-9]{1,2}/[0-9]{1,2}|512/[567]/[0-9]{1,3}/[0-9]{1,3})/0/0_0)[.]png")))throw new IOException("Fonte inválida");
    long left=deadline-SystemClock.elapsedRealtime();if(left<=0)throw new IOException("Tempo esgotado");
    HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();active=c;c.setInstanceFollowRedirects(false);c.setConnectTimeout((int)Math.min(3000,left));c.setReadTimeout((int)Math.min(4000,left));c.setRequestProperty("User-Agent","ArgosOrbisTV/"+BuildConfig.VERSION_NAME);
    try{if(closed||c.getResponseCode()!=200||c.getContentLengthLong()>limit)throw new IOException("Fonte indisponível");ByteArrayOutputStream out=new ByteArrayOutputStream();
