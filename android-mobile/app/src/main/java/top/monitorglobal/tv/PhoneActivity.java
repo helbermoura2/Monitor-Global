@@ -26,7 +26,7 @@ public class PhoneActivity extends Activity {
  private SiteEventImage siteImage;
  private Button severeOfficialStatus;
  private PhoneIcons refreshIcon;
- private boolean hourlyRainExpanded,severeRequested,radarRequested,severeModeOpen;
+ private boolean hourlyRainExpanded,severeRequested,radarRequested,severeModeOpen,rainAlarmLoading;
  private PhoneLocalWeather.City homeCity=PhoneLocalWeather.DEFAULT;
  private List<PhoneLocalWeather.City> municipalityCatalog;
  private ExecutorService localityWorker;
@@ -88,12 +88,12 @@ public class PhoneActivity extends Activity {
   if(date!=null&&date.matches("\\d{4}-\\d{2}-\\d{2}")&&message!=null&&message.length()<=240){
    weatherBriefDate=date;weatherBriefMessage=message;tab="weather";selected=null;returnTab=tab;
   }
- }if("rain".equals(route)||"weather".equals(route)||"daily".equals(route)){selected=null;tab=route.equals("daily")?"history":"weather";returnTab=tab;dailyExpanded=route.equals("daily");}String raw=intent.getStringExtra(PhonePush.EXTRA);intent.removeExtra(PhonePush.EXTRA);if(raw==null||raw.length()>3000)return;try{selected=AlertCodec.read(new org.json.JSONObject(raw));tab="notices";returnTab="notices";}catch(org.json.JSONException ignored){}}
+ }if(PhoneRainAlarmJob.ROUTE.equals(route)){selected=null;tab="weather";returnTab=tab;}if("rain".equals(route)||"weather".equals(route)||"daily".equals(route)){selected=null;tab=route.equals("daily")?"history":"weather";returnTab=tab;dailyExpanded=route.equals("daily");}String raw=intent.getStringExtra(PhonePush.EXTRA);intent.removeExtra(PhonePush.EXTRA);if(raw==null||raw.length()>3000)return;try{selected=AlertCodec.read(new org.json.JSONObject(raw));tab="notices";returnTab="notices";}catch(org.json.JSONException ignored){}}
  private void activatePush(){if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},77);return;}PhonePush.enable(this,()->{if(!destroyed)render();});}
- @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==77){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)PhonePush.enable(this,()->{if(!destroyed)render();});else{PhonePush.disable(this);render();}}if(request==7315){boolean granted=false;for(int r:results)if(r==android.content.pm.PackageManager.PERMISSION_GRANTED)granted=true;if(granted){PhoneGpsLocation.setEnabled(this,true);android.location.Location fix=PhoneGpsLocation.lastKnown(this);if(fix!=null)PhoneGpsLocation.remember(this,fix);climateForecast=null;climateNextCheck=0;++climateRequest;cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();PhoneWidgetProvider.refreshAll(this);refreshClimateForecast(true);}else PhoneGpsLocation.setEnabled(this,false);render();}}
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==77){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)PhonePush.enable(this,()->{if(!destroyed)render();});else{PhonePush.disable(this);render();}}if(request==7315){boolean granted=false;for(int r:results)if(r==android.content.pm.PackageManager.PERMISSION_GRANTED)granted=true;if(granted){PhoneGpsLocation.setEnabled(this,true);android.location.Location fix=PhoneGpsLocation.lastKnown(this);if(fix!=null)PhoneGpsLocation.remember(this,fix);climateForecast=null;climateNextCheck=0;++climateRequest;cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();PhoneWidgetProvider.refreshAll(this);PhoneRainAlarmJob.clearState(this);refreshClimateForecast(true);}else PhoneGpsLocation.setEnabled(this,false);render();}}
  private Typeface loadBrand(){try{return Typeface.createFromAsset(getAssets(),"fonts/Rajdhani-Bold.ttf");}catch(RuntimeException ignored){return Typeface.DEFAULT_BOLD;}}
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();}
- @Override protected void onStart(){super.onStart();PhonePlaceAlerts.sync(this);PhoneWeatherBriefJob.sync(this);active=true;generation++;if(map!=null&&selected==null&&tab.equals("map"))map.resume();if(rainMap!=null&&selected==null&&tab.equals("rain"))rainMap.resume();if(brazilMap!=null&&selected==null&&tab.equals("brazil"))brazilMap.resume();PhoneWidgetProvider.refreshAll(this);if(automaticRefresh())main.post(pulse);}
+ @Override protected void onStart(){super.onStart();PhonePlaceAlerts.sync(this);PhoneWeatherBriefJob.sync(this);PhoneRainAlarmJob.sync(this);active=true;generation++;if(map!=null&&selected==null&&tab.equals("map"))map.resume();if(rainMap!=null&&selected==null&&tab.equals("rain"))rainMap.resume();if(brazilMap!=null&&selected==null&&tab.equals("brazil"))brazilMap.resume();PhoneWidgetProvider.refreshAll(this);if(automaticRefresh())main.post(pulse);}
  @Override protected void onStop(){if(quakeVolumeDialog!=null)quakeVolumeDialog.dismiss();rememberScroll();if(siteImage!=null){siteImage.cancel();siteImage=null;}active=false;generation++;refreshing=false;if(refreshIcon!=null)refreshIcon.setSpinning(false);detailLoading=false;nextDetailAttempt=nextDailyAttempt=0;main.removeCallbacks(pulse);if(repository!=null)repository.cancel();if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();if(briefing!=null)briefing.pause();super.onStop();}
  @Override protected void onDestroy(){destroyed=true;active=false;if(cinemaControl!=null)cinemaControl.close();if(updater!=null)updater.close();if(briefing!=null)briefing.close();generation++;main.removeCallbacksAndMessages(null);if(repository!=null)repository.close();if(worker!=null)worker.shutdownNow();if(localityWorker!=null)localityWorker.shutdownNow();if(map!=null){map.close();map=null;}if(rainMap!=null){rainMap.close();rainMap=null;}if(brazilMap!=null){brazilMap.close();brazilMap=null;}clearFlags();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle out){rememberScroll();out.putString("weatherBriefDate",weatherBriefDate);out.putString("weatherBriefMessage",weatherBriefMessage);out.putBoolean("hourlyRainExpanded",hourlyRainExpanded);out.putString("tab",tab);out.putString("returnTab",returnTab);out.putString("mapFilter",mapFilter);out.putString("quakeRegion",quakeRegion);out.putString("mapReturnTab",mapReturnTab);out.putString("settingsReturnTab",settingsReturnTab);out.putString("advancedReturnTab",advancedReturnTab);if(mappedEvent!=null)try{out.putString("mappedEvent",AlertCodec.write(mappedEvent).toString());}catch(org.json.JSONException ignored){}out.putStringArrayList("scrollKeys",new ArrayList<>(scrollPositions.keySet()));out.putIntegerArrayList("scrollPositions",new ArrayList<>(scrollPositions.values()));if(selected!=null)try{out.putString("selected",AlertCodec.write(selected).toString());}catch(org.json.JSONException ignored){}super.onSaveInstanceState(out);}
@@ -235,11 +235,11 @@ public class PhoneActivity extends Activity {
   if(PhoneGpsLocation.enabled(this)&&PhoneGpsLocation.permitted(this)){
    PhoneGpsLocation.setEnabled(this,false);climatePlace=null;climateForecast=null;climateNextCheck=0;++climateRequest;
    cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();
-   PhoneWidgetProvider.refreshAll(this);render();return;
+   PhoneWidgetProvider.refreshAll(this);PhoneRainAlarmJob.clearState(this);render();return;
   }
   LinearLayout body=dialogBody();
-  copy(body,"Com o GPS ativo, a página de clima e o widget usam sua localização atual para mostrar o clima do lugar onde você está.");
-  copy(body,"A consulta é pontual, ao abrir ou atualizar. Não há rastreamento em segundo plano nem localização contínua. Sem permissão, sem sinal ou com o GPS desligado, o app volta para o município escolhido manualmente. Escolher um município manualmente desativa o GPS.");
+  copy(body,"Com o GPS ativo, a página de clima, o widget e o alarme de chuva usam sua localização atual para mostrar o clima do lugar onde você está.");
+  copy(body,"A consulta é pontual, ao abrir ou atualizar; no alarme, só a última localização conhecida do sistema. Não há rastreamento em segundo plano nem localização contínua. Sem permissão, sem sinal ou com o GPS desligado, o app volta para o município escolhido manualmente. Escolher um município manualmente desativa o GPS.");
   android.app.AlertDialog dialog=panelDialog(body);
   space(body,primaryButton("Ativar GPS do clima",()->{
    dialog.dismiss();
@@ -249,7 +249,7 @@ public class PhoneActivity extends Activity {
     if(fix!=null)PhoneGpsLocation.remember(this,fix);
     climateForecast=null;climateNextCheck=0;++climateRequest;
     cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();
-    PhoneWidgetProvider.refreshAll(this);refreshClimateForecast(true);render();
+    PhoneWidgetProvider.refreshAll(this);PhoneRainAlarmJob.clearState(this);refreshClimateForecast(true);render();
    }else requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},7315);
   }),8);
   space(body,button("Agora não",dialog::dismiss),4);
@@ -272,7 +272,7 @@ public class PhoneActivity extends Activity {
    for(PhoneLocalWeather.City city:matches)space(results,button(city.title(),()->{
     dialog.dismiss();
     if(!homeCity.id.equals(city.id)){
-     homeCity=city;climatePlace=null;PhoneGpsLocation.setEnabled(this,false);cache.edit().putString("homeCity",city.encode().toString()).apply();PhoneWidgetProvider.refreshAll(this);
+     homeCity=city;climatePlace=null;PhoneGpsLocation.setEnabled(this,false);cache.edit().putString("homeCity",city.encode().toString()).apply();PhoneWidgetProvider.refreshAll(this);PhoneRainAlarmJob.clearState(this);
      localForecast=null;localForecastNextCheck=0;localForecastLoading=false;++localForecastRequest;climateForecast=null;climateNextCheck=0;climateLoading=false;++climateRequest;cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();
      if(brazilMap!=null)brazilMap.setWeatherCity(city.id);
     }
@@ -654,6 +654,7 @@ public class PhoneActivity extends Activity {
   space(page,tools,8);
   refreshCivilAlerts(false);refreshClimateForecast(false);
   LinearLayout climateTop=liveSection(page,LiveData.CLIMATE,this::climateHeaderCard);
+   rainAlarmCard(page);
   forecast.setOnClickListener(v->visibleScroll.smoothScrollTo(0,climateTop.getTop()));
   liveSection(page,LiveData.CIVIL,this::localCivilStatus);
   if(homeCity.id.equals(PhoneLocalWeather.DEFAULT.id)){
@@ -684,6 +685,78 @@ public class PhoneActivity extends Activity {
   liveSection(page,LiveData.BRIEFING,part->weatherCard(part,true));
   if(!homeCity.id.equals(PhoneLocalWeather.DEFAULT.id))liveSection(page,LiveData.SNAPSHOT,part->rainCard(part,true));
  }
+
+  private void rainAlarmCard(LinearLayout page){
+   org.json.JSONObject state=PhoneRainAlarmJob.state(this);
+   long now=System.currentTimeMillis(),checkedAt=state.optLong("checkedAt",0);
+   boolean category=PhonePush.categoryEnabled(this,PhoneRainAlarmJob.CATEGORY);
+   boolean notifications=PhonePush.enabled(this)&&PhonePush.allowed(this);
+   if(category&&!rainAlarmLoading&&now-checkedAt>10*60000L){
+    rainAlarmLoading=true;
+    PhoneRainAlarmJob.checkNow(this,ok->{rainAlarmLoading=false;if(active&&!destroyed&&selected==null&&tab.equals("weather"))render();});
+   }
+   LinearLayout card=card(page,"ALARME DE CHUVA · RADAR"),body=section(card);
+   card.setTag("rain-alarm-card");
+   LinearLayout hero=new LinearLayout(this);hero.setGravity(Gravity.CENTER_VERTICAL);body.addView(hero);
+   PhoneIcons icon=new PhoneIcons(this,state.optBoolean("echoFound",false)?PhoneIcons.RAIN:PhoneIcons.CLOUD,CYAN).featured(1);
+   icon.setTag("rain-alarm-icon");
+   hero.addView(icon,new LinearLayout.LayoutParams(dp(46),dp(46)));
+   LinearLayout headline=new LinearLayout(this);headline.setOrientation(LinearLayout.VERTICAL);
+   LinearLayout.LayoutParams headlineParams=new LinearLayout.LayoutParams(0,-2,1);headlineParams.setMarginStart(dp(12));
+   hero.addView(headline,headlineParams);
+   String title;
+   if(!category)title="Alarme de chuva desligado";
+   else if(rainAlarmLoading&&checkedAt==0)title="Consultando o radar…";
+   else if(state.optBoolean("rainNow",false))title="Chuva sobre o local";
+   else if(state.optBoolean("echoFound",false))title="Eco "+PhoneRainAlarmModel.distanceText(state.optDouble("nearestKm",Double.NaN));
+   else if("no-echo".equals(state.optString("status")))title="Nenhum eco detectado a 60 km";
+   else title="Radar aguardando consulta";
+   TextView titleView=text(title,25,TEXT,3);titleView.setTag("rain-alarm-title");headline.addView(titleView);
+   String place=state.optString("place","");
+   if(place.isEmpty())place=(climatePlace!=null?climatePlace:homeCity).title();
+   headline.addView(text(place+(state.optBoolean("gps",false)?" · GPS":" · município escolhido"),14,MUTED,2));
+   String message=state.optString("message","");
+   if(!message.isEmpty())space(body,text(message,15,TEXT,8),12);
+   else space(body,text("Distância do eco mais próximo, intensidade, área, deslocamento e chegada estimada, com o mesmo radar observado do Radar AI.",15,MUTED,6),12);
+   if(state.optBoolean("echoFound",false)){
+    LinearLayout metrics=metricRow(body);
+    metric(metrics,PhoneIcons.DROP,state.optInt("intensityScore",0)+"/10","Intensidade · pico aprox. "+PhoneRainAlarmModel.number(state.optDouble("peakRateMmH",0))+" mm/h");
+    metric(metrics,PhoneIcons.CLOUD,state.optInt("areaScore",0)+"/10","Área com eco · raio de 50 km");
+    String movement=state.has("speedKmh")?Math.round(state.optDouble("speedKmh")/5.0)*5+" km/h":"—";
+    metric(metrics,PhoneIcons.WIND,movement,state.has("movementDirection")?"Para "+state.optString("movementDirection"):"Deslocamento não confiável");
+    if(state.has("etaMinutes")){
+     long eta=Math.max(0,Math.round(state.optDouble("etaMinutes")/5.0)*5);
+     space(body,text(eta==0?"Chuva sobre o local agora":"Chegada estimada em cerca de "+eta+" min",17,AMBER,3),12);
+    }else space(body,text("Sem chegada estimada para o local nas próximas 2 h",15,MUTED,3),12);
+   }
+   android.widget.Switch toggle=new android.widget.Switch(this);
+   toggle.setText("Avisar quando a chuva estiver a caminho");
+   toggle.setTextSize(16);toggle.setTextColor(TEXT);toggle.setMinimumHeight(dp(52));
+   toggle.setChecked(category);toggle.setTag("rain-alarm-toggle");
+   toggle.setOnCheckedChangeListener((v,on)->{
+    if(on&&!notifications){activatePush();}
+    PhonePush.setCategory(this,PhoneRainAlarmJob.CATEGORY,on,()->{if(!destroyed)render();});
+   });
+   space(body,toggle,8);
+   if(category&&!notifications)space(body,text("Ative as notificações do Argos para receber o aviso fora do aplicativo. A análise continua disponível aqui.",14,AMBER,5),4);
+   LinearLayout actions=new LinearLayout(this);
+   Button refresh=button(rainAlarmLoading?"Consultando radar…":"Atualizar radar agora",()->{
+    if(rainAlarmLoading)return;rainAlarmLoading=true;render();
+    PhoneRainAlarmJob.checkNow(this,ok->{rainAlarmLoading=false;if(active&&!destroyed)render();});
+   });
+   refresh.setTag("rain-alarm-refresh");refresh.setEnabled(!rainAlarmLoading);
+   actions.addView(refresh,new LinearLayout.LayoutParams(0,-2,1));
+   Button radar=button("Abrir Radar AI",()->{radarRequested=true;openLayer("brazil");});
+   radar.setTag("rain-alarm-radar");
+   LinearLayout.LayoutParams radarParams=new LinearLayout.LayoutParams(0,-2,1);radarParams.setMarginStart(dp(8));
+   actions.addView(radar,radarParams);
+   space(body,actions,6);
+   long frameAt=state.optLong("frameAt",0);
+   String provenance=frameAt>0?"RainViewer · quadro das "+WeatherForecast.time(frameAt):"RainViewer · radar observado";
+   provenance+=" · distância arredondada, intensidade aproximada por refletividade (Z–R)";
+   provenance+="\nVerificação aprox. a cada 15 min quando as notificações estão ativas; o Android pode atrasar. Sem rastreamento de GPS em segundo plano.";
+   footer(card,provenance);
+  }
  private void layerButtons(LinearLayout box,String current){
   LinearLayout row=new LinearLayout(this);row.setPadding(dp(8),0,dp(8),0);
   String[] ids={"weather","rain","brazil"},labels={"Previsão","Chuva agora","Mapa 24 h"};
@@ -1470,9 +1543,9 @@ public class PhoneActivity extends Activity {
   space(body,text(PhonePush.status(this),14,MUTED,6),7);
   if(PhonePush.enabled(this))body.addView(button("Desativar notificações",()->{PhonePush.disable(this);render();}),new LinearLayout.LayoutParams(-1,-2));
   else body.addView(button("Ativar avisos no celular",this::activatePush),new LinearLayout.LayoutParams(-1,-2));
-  String[] names={"Sismos · Brasil, M6+ e áreas monitoradas","Avisos de tsunami","Chuva · chegada, volume e duração","Boletins do tempo · de hora em hora","Resumo diário · dia anterior","Tempo · hoje e amanhã (11h30 e 23h45 BRT)"};
+  String[] names={"Sismos · Brasil, M6+ e áreas monitoradas","Avisos de tsunami","Chuva · chegada, volume e duração","Alarme de chuva · eco próximo, distância e chegada","Boletins do tempo · de hora em hora","Resumo diário · dia anterior","Tempo · hoje e amanhã (11h30 e 23h45 BRT)"};
   for(int i=0;i<PhonePush.CATEGORIES.length;i++){final String category=PhonePush.CATEGORIES[i];android.widget.Switch toggle=new android.widget.Switch(this);toggle.setText(names[i]);toggle.setTextSize(16);toggle.setTextColor(TEXT);toggle.setTypeface(Typeface.DEFAULT);toggle.setPadding(0,dp(8),0,dp(8));toggle.setMinimumHeight(dp(52));toggle.setChecked(PhonePush.categoryEnabled(this,category));toggle.setTag("push-category-"+category);toggle.setOnCheckedChangeListener((v,on)->PhonePush.setCategory(this,category,on,()->{if(!destroyed)render();}));body.addView(toggle,new LinearLayout.LayoutParams(-1,-2));}
-  footer(card,"Chuva e previsão: Liberdade, São Paulo. Os horários e a entrega dependem dos serviços e permissões do aparelho.");
+  footer(card,"Chuva por minuto: Liberdade, São Paulo. Alarme de chuva: município escolhido ou GPS opcional, sem rastreamento em segundo plano. Os horários e a entrega dependem dos serviços e permissões do aparelho; o Android pode atrasar a verificação.");
  }
  private void openLayer(String target){severeModeOpen=target.equals("brazil")&&severeRequested;weeklyVisible=weeklyRequested&&target.equals("brazil");forecastRequested=target.equals("brazil");tab=target;selected=null;render();}
  private Button backButton(String label,Runnable action){Button b=button(label,action);b.setTextSize(14);return b;}
