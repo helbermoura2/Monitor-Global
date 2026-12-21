@@ -290,6 +290,30 @@ public class PhoneActivityTest {
  @Test public void notificationCategoriesAreIndependentAndDoNotEnablePushWithoutConsent(){
   root().findViewWithTag("tab-notices").performClick();named(root(),"Configurar notificações").performClick();layout();android.widget.Switch rain=(android.widget.Switch)root().findViewWithTag("push-category-rain");assertNotNull(rain);assertTrue(rain.isChecked());rain.setChecked(false);assertFalse(PhonePush.categoryEnabled(activity,"rain"));assertTrue(PhonePush.categoryEnabled(activity,"weather"));assertFalse(PhonePush.enabled(activity));assertNotNull(root().findViewWithTag("push-category-daily"));
  }
+ @Test public void rainAlarmCardAndCategoryAreDiscoverableWithoutEnablingPush()throws Exception{
+  long now=System.currentTimeMillis();
+  org.json.JSONObject state=new org.json.JSONObject().put("checkedAt",now).put("frameAt",now-600000)
+   .put("place","São Paulo · SP").put("status","echo").put("echoFound",true).put("rainNow",false)
+   .put("nearestKm",20.3).put("nearestDirection","sudoeste").put("intensityScore",5)
+   .put("areaScore",1).put("peakRateMmH",2.7).put("speedKmh",25).put("movementDirection","nordeste")
+   .put("etaMinutes",45).put("message","Eco mais próximo a cerca de 20 km de São Paulo · SP, a sudoeste · intensidade 5/10 · área 1/10 no raio de 50 km · deslocamento para nordeste a cerca de 25 km/h · chegada estimada em cerca de 45 min.");
+  PhonePush.prefs(activity).edit().putString("rainAlarmState",state.toString()).commit();
+  root().findViewWithTag("tab-weather").performClick();layout();
+  assertNotNull(root().findViewWithTag("rain-alarm-card"));
+  String weather=texts(root());
+  assertTrue(weather.contains("ALARME DE CHUVA · RADAR"));
+  assertTrue(weather.contains("Eco a cerca de 20 km"));
+  assertTrue(weather.contains("5/10"));
+  assertTrue(weather.contains("1/10"));
+  assertTrue(weather.contains("25 km/h"));
+  assertTrue(weather.contains("Chegada estimada em cerca de 45 min"));
+  assertFalse(weather.contains("20,3 km"));
+  android.widget.Switch alarm=(android.widget.Switch)root().findViewWithTag("rain-alarm-toggle");
+  assertNotNull(alarm);assertTrue(alarm.isChecked());
+  root().findViewWithTag("tab-notices").performClick();named(root(),"Configurar notificações").performClick();layout();
+  assertNotNull(root().findViewWithTag("push-category-rain-alarm"));
+  assertFalse(PhonePush.enabled(activity));
+ }
  @Test public void dryForecastShowsCloudCoverOnBothHomeAndWeatherInsteadOfReplacingSky(){
   long now=System.currentTimeMillis();
   WeatherForecast.Summary cloudy=new WeatherForecast.Summary("23°C","Nublado","18 km/h","67%","Modelo horário",now+600000,false,"23°C","24°C","67%","18 km/h","18 km/h","Cloudy");

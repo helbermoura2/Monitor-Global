@@ -1,3 +1,10 @@
+# Argos Orbis Celular · 0.1.115 — Alarme de chuva
+
+- Novo cartão em Clima e aviso local quando um eco de chuva está a caminho do município escolhido ou do GPS opcional.
+- Mostra distância arredondada do eco mais próximo, intensidade e área em escala de 0 a 10, direção e velocidade do deslocamento e chegada estimada, usando os quadros observados RainViewer do Radar AI.
+- Sem precisão falsa: movimento ou chegada só aparecem quando a correlação entre quadros é confiável; sem eco não confirma ausência de chuva nem cobertura.
+- Verificação aprox. a cada 15 min com notificações ativas, sem rastreamento de GPS em segundo plano; o Android pode atrasar.
+
 # Argos Orbis Celular · 0.1.89 — Radar Nacional INPE
 
 - Painéis do radar nacional e da legenda ficam acessíveis sobre o mapa, com rolagem própria e respeito à área segura inferior do Android.

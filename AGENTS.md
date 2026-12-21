@@ -78,6 +78,11 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   aprovação dele.
 - Radar AI projeta ~2 h à frente com trajetória e ETA, com honestidade
   na incerteza. GPS opcional, sem rastreamento em segundo plano.
+- Alarme de chuva mobile: distância do eco arredondada (sem decimal
+  falso), intensidade/área rotuladas como estimativa, direção,
+  velocidade e ETA só com movimento confiável; sem eco nunca vira
+  confirmação de ausência de chuva ou de cobertura. Município manual
+  ou última localização conhecida do GPS opcional, nunca tracking.
 
 ## Publicação
 
