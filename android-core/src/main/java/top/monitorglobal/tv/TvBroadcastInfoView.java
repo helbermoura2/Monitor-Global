@@ -1051,7 +1051,14 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  }
  // Dedicated, balanced Brent and USD/BRL panels sharing the full OLED band.
  // Always keep state and variation inside their own columns.
- static final float MARKET_BRENT_PRICE_X=130f, MARKET_BRENT_STATUS_X=338f;
+ // Diagramação simétrica (Helber, 2026-12-20: cards nao pareciam
+ // diagramados): os dois ativos na MESMA grade -- rotulo+status
+ // na linha de cima, preco+pilula na linha do meio, referencia+
+ // grafico na linha de baixo, tudo alinhado a esquerda da coluna.
+ // Antes o BRENT morava na linha do preco e o DOLAR acima dele.
+ static final float MARKET_LABEL_BASELINE=44f;
+ static final float MARKET_BRENT_LABEL_X=52f;
+ static final float MARKET_BRENT_PRICE_X=20f, MARKET_BRENT_STATUS_X=338f;
  static final float MARKET_DIVIDER_X=485f, MARKET_DOLLAR_X=502f, MARKET_DOLLAR_STATUS_X=711f;
  // Overlay (fora do L): o grafico NUNCA fica atras dos numeros
  // (Helber, 2026-12-18: "os graficos aparecem atras dos numeros
@@ -1069,7 +1076,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  static final float MARKET_DOLLAR_CHART_LEFT=711f,
   MARKET_DOLLAR_CHART_RIGHT=824f;
  static final float MARKET_REFERENCE_BASELINE=88f;
- static final float MARKET_BRENT_REFERENCE_MAX=200f,
+ static final float MARKET_BRENT_REFERENCE_MAX=310f,
   MARKET_DOLLAR_REFERENCE_MAX=200f;
  /** Painel proprio do grafico da serie real no overlay: vidro
   *  discreto na cor do sinal, area viva desenhando e ponta
@@ -1149,10 +1156,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    BroadcastIcons.TINT_MARKET,elapsed,iconOpeningDelay,effects.mode(),
    false,direction);
   final int ink=Color.WHITE, muted=0xffc5d6df;
-  stagger(c,"BRENT",20,MARKET_PRICE_BASELINE,25,19,0xffff7687,brand,100,elapsed);
-  stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,46,18,15,ink,brand,199,elapsed);
+  stagger(c,"BRENT",MARKET_BRENT_LABEL_X,MARKET_LABEL_BASELINE,18,15,0xffff7687,brand,100,elapsed);
+  stagger(c,"DÓLAR USD/BRL",MARKET_DOLLAR_X,MARKET_LABEL_BASELINE,18,15,ink,brand,199,elapsed);
   // Red Brent / USD divider is drawn by the shared newsroom template.
-  fitted(c,brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed),MARKET_BRENT_PRICE_X,MARKET_PRICE_BASELINE,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,199);
+  fitted(c,brent==null?"US$ —":counted("US$ "+amount(brent.price),elapsed),MARKET_BRENT_PRICE_X,MARKET_PRICE_BASELINE,32,19,brent==null||!brentChanged?ink:effects.valueInk(ink,0xff92e4ff,elapsed),brand,MARKET_BRENT_REFERENCE_MAX);
   fitted(c,marketPending?"CONSULTANDO":demo?"SIMULADO":marketHeaderStatus(brentSession),MARKET_BRENT_STATUS_X,44,16,12,demo?muted:brentStateChanged?effects.valueInk(sessionColor(brentSession),Color.WHITE,elapsed):sessionColor(brentSession),brand,135);
   String oil=brent==null||brent.percent==null?"VAR. —":(brent.percent>=0?"▲ +":"▼ ")+amount(brent.percent)+"%";
   percentPill(c,oil,brent==null?null:brent.percent,MARKET_BRENT_STATUS_X,MARKET_PRICE_BASELINE,135,elapsed);

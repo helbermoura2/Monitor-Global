@@ -297,7 +297,32 @@ final class BrentMonitor {
    }
   }
   return new BrentQuote(price,null,null,percent,at,"Yahoo Finance",
-   MarketState.brentRegular(now));
+   MarketState.brentRegular(now),chartCloses(row,at,5,400));
+ }
+ /** Closes reais do chart ate o instante da ultima conhecida,
+  *  timestamp e close casando no indice: o card fechado ganha o
+  *  mesmo mini grafico do card vivo, sem serie inventada. */
+ private static double[] chartCloses(JSONObject row,long at,
+                                     double min,double max){
+  JSONArray times=row==null?null:row.optJSONArray("timestamp");
+  JSONObject indicators=row==null?null:row.optJSONObject("indicators");
+  JSONArray quotes=indicators==null?null:indicators.optJSONArray("quote");
+  JSONObject item=quotes==null?null:quotes.optJSONObject(0);
+  JSONArray closes=item==null?null:item.optJSONArray("close");
+  if(times==null||closes==null||times.length()!=closes.length()
+   ||times.length()>2000)return new double[0];
+  java.util.List<Double> out=new java.util.ArrayList<>();
+  for(int i=0;i<times.length();i++){
+   Object time=times.opt(i),close=closes.opt(i);
+   if(!(time instanceof Number)||!(close instanceof Number))continue;
+   long candle=((Number)time).longValue()*1000L;
+   double value=((Number)close).doubleValue();
+   if(candle>0&&candle<=at&&Double.isFinite(value)
+    &&value>=min&&value<=max)out.add(value);
+  }
+  double[] raw=new double[out.size()];
+  for(int i=0;i<raw.length;i++)raw[i]=out.get(i);
+  return DollarQuote.cleanSeries(raw);
  }
  private JSONObject read()throws Exception{
   // Prefer the reviewed Cloudflare service. Its real session check may return
@@ -378,7 +403,7 @@ final class BrentMonitor {
    }
   }
   return new DollarQuote(price,null,percent,at,"Yahoo Finance",
-   staleDollarState(now));
+   staleDollarState(now),chartCloses(row,at,1,15));
  }
  private JSONObject readRemote(String endpoint,int maxBytes,int connectMs,int readMs)throws Exception{
   HttpURLConnection c=(HttpURLConnection)new URL(endpoint).openConnection();connection=c;
