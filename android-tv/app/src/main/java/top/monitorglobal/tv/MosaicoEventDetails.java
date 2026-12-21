@@ -519,8 +519,12 @@ final class MosaicoEventDetails {
   // (domingo 19h15: cambio ja abriu, Brent so as 20h; dia util a
   // pausa diaria do Brent cai no mesmo horario): a linha entra
   // rotulada FECHADO, igual a tarja overlay, nunca como preco vivo.
+  // Dolar velho da fonte (sessao fechada ou idade >75 min, o gate
+  // de preco vivo) entra rotulado FECHADO com a ultima conhecida,
+  // igual ao Brent -- nao some da lateral deixando so o Brent.
   boolean dollarClosed=dollar!=null
-   &&MarketState.forexRegular(now).closed();
+   &&(MarketState.forexRegular(now).closed()
+    ||dollar.session.closed()||now-dollar.at>DollarQuote.MAX_AGE);
   boolean brentClosed=brent!=null
    &&MarketState.brentRegular(now).closed();
   if(dollar!=null&&Double.isFinite(dollar.price)
@@ -551,6 +555,7 @@ final class MosaicoEventDetails {
       ?MarketState.brentRegular(now):MarketState.unknown())
     :brent.session.current(now,true);
    MarketState dollarSession=dollar==null?MarketState.unknown()
+    :dollarClosed&&dollar.session.closed()?dollar.session
     :MarketState.forexRegular(now).closed()
       ?MarketState.forexRegular(now)
       :dollar.session.current(now,false);

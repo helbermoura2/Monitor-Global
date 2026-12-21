@@ -698,8 +698,9 @@ final class Banner {
   long now=System.currentTimeMillis();
   BrentQuote spokenBrent=demo||!MarketState.brentRegular(now).closed()
    ?quote:null;
-  DollarQuote spokenDollar=demo||!MarketState.forexRegular(now).closed()
-   ?dollar:null;
+  DollarQuote spokenDollar=demo||dollar!=null
+   &&!MarketState.forexRegular(now).closed()&&!dollar.session.closed()
+   &&now-dollar.at<=DollarQuote.MAX_AGE?dollar:null;
   return redirect(event,MosaicoProtocol.marketMode(),phrase,
    TvNarration.marketSummary(spokenBrent,spokenDollar,demo,phrase),
    finished,null,false,overlay,TvSoundPattern.MARKET);

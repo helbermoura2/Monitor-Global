@@ -447,6 +447,20 @@ public class MosaicoEventDetailsTest {
    d.marketValues);
   assertTrue(d.marketContext.contains("última conhecida"));
  }
+ @Test public void marketStaleDollarStaysBesideOpenBrentSundayNight(){
+  long sunday2115=1797812100000L,dollarAt=1797806700000L;
+  BrentQuote brent=new BrentQuote(88.39,null,null,0.67,
+   sunday2115-480000L,"Yahoo Finance",MarketState.unknown());
+  DollarQuote dollar=new DollarQuote(5.6522,null,-0.25,dollarAt,
+   "Yahoo Finance",BrentMonitor.staleDollarState(sunday2115));
+  MosaicoEventDetails d=MosaicoEventDetails
+   .market(brent,dollar,false,sunday2115).sanitized();
+  assertEquals(java.util.Arrays.asList("DÓLAR · FECHADO","BRENT"),
+   d.marketLabels);
+  assertEquals(java.util.Arrays.asList("R$ 5,6522","US$ 88,39"),
+   d.marketValues);
+  assertTrue(d.marketContext.contains("última conhecida"));
+ }
  @Test public void marketAbsentQuoteAndAbsentSeriesStayAbsent(){
   long at=1700000000000L;
   // Sem serie da fonte: campo vazio, nunca grafico inventado.
