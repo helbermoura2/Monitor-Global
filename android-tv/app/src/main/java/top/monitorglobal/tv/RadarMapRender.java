@@ -77,8 +77,8 @@ final class RadarMapRender {
     p.setColor(0xff0e2233);canvas.drawPath(outline,p);
    }
    Bitmap overlay=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
-   try{canvas.drawBitmap(overlay,null,
-    new RectF(0,0,InfraredPlan.WIDTH,scope.height),null);}
+   try{p.setShader(null);canvas.drawBitmap(overlay,null,
+    new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);}
    finally{overlay.recycle();}
    p.setStyle(Paint.Style.STROKE);p.setColor(0xccf2d492);p.setStrokeWidth(2);
    canvas.drawPath(outline,p);
@@ -96,7 +96,7 @@ final class RadarMapRender {
                                          List<StormLocation> pins){
   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
   p.setStyle(Paint.Style.FILL);
-  p.setTextSize(scope==InfraredPlan.SOUTHEAST?28:24);
+  p.setTextSize(scope==InfraredPlan.SOUTHEAST?40:36);
   p.setTypeface(Typeface.DEFAULT_BOLD);p.setShadowLayer(3,0,1,Color.BLACK);
   if(!hasPin(pins,"São Paulo"))
    geography.city(canvas,p,scope,-46.63,-23.55,"São Paulo");
@@ -146,8 +146,10 @@ final class RadarMapRender {
   }
  }
 
+ static final float PIN_TEXT_SIZE=58f;
  static void drawPins(Canvas canvas,InfraredPlan.Scope scope,
                       List<StormLocation> pins){
+  placedPlates.clear();
   if(pins==null)return;
   // Sem poluir: cap de pins e distancia minima entre eles no mapa.
   java.util.List<float[]> placed=new java.util.ArrayList<>();
@@ -161,10 +163,36 @@ final class RadarMapRender {
     if(Math.hypot(x-other[0],y-other[1])<54){crowded=true;break;}
    if(crowded)continue;
    placed.add(new float[]{x,y});drawn++;
-   drawPin(canvas,scope,pin,30f);
+   drawPin(canvas,scope,pin,PIN_TEXT_SIZE);
   }
  }
 
+ private static final java.util.List<float[]> placedPlates=
+  new java.util.ArrayList<>();
+ /** Placa do nome sem sobrepor outra placa: tenta direita,
+  *  esquerda, abaixo e acima do pin, dentro do mapa. */
+ static float[] platePosition(float x,float y,float headR,
+     float plateW,float plateH,InfraredPlan.Scope scope){
+  float headY=y-headR*1.55f;
+  float[][] tries={
+   {x+headR+8,headY-plateH/2},
+   {x-headR-8-plateW,headY-plateH/2},
+   {x-plateW/2,y+10},
+   {x-plateW/2,headY-headR-plateH-8}};
+  float[] best=null;
+  for(float[] t:tries){
+   float left=Math.max(4,Math.min(t[0],InfraredPlan.WIDTH-plateW-4));
+   float top=Math.max(4,Math.min(t[1],scope.height-plateH-4));
+   boolean clash=false;
+   for(float[] r:placedPlates)
+    if(left<r[0]+r[2]+4&&left+plateW+4>r[0]
+      &&top<r[1]+r[3]+4&&top+plateH+4>r[1]){clash=true;break;}
+   if(best==null)best=new float[]{left,top};
+   if(!clash){best=new float[]{left,top};break;}
+  }
+  placedPlates.add(new float[]{best[0],best[1],plateW,plateH});
+  return best;
+ }
  /** Pin premium dourado: cabeca com anel, ponta na cidade e nome
   *  em placa escura translucida (legivel sobre nuvem clara). */
  static void drawPin(Canvas canvas,InfraredPlan.Scope scope,
@@ -193,8 +221,8 @@ final class RadarMapRender {
   String name=pin.pinName();
   float textW=p.measureText(name),pad=textSize*.34f;
   float plateW=textW+pad*2,plateH=textSize*1.34f;
-  float left=Math.max(4,Math.min(x+headR+6,InfraredPlan.WIDTH-plateW-4));
-  float topPlate=Math.max(4,Math.min(headY-plateH/2,scope.height-plateH-4));
+  float[] plate=platePosition(x,y,headR,plateW,plateH,scope);
+  float left=plate[0],topPlate=plate[1];
   p.setColor(0xc70a121c);
   canvas.drawRoundRect(new RectF(left,topPlate,left+plateW,topPlate+plateH),
    plateH*.32f,plateH*.32f,p);

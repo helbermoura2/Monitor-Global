@@ -65,13 +65,13 @@ public class SatellitePinCompositeTest {
    assertTrue(Color.green(east)>Color.green(BASE));
    // Pin dourado desenhado na cidade.
    int px=(int)SCOPE.x(-46.63),py=(int)SCOPE.y(-23.55),gold=0;
-   for(int y=Math.max(0,py-70);y<Math.min(out.getHeight(),py+10);y++)
+   for(int y=Math.max(0,py-110);y<Math.min(out.getHeight(),py+10);y++)
     for(int x=Math.max(0,px-30);x<Math.min(out.getWidth(),px+30);x++){
      int pixel=out.getPixel(x,y);
      if(Color.red(pixel)>210&&Color.green(pixel)>160
         &&Color.blue(pixel)<120)gold++;
     }
-   assertTrue("pin dourado visivel",gold>80);
+   assertTrue("pin dourado visivel",gold>300);
   }finally{
    if(out!=null)out.recycle();
    base.recycle();geography.close();
@@ -148,5 +148,17 @@ public class SatellitePinCompositeTest {
    "São Paulo/SP, Campinas/SP +2"));
   assertNull(StormLocation.civilScope(catalogue,
    "São Paulo/SP, Rio de Janeiro/RJ"));
+ }
+
+ @Test public void civilScopeUsesNativeZoomAndBigPins(){
+  // Foto SC 21/12: escopo civil pequeno com tile zoom 5 sem
+  // suavizar nascia pixelado e pin de 30px sumia na coluna do L.
+  InfraredPlan.Scope civil=new InfraredPlan.Scope(
+   "SC",-51.2,-27.2,-48.6,-25.4).portraitColumn();
+  assertTrue(RainViewerTvRadar.zoomFor(civil)>=6);
+  assertTrue(RainViewerTvRadar.tile(
+   new RainViewerTvRadar.Stamp(1,"/v2/radar/abc"),1,2,7)
+   .contains("/512/7/1/2/2/1_0.png"));
+  assertTrue(RadarMapRender.PIN_TEXT_SIZE>=54f);
  }
 }
