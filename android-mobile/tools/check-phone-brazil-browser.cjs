@@ -126,6 +126,10 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await page.screenshot({path:path.join(output,'brazil-load-failure.png')}).catch(()=>{});
   throw Error('Brazil page did not deliver headline/map style: '+JSON.stringify({state,errors,unexpected})+' ('+error.message+')');
  }
+ // Regressao: export orfao (funcao removida com o radar antigo) no
+ // objeto MonitorMap lancava ReferenceError e derrubava a pagina inteira.
+ assert.equal(await page.evaluate(()=>typeof window.MonitorMap?.showObservedRadar),'function','MonitorMap exports must all be defined');
+ assert.equal(await page.evaluate(()=>'showObservedRadarMosaic' in window.MonitorMap),false,'removed mosaic export must stay gone');
  const mapHeight=(await page.locator('#brazil-map').boundingBox()).height;
  assert.ok(mapHeight>=page.viewportSize().height*.55,'map takes most of first viewport, controls remain outside');
  const initialMap=await page.locator('#brazil-map').boundingBox(),initialToolbar=await page.locator('.brazil-toolbar').boundingBox(),initialActions=await page.locator('.map-actions').boundingBox();
