@@ -172,12 +172,16 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   const ok=window.MonitorMap.showObservedRadar(c.toDataURL('image/png'),[[-77,7],[-25,7],[-25,-35],[-77,-35]],'Observed radar QA');
   return {ok,source:m.getStyle().sources['br-radar-observed']?.type};
  });
- assert.ok(national.ok,'showObservedRadar must accept the observed image: '+JSON.stringify(national));assert.equal(national.source,'image','observed radar without tile template stays an image source: '+JSON.stringify(national));
- // showObservedRadar enquadra a area com fitBounds animado (550 ms): projetar
- // os pontos e fotografar no meio do movimento amostravam o pixel errado e o
- // eco parecia nao renderizar. Espera a camera assentar e a fonte da imagem
- // carregar; as assercoes de pixel abaixo ficam intactas.
- await page.waitForFunction(()=>!window.__map.isMoving()&&window.__map.areTilesLoaded()&&window.__map.isSourceLoaded('br-radar-observed'),null,{timeout:15000});
+ assert.ok(national.ok,'showObservedRadar must accept the observed image: '+JSON.stringify(national));
+ // A imagem da prova e 64x64 (quadrada potencia de dois, como o mosaico
+ // real 256/1024): nesse tamanho a fonte image do MapLibre amostra
+ // textura incompleta e o transparente vira preto opaco, entao o radar
+ // observado decodifica para canvas nao-potencia-de-dois. Espera a fonte
+ // existir/carregar e a camera do fitBounds assentar (zoom sai de 2.65
+ // para enquadrar a area; isMoving sozinho passa antes do rAF comecar);
+ // as assercoes de pixel abaixo ficam intactas.
+ await page.waitForFunction(()=>window.__map.getSource('br-radar-observed')&&window.__map.getLayer('br-radar-observed-layer')&&window.__map.isSourceLoaded('br-radar-observed')&&window.__map.areTilesLoaded()&&window.__map.getZoom()<2.4&&!window.__map.isMoving(),null,{timeout:15000});
+ assert.equal(await page.evaluate(()=>window.__map.getStyle().sources['br-radar-observed']?.type),'canvas','square power-of-two observed image must avoid the incomplete-texture image source');
  const overlayPoints=await page.evaluate(()=>{
   const m=window.__map,tl=m.project([-77,7]),tr=m.project([-25,7]),bl=m.project([-77,-35]);
   const p=(x,y)=>({x:tl.x+(tr.x-tl.x)*(x/64)+(bl.x-tl.x)*(y/64),y:tl.y+(tr.y-tl.y)*(x/64)+(bl.y-tl.y)*(y/64)});

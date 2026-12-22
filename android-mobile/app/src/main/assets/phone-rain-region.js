@@ -87,7 +87,10 @@ function create(getMap,onBack,setMarker){
   status=byId('region-rain-status'),play=byId('region-rain-play'),retry=byId('region-rain-retry');
  let selected=null,data=null,request=null,pending=null,cache=null,timer=0,active=true,waitingMap=false;
  const surface=document.createElement('canvas');
- surface.width=256;surface.height=256;
+ // 255, nao 256: imagem quadrada potencia de dois na fonte image do
+ // MapLibre amostra textura incompleta (preto opaco) e apaga o alfa;
+ // ver showObservedRadar em phone-brazil.js.
+ surface.width=255;surface.height=255;
  const ctx=surface.getContext('2d');
  const formatter=new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'UTC'});
  const swatches=palette.map(([mm,color])=>{

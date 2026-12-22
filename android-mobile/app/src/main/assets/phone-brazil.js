@@ -593,7 +593,7 @@ function showForecast(){
  stop();step=0;showValues();syncOverlays();
  document.querySelector('.brazil-main').scrollTop=0;
 }
-const radarMotionMarkers=[];
+const radarMotionMarkers=[];let observedRadarToken=0;
 function syncTrackerPanel(){
  if(stormTrackerOn)$('radar-map-readout').hidden=!$('map-city-card').hidden||!$('map-selection').hidden;
 }
@@ -681,6 +681,7 @@ function trackerControls(enabled){
 }
 $('radar-map-brazil').addEventListener('click',radarNationalView);
 function clearObservedRadar(){
+ observedRadarToken++;
  if($('map-selection-content').querySelector('[data-storm-track]'))closeSelection();
  stormProvider='';stormRaster=null;
  for(const marker of radarMotionMarkers.splice(0))marker.remove();
@@ -703,16 +704,53 @@ function showObservedRadar(url,coordinates,label,motion=null,provider="RainViewe
   const validTiles=provider==='RainViewer'&&typeof tileTemplate==='string'&&
    /^https:\/\/tilecache\.rainviewer\.com\/v2\/radar\/[A-Za-z0-9_-]{1,64}\/256\/\{z\}\/\{x\}\/\{y\}\/2\/1_1[.]png$/.test(tileTemplate);
   const bounds=[coordinates[0][0],coordinates[3][1],coordinates[2][0],coordinates[0][1]];
-  // A fonte image do MapLibre so aceita type/url/coordinates no spec:
-  // attribution nela reprova a validacao e o addSource retorna em
-  // silencio sem adicionar nada (o provedor ja vai no rotulo do readout).
-  map.addSource('br-radar-observed',validTiles?
-   {type:'raster',tiles:[tileTemplate],tileSize:256,maxzoom:7,bounds,attribution:provider}:
-   {type:'image',url,coordinates});
-  map.addLayer({id:'br-radar-observed-layer',type:'raster',source:'br-radar-observed',paint:{'raster-opacity':.86,'raster-fade-duration':0,'raster-resampling':'nearest'}});
-  // Validacao do MapLibre falha em silencio: sem fonte/camada de verdade
-  // nao e sucesso, senao o retorno true mente para quem chamou.
-  if(!map.getSource('br-radar-observed')||!map.getLayer('br-radar-observed-layer'))throw Error('observed radar source rejected');
+  const token=++observedRadarToken;
+  const installLayer=()=>{
+   map.addLayer({id:'br-radar-observed-layer',type:'raster',source:'br-radar-observed',paint:{'raster-opacity':.86,'raster-fade-duration':0,'raster-resampling':'nearest'}});
+   // Validacao do MapLibre falha em silencio: sem fonte/camada de verdade
+   // nao e sucesso, senao o retorno true mente para quem chamou.
+   if(!map.getSource('br-radar-observed')||!map.getLayer('br-radar-observed-layer'))throw Error('observed radar source rejected');
+  };
+  if(validTiles){
+   map.addSource('br-radar-observed',{type:'raster',tiles:[tileTemplate],tileSize:256,maxzoom:7,bounds,attribution:provider});
+   installLayer();
+  }else{
+   // Dimensoes do PNG pelo cabecalho IHDR, sem decodificar a imagem inteira.
+   const head=atob(url.slice('data:image/png;base64,'.length).slice(0,44));
+   const pngSize=head.length>=24?[0,1].map(i=>(head.charCodeAt(16+4*i)<<24)|(head.charCodeAt(17+4*i)<<16)|(head.charCodeAt(18+4*i)<<8)|head.charCodeAt(19+4*i)):null;
+   const squarePot=pngSize&&pngSize[0]===pngSize[1]&&pngSize[0]>0&&(pngSize[0]&(pngSize[0]-1))===0;
+   if(!squarePot){
+    // A fonte image do MapLibre so aceita type/url/coordinates no spec:
+    // attribution nela reprova a validacao e o addSource retorna em
+    // silencio sem adicionar nada (o provedor ja vai no rotulo do readout).
+    map.addSource('br-radar-observed',{type:'image',url,coordinates});
+    installLayer();
+   }else{
+    // Imagem quadrada potencia de dois (mosaico real 256/1024) na fonte
+    // image vira retangulo preto opaco: o desenho raster pede min-filter
+    // com mipmaps, a textura da fonte image nao gera mipmaps e o WebGL
+    // amostra textura incompleta como (0,0,0,1), apagando o alfa do eco.
+    // Fora desse tamanho o proprio MapLibre rebaixa o filtro e compoe.
+    // Saida: decodificar para canvas com uma coluna transparente a mais
+    // (nao-potencia-de-dois) e estender a borda leste na mesma fracao,
+    // para o eco ficar exatamente onde estava.
+    const size=pngSize[0],image=new Image();
+    image.onload=()=>{
+     if(token!==observedRadarToken||closed||!active||!map)return;
+     try{
+      const canvas=document.createElement('canvas');canvas.width=size+1;canvas.height=size;
+      canvas.getContext('2d').drawImage(image,0,0);
+      const dx=(coordinates[1][0]-coordinates[0][0])/size;
+      const padded=coordinates.map((point,index)=>index===1||index===2?[point[0]+dx,point[1]]:point);
+      map.addSource('br-radar-observed',{type:'canvas',canvas,animate:false,coordinates:padded});
+      installLayer();
+      const source=map.getSource('br-radar-observed');source.play();source.pause();map.triggerRepaint();
+     }catch{if(token===observedRadarToken)clearObservedRadar();}
+    };
+    image.onerror=()=>{if(token===observedRadarToken)clearObservedRadar();};
+    image.src=url;
+   }
+  }
   if(motion?.type==='FeatureCollection'&&Array.isArray(motion.features)&&motion.features.length<=160&&motion.features.length){
    map.addSource('br-radar-motion',{type:'geojson',data:motion,attribution:'Deslocamento estimado entre quadros observados · '+provider});
    map.addLayer({id:'br-radar-motion-line',type:'line',source:'br-radar-motion',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':'#ffffff','line-width':3,'line-opacity':.95}});
@@ -735,9 +773,8 @@ function showObservedRadar(url,coordinates,label,motion=null,provider="RainViewe
   observedRadarOn=true;$('radar-map-label').textContent=trackerSummary||label;$('radar-map-readout').hidden=false;
   if(document.body.classList.contains('map-expanded'))setExpanded(false);
   syncOverlays();
-  const overlay=map.getSource('br-radar-observed');
   returnToMap(()=>{
-   if(!motion||!active||closed||!observedRadarOn||map.getSource('br-radar-observed')!==overlay)return;
+   if(!motion||!active||closed||!observedRadarOn||token!==observedRadarToken)return;
    const positions=(motion.features||[]).flatMap(({geometry})=>geometry.type==='Point'?[geometry.coordinates]:geometry.type==='LineString'?geometry.coordinates:[]);
    const points=positions.length&&!fitArea?positions:coordinates;
    const bounds=points.reduce((box,point)=>box.extend(point),new maplibregl.LngLatBounds());
