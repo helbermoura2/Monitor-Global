@@ -173,7 +173,11 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   return {ok,source:m.getStyle().sources['br-radar-observed']?.type};
  });
  assert.ok(national.ok,'showObservedRadar must accept the observed image: '+JSON.stringify(national));assert.equal(national.source,'image','observed radar without tile template stays an image source: '+JSON.stringify(national));
- await page.waitForFunction(()=>window.__map.areTilesLoaded(),null,{timeout:15000});
+ // showObservedRadar enquadra a area com fitBounds animado (550 ms): projetar
+ // os pontos e fotografar no meio do movimento amostravam o pixel errado e o
+ // eco parecia nao renderizar. Espera a camera assentar e a fonte da imagem
+ // carregar; as assercoes de pixel abaixo ficam intactas.
+ await page.waitForFunction(()=>!window.__map.isMoving()&&window.__map.areTilesLoaded()&&window.__map.isSourceLoaded('br-radar-observed'),null,{timeout:15000});
  const overlayPoints=await page.evaluate(()=>{
   const m=window.__map,tl=m.project([-77,7]),tr=m.project([-25,7]),bl=m.project([-77,-35]);
   const p=(x,y)=>({x:tl.x+(tr.x-tl.x)*(x/64)+(bl.x-tl.x)*(y/64),y:tl.y+(tr.y-tl.y)*(x/64)+(bl.y-tl.y)*(y/64)});
