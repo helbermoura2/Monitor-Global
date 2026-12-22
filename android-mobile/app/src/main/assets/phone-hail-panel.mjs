@@ -4,8 +4,8 @@ let point=null,controller=null,serial=0,last=0,expiry=0,fromSevere=false,cache=n
 const br=t=>new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' BRT';
 function close(){serial++;controller?.abort();controller=null;clearTimeout(expiry);panel.hidden=true;values.replaceChildren();button.disabled=false;point=null;fromSevere=false;}
 function open(selected,severe=false){
- close();window.MonitorMap?.closeScientificPanels?.();window.dispatchEvent(new Event('argos-inpe-dismiss'));
- fromSevere=severe;point=selected??window.MonitorMap?.inpeCenter?.();panel.hidden=false;button.disabled=!point;
+ close();window.MonitorMap?.closeScientificPanels?.();window.dispatchEvent(new Event('argos-radar-dismiss'));
+ fromSevere=severe;point=selected??window.MonitorMap?.mapCenter?.();panel.hidden=false;button.disabled=!point;
  $('hail-point').textContent=point?'Ponto selecionado: '+(point.name?point.name+' · ':'')+point.lat.toFixed(3)+', '+point.lon.toFixed(3):'Mapa indisponível.';
  status.textContent='Consulta manual das próximas 24 horas.';panel.scrollIntoView({block:'start'});
 }
@@ -25,5 +25,5 @@ async function load(){if(!point||panel.hidden||controller)return;const key=point
  }catch{if(ticket===serial&&!panel.hidden)status.textContent='Previsão de granizo indisponível. Não é ausência de granizo.';}finally{clearTimeout(timer);if(controller===c){controller=null;button.disabled=false;}}
 }
 $('hail-toggle').addEventListener('click',()=>open());$('hail-close').addEventListener('click',()=>{const returnToSevere=fromSevere;close();if(returnToSevere)window.MonitorMap?.showSevereOverview?.();});button.addEventListener('click',load);window.addEventListener('argos-hail-pause',close);
-$('national-monitor-local').addEventListener('click',()=>open(window.MonitorMap?.inpeCity?.()));
-$('severe-hail-forecast').addEventListener('click',()=>open(window.MonitorMap?.inpeCity?.(),true));
+$('national-monitor-local').addEventListener('click',()=>open(window.MonitorMap?.selectedCity?.()));
+$('severe-hail-forecast').addEventListener('click',()=>open(window.MonitorMap?.selectedCity?.(),true));

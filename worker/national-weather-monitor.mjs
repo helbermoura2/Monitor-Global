@@ -1,6 +1,4 @@
 import {telegramIsBrazil} from './brazil-boundary.mjs';
-import {discover} from '../android-mobile/app/src/main/assets/inpe-radar-catalog.mjs';
-import {selectTrackingPair} from '../android-mobile/app/src/main/assets/phone-storm-tracker.mjs';
 import {normalizeHail} from '../android-mobile/app/src/main/assets/phone-hail-model.mjs';
 import {windVector} from '../android-mobile/app/src/main/assets/phone-models-advanced.mjs';
 import {readBoundedText} from './http.mjs';
@@ -109,25 +107,21 @@ export async function scanForecast(now,fetcher=fetch){
   potentialCriteria:POTENTIAL_LIMITS,modelCoverage:Object.fromEntries(MODELS.map(m=>[m,byModel[m].size])),samples};
 }
 export async function scanRadar(now,fetcher=fetch){
- const pairs=new Map(),regions=[];
- for(let i=0;i<BOXES.length;i+=4){
-  const boxes=BOXES.slice(i,i+4);
-  const results=await Promise.allSettled(boxes.map(b=>discover(b,{now,fetcher})));
-  for(let j=0;j<results.length;j++){
-   const r=results[j],bounds=boxes[j];
-   if(r.status!=='fulfilled'){regions.push({bounds,status:'unavailable'});continue;}
-   const d=r.value;regions.push({bounds,status:d.partial?'partial':'queried',radars:d.radars.length});
-   for(const radar of d.radars){const pair=selectTrackingPair(radar.frames,now);
-    if(!pair||pair.product!=='cappi3km')continue;
-    const item={radar:radar.radar,owner:radar.owner,bounds:pair.current.bounds,at:pair.current.time,previousAt:pair.previous.time,kind:'radar_pair'};
-    const key=item.owner+'|'+item.radar;if(!pairs.has(key)||pairs.get(key).at<item.at)pairs.set(key,item);
-   }
-  }
- }
- const successful=regions.filter(r=>r.status!=='unavailable').length;
- return {at:now,source:'INPE / CAPPI',status:successful===BOXES.length&&!regions.some(r=>r.status==='partial')?'queried':successful?'partial':'unavailable',regions,pairs:[...pairs.values()].slice(0,100)};
+ // Eco observado nacional: mosaico RainViewer (radar antigo fora
+ // do sistema 2026-12-22). Um metadado, par de quadros mais
+ // recentes; sem quadro fresco = unavailable honesto.
+ const regions=BOXES.map(bounds=>({bounds,status:'unavailable'}));
+ try{
+  const data=await boundedJSON('https://api.rainviewer.com/public/weather-maps.json',fetcher,30000);
+  const past=Array.isArray(data?.radar?.past)?data.radar.past:[];
+  const stamps=past.map(f=>Number(f?.time)*1000).filter(t=>Number.isFinite(t)&&t<=now&&now-t<=60*60000).sort((a,b)=>b-a);
+  if(stamps.length<2)return {at:now,source:'RainViewer',status:'unavailable',regions,pairs:[]};
+  for(const r of regions)r.status='queried';
+  return {at:now,source:'RainViewer',status:'queried',regions,
+   pairs:[{radar:'rainviewer',owner:'rainviewer',at:stamps[0],previousAt:stamps[1],kind:'radar_pair'}]};
+ }catch{return {at:now,source:'RainViewer',status:'unavailable',regions,pairs:[]};}
 }
-const empty=(now)=>({policy:POLICY,at:now,forecast:{at:0,status:'unavailable',total:POINTS.length,valid:0,samples:[],complete:0,modelCoverage:Object.fromEntries(MODELS.map(m=>[m,0])),source:FORECAST_SOURCE},radar:{at:0,status:'unavailable',pairs:[],regions:[],source:'INPE / CAPPI'},tracking:'catalogue-only',officialAlert:false});
+const empty=(now)=>({policy:POLICY,at:now,forecast:{at:0,status:'unavailable',total:POINTS.length,valid:0,samples:[],complete:0,modelCoverage:Object.fromEntries(MODELS.map(m=>[m,0])),source:FORECAST_SOURCE},radar:{at:0,status:'unavailable',pairs:[],regions:[],source:'RainViewer'},tracking:'catalogue-only',officialAlert:false});
 export async function handleNationalWeather(request,env){
  if(!validRequest(request))return json({error:'invalid-request'},400);
  if(!env?.EARTHQUAKE_ALERTS)return json(empty(Date.now()),503);

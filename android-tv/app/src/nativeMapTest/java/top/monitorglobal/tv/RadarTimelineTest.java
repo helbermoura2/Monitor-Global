@@ -4,9 +4,7 @@ import static org.junit.Assert.*;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
-import org.json.*;
 import java.time.*;
-import java.time.format.*;
 import java.util.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -24,26 +22,32 @@ public class RadarTimelineTest {
   assertFalse(t.select(a+60000L));assertTrue(t.select(a));assertEquals(a,t.current());
   t.clear();assertEquals(0,t.current());
  }
- @Test public void catalogGroupsSameTimeAndRejectsMismatchedAssets()throws Exception{
-  JSONArray features=new JSONArray();
-  long a=NOW-35*60000L,b=NOW-25*60000L;
-  features.put(item(b,"saoroque",b));features.put(item(a,"picocouto",a));features.put(item(a,"saoroque",a));features.put(item(b,"picocouto",a));
-  features.put(item(NOW+60000L,"saoroque",NOW+60000L));features.put(item(a,"unknown",a));
-  NavigableMap<Long,List<RadarMapClient.Item>> h=RadarMapClient.parseHistory(new JSONObject().put("features",features).toString(),NOW);
-  assertEquals(Arrays.asList(a,b),new ArrayList<>(h.keySet()));
-  assertEquals(2,h.get(a).size());assertEquals(1,h.get(b).size());
-  for(List<RadarMapClient.Item> group:h.values())for(RadarMapClient.Item i:group)assertEquals(group.get(0).at,i.at);
- }
+ // O catalogo STAC do radar antigo saiu do sistema (ordem do
+ // Helber, 2026-12-22): sem agrupamento de assets para testar.
+ // O que fica e a honestidade regional sobre a grade amostrada.
  @Test public void regionalUnknownDoesNotBecomeZeroRain(){
-  RadarMapClient.Frame empty=new RadarMapClient.Frame(NOW-60000L,Collections.singletonList("São Roque"),Collections.emptyList());
-  String result=RadarRegion.describe(empty,RadarRegion.POINTS[1],NOW);
+  // Grade cobrindo a Liberdade so com celulas sem dado (NaN):
+  // desconhecido nunca vira chuva zero.
+  RadarGrid unknown=RadarGrid.sampledGrid(
+   new double[]{-24,-23},new double[]{-47,-46},
+   new float[]{Float.NaN,Float.NaN,Float.NaN,Float.NaN});
+  String result=RadarRegion.describe(unknown,NOW-60000L,
+   "RainViewer · rainviewer.com · cobertura parcial possível",
+   RadarRegion.POINTS[1],NOW);
   assertTrue(result.contains("Liberdade"));assertTrue(result.contains("Refletividade indisponível"));
-  assertTrue(result.contains("mm/h indisponível"));assertTrue(result.contains("INPE / DECEA"));assertTrue(result.contains("há 1 min"));
-  assertTrue(RadarRegion.describe(null,RadarRegion.POINTS[0],NOW).contains("Radar indisponível"));
+  assertTrue(result.contains("mm/h indisponível"));assertTrue(result.contains("RainViewer"));assertTrue(result.contains("há 1 min"));
+  assertTrue(RadarRegion.describe(null,NOW,"RainViewer",
+   RadarRegion.POINTS[0],NOW).contains("Radar indisponível"));
  }
- private JSONObject item(long at,String radar,long fileAt)throws Exception{
-  String stamp=DateTimeFormatter.ofPattern("uuuuMMddHHmm",Locale.ROOT).withZone(ZoneOffset.UTC).format(Instant.ofEpochMilli(fileAt));
-  String url="https://data.inpe.br/bdc/data/br-weather-radar-cappi/decea/"+radar+"/cappi/cappi3km_nc/"+stamp.substring(0,4)+"/"+stamp.substring(4,6)+"/cappi3km_"+stamp+".nc";
-  return new JSONObject().put("collection",RadarMapClient.COLLECTION).put("properties",new JSONObject().put("radar",radar).put("owner","decea").put("datetime",Instant.ofEpochMilli(at).toString())).put("assets",new JSONObject().put("cappi3km",new JSONObject().put("href",url)));
+ @Test public void regionalEchoReportsReflectivityNotRainRate(){
+  RadarGrid echo=RadarGrid.sampledGrid(
+   new double[]{-24,-23},new double[]{-47,-46},
+   new float[]{40f,40f,40f,40f});
+  String result=RadarRegion.describe(echo,NOW-60000L,
+   "RainViewer · mosaico de radar observado · cobertura parcial",
+   RadarRegion.POINTS[1],NOW);
+  assertTrue(result.contains("40,0 dBZ"));
+  assertTrue(result.contains("não chuva medida"));
+  assertTrue(result.contains("mm/h indisponível"));
  }
 }

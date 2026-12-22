@@ -9,7 +9,7 @@ import java.util.List;
  * Mapa da lateral: satelite GOES do mesmo escopo como base, eco de
  * radar translucido por cima e pins das cidades do aviso. Sem base
  * de satelite, fundo escuro premium (oceano profundo + terra azul
- * noite) -- nunca a caixa cinza do CAPPI vazio: sem dado e abaixo
+ * noite) -- nunca a caixa cinza vazia: sem dado e abaixo
  * da escala sao transparentes (RadarIntensity.pixel), entao o que
  * nao tem eco mostra o satelite, nao hatch cinza.
  */
@@ -17,11 +17,6 @@ final class RadarMapRender {
  static int color(float v,int x,int y){return RadarIntensity.pixel(v,x,y);}
  interface Sampler {float sample(double lat,double lon);}
 
- static Bitmap render(Context context,WeatherSatelliteClient geography,
-                      InfraredPlan.Scope scope,RadarMapClient.Frame frame)
-     throws Exception{
-  return render(geography,scope,frame::sample);
- }
  static Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,
                       Sampler sampler)throws Exception{
   return render(geography,scope,sampler,null,Collections.emptyList());

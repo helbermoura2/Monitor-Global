@@ -39,9 +39,6 @@ public class NationalStormPriorityTest {
   assertEquals(NationalStormClient.Phenomenon.LIGHTNING,lightning.get(0).kind);
   assertTrue(NationalStormClient.lightning(glm,NOW+60*60000,states).isEmpty());
  }
- private NationalStormClient.Pair pair(String name,double west){
-  return new NationalStormClient.Pair(name,"decea",NOW-600000,NOW-1200000,new double[]{west,-25,west+3,-20});
- }
  private JSONObject sample(double lat,double lon,int code,long at,String agreement)throws Exception{
   return new JSONObject().put("lat",lat).put("lon",lon).put("validHours",6)
     .put("signals",new JSONArray().put(new JSONObject().put("at",at).put("code",code).put("agreement",agreement)
@@ -79,8 +76,14 @@ public class NationalStormPriorityTest {
   NationalStormClient.Forecast f=NationalStormClient.forecast(root(NOW-60000,samples),NOW);
   assertEquals(3,f.valid);assertEquals(70,f.total);
   assertTrue(f.coverage().contains("2 com sinal de trovoada, 1 com possibilidade de granizo"));
-  assertTrue(NationalStormClient.riskScore(pair("a",-50),f)>NationalStormClient.riskScore(pair("b",-56),f));
-  assertEquals(0,NationalStormClient.riskScore(pair("c",-66),f));
+  // Sem pares do radar antigo (Helber, 2026-12-22): o sinal
+  // geografico/fresco fica nos riscos -- granizo proximo pontua
+  // mais que trovoada, e o sinal de +8h fora da janela nao entra.
+  assertEquals(2,f.risks.size());
+  assertEquals(8,f.risks.get(0).score);assertTrue(f.risks.get(0).hail);
+  assertEquals(4,f.risks.get(1).score);assertFalse(f.risks.get(1).hail);
+  assertTrue(NationalStormClient.stronger(f.risks.get(0),f.risks.get(1)));
+  assertFalse(NationalStormClient.stronger(f.risks.get(1),f.risks.get(0)));
   assertTrue(NationalStormClient.forecast(root(NOW-5*3600000L,samples),NOW).risks.isEmpty());
  }
  @Test public void scanReportsOnlyLiberdadeForecastWhenRadarIsUnavailable()throws Exception{
@@ -97,7 +100,9 @@ public class NationalStormPriorityTest {
    assertEquals(1,scan.forecast.risks.size());
    assertEquals(-23.555,scan.forecast.risks.get(0).lat,0.00001);
    assertTrue(scan.status.contains("Liberdade"));
-   assertTrue(scan.status.contains("catálogo de radar indisponível"));
+   // Status novo nomeia o nucleo observado RainViewer
+   // (Helber, 2026-12-22), sem catalogo do radar antigo.
+   assertTrue(scan.status.contains("núcleo observado via RainViewer"));
   }
  }
  @Test public void environmentReadsNationalModelPointsWithoutRadarAndRejectsExpiredData()throws Exception{
@@ -132,18 +137,5 @@ public class NationalStormPriorityTest {
   old.peak=49;
   assertFalse(NationalStormClient.matchesEnvironment(new StormTrack(old,current,NOW-600000,NOW),
    new NationalStormClient.Forecast(List.of(),List.of(local),1,1,NOW)));
- }
- @Test public void priorityNeverStarvesOrdinaryRadarRotation()throws Exception{
-  List<NationalStormClient.Pair> pairs=new ArrayList<>();
-  for(int i=0;i<16;i++)pairs.add(pair(String.format(Locale.ROOT,"%02d",i),-72+i*2));
-  NationalStormClient.Forecast forecast=NationalStormClient.forecast(root(NOW-60000,new JSONArray().put(sample(-22,-48,99,NOW+3600000,"both")).put(sample(-22,-44,96,NOW+3600000,"both"))),NOW);
-  String cursor="";Set<String> seen=new HashSet<>();boolean priority=false;
-  for(int round=0;round<3;round++){
-   List<NationalStormClient.Candidate> plan=NationalStormClient.plan(pairs,cursor,forecast);
-   assertTrue(plan.size()<=8);Set<String> batch=new HashSet<>();int regular=0;
-   for(NationalStormClient.Candidate c:plan){assertTrue(batch.add(c.pair.key()));if(c.regular){cursor=c.pair.key();regular++;seen.add(cursor);}else{priority=true;assertTrue(NationalStormClient.riskScore(c.pair,forecast)>0);}}
-   assertEquals(6,regular);
-  }
-  assertTrue(priority);assertEquals(pairs.size(),seen.size());
  }
 }

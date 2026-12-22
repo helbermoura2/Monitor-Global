@@ -13,7 +13,7 @@ assert(Number.isFinite(originalTime)&&Object.values(refs).every(r=>Date.parse(r.
 const clock=originalTime+20*60000;
 let browser,server,downloads=0,mode='ok';
 try{
- const files=new Map([['/phone-goes-model.js',[folder+'phone-goes-model.js','text/javascript']],['/phone-goes.js',[folder+'phone-goes.js','text/javascript']],['/vendor/cappi/inpe-cappi-worker.mjs',[bundle,'text/javascript']],['/data/brazil-satellite-border.json',['data/brazil-satellite-border.json','application/json']]]);
+ const files=new Map([['/phone-goes-model.js',[folder+'phone-goes-model.js','text/javascript']],['/phone-goes.js',[folder+'phone-goes.js','text/javascript']],['/vendor/goes/goes-worker.mjs',[bundle,'text/javascript']],['/data/brazil-satellite-border.json',['data/brazil-satellite-border.json','application/json']]]);
  server=createServer(async(req,res)=>{
   try{
    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://gibs.earthdata.nasa.gov; worker-src 'self'; connect-src 'self' https://data.inpe.br; base-uri 'none'; form-action 'none'");

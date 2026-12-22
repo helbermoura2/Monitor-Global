@@ -14,7 +14,7 @@ final class InfraredPlan {
    * 1024x972 (aspecto 1,05) e o fit-inside na caixa portrait
    * (0,727) deixava ~44 unidades de preto acima e abaixo do mapa
    * (foto beta117). Expandir o escopo antes do render -- satelite,
-   * CAPPI e RainViewer amostram a area maior de verdade, pins
+   * RainViewer amostra a area maior de verdade, pins
    * dentro -- faz o bitmap nascer 1024x1409 e preencher a caixa.
    * No overlay historico 200x250 o desenho civil recorta so esse
    * contexto expandido (cover), voltando ao enquadramento original.

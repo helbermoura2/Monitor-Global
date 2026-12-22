@@ -26,7 +26,7 @@ public class WeatherPortraitBroadcastTest {
  @Test public void observationsAlternateChronologicallyAndNeverMixSources(){
   long now=System.currentTimeMillis();
   WeatherSatelliteClient.Frame older=frame(now-35*60000L,WeatherSatelliteClient.Source.REALEARTH),sat=frame(now-25*60000L,WeatherSatelliteClient.Source.REALEARTH);
-  WeatherSatelliteClient.Frame radar=WeatherSatelliteClient.Frame.radar(Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888),new RadarMapClient.Frame(now-20*60000L,Collections.singletonList("Pico do Couto"),Collections.emptyList()),WeatherSatelliteSequence.RADAR_REGION);
+  WeatherSatelliteClient.Frame radar=WeatherSatelliteClient.Frame.rainViewer(Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888),now-20*60000L,WeatherSatelliteSequence.RADAR_REGION);
   sat.previousObserved=older;radar.alternate=sat;
   try{
    assertSame(radar,WeatherSatelliteSequence.displayFrame(radar,1000,now));

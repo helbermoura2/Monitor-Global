@@ -238,6 +238,28 @@ final class RainViewerTvRadar implements AutoCloseable {
    return out;
   }catch(Exception|OutOfMemoryError error){out.recycle();throw error;}
  }
+
+ /** Quadro de um instante publicado (timeline do mapa manual):
+  *  mesmo render do latest, eco sobre satelite + IR. */
+ WeatherSatelliteClient.Frame frameAt(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long budget,
+                                     WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins)throws Exception{
+  long deadline=SystemClock.elapsedRealtime()+budget;check(deadline);
+  Bitmap image=render(geography,scope,stamp,deadline,false,satellite,pins);
+  if(image==null)return null;
+  if(closed||System.currentTimeMillis()-stamp.at>MAX_AGE){image.recycle();return null;}
+  return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope,satellite);
+ }
+ /** Grade dBZ do tile da Liberdade num instante (nowcast/regiao). */
+ RadarGrid gridAt(Stamp stamp,long budget)throws Exception{
+  long deadline=SystemClock.elapsedRealtime()+budget;check(deadline);
+  int x=RainViewerStormTrack.tileX(StormMonitor.LIBERDADE_LON);
+  int y=RainViewerStormTrack.tileY(StormMonitor.LIBERDADE_LAT);
+  int[] mask=RainViewerStormTrack.readTile(this,mask(x,y),deadline);
+  return RainViewerStormTrack.grid(readTilePng(trackingTile(stamp,x,y),deadline),mask,x,y);
+ }
+ int[] readTilePng(String url,long deadline)throws Exception{
+  Bitmap b=png(url,deadline);try{int[] px=new int[SIZE*SIZE];b.getPixels(px,0,SIZE,0,0,SIZE,SIZE);return px;}finally{b.recycle();}
+ }
  public void close(){closed=true;reader.close();}
  private static final class Network implements Reader {
   private volatile boolean closed;private volatile HttpURLConnection active;

@@ -114,7 +114,22 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   if(u.hostname==='tilecache.rainviewer.com'){assert.match(u.pathname,/^\/v2\/radar\/[A-Za-z0-9_-]{1,64}\/256\/[0-7]\/\d{1,3}\/\d{1,3}\/2\/1_1\.png$/);tiles.push(u.pathname);return route.fulfill({headers:cors,contentType:'image/png',body:rain});}
   unexpected.push(u.hostname+u.pathname);return route.abort();
  });
- await page.goto(origin+prefix+'phone-brazil.html');await page.waitForFunction(()=>window.__map?.isStyleLoaded()&&document.querySelector('#headline').textContent.includes('22'));
+ await page.goto(origin+prefix+'phone-brazil.html');
+ // Headline (cache legado) nao depende do WebGL: espera separado do estilo
+ // do mapa, com estado literal no erro para o log do CI dizer o que faltou
+ // (SwiftShader lento ja estourou os 30s padrao neste primeiro load).
+ try{
+  await page.waitForFunction(()=>document.querySelector('#headline').textContent.includes('22'),null,{timeout:30000});
+  await page.waitForFunction(()=>window.__map?.isStyleLoaded(),null,{timeout:60000});
+ }catch(error){
+  const state=await page.evaluate(()=>({headline:document.querySelector('#headline')?.textContent,styleLoaded:!!window.__map?.isStyleLoaded(),hasMap:!!window.__map})).catch(()=>null);
+  await page.screenshot({path:path.join(output,'brazil-load-failure.png')}).catch(()=>{});
+  throw Error('Brazil page did not deliver headline/map style: '+JSON.stringify({state,errors,unexpected})+' ('+error.message+')');
+ }
+ // Regressao: export orfao (funcao removida com o radar antigo) no
+ // objeto MonitorMap lancava ReferenceError e derrubava a pagina inteira.
+ assert.equal(await page.evaluate(()=>typeof window.MonitorMap?.showObservedRadar),'function','MonitorMap exports must all be defined');
+ assert.equal(await page.evaluate(()=>'showObservedRadarMosaic' in window.MonitorMap),false,'removed mosaic export must stay gone');
  const mapHeight=(await page.locator('#brazil-map').boundingBox()).height;
  assert.ok(mapHeight>=page.viewportSize().height*.55,'map takes most of first viewport, controls remain outside');
  const initialMap=await page.locator('#brazil-map').boundingBox(),initialToolbar=await page.locator('.brazil-toolbar').boundingBox(),initialActions=await page.locator('.map-actions').boundingBox();
@@ -128,13 +143,13 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await page.locator('#layers-toggle').click();assert.equal(await page.locator('#brazil-map').isVisible(),false,'Central is its own screen');
  await page.locator('#meteo-center-close').click();assert.equal(await page.locator('#brazil-map').isVisible(),true);
  await page.locator('#layers-toggle').click();await page.locator('#national-monitor-toggle').click();
- await page.waitForFunction(()=>window.__map.getLayer('national-monitor-points')&&window.__map.getLayer('national-monitor-pairs'));
+ await page.waitForFunction(()=>window.__map.getLayer('national-monitor-points')&&window.__map.getLayer('national-monitor-potential'));assert.equal(await page.evaluate(()=>!!window.__map.getLayer('national-monitor-pairs')),false,'radar pair regions must not be drawn');
  assert.match(await page.locator('#national-monitor-status').innerText(),/2\/2 pontos válidos/);
  const nationalDetail=await page.locator('#national-monitor-detail').innerText();
  assert.match(nationalDetail,/Possibilidade de granizo: 1/);
  assert.doesNotMatch(nationalDetail,/Possibilidade de trovoada/);
  assert.match(nationalDetail,/ICON \+ GFS \(concordância\)/);
- assert.match(nationalDetail,/Contorno azul: dados CAPPI disponíveis, não confirma tempestade/);
+ assert.doesNotMatch(nationalDetail,/pares de radar|contorno azul/i);
  assert.match(nationalDetail,/previsão válida até/);
  assert.match(nationalDetail,/Cobertura de CAPE e cisalhamento: 2\/2 pontos/);
  assert.match(nationalDetail,/Ambiente favorável: 1/);
@@ -149,17 +164,31 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.match(triageDetail,/CAPE 1700 J\/kg/);
  assert.doesNotMatch(triageDetail,/granizo|pares de radar/i);
  await page.locator('#national-monitor-close').click();
- // Regression: alpha compositing over a deliberately light basemap, camera alignment and fixed controls.
+ // Regression: transparent observed-radar image composites over the light
+ // Esri basemap without an opaque rectangle, and readout controls stay fixed.
  const national=await page.evaluate(()=>{
   const m=window.__map;m.jumpTo({center:[-53,-15],zoom:2.65});
   const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(20,20,10,10);
-  const ok=window.MonitorMap.showInpeMosaic(c.toDataURL('image/png'),[[-77,7],[-25,7],[-25,-35],[-77,-35]],'National QA');
-  const image=document.querySelector('.inpe-national-image');
-  return {ok,transform:image?.style.transform,source:!!m.getSource('br-inpe-cappi'),parent:image?.parentElement===m.getContainer(),zIndex:image&&getComputedStyle(image).zIndex};
+  const ok=window.MonitorMap.showObservedRadar(c.toDataURL('image/png'),[[-77,7],[-25,7],[-25,-35],[-77,-35]],'Observed radar QA');
+  return {ok,source:m.getStyle().sources['br-radar-observed']?.type};
  });
- assert.ok(national.ok&&national.transform.startsWith('matrix(')&&national.parent&&national.zIndex==='1');assert.equal(national.source,false);
- await page.waitForFunction(()=>document.querySelector('.inpe-national-image')?.naturalWidth===64);
- await page.waitForFunction(()=>window.__map.areTilesLoaded(),null,{timeout:15000});
+ assert.ok(national.ok,'showObservedRadar must accept the observed image: '+JSON.stringify(national));
+ // A imagem da prova e 64x64 (quadrada potencia de dois, como o mosaico
+ // real 256/1024): nesse tamanho a fonte image do MapLibre amostra
+ // textura incompleta e o transparente vira preto opaco, entao o radar
+ // observado decodifica para canvas nao-potencia-de-dois. Espera a fonte
+ // existir/carregar. Sem motion o showObservedRadar nao faz fitBounds
+ // (o retorno de returnToMap sai cedo sem enquadrar), entao a camera
+ // fica no jumpTo acima (zoom 2.65) e nao ha zoom novo para esperar;
+ // as assercoes de pixel abaixo ficam intactas. No timeout, o estado
+ // literal vai para o log do CI dizer qual condicao faltou.
+ try{
+  await page.waitForFunction(()=>window.__map.getSource('br-radar-observed')&&window.__map.getLayer('br-radar-observed-layer')&&window.__map.isSourceLoaded('br-radar-observed')&&window.__map.areTilesLoaded()&&!window.__map.isMoving(),null,{timeout:15000});
+ }catch(error){
+  const state=await page.evaluate(()=>({source:window.__map.getStyle().sources['br-radar-observed']?.type??null,layer:!!window.__map.getLayer('br-radar-observed-layer'),sourceLoaded:window.__map.isSourceLoaded('br-radar-observed'),tilesLoaded:window.__map.areTilesLoaded(),zoom:window.__map.getZoom(),moving:window.__map.isMoving()})).catch(()=>null);
+  throw Error('Observed radar canvas source never settled: '+JSON.stringify(state)+' ('+error.message+')');
+ }
+ assert.equal(await page.evaluate(()=>window.__map.getStyle().sources['br-radar-observed']?.type),'canvas','square power-of-two observed image must avoid the incomplete-texture image source');
  const overlayPoints=await page.evaluate(()=>{
   const m=window.__map,tl=m.project([-77,7]),tr=m.project([-25,7]),bl=m.project([-77,-35]);
   const p=(x,y)=>({x:tl.x+(tr.x-tl.x)*(x/64)+(bl.x-tl.x)*(y/64),y:tl.y+(tr.y-tl.y)*(x/64)+(bl.y-tl.y)*(y/64)});
@@ -168,20 +197,16 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  const mapBox=await page.locator('#brazil-map').boundingBox();
  const composite=await page.screenshot({clip:{x:mapBox.x,y:mapBox.y,width:mapBox.width,height:mapBox.height}});
  const clearPixel=pngPixel(composite,overlayPoints.clear.x,overlayPoints.clear.y),redPixel=pngPixel(composite,overlayPoints.red.x,overlayPoints.red.y);
- assert.ok(clearPixel[0]>180&&clearPixel[1]>180&&clearPixel[2]>180,'Transparent CAPPI pixels must reveal the light basemap: '+clearPixel);
- assert.ok(redPixel[0]>180&&redPixel[1]<100&&redPixel[2]<100,'Observed CAPPI echo must remain visible: '+redPixel);
- await page.evaluate(()=>{document.querySelector('#inpe-national-controls').hidden=false;document.querySelector('#inpe-map-readout').hidden=false;});
- const panelLayout=await page.locator('#inpe-panels').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {position:s.position,top:r.top,bottom:r.bottom,height:r.height,viewport:innerHeight};});
- assert.equal(panelLayout.position,'fixed');assert.ok(panelLayout.height>0&&panelLayout.top>=0&&panelLayout.bottom<=panelLayout.viewport-8,'INPE controls must remain inside the visible screen: '+JSON.stringify(panelLayout));
- await page.evaluate(()=>{document.querySelector('#inpe-national-controls').hidden=true;document.querySelector('#inpe-map-readout').hidden=true;});
- await page.evaluate(()=>window.__map.jumpTo({center:[-50,-17],zoom:3.2}));
- assert.notEqual(await page.locator('.inpe-national-image').evaluate(e=>e.style.transform),national.transform);
- await page.evaluate(()=>{window.MonitorMap.clearInpe();window.__map.jumpTo({center:[-53,-15],zoom:2.65});});
- assert.equal(await page.locator('.inpe-national-image').count(),0);
+ assert.ok(clearPixel[0]>180&&clearPixel[1]>180&&clearPixel[2]>180,'Transparent radar pixels must reveal the light basemap: '+clearPixel);
+ assert.ok(redPixel[0]>180&&redPixel[1]<100&&redPixel[2]<100,'Observed radar echo must remain visible: '+redPixel);
+ const panelLayout=await page.locator('#radar-panels').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {position:s.position,top:r.top,bottom:r.bottom,height:r.height,viewport:innerHeight};});
+ assert.equal(panelLayout.position,'fixed');assert.ok(panelLayout.height>0&&panelLayout.top>=0&&panelLayout.bottom<=panelLayout.viewport-8,'Radar controls must remain inside the visible screen: '+JSON.stringify(panelLayout));
+ await page.evaluate(()=>{window.MonitorMap.clearObservedRadar();window.__map.jumpTo({center:[-53,-15],zoom:2.65});});
+ assert.equal(await page.evaluate(()=>!!window.__map.getSource('br-radar-observed')),false);
  const showStorm=async features=>page.evaluate(features=>{
   const m=window.__map,image=document.createElement('canvas').toDataURL('image/png');
   m.jumpTo({center:[-53,-15],zoom:2.65});
-  return window.MonitorMap.showInpe(image,[[-43,-21],[-40,-21],[-40,-24],[-43,-24]],'Storm Tracker QA',{type:'FeatureCollection',features});
+  return window.MonitorMap.showObservedRadar(image,[[-43,-21],[-40,-21],[-40,-24],[-43,-24]],'Storm Tracker QA',{type:'FeatureCollection',features});
  },features);
  const motion=[{type:'Feature',geometry:{type:'LineString',coordinates:[[-42.2,-22.2],[-41.8,-22.4]]},properties:{}},
   {type:'Feature',geometry:{type:'Point',coordinates:[-41.8,-22.4]},properties:{label:'40 km/h · L'}}];
@@ -191,7 +216,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  assert.equal(await page.evaluate(()=>document.querySelector('.brazil-main').scrollTop),0);
  assert.equal(await showStorm([]),true);
  await expect.poll(()=>page.evaluate(()=>Math.abs(window.__map.getCenter().lng+41.5))).toBeLessThan(.2);
- await page.evaluate(()=>{window.MonitorMap.clearInpe();window.__map.jumpTo({center:[-53,-15],zoom:2.65});});
+ await page.evaluate(()=>{window.MonitorMap.clearObservedRadar();window.__map.jumpTo({center:[-53,-15],zoom:2.65});});
  await page.locator('#map-details').click();
  assert.ok(await page.locator('#map-return').evaluate(el=>el===document.activeElement));
  assert.equal(forecastCalls,0,'Map 24 h can still use a compatible three-day cache');
@@ -394,7 +419,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await expect(page.locator('#severe-model-status')).toContainText('Possibilidade de granizo');
  await expect(page.locator('#severe-model-status')).toContainText('Open-Meteo');
  await page.evaluate(()=>MonitorMap.setHomeCity('4106902'));
- await page.waitForFunction(()=>MonitorMap.inpeCity().name==='Curitiba · PR');
+ await page.waitForFunction(()=>MonitorMap.selectedCity().name==='Curitiba · PR');
  await page.evaluate(()=>MonitorMap.showMainRadar());
  await page.waitForFunction(()=>document.querySelector('#radar-toggle').getAttribute('aria-pressed')==='true');
  await page.evaluate(()=>MonitorMap.showSevereOverview());
@@ -407,11 +432,15 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await expect(page.locator('#hail-point')).toContainText('Curitiba · PR');
  await page.locator('#hail-close').click();
  mode='tracker';
+ // O fluxo de Curitiba acima deixa o mapa centrado nela com zoom>=5, e o
+ // tracker, por desenho, busca no centro do mapa nesse caso. A cobertura
+ // aqui e a nacional: voltar a visao do Brasil antes de abrir o tracker.
+ await page.evaluate(()=>window.__map.jumpTo({center:[-53,-15],zoom:2.65}));
  await page.evaluate(()=>{window.__radarOffset=0;document.getElementById('storm-tracker-toggle').click();});
- await expect(page.locator('#inpe-map-label')).toContainText('Storm Tracker · RainViewer',{timeout:30000});
- await expect(page.locator('#inpe-query-point')).toContainText('Brasil');
- assert.equal(await page.evaluate(()=>window.__map.getStyle().sources['br-inpe-cappi'].type),'raster');
- assert.ok(await page.locator('.inpe-motion-marker').count(),'tracker renders the observed motion markers nationwide');
+ await expect(page.locator('#radar-map-label')).toContainText('Storm Tracker · RainViewer',{timeout:30000});
+ await expect(page.locator('#tracker-query-point')).toContainText('Brasil');
+ assert.equal(await page.evaluate(()=>window.__map.getStyle().sources['br-radar-observed'].type),'raster');
+ assert.ok(await page.locator('.radar-motion-marker').count(),'tracker renders the observed motion markers nationwide');
  assert.equal(await page.locator('#map-city-card').isVisible(),false);
  assert.equal(await page.locator('.brazil-dot').isVisible(),false);
  assert.equal(await page.locator('#storm-tracker-details').getAttribute('open'),null);
@@ -419,9 +448,9 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await expect(page.locator('#storm-tracker-source')).toContainText('áreas comparadas');
  await page.evaluate(()=>document.querySelector('.brazil-dot').click());
  assert.equal(await page.locator('#map-city-card').isVisible(),true);
- assert.equal(await page.locator('#inpe-map-readout').isVisible(),false);
+ assert.equal(await page.locator('#radar-map-readout').isVisible(),false);
  await page.locator('#map-city-close').click();
- assert.equal(await page.locator('#inpe-map-readout').isVisible(),true);
+ assert.equal(await page.locator('#radar-map-readout').isVisible(),true);
  const trackerMarker=page.getByRole('button',{name:/Detalhes do deslocamento/}).first();
  await trackerMarker.click();
  await expect(page.locator('#map-selection-title')).toHaveText('Deslocamento observado');
@@ -435,10 +464,10 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await page.mouse.click(markerBox.x+markerBox.width/2,markerBox.y-7);
  await expect(page.locator('#map-selection-title')).toHaveText('Deslocamento observado');
  await page.locator('#map-selection-close').click();
- await page.locator('#inpe-map-brazil').click();
+ await page.locator('#radar-map-brazil').click();
  await expect.poll(()=>page.evaluate(()=>window.__map.getZoom())).toBeLessThanOrEqual(4);
 
- await page.evaluate(({url,at})=>MonitorMap.showInpe(url,
+ await page.evaluate(({url,at})=>MonitorMap.showObservedRadar(url,
   [[-47,-23],[-46,-23],[-46,-24],[-47,-24]],'Radar observado de teste',
   {type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:[-46.63,-23.55]},
    properties:{label:'35 km/h · L',speed:35,direction:'L',peakDbz:50,observedAt:at,intervalMinutes:10}}]},

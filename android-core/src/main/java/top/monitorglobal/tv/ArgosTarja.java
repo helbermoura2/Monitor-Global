@@ -354,7 +354,7 @@ public final class ArgosTarja {
   /** Composto satelite+radar: base GOES sob o eco translucido.
    *  satelliteAtEpochMs e o horario da base; atEpochMs continua o
    *  do radar. Antes nao atravessava o fio e o inset rotulava
-   *  "CAPPI/RADAR" em vez de "SATELITE + RADAR", sem validar a
+   *  "RADAR" em vez de "SATELITE + RADAR", sem validar a
    *  idade da base no host. false/0 = frame sem base. */
   public final boolean satelliteBase;
   public final long satelliteAtEpochMs;
@@ -719,6 +719,18 @@ public final class ArgosTarja {
   TvBroadcastInfoView row=TvBroadcastInfoView.weather(
    context,rain,summary,demo,cfg,toMapFrame(frame));
   row.weatherBriefing(data.briefing,data.outlook,data.trend);
+  return wrapInfo(context,row,durationMs,cfg);
+ }
+
+ /** Premium daily forecast strip from the structured forecastJson
+  *  wire field; invalid/absent JSON falls back to the plain text. */
+ public static Handle forecast(Context context,String title,String detail,
+   String forecastJson,long durationMs,ArgosBannerConfig config){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  DailyWeatherBrief.Forecast forecast=DailyWeatherBrief.fromJson(forecastJson);
+  TvBroadcastInfoView row=forecast==null
+   ?TvBroadcastInfoView.dailyWeather(context,title,detail,cfg)
+   :TvBroadcastInfoView.dailyWeather(context,title,forecast,cfg);
   return wrapInfo(context,row,durationMs,cfg);
  }
 

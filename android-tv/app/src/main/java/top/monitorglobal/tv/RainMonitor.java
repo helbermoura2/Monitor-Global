@@ -10,6 +10,12 @@ final class RainMonitor {
  RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly){this(c,free,read,hourly,null);}
  RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly,WeatherSatelliteSequence sequence){context=c;allowed=free;if(!Prefs.get(c).getString("rainArea","").equals("liberdade-v1")||Prefs.get(c).getInt("rainDeliveryVersion",0)<2)Prefs.get(c).edit().putString("rainArea","liberdade-v1").putInt("rainDeliveryVersion",2).remove("rainLastKey").remove("rainLastNotice").remove("rainLastValidAt").putString("rainStatus","Liberdade: aguardando consulta").apply();reader=read==null?()->read("tv-rain?area=liberdade"):read;weatherReader=hourly==null?()->read("tv-weather"):hourly;lastMode=mode();lastHourly=hourly();overlay=new RainOverlay(c);if(read==null&&hourly==null)briefing=new WeatherBriefingClient(c,()->{if(!closed&&screen())overlay.refreshBriefing();});lastSatellite=satelliteEnabled();satellite=sequence==null?new WeatherSatelliteSequence(c,()->allowed.getAsBoolean()&&screen()):sequence;storm=read==null&&hourly==null&&sequence==null?new StormMonitor(c,()->!closed&&screen()&&allowed.getAsBoolean()):null;}
  private int mode(){return Prefs.get(context).getInt("rainMode",2);}
+ java.util.function.Supplier<WeatherSatelliteClient.Frame> forecastFrameSupplier(){
+  if(!satelliteEnabled())return null;
+  satellite.prepare(true);
+  return satellite::currentFrame;
+ }
+ java.util.function.BooleanSupplier forecastFrameLoading(){return satellite::loading;}
  private boolean satelliteEnabled(){return Prefs.get(context).getBoolean("weatherSatellite",true);}
  private boolean hourly(){return Prefs.get(context).getBoolean("weatherHourly",true);}
  private boolean screen(){PowerManager p=context.getSystemService(PowerManager.class);return p==null||p.isInteractive();}

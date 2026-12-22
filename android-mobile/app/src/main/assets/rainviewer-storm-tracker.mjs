@@ -67,7 +67,7 @@ export async function scanRainViewer(point,signal,now=Date.now()){
  if(!pair)throw Error('RainViewer também está sem dois horários recentes comparáveis');
  const region=tileRegion(point),{z,n,left,right,top,bottom,coordinates}=region;
  const canvas=document.createElement('canvas');canvas.width=(right-left+1)*SIZE;canvas.height=(bottom-top+1)*SIZE;
- const ctx=canvas.getContext('2d'),tiles=[],features=[];
+ const ctx=canvas.getContext('2d'),tiles=[],features=[],tracks=[];
  let checked=0;
  for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)tiles.push([x,y]);
  for(let i=0;i<tiles.length;i+=4){
@@ -83,6 +83,7 @@ export async function scanRainViewer(point,signal,now=Date.now()){
    for(let k=3;k<mask.length;k+=4)if(mask[k]>=32)frames[1].data[k]=0;
    ctx.putImageData(frames[1],(x-left)*SIZE,(y-top)*SIZE);
    checked++;
+   tracks.push(...result.tracks);
    features.push(...observedFeatures(result).features);
   }));
  }
@@ -94,5 +95,5 @@ export async function scanRainViewer(point,signal,now=Date.now()){
  const locations=new Set(points.map(p=>p.geometry.coordinates.join(',')));
  const lines=features.filter(f=>f.geometry.type==='LineString'&&locations.has(f.geometry.coordinates.at(-1).join(',')));
  return {url:canvas.toDataURL('image/png'),tileTemplate:radar.tileUrl(pair[1]),coordinates,checked,total:tiles.length,count:points.length,
-  previous:pair[0].time*1000,current:pair[1].time*1000,motion:{type:'FeatureCollection',features:[...lines,...points]}};
+  previous:pair[0].time*1000,current:pair[1].time*1000,tracks,motion:{type:'FeatureCollection',features:[...lines,...points]}};
 }

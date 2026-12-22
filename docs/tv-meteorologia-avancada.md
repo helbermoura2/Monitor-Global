@@ -1,4 +1,9 @@
 # Argos Orbis TV — Meteorologia avançada
+> Estado atual (2026-12-22, ordem do Helber): o radar antigo saiu do
+> sistema inteiro. Eco de chuva observado só RainViewer; todo mapa com
+> imagem de satélite + infravermelho GOES por cima, pins grandes,
+> fonte/horário honestos. As etapas abaixo são o registro histórico da
+> construção; onde citam o radar antigo, estão superadas por esta regra.
 Referência estável: 1.0.154 / 10154. Uma única publicação oficial depois das 20 etapas. Não alterar versionCode, stable.json ou assinatura durante as etapas intermediárias.
 ## Checklist
 - [x] 01 Auditoria preliminar
@@ -9,7 +14,7 @@ Referência estável: 1.0.154 / 10154. Uma única publicação oficial depois da
 - [x] 06 Sobreposição de radar — leitor CDF-2 aprovado (64.646 células, pico 55,84 dBZ), renderização no visualizador Android validada: https://github.com/helbermoura2/Monitor-Global/actions/runs/45716402181
 - [x] 07 Intensidade da precipitação — escala dBZ compartilhada, sem conversão não validada para mm/h; taxa e acumulado indisponíveis no radar até validação de fonte quantitativa. Teste aprovado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45716787253
 - [x] 08 Legenda meteorológica — legenda compacta, cores, unidade, fonte, hora, idade e validade; teste aprovado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45716787253
-- [x] 09 Consulta regional — seleção D-pad de sete pontos, leitura real da célula CAPPI, fonte e idade; teste de contrato aprovado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45717140004
+- [x] 09 Consulta regional — seleção D-pad de sete pontos, leitura real da célula do radar antigo (superado: eco só RainViewer), fonte e idade; teste de contrato aprovado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45717140004
 - [x] 10 Histórico — catálogo de até seis horários publicados, cache de dois quadros decodificados, sem misturar horários; teste de contrato aprovado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45717140004
 - [x] 11 Animação — sequência do mais antigo ao mais recente, sem interpolar observações; teste de contrato aprovado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45717140004
 - [x] 12 Controles temporais — anterior, próximo, mais recente, reproduzir e pausar; teste de contrato aprovado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45717140004
@@ -22,6 +27,6 @@ Referência estável: 1.0.154 / 10154. Uma única publicação oficial depois da
 - [x] 19 Testes integrados — build release, lint, regressões, fontes reais e 14 testes meteorológicos obrigatórios sem skips aprovados: https://github.com/helbermoura2/Monitor-Global/actions/runs/45719111906
 - [x] 20 Publicação única — 1.0.155 / 10155, assinatura original verificada e APK publicado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45720101051; manifesto HTTPS oficial confirmado: https://github.com/helbermoura2/Monitor-Global/actions/runs/45720484751. SHA-256 do APK assinado: f36115625a90b65172a357a55c28f5b20e83f52643af003d687c33e91417f73f. Validação física na TCL após instalação.
 ## Etapa 04: arquitetura proposta
-Preferir acesso HTTPS direto da TV ao STAC INPE e aos ativos CAPPI, sob demanda quando o mapa estiver aberto. Sem Worker novo, chave, assinatura paga ou polling contínuo. A etapa 02 verificou três arquivos de 1.009.052 bytes e matrizes de 250.000 valores; lat/lon unidimensionais. Atrasos observados de 28–38 minutos; não confundir intervalo de aquisição com atraso. O valor -99 não tem interpretação validada; manter separado dos valores quantitativos, junto com fill -9999.9 e não finitos. Verificar documentação e atributos antes de decidir classificação. DBZ não é mm/h.
+Acesso atual: eco observado RainViewer e imagem de satélite com infravermelho GOES por cima, sob demanda quando o mapa estiver aberto, sem Worker novo, chave, assinatura paga ou polling contínuo. Fonte e horário rotulados com frescor honesto; sem dado vigente, indisponível honesto. Eco de radar não é mm/h: sem conversão não validada para taxa ou acumulado.
 Limites de projeto, sujeitos a teste na TCL: máximo 2 radares selecionados simultaneamente no piloto, 6 quadros por radar, 12 MiB por ativo, 16 MiB de cache bruto total, 4 MiB de metadados, 1 consulta em andamento, atualização manual ou intervalo mínimo de 10 minutos com visualizador aberto; cancelamento ao sair. Não baixar toda a rede por quadro. Decodificar no máximo dois quadros de trabalho; arrays e bitmaps limitados. Usar cache local de disco limitado, sem apresentar cache vencido como atual. Idade operacional provisória >60 min indica dado vencido, sempre exibir tempo real de aquisição e idade. Áreas fora da cobertura, valores especiais e lacunas não são ausência de chuva. Se endpoint indisponível, preservar GOES existente e mostrar radar indisponível, nunca gerar manchas fictícias.
 Prova de viabilidade: repetir somente consulta pequena à fonte oficial, inspecionar assinatura binária, formato NetCDF, esquema e atributos. Se NetCDF clássico, avaliar leitor Java restrito aos campos necessários; se HDF5, avaliar alternativas sem dependências nativas antes de aprovação. Não afirmar viabilidade de decodificação Android até a prova. Não usar GitHub Actions como servidor de radar permanente. 

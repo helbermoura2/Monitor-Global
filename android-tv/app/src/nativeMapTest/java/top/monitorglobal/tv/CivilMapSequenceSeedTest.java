@@ -10,7 +10,7 @@ import static org.junit.Assert.*;
 
 /**
  * Regressao 2026-12-19 (foto 13:06, civil severo MG no L): o inset
- * ficou estatico ("CAPPI SEM IMAGEM NA AREA") porque
+ * ficou estatico (sem imagem na area) porque
  * showCivilAlertNow nunca disparava a sequencia tardia -- so chuva
  * e temperatura chamavam startMapSequence. A correcao e de classe:
  * toda rota com frame real passa a seed ao redirect, que dispara

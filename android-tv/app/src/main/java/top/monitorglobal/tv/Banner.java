@@ -589,7 +589,7 @@ final class Banner {
   java.util.List<StormLocation> pins=
    scope==WeatherSatelliteSequence.RADAR_REGION
     ?WeatherSatelliteSequence.regionPins()
-    :scope==WeatherSatelliteSequence.HOURLY_CAPPI
+    :scope==WeatherSatelliteSequence.HOURLY_SCOPE
      ?WeatherSatelliteSequence.hourlyPins()
      :java.util.Collections.emptyList();
   MAP_SEQUENCE_EXECUTOR.execute(()->{
@@ -748,9 +748,20 @@ final class Banner {
      java.util.function.BooleanSupplier overlay,String phrase,
      java.util.List<String> summary,
      WeatherSatelliteClient.Frame frame){
+  return showInfoNow(kind,title,detail,duration,finished,overlay,phrase,
+   summary,frame,null,null);
+ }
+ private boolean showInfoNow(String kind,String title,String detail,
+     long duration,Runnable finished,
+     java.util.function.BooleanSupplier overlay,String phrase,
+     java.util.List<String> summary,
+     WeatherSatelliteClient.Frame frame,
+     java.util.function.Consumer<MosaicoEventDetails> customizer,
+     java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier){
   MosaicoEventDetails details=new MosaicoEventDetails();
   details.infoKind=kind;details.infoTitle=title;details.infoDetail=detail;
   details.ticker=title+(detail==null||detail.isEmpty()?"":" · "+detail);
+  if(customizer!=null)customizer.accept(details);
   if(frame!=null){
    details.source=frame.credit();details.issuer=frame.credit();
    details.issuedAtEpochMs=frame.at;details.validUntilEpochMs=frame.at;
@@ -763,11 +774,51 @@ final class Banner {
    eventId(kind,title),title,detail==null?"":detail,"",kind,
    MosaicoProtocol.infoMode(),duration,
    System.currentTimeMillis()+duration,details);
-  return redirect(event,MosaicoProtocol.infoMode(),phrase,summary,
+  boolean shown=redirect(event,MosaicoProtocol.infoMode(),phrase,summary,
    finished,null,false,overlay,attachment,null,null,
    mapSequenceSeed(frame));
+  if(shown&&frameSupplier!=null&&event.eventId.equals(mosaicoEventId)){
+   startRainFramePoll(event.eventId,frameSupplier,duration,
+    attachment!=null&&frame!=null?frame.at:0,
+    attachment!=null&&frame!=null?frame.source.name():"");
+  }
+  return shown;
  }
  /** Generic voice responses also use the broadcast lower-third instead of VoiceStatusOverlay. */
+ /** Previsao premium: estruturada, ticker complementar (nunca repete
+  *  o corpo), validade/fonte/coordenadas e frame satelite+IR com pin
+  *  da Liberdade na lateral; overlay desenha a mesma tarja rica. */
+ boolean showDailyWeather(String title,DailyWeatherBrief.Forecast forecast,
+     long duration,Runnable finished,
+     java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+     java.util.function.BooleanSupplier frameLoading){
+  String detail=forecast.summary;
+  return enqueueGate("daily_weather:"+title+":"+detail.hashCode(),
+   null,null,duration,
+   ()->{
+    WeatherSatelliteClient.Frame initial=frameSupplier==null?null:frameSupplier.get();
+    if(initial!=null&&!initial.validAt(System.currentTimeMillis()))initial=null;
+    boolean loading=frameLoading!=null&&frameLoading.getAsBoolean();
+    WeatherSatelliteClient.Frame frame=initial;
+    return showInfoNow("daily_weather",title,detail,duration,finished,
+     ()->narrated(showView(TvBroadcastInfoView.dailyWeather(context,title,forecast,TvBannerHost.config(context)),duration,0,finished),"Previsão do tempo.",TvNarration.forecastSummary(title,detail,"Previsão do tempo.")),
+     "Previsão do tempo.",
+     TvNarration.forecastSummary(title,detail,"Previsão do tempo."),
+     frame,details->{
+      details.ticker=forecast.ticker;
+      // Lateral DETALHES do L: % de chuva hora a hora + granizo
+      // so com dado real da fonte (nunca inventado).
+      details.infoDetail=forecast.detailText();
+      details.source="Open-Meteo";details.issuer="Open-Meteo";
+      details.validUntilEpochMs=forecast.validUntil;
+      details.originLatitude=RainForecast.LATITUDE;
+      details.originLongitude=RainForecast.LONGITUDE;
+      try{details.forecastJson=DailyWeatherBrief.json(forecast);}
+      catch(org.json.JSONException ignored){details.forecastJson="";}
+      details.frameExpected=frame!=null||loading;
+     },frameSupplier);
+   },finished);
+ }
  boolean showDailyWeather(String title,String detail,long duration,Runnable finished){
   return enqueueGate("daily_weather:"+title+":"+detail.hashCode(),
    null,null,duration,

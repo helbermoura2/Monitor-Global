@@ -377,6 +377,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  }
  /** All voice status results reuse the SAME official seismic broadcast geometry. */
  private android.text.StaticLayout dailyWeatherText;
+ private DailyWeatherBrief.Forecast forecast;
  private InfraredPlan.Scope forecastScope;
  private boolean satelliteLightning;
  private String severePotential="";
@@ -391,6 +392,25 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  void forecastStateLines(Path lines){forecastStateLines=lines;}
  static TvBroadcastInfoView dailyWeather(Context c,String title,String detail,ArgosBannerConfig config){
   return weatherText(voiceStatus(c,title,detail,config),title,detail);
+ }
+ /** Premium forecast: structured hourly + days, ticker complementary. */
+ static TvBroadcastInfoView dailyWeather(Context c,String title,
+   DailyWeatherBrief.Forecast forecast,ArgosBannerConfig config){
+  TvBroadcastInfoView view=weatherText(voiceStatus(c,title,forecast.summary,config),
+   title,forecast.summary);
+  view.forecast=forecast;
+  view.ticker=forecast.ticker;
+  view.setContentDescription(title+" · "+forecast.summary+" · "+forecast.ticker);
+  return view;
+ }
+ static int forecastIcon(int code,boolean storm){
+  if(storm||code==95||code==96||code==99)return BroadcastIcons.Icon.STORM;
+  if(code>=61&&code<=67||code>=80&&code<=82||code>=51&&code<=57)return BroadcastIcons.Icon.RAIN;
+  if(code==0||code==1)return BroadcastIcons.Icon.SUN;
+  if(code==2)return BroadcastIcons.Icon.SUN_CLOUD;
+  if(code==45||code==48)return BroadcastIcons.Icon.FOG;
+  if(code>=71&&code<=77)return BroadcastIcons.Icon.SNOW;
+  return BroadcastIcons.Icon.CLOUD;
  }
  static TvBroadcastInfoView stormForecast(Context c,String title,String detail,
                                          InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
@@ -1010,6 +1030,48 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   civilFadePaint.setShader(null);civilFadePaint.setXfermode(null);
   c.restoreToCount(layer);c.restore();
  }
+ /** Hora a hora vivo: temperatura, chance (barra animada), vento/umidade
+  *  na primeira hora e próximos dias — dado real Open-Meteo, fundo limpo. */
+ private void drawForecastPremium(Canvas c,long elapsed){
+  stagger(c,voiceTitle,170,50,22,16,foreground,brand,430,elapsed);
+  String peak=forecast.storm?"Tempestade ~"+forecast.peakHour+"h"
+   :forecast.peakChance>=30?"Chuva "+forecast.peakChance+"% às "+forecast.peakHour+"h"
+   :"Baixa chance de chuva";
+  // Granizo so quando a fonte indica (weather_code 96/99).
+  if(forecast.hail())peak+=" · granizo possível ~"+forecast.hailHour
+   +"h ("+forecast.hailChance+"%)";
+  fitted(c,counted("Mín. "+Math.round(forecast.min)+"° · máx. "
+   +Math.round(forecast.max)+"°",elapsed),612,50,20,14,0xffffd778,brand,208);
+  label(c,peak,170,67,14,0xffbdcfdd,data,430);
+  if(!forecast.hours.isEmpty()){
+   DailyWeatherBrief.Hour h0=forecast.hours.get(0);
+   StringBuilder now=new StringBuilder();
+   now.append(Math.round(h0.temp)).append("°C agora");
+   if(Double.isFinite(h0.wind))now.append(" · vento ").append(Math.round(h0.wind)).append(" km/h");
+   if(Double.isFinite(h0.gust))now.append(" · rajadas ").append(Math.round(h0.gust)).append(" km/h");
+   if(h0.humidity>=0)now.append(" · umidade ").append(h0.humidity).append("%");
+   fitted(c,now.toString(),430,67,13,10,0xff9fd8ff,data,390);
+  }
+  int n=Math.min(8,forecast.hours.size());
+  if(n>0){
+   float x0=170f,cell=650f/n;
+   float grow=motionEnabled()?Math.min(1f,elapsed/900f):1f;
+   for(int i=0;i<n;i++){
+    DailyWeatherBrief.Hour h=forecast.hours.get(i);
+    float x=x0+i*cell;
+    label(c,h.hour+"h",x,80,11,0xff8fa8ba,data,cell-4);
+    label(c,Math.round(h.temp)+"°",x+24,80,11,foreground,data,cell-48);
+    // Chance de chuva em % bem legivel da distancia da TV; hora de
+    // granizo (fonte 96/99) em ambar, sem inventar risco.
+    boolean hailHour=h.code==96||h.code==99;
+    label(c,h.chance+"%",x+cell-34,80,13,hailHour?0xffffc46b:0xff7fd0ff,brand,32);
+    // Barra da chance de chuva, crescendo até o valor real.
+    rounded(c,x,84,cell-8,4,0x33ffffff,2);
+    int barColor=hailHour?0xffffb84d:h.chance>=70?0xff4db8ff:h.chance>=30?0xff7fd0ff:0xff3d7ea6;
+    rounded(c,x,84,(cell-8)*h.chance/100f*grow,4,barColor,2);
+   }
+  }
+ }
  private void drawVoiceStatus(Canvas c,long elapsed){
   if(kind==WEATHER_OBSERVATION)eventCategory(c,"OBSERVADO",satelliteLightning?"GOES-19":"METAR");
   else eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
@@ -1032,12 +1094,16 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   else if(head.contains("POTENCIAL SEVERO"))
    eventIcon(c,BroadcastIcons.Icon.ALERT_SEVERE,BroadcastIcons.TINT_SEVERE,
     128f,40f,32f,elapsed,mode);
-  else if(dailyWeatherText!=null)
-   eventIcon(c,BroadcastIcons.Icon.SUN,BroadcastIcons.TINT_TEMP,
-    128f,40f,32f,elapsed,mode);
+  else if(dailyWeatherText!=null){
+   int hero=forecast==null?BroadcastIcons.Icon.SUN
+    :forecast.hail()?BroadcastIcons.Icon.HAIL
+    :forecastIcon(forecast.hours.isEmpty()?-1:forecast.hours.get(0).code,forecast.storm);
+   eventIcon(c,hero,heroTint(hero),128f,40f,32f,elapsed,mode);
+  }
   else
    eventIcon(c,BroadcastIcons.Icon.VOICE,BroadcastIcons.TINT_VOICE,
     128f,40f,32f,elapsed,mode);
+  if(forecast!=null){drawForecastPremium(c,elapsed);return;}
   if(dailyWeatherText!=null){
    stagger(c,voiceTitle,170,52,23,17,foreground,brand,650,elapsed);
    c.save();c.translate(170,56);dailyWeatherText.draw(c);c.restore();
@@ -1272,7 +1338,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(forecastScope!=null)drawForecastPoint(c,displayed,fw,fh);
   fill(c,0,0,fw,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,fw,1,OledNewsChrome.RED_DARK);
   // Cabecalho do inset encolhe antes de elipsar (nunca clip mudo).
-  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER?"CAPPI 3 km · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.satelliteBase?"SATÉLITE + RADAR · "+displayed.scope.name:displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"CAPPI 3 km · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,textWidth);
+  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER?"SATÉLITE + IR · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.satelliteBase?"SATÉLITE + RADAR · "+displayed.scope.name:displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"RADAR · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,textWidth);
   fill(c,0,footerTop,fw,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,footerTop+13,10,Color.WHITE,data,textWidth);
@@ -1286,7 +1352,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     label(c,"RADAR REGIONAL · RainViewer",8,footerTop+28,9,0xffd3d7da,data,textWidth);
    }else{
     label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL DO RADAR":displayed.satelliteBase?"SATÉLITE + RADAR · dBZ":"REFLETIVIDADE · dBZ",8,footerTop+13,8,Color.WHITE,data,textWidth);
-    label(c,"INPE · CAPPI 3 km · grade de 1 km",8,footerTop+28,9,0xffd3d7da,data,textWidth);
+    label(c,"RainViewer · eco observado",8,footerTop+28,9,0xffd3d7da,data,textWidth);
    }
   }else if(radar&&displayed.isRainViewer()){
    label(c,"REFLETIVIDADE · UNIVERSAL BLUE",8,footerTop+13,10,Color.WHITE,data,textWidth);
@@ -1294,7 +1360,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   }else if(radar){
    float legendStep=(fw-18f)/RadarIntensity.count();
    for(int i=0;i<RadarIntensity.count();i++){float x=9+i*legendStep;fill(c,x,footerTop+2,legendStep-1,5,RadarIntensity.color(i)|0xff000000);label(c,RadarIntensity.label(i).split("–")[0],x,footerTop+16,9,Color.WHITE,data,legendStep-1);}
-   label(c,displayed.satelliteBase?"INPE · eco sobre satélite GOES":kind==WEATHER?"INPE · sem valor fora da cobertura":"INPE/DECEA · dBZ · cobertura parcial",8,footerTop+28,9,0xffd3d7da,data,textWidth);
+   label(c,displayed.satelliteBase?"RainViewer · eco sobre satélite + IR":"RainViewer · dBZ · cobertura parcial",8,footerTop+28,9,0xffd3d7da,data,textWidth);
   }else if(displayed!=null){
    if(displayed.legend!=null&&!displayed.legend.isRecycled()){
     p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setAlpha(255);p.setFilterBitmap(true);
@@ -1303,7 +1369,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    }
    label(c,"IR · °C",8,footerTop+14,9,Color.WHITE,data,40);
    label(c,displayed.source==ArgosMapFrame.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,footerTop+28,10,0xffd3d7da,data,textWidth);
-  }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"CAPPI recente indisponível":"Dados indisponíveis",8,footerTop+28,11,Color.WHITE,data,textWidth);
+  }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"Radar recente indisponível":"Dados indisponíveis",8,footerTop+28,11,Color.WHITE,data,textWidth);
   if(sequence!=null){
    // Horario do footer avanca frame a frame (dominante), ticks
    // discretos no footer preto -- fundo limpo, nada sobre letras.

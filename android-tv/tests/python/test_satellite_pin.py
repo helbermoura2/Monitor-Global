@@ -1,4 +1,5 @@
-"""Satelite com pin no lugar do CAPPI cinza (Argos TV 1.0.234;
+"""Satelite com pin no lugar da caixa cinza do radar antigo
+(fora do sistema inteiro por ordem do Helber, 2026-12-22;
 guarda de versao acompanha a 1.0.240 do dedupe do Cell Broadcast).
 
 Guardas de proposito: base GOES do escopo, eco translucido so com
@@ -55,15 +56,24 @@ class SatellitePinTest(unittest.TestCase):
         civil = service[service.index("private WeatherSatelliteClient.Frame civilRadar"):]
         civil = civil[:civil.index("static InfraredPlan.Scope civilRadarScope")]
         self.assertIn("StormLocation.pins(", civil)
+        # Eco so RainViewer sobre a base (Helber, 2026-12-22):
+        # satelite primeiro, depois radar.regional com pins, e o
+        # gate de frescor civil de 20 min nos dois.
         self.assertLess(civil.index("geography.latest(scope,now,4500)"),
-                        civil.index("cappi.regional("))
-        self.assertIn("CIVIL_MAX_AGE", civil)
+                        civil.index("radar.regional(geography,scope,"))
+        self.assertIn("Math.min(7000,remaining),satellite,pins", civil)
+        self.assertIn(">20*60000L", civil)
+        self.assertIn("<=20*60000L", civil)
         self.assertIn("goes.withPins(pins)", civil)
 
     def test_hourly_and_sequence_compose_instead_of_alternating(self):
         sequence = source("WeatherSatelliteSequence.java")
         self.assertIn("hourlyPins()", sequence)
-        self.assertIn("observed.hasEcho(RADAR_REGION)", sequence)
+        # Sequencia RainViewer-only (Helber, 2026-12-22): hourly
+        # regional e regiao latest, sempre sobre a base satelite.
+        self.assertIn("hourly?HOURLY_SCOPE:RADAR_REGION", sequence)
+        self.assertIn("radar.regional(geography,scope,", sequence)
+        self.assertIn("radar.latest(geography,scope,", sequence)
         self.assertIn("satellite.withPins(pins)", sequence)
         self.assertIn("root.satelliteBase&&root.validAt(now)", sequence)
         core = source("ArgosMapFrame.java")
@@ -79,18 +89,21 @@ class SatellitePinTest(unittest.TestCase):
         self.assertIn("sem eco não confirma ausência de chuva", view)
 
     def test_storm_siblings_compose_over_satellite(self):
-        for name in ("NationalStormClient.java", "RainViewerStormTrack.java"):
-            text = source(name)
-            self.assertIn("satellite==null?null:satellite.image", text, name)
-            self.assertIn(",satellite)", text, name)
+        # Nucleo observado so RainViewer (Helber, 2026-12-22): a
+        # composicao sobre o satelite vive no RainViewerStormTrack;
+        # o NationalStormClient ficou modelo/raios/METAR.
+        text = source("RainViewerStormTrack.java")
+        self.assertIn("satellite==null?null:satellite.image", text)
+        self.assertIn(",satellite)", text)
+        self.assertIn("rainViewerStorm(", text)
 
     def test_version_is_1_0_244(self):
         # Dedupe do Cell Broadcast por fingerprint sobe a TV para 1.0.240; a guarda
         # acompanha a versao nova, mesma intencao (versao exata no gradle).
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
-        self.assertIn("versionCode 10244", gradle)
-        self.assertIn("versionName '1.0.244'", gradle)
+        self.assertIn("versionCode 10245", gradle)
+        self.assertIn("versionName '1.0.245'", gradle)
 
 
 if __name__ == "__main__":

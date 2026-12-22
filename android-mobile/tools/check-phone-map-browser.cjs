@@ -159,11 +159,19 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   }
   await useMapFilterAction('Enquadrar eventos');
   await dateLineMarkersVisible();
+  // frameEvents anima fitBounds por 250 ms até o teto zoom 5: capturar o
+  // 'before' no meio da animação (e disparar os touchMove sem ritmo num
+  // frame lento do SwiftShader, que coalesce os eventos) fazia o arrasto
+  // andar menos de 50 px e o wait abaixo estourar. Espera a câmera assentar
+  // no zoom final e ritma os movimentos como o pan de mouse mais abaixo
+  // (steps), sem mudar a asserção.
+  await page.waitForFunction(()=>MonitorMap.inspect()?.zoom>4.9,null,{timeout:RENDER_TIMEOUT});
   const before=await rendered('M5,6');
   const touch=await page.context().newCDPSession(page);
   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:255,y:475}]});
   for(let x=245;x>=185;x-=10){
    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:475}]});
+   await page.waitForTimeout(60);
   }
   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await page.waitForFunction(initialX=>{

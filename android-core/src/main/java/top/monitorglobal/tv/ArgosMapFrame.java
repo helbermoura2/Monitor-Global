@@ -63,7 +63,7 @@ final class ArgosMapFrame {
  boolean hasHailSignal() { return source == Source.STORM && stormHailSignal; }
  boolean isRadar() { return source == Source.RADAR || source == Source.RAINVIEWER || isStorm(); }
  boolean isRainViewer() { return source == Source.RAINVIEWER; }
- String radarSource() { return isRainViewer() ? "RAINVIEWER" : isStorm() ? "INPE / CAPPI" : "INPE / DECEA"; }
+ String radarSource() { return "RAINVIEWER"; }
  String radarUnits() {
   return isRainViewer() ? "Refletividade · escala RainViewer · cobertura variável"
                         : "Refletividade dBZ, não mm/h";

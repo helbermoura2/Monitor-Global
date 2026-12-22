@@ -188,6 +188,9 @@ final class MosaicoEventDetails {
  // Info generica (previsao do dia/voz/satelite/cotacao pendente):
  // kind estavel + titulo/detalhe reais da tarja pronta.
  String infoKind="",infoTitle="",infoDetail="";
+ // Previsao premium estruturada (JSON teto 4000): hora a hora +
+ // proximos dias reais Open-Meteo pra tarja/lateral do host.
+ String forecastJson="";
  // Validade da categoria para a lateral DETALHES (epoch ms; 0 =
  // ausencia): civilExpires/rainExpires/weatherExpires/stormEnd/
  // marketAsOf ja viajam nos campos proprios; este e o generico
@@ -362,6 +365,7 @@ final class MosaicoEventDetails {
   out.infoKind=token(infoKind);
   out.infoTitle=text(infoTitle,240);
   out.infoDetail=text(infoDetail,1200);
+  out.forecastJson=summaryJson(forecastJson,4000);
   out.validUntilEpochMs=epoch(validUntilEpochMs);
   return out;
  }

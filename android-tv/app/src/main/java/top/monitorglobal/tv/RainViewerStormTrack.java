@@ -64,8 +64,8 @@ final class RainViewerStormTrack {
    try{
     int[] mask=readTile(radar,RainViewerTvRadar.mask(x,y),deadline);
     if(!hasCoverage(mask))continue;
-    RadarCappi a=grid(readTile(radar,RainViewerTvRadar.trackingTile(old,x,y),deadline),mask,x,y);
-    RadarCappi b=grid(readTile(radar,RainViewerTvRadar.trackingTile(latest,x,y),deadline),mask,x,y);
+    RadarGrid a=grid(readTile(radar,RainViewerTvRadar.trackingTile(old,x,y),deadline),mask,x,y);
+    RadarGrid b=grid(readTile(radar,RainViewerTvRadar.trackingTile(latest,x,y),deadline),mask,x,y);
     compared++;
     for(StormTrack track:StormTrack.match(a,b,old.at,latest.at,System.currentTimeMillis(),45)){
      if(!StormMonitor.inLiberdade(track.lat,track.lon))continue;
@@ -116,8 +116,8 @@ final class RainViewerStormTrack {
   return new Result(cursor,compared,"",null);
  }
  private static RadarMapRender.Sampler mosaic(RainViewerTvRadar radar,RainViewerTvRadar.Stamp stamp,
-     InfraredPlan.Scope scope,int centerX,int centerY,RadarCappi center,long deadline)throws Exception{
-  Map<Integer,RadarCappi> tiles=new HashMap<>();
+     InfraredPlan.Scope scope,int centerX,int centerY,RadarGrid center,long deadline)throws Exception{
+  Map<Integer,RadarGrid> tiles=new HashMap<>();
   tiles.put(centerY*TILE_COLUMNS+centerX,center);
   long imageDeadline=Math.min(deadline-1000,SystemClock.elapsedRealtime()+3500);
   for(int y=tileY(scope.north);y<=tileY(scope.south);y++){
@@ -135,13 +135,13 @@ final class RainViewerStormTrack {
    }
   }
   return (lat,lon)->{
-   RadarCappi tile=tiles.get(tileY(lat)*TILE_COLUMNS+tileX(lon));
+   RadarGrid tile=tiles.get(tileY(lat)*TILE_COLUMNS+tileX(lon));
    return tile==null?Float.NaN:tile.sample(lat,lon);
   };
  }
- private static int tileX(double lon){return (int)(RainViewerTvRadar.worldX(lon)/SIZE);}
- private static int tileY(double lat){return (int)(RainViewerTvRadar.worldY(lat)/SIZE);}
- private static int[] readTile(RainViewerTvRadar radar,String url,long deadline)throws Exception{
+ static int tileX(double lon){return (int)(RainViewerTvRadar.worldX(lon)/SIZE);}
+ static int tileY(double lat){return (int)(RainViewerTvRadar.worldY(lat)/SIZE);}
+ static int[] readTile(RainViewerTvRadar radar,String url,long deadline)throws Exception{
   Bitmap bitmap=radar.png(url,deadline);
   try{
    int[] pixels=new int[SIZE*SIZE];
@@ -154,7 +154,7 @@ final class RainViewerStormTrack {
   return false;
  }
  private static double latitude(double y){return Math.toDegrees(Math.atan(Math.sinh(Math.PI*(1-2*y/WORLD))));}
- static RadarCappi grid(int[] image,int[] mask,int x,int y){
+ static RadarGrid grid(int[] image,int[] mask,int x,int y){
   double[] lat=new double[SIZE],lon=new double[SIZE];float[] values=new float[SIZE*SIZE];
   double north=latitude(y*SIZE),south=latitude((y+1)*SIZE);
   for(int i=0;i<SIZE;i++){
@@ -166,7 +166,7 @@ final class RainViewerStormTrack {
     values[i*SIZE+col]=RainViewerTvRadar.covered(mask[pixel])?dbz(image[pixel]):Float.NaN;
    }
   }
-  return RadarCappi.sampledGrid(lat,lon,values);
+  return RadarGrid.sampledGrid(lat,lon,values);
  }
  private static float dbz(int pixel){
   if(Color.alpha(pixel)==0)return -30;

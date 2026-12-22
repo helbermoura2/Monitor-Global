@@ -89,7 +89,7 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("WeatherForecast.due", source("RainMonitor.java"))
         self.assertIn("WeatherForecast.slot", source("RainMonitor.java")) if False else None
 
-    def test_hourly_cappi_and_rain_maps_update_the_inset_without_second_handoff(self):
+    def test_hourly_rainviewer_and_rain_maps_update_the_inset_without_second_handoff(self):
         satellite = source("WeatherSatelliteSequence.java")
         info = source("TvBroadcastInfoView.java")
         self.assertIn('banner.showSatellite(frame,"",DURATION', satellite)
@@ -108,14 +108,19 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertIn("satellite::currentFrame", source("RainMonitor.java"))
         self.assertNotIn("satellite.start()", source("RainMonitor.java"))
         self.assertIn('"INFRAVERMELHO · "+displayed.scope.name', info)
-        self.assertIn('CAPPI recente indisponível', info)
+        # Radar antigo fora (Helber, 2026-12-22): o estado honesto
+        # sem eco e generico, sem nomear o produto removido.
+        self.assertIn('Radar recente indisponível', info)
         self.assertIn('satellite.prepare(true)', source("RainMonitor.java"))
-        # Satelite com pin: hourly compoe eco sobre o GOES + pin de SP.
-        self.assertIn('radar.hourly(geography,HOURLY_CAPPI,', satellite)
-        self.assertIn('RADAR_BUDGET,satellite,hourlyPins())', satellite)
+        # Satelite com pin: hourly compoe eco RainViewer sobre o
+        # GOES + pin da Liberdade (Helber, 2026-12-22).
+        self.assertIn('hourly?HOURLY_SCOPE:RADAR_REGION', satellite)
+        self.assertIn('radar.regional(geography,scope,', satellite)
+        self.assertIn('RADAR_BUDGET,satellite,pins)', satellite)
+        self.assertIn('hourlyPins()', satellite)
         self.assertIn("NÃO É RADAR DE CHUVA", info)
         self.assertIn("ArgosMapFrame.displayFrame", info)
-        self.assertIn("radar.latestWithin(now,RADAR_BUDGET)", satellite)
+        self.assertIn("radar.latest(geography,scope,", satellite)
         budgets = re.search(r"RADAR_BUDGET=(\d+),FALLBACK_BUDGET=(\d+),PARALLEL_BUDGET=(\d+)", satellite)
         self.assertIsNotNone(budgets)
         radar_ms, fallback_ms, total_ms = map(int, budgets.groups())
@@ -123,19 +128,16 @@ class BroadcastLowerThirdTest(unittest.TestCase):
         self.assertGreaterEqual(fallback_ms, 10000)
         self.assertLessEqual(max(radar_ms, fallback_ms), total_ms)
         self.assertLessEqual(total_ms, 33000)
-        # Composto satelite+radar em paralelo; RainViewer composto
-        # so sem eco CAPPI, sem alternar cinza/satelite na tela.
-        self.assertIn("observed.hasEcho(RADAR_REGION)", satellite)
-        self.assertIn("fallback.latest(", satellite)
-        self.assertIn("Math.min(FALLBACK_BUDGET,left),satellite,pins)", satellite)
-        self.assertIn("newFixedThreadPool(2)", satellite)
+        # Composto satelite+eco RainViewer, sem alternar
+        # cinza/satelite na tela e sem o radar antigo (Helber,
+        # 2026-12-22): sem eco, satelite puro com pins.
+        self.assertIn("hourly?RADAR_BUDGET:FALLBACK_BUDGET,satellite,pins)", satellite)
         self.assertIn("satellite.withPins(pins)", satellite)
         self.assertNotIn("primary.alternate=satellite", satellite)
         self.assertIn("preferPrimary(frame,incoming)", satellite)
         self.assertIn("hasValidFrame(frame,System.currentTimeMillis())", satellite)
-        self.assertIn("fallback.close()", satellite)
         self.assertIn("PARALLEL_BUDGET", satellite)
-        self.assertIn("tentando observação anterior", source("RadarMapClient.java"))
+        self.assertIn("RainViewer indisponível", satellite)
         # Composto nao usa alternate: satelite ja e a base do frame.
         self.assertIn("root.satelliteBase&&root.validAt(now)", satellite)
         self.assertNotIn("satellite.previousObserved=client.previousForBroadcast", satellite)

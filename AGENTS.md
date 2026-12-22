@@ -46,10 +46,16 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   Pin e nome da cidade grandes e legíveis na TV (geometria 1024
   exibida em ~209 na coluna do L: texto do pin >=54), placas sem
   sobrepor; eco RainViewer em zoom nativo adaptativo (<=7), tile
-  512 suavizado, nunca zoom 5 esticado em escopo pequeno; com imagem
-  de radar na tela, nunca rotular "CAPPI SEM IMAGEM".
+  512 suavizado, nunca zoom 5 esticado em escopo pequeno.
   Mapa animado com frescor honesto: horário e idade rotulados, gate de
   frescor nunca afrouxado para caber, sem interpolar eco nem raio.
+- Radar antigo fora do sistema inteiro (2026-12-22, ordem do Helber):
+  nenhum app, worker, tool ou workflow volta a consultar ou desenhar
+  esse produto. Eco de chuva observado só RainViewer. Todo mapa leva
+  imagem de satélite com o infravermelho GOES por cima, pins grandes e
+  legíveis, fonte e horário honestos rotulados na tela; sem dado real
+  vigente, estado honesto de indisponível, nunca imagem inventada nem
+  horário redatado.
 
 ## Fila, tempos e o que nunca pode falhar
 

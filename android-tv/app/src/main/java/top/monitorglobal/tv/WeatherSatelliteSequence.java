@@ -4,10 +4,10 @@ import android.content.*;import android.graphics.*;import android.graphics.drawa
 final class WeatherSatelliteSequence implements AutoCloseable {
  static final long AFTER_WEATHER=13000,DURATION=15000,WAIT_FOR_IMAGE=20000,ERROR_DURATION=8000,TOTAL=AFTER_WEATHER+WAIT_FOR_IMAGE+DURATION+500,PREPARE_TTL=60000;
  static final InfraredPlan.Scope RADAR_REGION=new InfraredPlan.Scope("SP/RJ",-50,-27,-40,-18);
- static final InfraredPlan.Scope HOURLY_CAPPI=new InfraredPlan.Scope("SÃO PAULO",
+ static final InfraredPlan.Scope HOURLY_SCOPE=new InfraredPlan.Scope("SÃO PAULO",
   RainForecast.LONGITUDE-.65,RainForecast.LATITUDE-.65,RainForecast.LONGITUDE+.65,RainForecast.LATITUDE+.65);
  interface Loader {WeatherSatelliteClient.Frame load()throws Exception;void close();default void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){}}
- private final Context context;private final BooleanSupplier allowed;private final Banner banner;private final Handler main=new Handler(Looper.getMainLooper());private final Handler delivery=new Handler(Looper.getMainLooper());private final java.util.function.Function<Boolean,Loader> factory;private ExecutorService worker;private Loader reader;private WeatherSatelliteClient.Frame frame;private WeatherSatelliteCard card;private FrameLayout current;private int generation;private boolean hourlyCappi,closed,pending,armed,failed,rendered,flipExpected,waitingShown;private long showAt;
+ private final Context context;private final BooleanSupplier allowed;private final Banner banner;private final Handler main=new Handler(Looper.getMainLooper());private final Handler delivery=new Handler(Looper.getMainLooper());private final java.util.function.Function<Boolean,Loader> factory;private ExecutorService worker;private Loader reader;private WeatherSatelliteClient.Frame frame;private WeatherSatelliteCard card;private FrameLayout current;private int generation;private boolean hourlyScope,closed,pending,armed,failed,rendered,flipExpected,waitingShown;private long showAt;
  static final long RADAR_BUDGET=14000,FALLBACK_BUDGET=12000,PARALLEL_BUDGET=30000;
  /** Pins de referencia da regiao SP/RJ e do hourly. */
  static java.util.List<StormLocation> regionPins(){
@@ -23,152 +23,48 @@ final class WeatherSatelliteSequence implements AutoCloseable {
    StormLocation.pin("Liberdade",RainForecast.LONGITUDE,RainForecast.LATITUDE));
  }
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed){this(c,allowed,hourly->{
-  if(hourly){
-   // Hourly: satelite GOES + pin de Sao Paulo e o mapa padrao;
-   // eco CAPPI real entra translucido por cima. Sem eco, so
-   // satelite com pin -- nunca o CAPPI cinza vazio.
-   RadarMapClient radar=new RadarMapClient();
-   WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
-   WeatherSatelliteClient satelliteClient=new WeatherSatelliteClient(c);
-   return new Loader(){
-    public WeatherSatelliteClient.Frame load()throws Exception{
-     WeatherSatelliteClient.Frame satellite=null;
-     try{satellite=satelliteClient.latest(HOURLY_CAPPI,
-      System.currentTimeMillis(),7000);}
-     catch(Exception|OutOfMemoryError unavailable){satellite=null;}
-     try{
-      WeatherSatelliteClient.Frame frame=radar.hourly(geography,HOURLY_CAPPI,
-       System.currentTimeMillis(),RADAR_BUDGET,satellite,hourlyPins());
-      if(frame!=null&&frame!=satellite&&satellite!=null)satellite.close();
-      return frame;
-     }catch(Exception|OutOfMemoryError failure){
-      if(satellite!=null)return satellite.withPins(hourlyPins());
-      throw failure;
-     }
-    }
-    public void close(){radar.close();geography.close();satelliteClient.close();}
-   };
-  }
-  // Nao-hourly: CAPPI e satelite em paralelo, compostos num mapa
-  // so (eco translucido sobre o GOES + pins). RainViewer composto
-  // so entra se o CAPPI nao trouxer eco. Nada de alternar
-  // radar cinza / satelite na exibicao.
-  WeatherSatelliteClient client=new WeatherSatelliteClient(c);
+  // Satelite (imagem + infravermelho GOES) e a base; eco real
+  // RainViewer entra translucido por cima. Sem eco, satelite com
+  // pin -- nunca caixa cinza vazia. Radar antigo fora do sistema
+  // (2026-12-22, ordem do Helber).
   WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
-  RadarMapClient radar=new RadarMapClient();
-  RainViewerTvRadar fallback=new RainViewerTvRadar(c);
+  WeatherSatelliteClient satelliteClient=new WeatherSatelliteClient(c);
+  RainViewerTvRadar radar=new RainViewerTvRadar(c);
   return new Loader(){
-  private volatile boolean stopped;
-  private java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver;
-  public void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){this.receiver=receiver;}
-  public WeatherSatelliteClient.Frame load()throws Exception{
-   final WeatherSatelliteClient.Frame[] satelliteBox=new WeatherSatelliteClient.Frame[1];
-   final RadarMapClient.Frame[] observedBox=new RadarMapClient.Frame[1];
-   final boolean[] done=new boolean[2];
-   final boolean[] finished={false};
-   ExecutorService tasks=Executors.newFixedThreadPool(2);
-   try{
-    tasks.execute(()->{
-     try{long now=System.currentTimeMillis();
-      RadarMapClient.Frame observed=radar.latestWithin(now,RADAR_BUDGET);
-      if(!stopped&&observed.at<=now&&now-observed.at<=60*60000L)
-       synchronized(done){if(!finished[0])observedBox[0]=observed;}
-     }catch(Exception|OutOfMemoryError error){
-      if(!stopped)android.util.Log.w("ArgosRadar","Radar automático indisponível",error);
-     }finally{synchronized(done){done[0]=true;done.notifyAll();}}
-    });
-    tasks.execute(()->{
-     try{if(!stopped){
-      WeatherSatelliteClient.Frame fetched=client.latest(RADAR_REGION,
-       System.currentTimeMillis(),12000);
-      synchronized(done){
-       if(!finished[0]&&!stopped)satelliteBox[0]=fetched;
-       else if(fetched!=null)fetched.close();
-      }
-     }
-     }catch(Exception|OutOfMemoryError error){
-      if(!stopped)android.util.Log.w("ArgosRadar","Infravermelho indisponível",error);
-     }finally{synchronized(done){done[1]=true;done.notifyAll();}}
-    });
-    long deadline=SystemClock.elapsedRealtime()+PARALLEL_BUDGET;
-    synchronized(done){
-     while(!(done[0]&&done[1])&&!stopped){
-      long left=deadline-SystemClock.elapsedRealtime();
-      if(left<=0)break;
-      try{done.wait(Math.min(left,500));}
-      catch(InterruptedException interrupted){
-       Thread.currentThread().interrupt();break;
-      }
-     }
-    }
-    WeatherSatelliteClient.Frame satellite;
-    synchronized(done){satellite=satelliteBox[0];satelliteBox[0]=null;}
-    RadarMapClient.Frame observed=observedBox[0];
-    try{
-     return compose(satellite,observed,deadline);
-    }catch(Exception|OutOfMemoryError failure){
-     if(satellite!=null)satellite.close();
-     throw failure;
-    }
-   }finally{
-    synchronized(done){
-     finished[0]=true;
-     if(satelliteBox[0]!=null){satelliteBox[0].close();satelliteBox[0]=null;}
-    }
-    tasks.shutdownNow();radar.close();fallback.close();
-    geography.close();client.close();
-   }
-  }
-  private WeatherSatelliteClient.Frame compose(
-      WeatherSatelliteClient.Frame satellite,RadarMapClient.Frame observed,
-      long deadline)throws Exception{
+   private volatile boolean stopped;
+   private java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver;
+   public void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){this.receiver=receiver;}
+   public WeatherSatelliteClient.Frame load()throws Exception{
+    InfraredPlan.Scope scope=hourly?HOURLY_SCOPE:RADAR_REGION;
+    java.util.List<StormLocation> pins=hourly?hourlyPins():regionPins();
+    WeatherSatelliteClient.Frame satellite=null;
+    try{satellite=satelliteClient.latest(scope,System.currentTimeMillis(),
+     hourly?7000:12000);}
+    catch(Exception|OutOfMemoryError unavailable){satellite=null;}
     if(stopped){if(satellite!=null)satellite.close();return null;}
-    java.util.List<StormLocation> pins=regionPins();
-    // Eco CAPPI real: composto sobre o satelite (ou fundo escuro
-    // premium se o GOES falhou), com pins.
-    if(observed!=null&&observed.hasEcho(RADAR_REGION)){
-     Bitmap image=RadarMapRender.render(geography,RADAR_REGION,observed::sample,
-      satellite==null?null:satellite.image,pins);
-     WeatherSatelliteClient.Frame frame=
-      WeatherSatelliteClient.Frame.radar(image,observed,RADAR_REGION,satellite);
-     if(satellite!=null)satellite.close();
-     return deliver(frame);
-    }
-    // Sem eco CAPPI: RainViewer composto se houver eco; senao
-    // satelite puro com pins.
-    long left=deadline-SystemClock.elapsedRealtime();
-    if(left>1000&&!stopped){
-     try{
-      WeatherSatelliteClient.Frame alternative=fallback.latest(
-       geography,RADAR_REGION,Math.min(FALLBACK_BUDGET,left),satellite,pins);
-      if(alternative!=null){
-       if(satellite!=null)satellite.close();
-       return deliver(alternative);
-      }
-     }catch(Exception|OutOfMemoryError error){
-      if(!stopped)android.util.Log.w("ArgosRadar","Radar alternativo RainViewer indisponível",error);
+    try{
+     WeatherSatelliteClient.Frame frame=hourly?radar.regional(geography,scope,
+      RADAR_BUDGET,satellite,pins):radar.latest(geography,scope,
+      hourly?RADAR_BUDGET:FALLBACK_BUDGET,satellite,pins);
+     if(frame!=null){
+      if(satellite!=null&&frame!=satellite)satellite.close();
+      return deliver(frame);
      }
+    }catch(Exception|OutOfMemoryError failure){
+     if(!stopped)android.util.Log.w("ArgosRadar","RainViewer indisponível",failure);
     }
     if(satellite!=null)return deliver(satellite.withPins(pins));
-    // Sem satelite e sem eco: scan CAPPI fresco sobre fundo
-    // escuro com pins ainda e observacao honesta.
-    if(observed!=null){
-     Bitmap image=RadarMapRender.render(geography,RADAR_REGION,observed::sample,
-      null,pins);
-     return deliver(WeatherSatelliteClient.Frame.radar(
-      image,observed,RADAR_REGION,null));
-    }
     return null;
-  }
-  private WeatherSatelliteClient.Frame deliver(WeatherSatelliteClient.Frame frame){
-   if(frame==null)return null;
-   if(stopped){frame.close();return null;}
-   // Entrega imediata a apresentacao; load() nao devolve de novo.
-   if(receiver!=null){receiver.accept(frame);return null;}
-   return frame;
-  }
-  public void close(){stopped=true;radar.close();fallback.close();geography.close();client.close();}
- };});}
+   }
+   private WeatherSatelliteClient.Frame deliver(WeatherSatelliteClient.Frame frame){
+    if(frame==null)return null;
+    if(stopped){frame.close();return null;}
+    if(receiver!=null){receiver.accept(frame);return null;}
+    return frame;
+   }
+   public void close(){stopped=true;radar.close();geography.close();satelliteClient.close();}
+  };
+ });}
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Supplier<Loader> factory){this(c,allowed,hourly->factory.get());}
  private WeatherSatelliteSequence(Context c,BooleanSupplier allowed,java.util.function.Function<Boolean,Loader> factory){context=c;this.allowed=allowed;this.factory=factory;banner=new Banner(c);banner.setGateStartedListener(()->current=(FrameLayout)banner.activeView());}
  void prepare(){prepare(false);}
@@ -180,9 +76,9 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   // L) e o frame tardio seria descartado pelo host. So
   // reaproveita prepare vivo (buscando), com frame valido na mao
   // ou apresentacao ja armada; o resto reinicia do zero.
-  if(pending&&hourlyCappi==hourly&&(armed||loading()||hasValidFrame(frame,System.currentTimeMillis())))return;
+  if(pending&&hourlyScope==hourly&&(armed||loading()||hasValidFrame(frame,System.currentTimeMillis())))return;
   if(pending)cancel();
-  hourlyCappi=hourly;
+  hourlyScope=hourly;
   pending=true;failed=false;flipExpected=false;waitingShown=false;int token=++generation;Prefs.get(context).edit().putString("satelliteStatus",hourly?"Satélite + radar: consultando São Paulo":"Mapa: consultando satélite e radar do Sudeste").apply();
   main.postDelayed(()->{if(token==generation&&pending&&!armed)cancel();},PREPARE_TTL);
   try{reader=factory.apply(hourly);}catch(RuntimeException e){reader=null;failed=true;return;}Loader operation=reader;operation.onFrame(value->delivery.post(()->acceptFrame(token,value)));if(worker==null)worker=Executors.newSingleThreadExecutor();

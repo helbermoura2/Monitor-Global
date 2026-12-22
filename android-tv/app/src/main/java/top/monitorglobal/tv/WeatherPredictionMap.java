@@ -8,20 +8,17 @@ import java.time.format.DateTimeFormatter;
 /** Distinct prediction products; no forecast presented as a radar observation. */
 final class WeatherPredictionMap {
  static final class Echo {
-  final RadarCappi grid;final RadarNowcast.Motion motion;final String radar;
-  Echo(RadarCappi g,RadarNowcast.Motion m,String r){grid=g;motion=m;radar=r;}
+  final RadarGrid grid;final RadarNowcast.Motion motion;final String radar;
+  Echo(RadarGrid g,RadarNowcast.Motion m,String r){grid=g;motion=m;radar=r;}
   float sample(double lat,double lon,int lead,long now){
-   int y=RadarCappi.nearest(grid.lat,lat),x=RadarCappi.nearest(grid.lon,lon);
+   int y=RadarGrid.nearest(grid.lat,lat),x=RadarGrid.nearest(grid.lon,lon);
    return x<0||y<0?Float.NaN:RadarNowcast.extrapolate(grid,motion,y,x,lead,now);
   }
  }
- static List<Echo> derive(RadarMapClient.Frame a,RadarMapClient.Frame b){
-  List<Echo> out=new ArrayList<>();if(a==null||b==null)return out;
-  for(int i=0;i<b.radars.size();i++){
-   int j=a.radars.indexOf(b.radars.get(i));if(j<0)continue;
-   RadarNowcast.Motion m=RadarNowcast.estimate(a.grids.get(j),b.grids.get(i),a.at,b.at);
-   if(m!=null)out.add(new Echo(b.grids.get(i),m,b.radars.get(i)));
-  }
+ static List<Echo> derive(RadarGrid older,RadarGrid newer,long olderAt,long newerAt){
+  List<Echo> out=new ArrayList<>();if(older==null||newer==null)return out;
+  RadarNowcast.Motion m=RadarNowcast.estimate(older,newer,olderAt,newerAt);
+  if(m!=null)out.add(new Echo(newer,m,"RainViewer"));
   return out;
  }
  static float sample(List<Echo> echoes,double lat,double lon,int lead,long now){

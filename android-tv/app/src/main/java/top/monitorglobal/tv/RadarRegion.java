@@ -15,9 +15,9 @@ final class RadarRegion {
   new RadarRegion("Rio de Janeiro",-22.9068,-43.1729),
   new RadarRegion("Belo Horizonte",-19.9167,-43.9345)
  };
- static String describe(RadarMapClient.Frame frame,RadarRegion point,long now){
-  if(frame==null)return point.name+" · Radar indisponível";
-  float dbz=frame.sample(point.lat,point.lon);
-  return point.name+" · "+RadarIntensity.reflectivity(dbz)+" · célula CAPPI, não chuva medida · "+RadarIntensity.rainRate()+" · "+RadarIntensity.accumulation()+" · "+frame.credit()+" · "+InfraredPlan.timing(frame.at,now);
+ static String describe(RadarGrid grid,long at,String credit,RadarRegion point,long now){
+  if(grid==null)return point.name+" · Radar indisponível";
+  float dbz=grid.sample(point.lat,point.lon);
+  return point.name+" · "+RadarIntensity.reflectivity(dbz)+" · célula de radar, não chuva medida · "+RadarIntensity.rainRate()+" · "+RadarIntensity.accumulation()+" · "+credit+" · "+InfraredPlan.timing(at,now);
  }
 }
