@@ -316,9 +316,6 @@ final class NationalStormClient implements AutoCloseable {
   if(a.score!=b.score)return a.score>b.score;
   return a.at<b.at;
  }
- static int riskScore(Pair pair,Forecast forecast){
-  int score=0;for(Risk r:forecast.risks)if(r.lon>=pair.bounds[0]&&r.lon<=pair.bounds[2]&&r.lat>=pair.bounds[1]&&r.lat<=pair.bounds[3])score=Math.max(score,r.score);return score;
- }
  Scan scan(long now,String cursor)throws Exception{
   return scan(now,cursor,Collections.emptyMap());
  }

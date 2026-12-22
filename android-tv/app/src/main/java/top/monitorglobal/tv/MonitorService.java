@@ -734,7 +734,7 @@ public final class MonitorService extends Service {
     if(satellite!=null&&System.currentTimeMillis()-satellite.at
         >20*60000L){satellite.close();satellite=null;}
    }catch(Exception|OutOfMemoryError unavailable){satellite=null;}
-   remaining=deadline-SystemClock.elapsedRealtime();
+   long remaining=deadline-SystemClock.elapsedRealtime();
    if(!destroyed&&!Thread.currentThread().isInterrupted()&&remaining>0){
     try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
      WeatherSatelliteClient.Frame image=radar.regional(geography,scope,
