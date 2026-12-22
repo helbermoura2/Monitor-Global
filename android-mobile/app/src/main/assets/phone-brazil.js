@@ -703,10 +703,16 @@ function showObservedRadar(url,coordinates,label,motion=null,provider="RainViewe
   const validTiles=provider==='RainViewer'&&typeof tileTemplate==='string'&&
    /^https:\/\/tilecache\.rainviewer\.com\/v2\/radar\/[A-Za-z0-9_-]{1,64}\/256\/\{z\}\/\{x\}\/\{y\}\/2\/1_1[.]png$/.test(tileTemplate);
   const bounds=[coordinates[0][0],coordinates[3][1],coordinates[2][0],coordinates[0][1]];
+  // A fonte image do MapLibre so aceita type/url/coordinates no spec:
+  // attribution nela reprova a validacao e o addSource retorna em
+  // silencio sem adicionar nada (o provedor ja vai no rotulo do readout).
   map.addSource('br-radar-observed',validTiles?
    {type:'raster',tiles:[tileTemplate],tileSize:256,maxzoom:7,bounds,attribution:provider}:
-   {type:'image',url,coordinates,attribution:provider});
+   {type:'image',url,coordinates});
   map.addLayer({id:'br-radar-observed-layer',type:'raster',source:'br-radar-observed',paint:{'raster-opacity':.86,'raster-fade-duration':0,'raster-resampling':'nearest'}});
+  // Validacao do MapLibre falha em silencio: sem fonte/camada de verdade
+  // nao e sucesso, senao o retorno true mente para quem chamou.
+  if(!map.getSource('br-radar-observed')||!map.getLayer('br-radar-observed-layer'))throw Error('observed radar source rejected');
   if(motion?.type==='FeatureCollection'&&Array.isArray(motion.features)&&motion.features.length<=160&&motion.features.length){
    map.addSource('br-radar-motion',{type:'geojson',data:motion,attribution:'Deslocamento estimado entre quadros observados · '+provider});
    map.addLayer({id:'br-radar-motion-line',type:'line',source:'br-radar-motion',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':'#ffffff','line-width':3,'line-opacity':.95}});
