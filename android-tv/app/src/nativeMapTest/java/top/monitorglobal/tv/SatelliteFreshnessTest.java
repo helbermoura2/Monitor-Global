@@ -10,6 +10,11 @@ public class SatelliteFreshnessTest {
  WeatherSatelliteClient client(boolean missingRealMetadata,boolean emptyReal,boolean nasaNewer){
   byte[] image=png(InfraredPlan.WIDTH,InfraredPlan.SOUTHEAST.height,0xff050505),empty=png(InfraredPlan.WIDTH,InfraredPlan.SOUTHEAST.height,Color.TRANSPARENT);
   return new WeatherSatelliteClient(context,(url,limit,deadline)->{
+   // Sem base Esri neste teste: ele prova frescor/pixels do IR puro; o
+   // blend infravermelho sobre satelite tem teste proprio. Sem isto o
+   // mock respondia a URL da Esri com a imagem do produtor e o blend
+   // translucido escurecia o pixel escuro (0xff050505 -> 0xff040404).
+   if(url.contains("arcgisonline"))throw new IOException("sem base Esri no teste");
    if(url.equals(RealEarthPlan.METADATA)){if(missingRealMetadata)throw new IOException("Temporary source outage");return bytes(real());}
    if(url.contains("DescribeDomains"))return bytes("<Domains><Domain>"+InfraredPlan.iso(nasaNewer?realAt+600000:nasaAt)+"</Domain></Domains>");
    if(url.equals(RealEarthPlan.LEGEND))return png(320,49,Color.WHITE);if(url.equals(InfraredPlan.LEGEND))return png(420,95,Color.WHITE);

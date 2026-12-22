@@ -114,7 +114,18 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   if(u.hostname==='tilecache.rainviewer.com'){assert.match(u.pathname,/^\/v2\/radar\/[A-Za-z0-9_-]{1,64}\/256\/[0-7]\/\d{1,3}\/\d{1,3}\/2\/1_1\.png$/);tiles.push(u.pathname);return route.fulfill({headers:cors,contentType:'image/png',body:rain});}
   unexpected.push(u.hostname+u.pathname);return route.abort();
  });
- await page.goto(origin+prefix+'phone-brazil.html');await page.waitForFunction(()=>window.__map?.isStyleLoaded()&&document.querySelector('#headline').textContent.includes('22'));
+ await page.goto(origin+prefix+'phone-brazil.html');
+ // Headline (cache legado) nao depende do WebGL: espera separado do estilo
+ // do mapa, com estado literal no erro para o log do CI dizer o que faltou
+ // (SwiftShader lento ja estourou os 30s padrao neste primeiro load).
+ try{
+  await page.waitForFunction(()=>document.querySelector('#headline').textContent.includes('22'),null,{timeout:30000});
+  await page.waitForFunction(()=>window.__map?.isStyleLoaded(),null,{timeout:60000});
+ }catch(error){
+  const state=await page.evaluate(()=>({headline:document.querySelector('#headline')?.textContent,styleLoaded:!!window.__map?.isStyleLoaded(),hasMap:!!window.__map})).catch(()=>null);
+  await page.screenshot({path:path.join(output,'brazil-load-failure.png')}).catch(()=>{});
+  throw Error('Brazil page did not deliver headline/map style: '+JSON.stringify({state,errors,unexpected})+' ('+error.message+')');
+ }
  const mapHeight=(await page.locator('#brazil-map').boundingBox()).height;
  assert.ok(mapHeight>=page.viewportSize().height*.55,'map takes most of first viewport, controls remain outside');
  const initialMap=await page.locator('#brazil-map').boundingBox(),initialToolbar=await page.locator('.brazil-toolbar').boundingBox(),initialActions=await page.locator('.map-actions').boundingBox();
