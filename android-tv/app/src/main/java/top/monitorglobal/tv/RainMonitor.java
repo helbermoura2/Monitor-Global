@@ -4,7 +4,7 @@ import android.content.*;import android.os.*;import java.net.*;import java.io.*;
 final class RainMonitor {
  static final long MANUAL_DELAY=10000;
  private final Callable<JSONObject> reader,weatherReader;private final Context context;private final BooleanSupplier allowed;private final Handler main=new Handler(Looper.getMainLooper());private final RainOverlay overlay;private final WeatherSatelliteSequence satellite;private boolean lastSatellite;private final StormMonitor storm;
- private WeatherBriefingClient briefing;private ExecutorService worker;private boolean busy,weatherBusy,closed,manualWeather,manualRainBusy;private volatile HttpURLConnection connection;private int lastMode;private boolean lastHourly;private JSONObject data,weatherData;private long nextRead,nextWeatherRead,demoUntil,manualUntil,manualNotBefore;private int manualGeneration;private final Runnable demoEnd=()->{demoUntil=0;};private final Runnable manualStart=this::tick;private Runnable manualFinished=()->{};
+ private WeatherBriefingClient briefing;private ExecutorService worker;private boolean busy,weatherBusy,closed,manualWeather,manualRainBusy,alarmBusy;private long nextAlarmRead;private final TvRainAlarm rainAlarm=new TvRainAlarm();private volatile HttpURLConnection connection;private int lastMode;private boolean lastHourly;private JSONObject data,weatherData;private long nextRead,nextWeatherRead,demoUntil,manualUntil,manualNotBefore;private int manualGeneration;private final Runnable demoEnd=()->{demoUntil=0;};private final Runnable manualStart=this::tick;private Runnable manualFinished=()->{};
  RainMonitor(Context c,BooleanSupplier free){this(c,free,null,null);}
  RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read){this(c,free,read,null);}
  RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly){this(c,free,read,hourly,null);}
@@ -80,6 +80,7 @@ final class RainMonitor {
   if(closed||CinemaMode.enabled(context)||manualRainBusy)return;int selected=mode();boolean enabled=hourly();if(selected!=lastMode||enabled!=lastHourly||satelliteEnabled()!=lastSatellite){hide();lastMode=selected;lastHourly=enabled;lastSatellite=satelliteEnabled();}
   if(!screen()){hide();return;}
   if(storm!=null)storm.tick();
+  alarmTick(selected);
   if(SystemClock.elapsedRealtime()<demoUntil)return;
   if(selected==0&&!enabled&&!manualPending()){hideWeather();return;}
   long now=System.currentTimeMillis();RainForecast.Summary rain=null;WeatherForecast.Summary weather=null;
@@ -123,6 +124,89 @@ final class RainMonitor {
   HttpURLConnection c=(HttpURLConnection)new URL("https://black-sky-9ba0.terrestre.workers.dev/"+path).openConnection();connection=c;c.setConnectTimeout(8000);c.setReadTimeout(18000);c.setInstanceFollowRedirects(false);c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","MonitorGlobalTV/"+BuildConfig.VERSION_NAME);
   try{if(c.getResponseCode()!=200)throw new IOException("Unavailable");ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(bytes.size()+n>100000)throw new IOException("Response too large");bytes.write(b,0,n);}}return new JSONObject(bytes.toString("UTF-8"));}finally{c.disconnect();if(connection==c)connection=null;}
  }
+ /**
+  * Alarme de chuva da Liberdade (eco de radar, modelo do mobile
+  * 0.1.115): consulta a cada ~5 min com a tela ligada e o modo de
+  * chuva ativo, fora do cinema e de consulta manual. Qualificado
+  * + mudanca material (dedupe por episodio do modelo) entra na
+  * fila serial pela tarja oficial de chuva em L, com mapa lateral
+  * do escopo Sao Paulo (pin da Liberdade) e Camila narrando.
+  * Sem eco/falha: so status honesto, nenhum aviso e nenhuma
+  * confirmacao de ausencia de chuva.
+  */
+ private void alarmTick(int selected){
+  if(selected==0||manualWeather||manualRainBusy||alarmBusy)return;
+  if(SystemClock.elapsedRealtime()<nextAlarmRead)return;
+  nextAlarmRead=SystemClock.elapsedRealtime()+5*60000L;
+  alarmBusy=true;
+  if(worker==null)worker=Executors.newSingleThreadExecutor();
+  worker.execute(()->{
+   TvRainAlarm.Reading reading=null;
+   try{reading=rainAlarm.check(System.currentTimeMillis());}catch(Exception ignored){}
+   final TvRainAlarm.Reading received=reading;
+   main.post(()->{
+    alarmBusy=false;
+    if(closed)return;
+    long now=System.currentTimeMillis();
+    if(received==null){
+     Prefs.get(context).edit().putString("rainAlarmStatus",
+      "Liberdade: radar indisponível nesta consulta. Isso não confirma ausência de chuva.").apply();
+     return;
+    }
+    Prefs.get(context).edit().putString("rainAlarmStatus",received.status()).apply();
+    RainAlarmModel.Result result=received.result;
+    android.content.SharedPreferences prefs=Prefs.get(context);
+    if(!result.qualifiesForAlarm()){
+     int clear=prefs.getInt("rainAlarmClearChecks",0)+1;
+     android.content.SharedPreferences.Editor edit=prefs.edit()
+      .putInt("rainAlarmClearChecks",clear);
+     if(clear>=2||now-prefs.getLong("rainAlarmEpisodeStartedAt",now)>90*60000L){
+      edit.remove("rainAlarmEpisodeStartedAt").remove("rainAlarmLastShownAt")
+       .remove("rainAlarmLastDistanceKm").remove("rainAlarmLastEtaMinutes")
+       .remove("rainAlarmLastIntensityScore").remove("rainAlarmLastRainNow");
+     }
+     edit.apply();return;
+    }
+    prefs.edit().putInt("rainAlarmClearChecks",0).apply();
+    if(!screen()||!allowed.getAsBoolean()||mode()==0)return;
+    double lastDistance=prefs.contains("rainAlarmLastDistanceKm")
+     ?prefs.getFloat("rainAlarmLastDistanceKm",Float.NaN):Double.NaN;
+    Double lastEta=prefs.contains("rainAlarmLastEtaMinutes")
+     ?(double)prefs.getFloat("rainAlarmLastEtaMinutes",0):null;
+    boolean show=RainAlarmModel.shouldNotify(result,now,
+     prefs.getLong("rainAlarmEpisodeStartedAt",0),
+     prefs.getLong("rainAlarmLastShownAt",0),
+     lastDistance,lastEta,prefs.getInt("rainAlarmLastIntensityScore",0),
+     prefs.getBoolean("rainAlarmLastRainNow",false));
+    if(!show)return;
+    RainForecast.Summary summary=RainForecast.Summary.alarm(result,received.frameAt,now);
+    if(summary==null)return;
+    WeatherForecast.Summary weather=null;
+    try{if(weatherData!=null)weather=WeatherForecast.summarize(weatherData,now);}catch(JSONException ignored){}
+    if(weather!=null&&weather.expiresAt<=now)weather=null;
+    if(satelliteEnabled())satellite.prepare(true);
+    boolean shown=overlay.showRainAlarm(summary,weather,
+     satelliteEnabled()?satellite::currentFrame:null,satellite::loading);
+    if(!shown){if(satelliteEnabled())satellite.cancel();return;}
+    if(satelliteEnabled())overlay.satelliteSource(satellite::currentFrame,satellite::loading);
+    // Enfileirado na fila serial = exibicao garantida na sua vez;
+    // o episodio marca aqui para o proximo ciclo nao repetir.
+    android.content.SharedPreferences.Editor edit=prefs.edit()
+     .putLong("rainAlarmLastShownAt",now)
+     .putFloat("rainAlarmLastDistanceKm",(float)result.nearestKm)
+     .putInt("rainAlarmLastIntensityScore",result.intensityScore)
+     .putBoolean("rainAlarmLastRainNow",result.rainNow);
+    if(prefs.getLong("rainAlarmEpisodeStartedAt",0)<=0)
+     edit.putLong("rainAlarmEpisodeStartedAt",now);
+    if(result.etaMinutes!=null)
+     edit.putFloat("rainAlarmLastEtaMinutes",result.etaMinutes.floatValue());
+    else edit.remove("rainAlarmLastEtaMinutes");
+    edit.apply();
+    Prefs.status(context,summary.title+" · intensidade "
+     +result.intensityScore+"/10 · área "+result.areaScore+"/10.");
+   });
+  });
+ }
  void demo(){demo(false);}
  void demo(boolean stormPreview){try{long now=System.currentTimeMillis();JSONObject d=new JSONObject().put("version","tv-rain-v1").put("area","liberdade").put("ok",true).put("at",now).put("expiresAt",now+600000).put("loc",new JSONObject().put("lat",RainForecast.LATITUDE).put("lng",RainForecast.LONGITUDE));JSONArray points=new JSONArray();long start=now/60000*60000;for(int i=0;i<90;i++)points.put(new JSONObject().put("start",start+i*60000).put("end",start+(i+1)*60000).put("rate",i<30?(stormPreview?WeatherPreviewOptions.rate(context):8):0).put("type",i<30?"rain":"no_precipitation"));d.put("forecast",points);RainForecast.Summary s=RainForecast.summarize(d,now);if(s!=null){demoUntil=SystemClock.elapsedRealtime()+RainOverlay.DURATION+700;WeatherForecast.Summary example=stormPreview?new WeatherForecast.Summary("22°C · sensação 23°C","Chuva · exemplo fictício","Vento 12 km/h · rajadas 19 km/h","Umidade 81%","SIMULAÇÃO · dados fictícios",now+600000):null;if(stormPreview)s=s.withPresentation(s.level,WeatherPreviewOptions.LEVELS[WeatherPreviewOptions.level(context)]+" · cenário fictício");overlay.showRain(s,true,true,example,stormPreview,null);main.postDelayed(demoEnd,RainOverlay.DURATION+700);}}catch(JSONException ignored){}}
  void pauseForCinema(){
@@ -131,5 +215,5 @@ final class RainMonitor {
  }
  void hide(){if(storm!=null)storm.hide();hideWeather();}
  private void hideWeather(){if(briefing!=null)briefing.pause();satellite.cancel();demoUntil=0;main.removeCallbacks(demoEnd);overlay.hide();}
- void close(){closed=true;if(storm!=null)storm.close();if(briefing!=null)briefing.close();satellite.close();manualWeather=false;manualRainBusy=false;manualUntil=0;manualNotBefore=0;hide();main.removeCallbacksAndMessages(null);if(connection!=null)connection.disconnect();if(worker!=null)worker.shutdownNow();data=null;weatherData=null;}
+ void close(){closed=true;rainAlarm.cancel();if(storm!=null)storm.close();if(briefing!=null)briefing.close();satellite.close();manualWeather=false;manualRainBusy=false;manualUntil=0;manualNotBefore=0;hide();main.removeCallbacksAndMessages(null);if(connection!=null)connection.disconnect();if(worker!=null)worker.shutdownNow();data=null;weatherData=null;}
 }

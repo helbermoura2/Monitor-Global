@@ -874,9 +874,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   categoryIcon(c,0,127,41,28,elapsed);
   stagger(c,facts.headline,165,60,23,17,rain==null||!rainStateChanged?foreground:effects.valueInk(foreground,0xff92e4ff,elapsed),brand,235,elapsed);
   label(c,counted(facts.end,elapsed),127,86,16,0xffb8d2df,brand,275);
-  metric(c,1,facts.amount,"PRÓXIMOS 60 MIN",430,elapsed);
-  metric(c,2,facts.rate,"INTENSIDADE ESTIMADA",558,elapsed);
-  metric(c,3,facts.duration,facts.durationLabel.contains("JANELA")?"JANELA ESTIMADA":rain!=null&&rain.state.equals("now")?"DURAÇÃO RESTANTE":"DURAÇÃO PREVISTA",704,elapsed);
+  metric(c,1,facts.amount,facts.amountLabel,430,elapsed);
+  metric(c,2,facts.rate,facts.rateLabel,558,elapsed);
+  metric(c,3,facts.duration,facts.durationCaption,704,elapsed);
  }
  private void drawWeather(Canvas c,long elapsed){
   eventCategory(c,"TEMPO","LIBERDADE · SP");

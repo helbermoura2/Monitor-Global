@@ -494,6 +494,42 @@ final class TvNarration {
   }
   return new java.util.ArrayList<>();
  }
+ /** Alarme de chuva da Liberdade: Camila fala a frase inteira
+  *  (distancia/direcao, intensidade e area, deslocamento e
+  *  chegada estimada so com trajetoria confiavel). A Dora offline
+  *  usa os fragmentos existentes e a reserva de UF; nenhum numero
+  *  e falado sem o fato correspondente na tarja. */
+ static java.util.List<String> rainAlarmSummary(RainForecast.Summary rain,String phrase){
+  java.util.List<String> out=base(phrase,false);
+  if(out==null||rain==null||!rain.alarm)return new java.util.ArrayList<>();
+  String level=rain.level==null?"":rain.level;
+  if(rain.alarmRainNow){
+   if(level.equals("fraca"))out.add("frag_chuva_fraca");
+   else if(level.equals("moderada"))out.add("frag_chuva_moderada");
+   else if(level.equals("forte"))out.add("frag_chuva_forte_agora");
+   else if(level.equals("muito forte"))out.add("frag_chuva_muito_forte");
+   else out.add("frag_chuva_agora");
+   out.add(placeFragment("sobre a Liberdade, em São Paulo","frag_uf_sp"));
+  }else{
+   out.add("frag_chuva_prevista");
+   long km=Math.max(5,Math.round(rain.alarmDistanceKm/5.0)*5);
+   out.add(placeFragment("a cerca de "+km+" quilômetros da Liberdade"
+    +(rain.alarmDirection.isEmpty()?"":", a "+rain.alarmDirection)
+    +", em São Paulo","frag_uf_sp"));
+   if(rain.alarmEtaMinutes>0&&rain.alarmEtaMinutes<=120){
+    out.add("frag_aproximacao_estimada");
+    numberFragments(out,(int)Math.max(5,Math.round(rain.alarmEtaMinutes/5.0)*5));
+    out.add("frag_minutos");
+   }
+  }
+  out.add(placeFragment("intensidade "+rain.alarmIntensityScore+" de dez"
+   +", área "+rain.alarmAreaScore+" de dez"
+   +(rain.alarmMotionDirection.isEmpty()?""
+     +", deslocamento para "+rain.alarmMotionDirection
+     +" a cerca de "+Math.round(rain.alarmSpeedKmh/5.0)*5
+     +" quilômetros por hora"),""));
+  return out;
+ }
  private static void addRainDuration(java.util.List<String> out,RainForecast.Summary rain){
   if(rain.durationMinutes>0&&rain.durationMinutes<=180){
    out.add("frag_duracao_estimada");numberFragments(out,rain.durationMinutes);out.add("frag_minutos");

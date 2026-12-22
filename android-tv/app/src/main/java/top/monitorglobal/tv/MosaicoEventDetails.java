@@ -115,6 +115,15 @@ final class MosaicoEventDetails {
  long rainAtEpochMs,rainExpiresEpochMs;boolean rainLiquid;
  double rainRateMmH=Double.NaN,rainAmountMm=Double.NaN,rainForecastRateMmH=Double.NaN;
  int rainArrivalMinutes=-1,rainEndMinutes=-1,rainDurationMinutes=-1;
+ // Alarme de chuva da Liberdade (eco de radar): fatos estruturados
+ // para a tarja do core no host; ausencia = sem alarme, nunca zero
+ // inventado. Categoria segue "rain" (host antigo degrada limpo).
+ boolean rainAlarm,rainAlarmRainNow,rainAlarmPartial;
+ double rainAlarmDistanceKm=Double.NaN,rainAlarmSpeedKmh=Double.NaN;
+ double rainAlarmPeakRateMmH=Double.NaN;
+ int rainAlarmIntensityScore=-1,rainAlarmAreaScore=-1,rainAlarmEtaMinutes=-1;
+ String rainAlarmDirection="",rainAlarmMotionDirection="";
+ long rainAlarmFrameAtEpochMs;
  // Storm (nucleo observado / granizo / potencial / observacao): campos
  // estruturados que a tarja do core desenha, sem parsear texto composto.
  String stormMode="",stormTitle="",stormStateUf="",stormStation="",stormModels="";
@@ -255,6 +264,21 @@ final class MosaicoEventDetails {
   out.rainTitle=str(rainTitle);out.rainDurationText=str(rainDurationText);
   out.rainAtEpochMs=epoch(rainAtEpochMs);
   out.rainExpiresEpochMs=epoch(rainExpiresEpochMs);out.rainLiquid=rainLiquid;
+  if(rainAlarm&&rainAlarmIntensityScore>=1&&rainAlarmIntensityScore<=10
+     &&rainAlarmAreaScore>=0&&rainAlarmAreaScore<=10
+     &&epoch(rainAlarmFrameAtEpochMs)>0){
+   out.rainAlarm=true;out.rainAlarmRainNow=rainAlarmRainNow;
+   out.rainAlarmPartial=rainAlarmPartial;
+   out.rainAlarmDistanceKm=range(rainAlarmDistanceKm,0,60);
+   out.rainAlarmSpeedKmh=range(rainAlarmSpeedKmh,0,120);
+   out.rainAlarmPeakRateMmH=range(rainAlarmPeakRateMmH,0,1000);
+   out.rainAlarmIntensityScore=rainAlarmIntensityScore;
+   out.rainAlarmAreaScore=rainAlarmAreaScore;
+   out.rainAlarmEtaMinutes=minutes(rainAlarmEtaMinutes);
+   out.rainAlarmDirection=text(rainAlarmDirection,24);
+   out.rainAlarmMotionDirection=text(rainAlarmMotionDirection,24);
+   out.rainAlarmFrameAtEpochMs=epoch(rainAlarmFrameAtEpochMs);
+  }
   out.stormMode="observed".equals(stormMode)||"forecast".equals(stormMode)
    ||"observation".equals(stormMode)?stormMode:"";
   out.stormTitle=str(stormTitle);out.stormStateUf=str(stormStateUf);
@@ -754,6 +778,19 @@ final class MosaicoEventDetails {
   out.rainEndMinutes=rain.endMinutes;
   out.rainDurationMinutes=rain.durationMinutes;
   out.rainTitle=rain.title;out.rainDurationText=rain.durationText;
+  if(rain.alarm){
+   out.rainAlarm=true;out.rainAlarmRainNow=rain.alarmRainNow;
+   out.rainAlarmPartial=rain.alarmPartial;
+   out.rainAlarmDistanceKm=rain.alarmDistanceKm;
+   out.rainAlarmSpeedKmh=rain.alarmSpeedKmh;
+   out.rainAlarmPeakRateMmH=rain.alarmPeakRateMmH;
+   out.rainAlarmIntensityScore=rain.alarmIntensityScore;
+   out.rainAlarmAreaScore=rain.alarmAreaScore;
+   out.rainAlarmEtaMinutes=rain.alarmEtaMinutes;
+   out.rainAlarmDirection=rain.alarmDirection;
+   out.rainAlarmMotionDirection=rain.alarmMotionDirection;
+   out.rainAlarmFrameAtEpochMs=rain.alarmFrameAt;
+  }
   out.rainAtEpochMs=rain.at;
   out.rainExpiresEpochMs=rain.expiresAt;out.rainLiquid=rain.rain;
   out.validUntilEpochMs=rain.expiresAt;

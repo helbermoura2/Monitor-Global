@@ -266,6 +266,39 @@ public class MosaicoEventDetailsTest {
   assertEquals(-1,packed.rainArrivalMinutes);
   assertTrue(packed.ticker.startsWith("SIMULAÇÃO FICTÍCIA · "));
  }
+
+ static RainAlarmModel.Grid alarmGrid(int centerX,int centerY,int radius,int dbz){
+  int size=81;int[] values=new int[size*size];
+  java.util.Arrays.fill(values,RainAlarmModel.MISSING);
+  for(int row=0;row<size;row++)for(int col=0;col<size;col++){
+   int x=(col-40)*2,y=(40-row)*2;
+   if(Math.hypot(x-centerX,y-centerY)<=radius)values[row*size+col]=dbz;
+  }
+  return new RainAlarmModel.Grid(size,size,2,-80,80,values);
+ }
+ static RainForecast.Summary alarmSummary(){
+  long now=1700000000000L;
+  RainAlarmModel.Result result=RainAlarmModel.analyze(
+   alarmGrid(-24,-6,10,35),alarmGrid(-32,-14,10,35),20,false);
+  return RainForecast.Summary.alarm(result,now-5*60000L,now);
+ }
+ @Test public void rainAlarmPacksEchoFactsForHost(){
+  RainForecast.Summary summary=alarmSummary();
+  MosaicoEventDetails details=MosaicoEventDetails.rain(summary,false).sanitized();
+  assertTrue(details.rainAlarm);assertFalse(details.rainAlarmRainNow);
+  assertTrue(details.rainAlarmDistanceKm>=10&&details.rainAlarmDistanceKm<=18);
+  assertEquals("sudoeste",details.rainAlarmDirection);
+  assertEquals("nordeste",details.rainAlarmMotionDirection);
+  assertTrue(details.rainAlarmIntensityScore>=1&&details.rainAlarmIntensityScore<=10);
+  assertTrue(details.rainAlarmAreaScore>=1);
+  assertTrue(details.rainAlarmEtaMinutes>0);
+  assertTrue(details.rainAlarmFrameAtEpochMs>0);
+  assertTrue(details.ticker.contains("Chuva chegando à Liberdade"));
+  // Alarme invalido saneia para ausencia inteira, nunca meio fato.
+  MosaicoEventDetails raw=MosaicoEventDetails.rain(summary,false);
+  raw.rainAlarmIntensityScore=99;
+  assertFalse(raw.sanitized().rainAlarm);
+ }
  @Test public void stormPacksCoordinatesSourceAndTicker(){
   BrazilGeoStates.State sp=new BrazilGeoStates.State("SP","São Paulo");
   NationalStormClient.Risk risk=new NationalStormClient.Risk(

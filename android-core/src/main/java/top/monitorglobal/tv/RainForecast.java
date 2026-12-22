@@ -8,6 +8,14 @@ final class RainForecast {
   final String state,level,title,rateText,amountText,stopText;final long at,expiresAt;final double rate,amount;final boolean rain;
   // Additional presentation facts; unknown values never become invented zeroes.
   final int arrivalMinutes,endMinutes,durationMinutes;final double forecastRate;final String forecastLevel,forecastRateText,durationText,durationLabel;
+  // Alarme de chuva por eco de radar (Liberdade): fatos do
+  // RainAlarmModel, ausencia explicita (NaN/-1/"") fora do alarme.
+  // Nunca derivados da previsao por minuto: distancia/direcao/
+  // intensidade/area/ETA so existem com eco real analisado.
+  final boolean alarm,alarmRainNow,alarmPartial;
+  final double alarmDistanceKm,alarmSpeedKmh,alarmPeakRateMmH;
+  final int alarmIntensityScore,alarmAreaScore,alarmEtaMinutes;
+  final String alarmDirection,alarmMotionDirection;final long alarmFrameAt;
   Summary(String s,String l,String t,double r,double mm,String stop,long a,long expiry,boolean liquid){this(s,l,t,r,mm,stop,a,expiry,liquid,-1,-1,-1,Double.NaN,"Duração ainda indefinida");}
   Summary(String s,String l,String t,double r,double mm,String stop,long a,long expiry,boolean liquid,int arrival,int end,int duration,double predictedRate,String durationDescription){
    state=s;level=l;title=t;rate=r;amount=mm;stopText=stop;at=a;expiresAt=expiry;rain=liquid;rateText=number(r)+" mm/h estimados agora";amountText=number(mm)+" mm previstos · próximos 60 min";
@@ -15,6 +23,82 @@ final class RainForecast {
    forecastLevel=Double.isFinite(predictedRate)&&predictedRate>=.1?intensity(predictedRate):"";
    forecastRateText=forecastLevel.isEmpty()?"Intensidade ainda indisponível":number(predictedRate)+(s.equals("soon")?" mm/h no início previsto":" mm/h estimados agora");
    durationText=durationDescription;int separator=durationDescription.indexOf(":");durationLabel=separator<0?durationDescription:durationDescription.substring(0,separator);
+   alarm=false;alarmRainNow=false;alarmPartial=false;
+   alarmDistanceKm=Double.NaN;alarmSpeedKmh=Double.NaN;alarmPeakRateMmH=Double.NaN;
+   alarmIntensityScore=-1;alarmAreaScore=-1;alarmEtaMinutes=-1;
+   alarmDirection="";alarmMotionDirection="";alarmFrameAt=0;
+  }
+  private Summary(RainAlarmModel.Result r,long frameAt,long expiry,long now){
+   state=r.rainNow?"now":"soon";
+   level=RainAlarmModel.intensityLabel(r.intensityScore);
+   title=r.rainNow?"Chuva sobre a Liberdade":"Chuva chegando à Liberdade";
+   rate=r.peakRateMmH;amount=Double.NaN;
+   stopText=RainAlarmModel.etaText(r.etaMinutes,now);
+   at=frameAt;expiresAt=expiry;rain=true;
+   rateText=number(r.peakRateMmH)+" mm/h estimados agora";
+   amountText="Intensidade "+r.intensityScore+"/10 · área "+r.areaScore+"/10";
+   arrivalMinutes=r.etaMinutes==null?-1:(int)Math.round(r.etaMinutes);
+   endMinutes=-1;durationMinutes=-1;forecastRate=r.peakRateMmH;
+   forecastLevel=level;
+   forecastRateText=number(r.peakRateMmH)+" mm/h estimados agora";
+   durationText=stopText;durationLabel="Chegada estimada";
+   alarm=true;alarmRainNow=r.rainNow;alarmPartial=r.partial;
+   alarmDistanceKm=r.nearestKm;
+   alarmSpeedKmh=r.motion==null?Double.NaN:r.motion.speedKmh;
+   alarmPeakRateMmH=r.peakRateMmH;
+   alarmIntensityScore=r.intensityScore;alarmAreaScore=r.areaScore;
+   alarmEtaMinutes=r.etaMinutes==null?-1:(int)Math.round(r.etaMinutes);
+   alarmDirection=r.rainNow?"":RainAlarmModel.bearingTo(r.nearestXKm,r.nearestYKm);
+   alarmMotionDirection=r.motion==null?"":RainAlarmModel.cardinal(r.motion.headingDeg);
+   alarmFrameAt=frameAt;
+  }
+  /** Alarme qualificado vira Summary da tarja oficial de chuva:
+   *  mesma estrutura/animacao, fatos do eco no lugar da previsao.
+   *  Sem eco ou sem qualificacao nao ha Summary de alarme. */
+  static Summary alarm(RainAlarmModel.Result r,long frameAt,long now){
+   if(r==null||!r.qualifiesForAlarm()||frameAt<=0||frameAt>now+60000L
+      ||now-frameAt>35*MINUTE)return null;
+   return new Summary(r,frameAt,Math.min(now+10*MINUTE,frameAt+45*MINUTE),now);
+  }
+  /** Reconstrucao no host (Mosaico) a partir dos fatos rainAlarm*
+   *  do fio: mesmos campos, nenhuma analise nova no host. */
+  static Summary alarmFacts(boolean rainNow,boolean partial,double distanceKm,
+      String direction,int intensityScore,int areaScore,double peakRateMmH,
+      String motionDirection,double speedKmh,int etaMinutes,
+      long frameAt,long expiresAt){
+   RainAlarmModel.Result r=new RainAlarmModel.Result(true,
+    rainNow?Math.min(distanceKm,RainAlarmModel.RAIN_NOW_RADIUS_KM):distanceKm,
+    0,0,areaScore/10.0,1,10,RainAlarmModel.MISSING,peakRateMmH,
+    motionDirection==null||motionDirection.isEmpty()||!Double.isFinite(speedKmh)
+     ?null:new RainAlarmModel.Motion(
+       speedKmh*Math.sin(Math.toRadians(headingOf(motionDirection))),
+       speedKmh*Math.cos(Math.toRadians(headingOf(motionDirection))),1),
+    etaMinutes<0?null:(double)etaMinutes,partial);
+   Summary s=new Summary(r,frameAt,expiresAt,frameAt);
+   // Direcao do eco e escores atravessam exatos do fio.
+   return new Summary(s,direction,intensityScore,areaScore);
+  }
+  private Summary(Summary s,String direction,int intensityScore,int areaScore){
+   state=s.state;level=RainAlarmModel.intensityLabel(intensityScore);
+   title=s.title;rate=s.rate;amount=s.amount;
+   stopText=s.stopText;at=s.at;expiresAt=s.expiresAt;rain=s.rain;
+   rateText=s.rateText;amountText=s.amountText;
+   arrivalMinutes=s.arrivalMinutes;endMinutes=s.endMinutes;
+   durationMinutes=s.durationMinutes;forecastRate=s.forecastRate;
+   forecastLevel=s.forecastLevel;forecastRateText=s.forecastRateText;
+   durationText=s.durationText;durationLabel=s.durationLabel;
+   alarm=true;alarmRainNow=s.alarmRainNow;alarmPartial=s.alarmPartial;
+   alarmDistanceKm=s.alarmDistanceKm;alarmSpeedKmh=s.alarmSpeedKmh;
+   alarmPeakRateMmH=s.alarmPeakRateMmH;
+   alarmIntensityScore=intensityScore;alarmAreaScore=areaScore;
+   alarmEtaMinutes=s.alarmEtaMinutes;
+   alarmDirection=direction==null?"":direction;
+   alarmMotionDirection=s.alarmMotionDirection;alarmFrameAt=s.alarmFrameAt;
+  }
+  private static double headingOf(String cardinal){
+   String[] names={"norte","nordeste","leste","sudeste","sul","sudoeste","oeste","noroeste"};
+   for(int i=0;i<names.length;i++)if(names[i].equals(cardinal))return i*45.0;
+   return 0;
   }
   Summary withPresentation(String displayLevel,String displayTitle){return new Summary(state,displayLevel,displayTitle,rate,amount,stopText,at,expiresAt,rain,arrivalMinutes,endMinutes,durationMinutes,forecastRate,durationText);}
   String key(){return state+":"+((state.equals("now")||state.equals("evidence"))?level:"");}

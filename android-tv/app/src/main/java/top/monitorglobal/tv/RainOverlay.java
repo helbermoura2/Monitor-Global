@@ -61,6 +61,19 @@ final class RainOverlay {
   return showCard(rain,weather,effect,demo,false,onCompleted,null,true,
    frameSupplier,frameLoading,onDisplayed);
  }
+ /** Alarme de chuva da Liberdade: mesma tarja oficial de chuva
+  *  (12 s), fila serial do Banner com coalesce proprio, mapa
+  *  lateral pelo supplier vivo. Sem efeito de tela toda. */
+ boolean showRainAlarm(RainForecast.Summary rain,WeatherForecast.Summary weather,
+                       java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                       BooleanSupplier frameLoading){
+  long duration=Math.min(DURATION,rain.expiresAt-System.currentTimeMillis()-500);
+  if(duration<=0)return false;
+  Runnable finished=()->{current=null;stopEffect();};
+  boolean shown=banner.showRainAlarm(rain,weather,duration,finished,frameSupplier,frameLoading);
+  if(!shown)return false;
+  current=banner.activeView();return true;
+ }
  boolean showRain(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,boolean stormPreview,Runnable onCompleted){
   return showRain(rain,effect,demo,weather,stormPreview,onCompleted,null,null);
  }
