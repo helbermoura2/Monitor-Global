@@ -143,3 +143,10 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
 - Alarme de chuva da Liberdade na TV tem liga/desliga próprio
   (`rainAlarmEnabled`, padrão ligado). Duração das tarjas no painel
   não muda o padrão de 20 s nem os tempos firmados por evento.
+  nunca mergeia. Assercao sobre feature renderizada le um snapshot so,
+  com a camera assentada: condicao que vale no meio da animacao e
+  segunda leitura na recarga do tile e corrida, nao regressao.
+- Teste de layout assentado entre modos renderiza baseline/FULL/SOFT
+  com o mesmo instante de fixture: hora/data do corpo vem do
+  `issuedAt` e virada de minuto entre renders muda pixel sem
+  regressao visual.
