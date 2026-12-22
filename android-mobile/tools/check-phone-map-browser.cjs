@@ -290,11 +290,18 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    ]);
   });
   await useMapFilterAction('Visão mundial');
-  await page.waitForFunction(()=>{
-   const labels=(MonitorMap.inspect()?.features||[]).filter(f=>f.layer==='argos-events-label').map(f=>f.label);
-   return labels.includes('M6,5')&&!labels.includes('M5,0');
-  },null,{timeout:RENDER_TIMEOUT});
-  const worldLabels=(await inspect()).features.filter(f=>f.layer==='argos-events-label').map(f=>f.label);
+  // A condicao pode valer no meio da animacao do fitBounds e o
+  // inspect seguinte cair na recarga do tile GeoJSON do novo zoom
+  // (features vazias por um frame no SwiftShader): espera a camera
+  // assentar (zoom estavel) com a condicao valendo e devolve os
+  // rotulos desse mesmo snapshot, sem segunda leitura corrida.
+  const worldLabels=await (await page.waitForFunction(()=>{
+   const state=MonitorMap.inspect();if(!state)return false;
+   const labels=state.features.filter(f=>f.layer==='argos-events-label').map(f=>f.label);
+   const now=performance.now();
+   if(window.__worldZoom!==state.zoom){window.__worldZoom=state.zoom;window.__worldZoomAt=now;return false;}
+   return now-window.__worldZoomAt>=500&&labels.includes('M6,5')&&!labels.includes('M5,0')?labels:false;
+  },null,{timeout:RENDER_TIMEOUT})).jsonValue();
   assert.ok(worldLabels.includes('M6,5'),'maior magnitude visível em zoom afastado');
   assert.ok(!worldLabels.includes('M5,0'),'colisão esconde a menor em zoom afastado');
   await page.locator('.argos-map-filters summary').click();
