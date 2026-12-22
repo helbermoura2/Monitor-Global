@@ -293,8 +293,12 @@ def parse_inmet(payload, now):
             description = " ".join(str(entry.get("descricao") or "").split())
             sent = inmet_epoch(entry.get("inicio"))
             expires = inmet_epoch(entry.get("fim"))
+            # Teto do Helber (2026-12-22 20:54): validade total maior
+            # que 6h não entra (muito alerta de 12h/24h). Calor só
+            # entra quando a janela do aviso couber no teto.
             if (not severity or not identifier or not description
-                    or not 0 < sent or expires <= now or expires <= sent):
+                    or not 0 < sent or expires <= now or expires <= sent
+                    or expires - sent > 6 * 60 * 60 * 1000):
                 continue
             risks = _inmet_texts(entry.get("riscos"))
             instructions = (_inmet_texts(entry.get("instrucoes"))

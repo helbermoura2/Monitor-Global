@@ -462,8 +462,12 @@ async function fetchInmetAvisos() {
                 // Som: a partir de Perigo Potencial (amarelo), mas somente quando
                 // o aviso realmente atinge a localização monitorada. Grande Perigo
                 // alerta nacionalmente qualquer que seja o fenômeno — onda de
-                // calor incluída, em qualquer UF (decisão do Helber 2026-12-22).
-                const deveAlertar = (sev >= 2 && me.hit) || sev >= 4;
+                // calor incluída, em qualquer UF (Helber 2026-12-22) — só quando
+                // a janela total couber no teto de 6h dele (20:54): alerta de
+                // 12h/24h não entra.
+                const janelaCurta = Number.isFinite(inicioTs) && Number.isFinite(fimTs) &&
+                    fimTs - inicioTs <= 6 * 3600000;
+                const deveAlertar = (sev >= 2 && me.hit && janelaCurta) || (sev >= 4 && janelaCurta);
                 if (deveAlertar) {
                     if (!novoCritico) novoCritico = obj;
                     const soundKind = inmetAlertSoundKind(desc);

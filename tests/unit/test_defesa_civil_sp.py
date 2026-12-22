@@ -128,13 +128,18 @@ class InmetAvisosTest(unittest.TestCase):
                 {"id_aviso": 4242, "descricao": "Onda de Calor",
                  "severidade": "Grande Perigo", "estados": "Bahia, Piauí, Tocantins",
                  "municipios": "Salvador - BA, Teresina - PI, Palmas - TO",
-                 "inicio": "2026-11-12 10:00:00", "fim": "2026-11-24 10:00:00",
+                 "inicio": "2026-11-22 18:00:00", "fim": "2026-11-22 22:00:00",
                  "riscos": ["Risco à saúde por exposição prolongada ao calor."],
                  "instrucoes": ["Hidrate-se e evite exposição ao sol."]},
                 {"id_aviso": 4243, "descricao": "Chuvas Intensas",
                  "severidade": "Perigo", "estados": "Amazonas",
                  "municipios": "Manaus - AM",
-                 "inicio": "2026-11-22 08:00:00", "fim": "2026-11-23 08:00:00",
+                 "inicio": "2026-11-22 16:00:00", "fim": "2026-11-22 20:00:00",
+                 "riscos": [], "instrucoes": []},
+                {"id_aviso": 4247, "descricao": "Onda de Calor",
+                 "severidade": "Grande Perigo", "estados": "Bahia",
+                 "municipios": "Salvador - BA",
+                 "inicio": "2026-11-22 08:00:00", "fim": "2026-11-22 20:00:00",
                  "riscos": [], "instrucoes": []},
                 {"id_aviso": 4244, "descricao": "Onda de Calor",
                  "severidade": "Perigo Potencial", "estados": "Goiás",
@@ -156,7 +161,7 @@ class InmetAvisosTest(unittest.TestCase):
                 {"id_aviso": 4242, "descricao": "Onda de Calor",
                  "severidade": "Grande Perigo", "estados": "Bahia, Piauí, Tocantins",
                  "municipios": "Salvador - BA",
-                 "inicio": "2026-11-12 10:00:00", "fim": "2026-11-24 10:00:00",
+                 "inicio": "2026-11-22 18:00:00", "fim": "2026-11-22 22:00:00",
                  "riscos": [], "instrucoes": []},
             ],
         }
@@ -164,15 +169,15 @@ class InmetAvisosTest(unittest.TestCase):
     def test_heat_wave_grande_perigo_any_uf_enters_within_tv_limits(self):
         alerts = MODULE["parse_inmet"](self.payload(), NOW)
         by_id = {a["id"]: a for a in alerts}
-        # Perigo Potencial, encerrado e expirado ficam fora; duplicado hoje/futuro deduplica.
+        # Potencial, encerrado, expirado e janela >6h (4247, 12h) fora; duplicado deduplica.
         self.assertEqual(set(by_id), {"inmet-4242", "inmet-4243"})
         heat = by_id["inmet-4242"]
         self.assertEqual(heat["issuer"], "INMET")
         self.assertEqual(heat["severity"], "Extreme")
         self.assertEqual(by_id["inmet-4243"]["severity"], "Severe")
-        # Início 10 dias atrás (naive = Brasília -03:00), fim futuro: vigente.
-        self.assertEqual(heat["sent"], EPOCH("2026-11-12T10:00:00-03:00"))
-        self.assertEqual(heat["expires"], EPOCH("2026-11-24T10:00:00-03:00"))
+        # Janela curta de 4h dentro do teto de 6h (naive = Brasília -03:00).
+        self.assertEqual(heat["sent"], EPOCH("2026-11-22T18:00:00-03:00"))
+        self.assertEqual(heat["expires"], EPOCH("2026-11-22T22:00:00-03:00"))
         self.assertLessEqual(heat["sent"], NOW)
         self.assertLess(NOW, heat["expires"])
         self.assertEqual(heat["area"], "Bahia, Piauí, Tocantins")

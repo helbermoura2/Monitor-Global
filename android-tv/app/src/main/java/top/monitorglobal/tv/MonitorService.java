@@ -791,12 +791,12 @@ public final class MonitorService extends Service {
    notice.issuer+"|"+notice.id+"|"+notice.sent+"@"+notice.expires;
  }
  static boolean eligibleCivil(DefesaCivilSp.Notice notice,long now,Set<String> seen,boolean fromNational){
-  // Official Severe/Extreme, any phenomenon (heat wave included)
-  // and any UF, enters the queue once while in force. Total
-  // validity length never excludes: a long INMET/CAP notice
-  // (heat, drought, flood) is eligible for its whole window and
-  // the post-display dedupe guarantees a single showing.
-  return notice.sent>0&&notice.sent<=now&&notice.expires-now>=5000&&
+  // Teto do Helber (2026-12-22 20:54): alerta com validade total
+  // maior que 6h nacional / 1h local NÃO entra — aparece muito de
+  // 12h/24h. Calor entra pelo INMET só quando a janela do aviso
+  // couber no teto; o coletor nem emite janela maior que 6h.
+  long maxValidity=(fromNational?6:1)*60*60_000L;
+  return notice.sent>0&&notice.sent<=now&&notice.expires-now>=5000&&notice.expires-notice.sent<=maxValidity&&
    (!notice.area.isEmpty()||now-notice.sent<=30*60_000L)&&!seen.contains(civilKey(notice));
  }
  private void showCivilAlert(DefesaCivilSp.Notice notice,WeatherSatelliteClient.Frame radar,boolean fromNational){
