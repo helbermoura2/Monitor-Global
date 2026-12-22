@@ -432,6 +432,10 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  await expect(page.locator('#hail-point')).toContainText('Curitiba · PR');
  await page.locator('#hail-close').click();
  mode='tracker';
+ // O fluxo de Curitiba acima deixa o mapa centrado nela com zoom>=5, e o
+ // tracker, por desenho, busca no centro do mapa nesse caso. A cobertura
+ // aqui e a nacional: voltar a visao do Brasil antes de abrir o tracker.
+ await page.evaluate(()=>window.__map.jumpTo({center:[-53,-15],zoom:2.65}));
  await page.evaluate(()=>{window.__radarOffset=0;document.getElementById('storm-tracker-toggle').click();});
  await expect(page.locator('#radar-map-label')).toContainText('Storm Tracker · RainViewer',{timeout:30000});
  await expect(page.locator('#tracker-query-point')).toContainText('Brasil');
