@@ -177,10 +177,17 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
  // real 256/1024): nesse tamanho a fonte image do MapLibre amostra
  // textura incompleta e o transparente vira preto opaco, entao o radar
  // observado decodifica para canvas nao-potencia-de-dois. Espera a fonte
- // existir/carregar e a camera do fitBounds assentar (zoom sai de 2.65
- // para enquadrar a area; isMoving sozinho passa antes do rAF comecar);
- // as assercoes de pixel abaixo ficam intactas.
- await page.waitForFunction(()=>window.__map.getSource('br-radar-observed')&&window.__map.getLayer('br-radar-observed-layer')&&window.__map.isSourceLoaded('br-radar-observed')&&window.__map.areTilesLoaded()&&window.__map.getZoom()<2.4&&!window.__map.isMoving(),null,{timeout:15000});
+ // existir/carregar. Sem motion o showObservedRadar nao faz fitBounds
+ // (o retorno de returnToMap sai cedo sem enquadrar), entao a camera
+ // fica no jumpTo acima (zoom 2.65) e nao ha zoom novo para esperar;
+ // as assercoes de pixel abaixo ficam intactas. No timeout, o estado
+ // literal vai para o log do CI dizer qual condicao faltou.
+ try{
+  await page.waitForFunction(()=>window.__map.getSource('br-radar-observed')&&window.__map.getLayer('br-radar-observed-layer')&&window.__map.isSourceLoaded('br-radar-observed')&&window.__map.areTilesLoaded()&&!window.__map.isMoving(),null,{timeout:15000});
+ }catch(error){
+  const state=await page.evaluate(()=>({source:window.__map.getStyle().sources['br-radar-observed']?.type??null,layer:!!window.__map.getLayer('br-radar-observed-layer'),sourceLoaded:window.__map.isSourceLoaded('br-radar-observed'),tilesLoaded:window.__map.areTilesLoaded(),zoom:window.__map.getZoom(),moving:window.__map.isMoving()})).catch(()=>null);
+  throw Error('Observed radar canvas source never settled: '+JSON.stringify(state)+' ('+error.message+')');
+ }
  assert.equal(await page.evaluate(()=>window.__map.getStyle().sources['br-radar-observed']?.type),'canvas','square power-of-two observed image must avoid the incomplete-texture image source');
  const overlayPoints=await page.evaluate(()=>{
   const m=window.__map,tl=m.project([-77,7]),tr=m.project([-25,7]),bl=m.project([-77,-35]);
