@@ -97,13 +97,13 @@ class SatellitePinTest(unittest.TestCase):
         self.assertIn(",satellite)", text)
         self.assertIn("rainViewerStorm(", text)
 
-    def test_version_is_1_0_246(self):
+    def test_version_is_1_0_247(self):
         # Dedupe do Cell Broadcast por fingerprint sobe a TV para 1.0.240; a guarda
         # acompanha a versao nova, mesma intencao (versao exata no gradle).
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
-        self.assertIn("versionCode 10246", gradle)
-        self.assertIn("versionName '1.0.246'", gradle)
+        self.assertIn("versionCode 10247", gradle)
+        self.assertIn("versionName '1.0.247'", gradle)
 
 
 if __name__ == "__main__":

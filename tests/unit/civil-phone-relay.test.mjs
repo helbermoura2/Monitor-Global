@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handleCivilPhoneRelay,civilBroadcastFingerprintText} from '../../worker/civil-phone-relay.mjs';
+import {handleCivilPhoneRelay,civilBroadcastFingerprintText,civilBroadcastSameWarning} from '../../worker/civil-phone-relay.mjs';
 class Memory {
  map=new Map(); pending=Promise.resolve();
  async get(k){return this.map.get(k)}
@@ -565,4 +565,38 @@ test('Panel routes accept a large body; other routes keep the small limit',async
  const huge=await call(db,'phone/panel',
   {key:'sound',value:false,pad:'p'.repeat(70000)},panel,now);
  assert.equal(huge.code,400);assert.equal(huge.data.error,'invalid_body');
+});
+
+test('variantes da cortina do mesmo SEVERO: um evento so (regressao 2026-12-22)',async()=>{
+ const now=1795386000000,db=new Memory(),{tv,phone}=await setup(db,now);
+ const full='Alerta severo Defesa Civil: Chuva forte nas Zonas Sul e Oeste de São Paulo. Tem raios, vento e condição para granizo. Abrigue-se e ligue 199.';
+ const variants=[
+  // Corpo truncado na cortina.
+  'Alerta severo Defesa Civil: Chuva forte nas Zonas Sul e Oeste de São Paulo. Tem raios…',
+  // Corpo inteiro no diálogo.
+  full,
+  // Resíduo de outras notificações antes/depois (celular antigo).
+  'Compra aprovada no cartão final 1234. '+full+' Promoção imperdível só hoje, aproveite.',
+  'WhatsApp Mãe chegou em casa. '+full,
+  full+' Gmail promoção imperdível'
+ ];
+ const base={severity:'Severe',source:'ACESSIBILIDADE',
+  packageName:'com.google.android.cellbroadcastreceiver',test:false,deviceLabel:'Nothing Phone 1'};
+ let firstId='';
+ for(let i=0;i<variants.length;i++){
+  const r=await call(db,'phone/send',{...base,text:variants[i],observedAt:now+i*30000},phone,now+i*30000);
+  assert.equal(r.code,200,'variante '+i);
+  assert.equal(r.data.duplicate,i>0,'variante '+i+' nao pode disparar de novo');
+  if(i===0)firstId=r.data.id;
+  assert.equal(r.data.id,firstId,'variante '+i);
+ }
+ const poll=await call(db,'tv/poll',undefined,tv,now+5*30000);
+ assert.equal(poll.data.events.length,1);
+ // Localidade distinta quebra a contenção: aviso novo entra.
+ const distinct=await call(db,'phone/send',
+  {...base,text:full.replace('São Paulo','Campinas'),observedAt:now+6*30000},phone,now+6*30000);
+ assert.equal(distinct.data.duplicate,false);
+ assert.equal(civilBroadcastSameWarning(
+  civilBroadcastFingerprintText(full,'Severe'),
+  civilBroadcastFingerprintText(full.replace('199','193'),'Severe')),false);
 });

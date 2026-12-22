@@ -67,6 +67,14 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   imediato e fallback em overlay sem confirmação do L em ~1,5 s, mesmo
   com o botão do celular desligado. Captura desligada no celular nunca
   falha em silêncio: tem que deixar evidência no diagnóstico.
+- Cell broadcast severo/extremo aparece UMA vez só, nunca repete
+  (regressões 2026-12-19 e 2026-12-22): a captura entrega segmentos
+  (nó da janela/campo da notificação) e só o segmento do aviso entra
+  — a cortina inteira com notificações alheias nunca vira texto nem
+  identidade. Dedupe por fingerprint exato (celular 6 h, Worker 24 h,
+  TV exibido) mais contenção de core para variante truncada/com
+  resíduo da mesma captura; localidade/instrução distintas quebram a
+  contenção e entram.
 - Tempos firmados não se mexem sem ele pedir: Defesa Civil no máximo
   ~17 s; cell broadcast 20 s; Breaking M6+/sismo no Brasil/tsunami 20 s
   (32 s em par); regional 15 s; chuva 12 s; temperatura 15 s;

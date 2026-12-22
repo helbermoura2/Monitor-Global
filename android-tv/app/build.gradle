@@ -51,8 +51,8 @@ android {
   // completo das 92 opcoes + comando validado, trava panelRemote desligada
   // de fabrica) e liga/desliga proprio do alarme de chuva da Liberdade
   // (rainAlarmEnabled, padrao ligado). Duracao 'seconds' segue padrao 20.
-  versionCode 10246
-  versionName '1.0.246'
+  versionCode 10247
+  versionName '1.0.247'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
