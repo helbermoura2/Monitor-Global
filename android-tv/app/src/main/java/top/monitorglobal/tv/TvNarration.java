@@ -525,7 +525,7 @@ final class TvNarration {
   out.add(placeFragment("intensidade "+rain.alarmIntensityScore+" de dez"
    +", área "+rain.alarmAreaScore+" de dez"
    +(rain.alarmMotionDirection.isEmpty()?""
-     +", deslocamento para "+rain.alarmMotionDirection
+     :", deslocamento para "+rain.alarmMotionDirection
      +" a cerca de "+Math.round(rain.alarmSpeedKmh/5.0)*5
      +" quilômetros por hora"),""));
   return out;
