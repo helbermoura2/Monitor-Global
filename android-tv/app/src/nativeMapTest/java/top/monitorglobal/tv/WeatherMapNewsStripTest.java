@@ -8,7 +8,6 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.*;
-import java.util.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35,qualifiers="w1280dp-h720dp-land-hdpi")
@@ -16,23 +15,31 @@ import java.util.*;
 public class WeatherMapNewsStripTest {
  @Test public void newsroomChromeUsesActualSourceAndMarksUnavailable(){
   Context c=RuntimeEnvironment.getApplication();WeatherMapNewsStrip view=new WeatherMapNewsStrip(c);
-  long now=1800000000000L;view.radar(null,"SUDESTE",now);
+  long now=1800000000000L;
+  // Sem frame nao ha radar para rotular (Helber, 2026-12-22):
+  // o estado honesto e o satelite sem dado.
+  view.satellite(null,"SUDESTE",now);
   assertTrue(view.getContentDescription().toString().contains("SEM DADO"));
   assertFalse(view.getContentDescription().toString().contains("OBSERVADO"));
-  RadarMapClient.Frame f=new RadarMapClient.Frame(now-28*60000L,Collections.singletonList("São Roque"),Collections.emptyList());
-  view.radar(f,"SUDESTE",now);String text=view.getContentDescription().toString();
-  assertTrue(text.contains("INPE / DECEA"));assertTrue(text.contains("há 28 min"));assertTrue(text.contains("dBZ não é taxa de chuva"));
+  WeatherSatelliteClient.Frame f=WeatherSatelliteClient.Frame.rainViewer(
+   Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888),now-28*60000L,
+   new InfraredPlan.Scope("SUDESTE",-54,-27,-38,-17));
+  view.rainViewer(f,now);String text=view.getContentDescription().toString();
+  assertTrue(text.contains("RAINVIEWER"));assertTrue(text.contains("rainviewer.com"));assertTrue(text.contains("há 28 min"));assertTrue(text.contains("não é previsão"));
   view.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(126,View.MeasureSpec.EXACTLY));
   view.layout(0,0,960,126);
   Bitmap bitmap=Bitmap.createBitmap(960,126,Bitmap.Config.ARGB_8888);
   try{view.draw(new Canvas(bitmap));assertEquals(Color.BLACK,bitmap.getPixel(350,33));int red=bitmap.getPixel(20,27);assertTrue(Color.red(red)>Color.green(red));}finally{bitmap.recycle();}
-  view.radar(f,"SUDESTE",now+40*60000L);assertTrue(view.getContentDescription().toString().contains("DEFASADO"));
+  view.rainViewer(f,now+40*60000L);assertTrue(view.getContentDescription().toString().contains("DEFASADO"));f.close();
   view.satellite(null,"BRASIL",now);assertTrue(view.getContentDescription().toString().contains("SEM DADO"));assertTrue(view.getContentDescription().toString().contains("não mede intensidade da chuva"));
  }
  @Test public void manualStripUsesUndistortedOfficialGeometryAndClock()throws Exception{
   Context c=RuntimeEnvironment.getApplication();WeatherMapNewsStrip view=new WeatherMapNewsStrip(c);
   long now=System.currentTimeMillis();
-  view.radar(new RadarMapClient.Frame(now-15*60000L,Collections.singletonList("São Roque"),Collections.emptyList()),"SP/RJ",now);
+  WeatherSatelliteClient.Frame frame=WeatherSatelliteClient.Frame.rainViewer(
+   Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888),now-15*60000L,
+   WeatherSatelliteSequence.RADAR_REGION);
+  view.rainViewer(frame,now);
   for(int w:new int[]{912,1280,1920}){
    view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(500,View.MeasureSpec.AT_MOST));
    int h=view.getMeasuredHeight();assertEquals(Math.round(w*126f/960f),h);
@@ -49,6 +56,7 @@ public class WeatherMapNewsStripTest {
     if(w==1280)try(java.io.FileOutputStream out=new java.io.FileOutputStream("/tmp/monitor-tv-weather-card-manual-newsroom.png")){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}
    }finally{b.recycle();}
   }
+  frame.close();
  }
  @Test public void effectsNeverInferRainFromRadarOrUnavailableData(){
   long now=1800000000000L;

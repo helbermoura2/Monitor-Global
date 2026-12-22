@@ -450,9 +450,9 @@ body.map-comparing .map-stage .brazil-map-panel{flex:1 1 0}
 body.map-comparing .map-stage .admin-boundary-controls{top:8px}
 body.map-comparing .map-stage .map-actions{display:none!important}
 body.regional-rain-mode #region-rain-panel:not([hidden]){position:relative;inset:auto;flex:none;margin:0;padding:7px;border-radius:0}
-#inpe-region{display:block;width:100%;margin:5px 0 8px}
-.inpe-alternatives{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.inpe-alternatives button{flex:1 1 120px}
+#tracker-region{display:block;width:100%;margin:5px 0 8px}
+.tracker-alternatives{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tracker-alternatives button{flex:1 1 120px}
 
 /* 0.1.80: content-sized details; no artificial empty viewport between sections. */
 #map-context,#map-details-panel{min-height:0!important;flex:none;overflow:visible;padding:10px}
@@ -469,26 +469,19 @@ main.brazil-main{height:100%;min-height:0;overflow-y:auto;overscroll-behavior-y:
 #quick-time{font-size:10px;line-height:1.2;color:#ddd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #quick-frame{width:100%;min-width:0;accent-color:#d5aa75;margin:0}
 body:is(.map-expanded,.map-comparing,.meteo-menu-open,.regional-rain-mode) .map-playback{display:none!important}
-#inpe-advanced{margin:8px 0;color:#aaa}
-#inpe-advanced summary{cursor:pointer;min-height:36px;padding:8px 0}
-#inpe-query-point{color:#a9d7db}
+#tracker-advanced{margin:8px 0;color:#aaa}
+#tracker-advanced summary{cursor:pointer;min-height:36px;padding:8px 0}
+#tracker-query-point{color:#a9d7db}
 
 #national-monitor-panel{background:#101010;border:1px solid #383838;padding:12px;border-radius:12px;margin-bottom:8px;color:#eee}#national-monitor-panel p{line-height:1.5;font-size:12px}#national-monitor-panel a{color:#9fddea}#national-monitor-panel[hidden]{display:none!important}
 
-/* National CAPPI: browser alpha compositing, geographical transform updated with map. */
-.inpe-national-image{position:absolute;left:0;top:0;width:2048px;height:2048px;max-width:none;max-height:none;transform-origin:0 0;pointer-events:none;opacity:.86;image-rendering:pixelated;user-select:none}
-#inpe-national-controls>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
-#inpe-national-controls button{flex:1 1 110px;min-height:44px;white-space:normal}
-#inpe-national-frame{flex:1 1 100%;min-width:0;width:100%;accent-color:#8ad9e8}
-#inpe-national-status{overflow-wrap:anywhere;line-height:1.5}
 #map-context,#map-details-panel{padding-bottom:24px}
 
 
-/* 0.1.89: controles INPE inteiros e acima da navegação Android. */
-#inpe-panels{position:fixed;z-index:30;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-height:min(42vh,320px);display:flex;flex-direction:column;gap:8px;overflow-y:auto;overscroll-behavior:contain;pointer-events:none;scrollbar-width:thin}
-#inpe-panels>.overlay-panel{position:relative;inset:auto;flex:none;margin:0;max-height:none;pointer-events:auto;border:1px solid #393939;border-radius:12px;background:#090909f2;box-shadow:0 8px 28px #0009}
-#inpe-panels>.overlay-panel[hidden]{display:none!important}
-.inpe-national-image{z-index:1;background:transparent;mix-blend-mode:normal}
+/* Controles do radar observado inteiros e acima da navegação Android. */
+#radar-panels{position:fixed;z-index:30;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-height:min(42vh,320px);display:flex;flex-direction:column;gap:8px;overflow-y:auto;overscroll-behavior:contain;pointer-events:none;scrollbar-width:thin}
+#radar-panels>.overlay-panel{position:relative;inset:auto;flex:none;margin:0;max-height:none;pointer-events:auto;border:1px solid #393939;border-radius:12px;background:#090909f2;box-shadow:0 8px 28px #0009}
+#radar-panels>.overlay-panel[hidden]{display:none!important}
 
 
 #severe-overview-title{margin:0;font:700 23px/1.2 Rajdhani,system-ui}
@@ -508,16 +501,16 @@ body:is(.map-expanded,.map-comparing,.meteo-menu-open,.regional-rain-mode) .map-
 .brazil-map-panel .map-city-facts strong{font-size:1rem}
 #map-selection-content{padding-top:8px}
 .storm-tracker-mode .brazil-dot{display:none}
-.storm-tracker-mode #inpe-map-readout{padding:8px 10px}
-.storm-tracker-mode #inpe-map-label{font-size:14px}
+.storm-tracker-mode #radar-map-readout{padding:8px 10px}
+.storm-tracker-mode #radar-map-label{font-size:14px}
 #storm-tracker-details{margin:4px 0}
 #storm-tracker-details summary{cursor:pointer;color:#e4c993;font-size:13px}
 #storm-tracker-details p{margin:5px 0}
-.inpe-readout-actions{display:flex;flex-wrap:wrap;gap:6px}
-.inpe-motion-marker{white-space:nowrap}
-button.inpe-motion-marker{display:flex;align-items:flex-start;justify-content:center;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;color:#fff;cursor:pointer}
-.inpe-motion-marker>span{display:block;font-size:11px;font-weight:700;color:#fff;background:#000e;border:1px solid #ff9b32;border-radius:5px;padding:3px 5px}
-.inpe-motion-marker:focus-visible>span{outline:2px solid #fff;outline-offset:2px}
+.radar-readout-actions{display:flex;flex-wrap:wrap;gap:6px}
+.radar-motion-marker{white-space:nowrap}
+button.radar-motion-marker{display:flex;align-items:flex-start;justify-content:center;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;color:#fff;cursor:pointer}
+.radar-motion-marker>span{display:block;font-size:11px;font-weight:700;color:#fff;background:#000e;border:1px solid #ff9b32;border-radius:5px;padding:3px 5px}
+.radar-motion-marker:focus-visible>span{outline:2px solid #fff;outline-offset:2px}
 .weather-selection-data[data-storm-track] dl{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;margin:0 0 8px;font-size:13px}
 .weather-selection-data[data-storm-track] dt{color:#bfc5c5}
 .weather-selection-data[data-storm-track] dd{margin:0;overflow-wrap:anywhere}

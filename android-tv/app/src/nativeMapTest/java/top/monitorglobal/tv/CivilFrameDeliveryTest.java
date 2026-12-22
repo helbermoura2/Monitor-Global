@@ -29,11 +29,12 @@ public class CivilFrameDeliveryTest {
   MosaicoEventDetails details=new MosaicoEventDetails();
   details.framePresent=true;
   details.frameAtEpochMs=System.currentTimeMillis()-600000L;
-  details.frameSource="RADAR";
+  details.frameSource="RAINVIEWER";
   details.frameScopeName="SP";
   details.frameScopeWest=-47.95;details.frameScopeSouth=-24.08;
   details.frameScopeEast=-46.35;details.frameScopeNorth=-22.92;
-  details.frameCredit="INPE · CAPPI 3 km";
+  // Credito novo sem o radar antigo (Helber, 2026-12-22).
+  details.frameCredit="RainViewer · rainviewer.com · cobertura parcial possível";
   return details;
  }
 
@@ -46,7 +47,7 @@ public class CivilFrameDeliveryTest {
   // a imagem fora: era o inset preto com meta visivel.
   assertTrue(data.getBoolean("framePresent",false));
   assertEquals("civil-1",data.getString("eventId"));
-  assertEquals("RADAR",data.getString("frameSource"));
+  assertEquals("RAINVIEWER",data.getString("frameSource"));
   assertEquals("SP",data.getString("frameScopeName"));
   assertTrue(data.getLong("frameAtEpochMs")>0);
   assertEquals("image/jpeg",data.getString("frameMime"));
@@ -63,7 +64,7 @@ public class CivilFrameDeliveryTest {
    .mapSpace(254).weatherMapEnabled(true).mapRightEdge(948f)
    .build();
   ArgosTarja.MapFrameData placeholder=new ArgosTarja.MapFrameData(
-   null,details.frameAtEpochMs,"RADAR","SP",
+   null,details.frameAtEpochMs,details.frameSource,"SP",
    details.frameScopeWest,details.frameScopeSouth,
    details.frameScopeEast,details.frameScopeNorth,
    details.frameCredit,false);

@@ -7,12 +7,12 @@ final class WeatherMapLayerCheck {
   WeatherMapLayer.Bounds b=new WeatherMapLayer.Bounds(-50,-26,-44,-21);
   check(b.contains(-46.63,-23.55),"São Paulo inside bounding rectangle, not guaranteed radar coverage");
   check(!b.contains(-40,-23),"outside rectangle");
-  WeatherMapLayer radar=new WeatherMapLayer(WeatherMapLayer.Kind.RADAR,"INPE / DECEA","CAPPI 3 km",now-28*60000,now-28*60000,b);
+  WeatherMapLayer radar=new WeatherMapLayer(WeatherMapLayer.Kind.RADAR,"RainViewer","mosaico de radar observado",now-28*60000,now-28*60000,b);
   check(radar.observed(),"radar observation");
   check("dBZ".equals(radar.kind.unit),"reflectivity not rain rate");
   check(radar.state(now)==WeatherMapLayer.State.AVAILABLE&&radar.ageMinutes(now)==28,"real timestamps");
   check(radar.state(now+33*60000)==WeatherMapLayer.State.STALE,"expired observation");
-  check(new WeatherMapLayer(WeatherMapLayer.Kind.RADAR,"INPE","",now,now+60000,b).state(now)==WeatherMapLayer.State.UNAVAILABLE,"future observations rejected");
+  check(new WeatherMapLayer(WeatherMapLayer.Kind.RADAR,"RainViewer","",now,now+60000,b).state(now)==WeatherMapLayer.State.UNAVAILABLE,"future observations rejected");
   WeatherMapLayer forecast=new WeatherMapLayer(WeatherMapLayer.Kind.FORECAST,"ECMWF","hourly accumulation",now-60000,now+3600000,b);
   check(!forecast.observed()&&forecast.state(now)==WeatherMapLayer.State.AVAILABLE&&"mm".equals(forecast.kind.unit),"forecast is not observation");
   check(WeatherMapLayer.Kind.NOWCAST!=WeatherMapLayer.Kind.FORECAST&&WeatherMapLayer.Kind.CLOUD!=WeatherMapLayer.Kind.RADAR,"separate weather layers");

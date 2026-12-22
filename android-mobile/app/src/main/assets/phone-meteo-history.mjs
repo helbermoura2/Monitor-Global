@@ -11,13 +11,9 @@ export function sanitizeRecord(raw,now=Date.now()){
  if(!isTime(storedAt)||storedAt>now||storedAt<raw.time||storedAt<now-RETENTION)return null;
  const {kind,product,time}=raw,b={kind,product,time,storedAt};
  if(kind==='radar'){
-  if(!['CAPPI','Storm Tracker'].includes(product)||!cleanText(raw.radar)||!cleanText(raw.owner)||!Number.isInteger(raw.altitude)||raw.altitude<2000||raw.altitude>16000||raw.altitude%1000)return null;
-  const out={...b,radar:raw.radar,owner:raw.owner,altitude:raw.altitude};
-  if(product==='Storm Tracker'){
-   if(!isTime(raw.previousTime)||time-raw.previousTime<180000||time-raw.previousTime>1200000||!Number.isInteger(raw.tracks)||raw.tracks<0||raw.tracks>80)return null;
-   Object.assign(out,{previousTime:raw.previousTime,tracks:raw.tracks});
-  }
-  return out;
+  if(product!=='Storm Tracker'||raw.radar!=='RainViewer'||raw.owner!=='RainViewer')return null;
+  if(!isTime(raw.previousTime)||time-raw.previousTime<180000||time-raw.previousTime>1200000||!Number.isInteger(raw.tracks)||raw.tracks<0||raw.tracks>80)return null;
+  return {...b,radar:raw.radar,owner:raw.owner,previousTime:raw.previousTime,tracks:raw.tracks};
  }
  if(kind==='satellite'){
   if(!Object.hasOwn(sats,product)||!Number.isFinite(raw.coverage)||raw.coverage<0||raw.coverage>1.01)return null;
@@ -31,7 +27,7 @@ export function sanitizeRecord(raw,now=Date.now()){
  return null;
 }
 export function recordKey(r){
- return JSON.stringify([r.kind,r.product,r.time,r.radar??null,r.owner??null,r.altitude??null,r.previousTime??null,r.kind==='forecast'?r.storedAt:null]);
+ return JSON.stringify([r.kind,r.product,r.time,r.radar??null,r.owner??null,r.previousTime??null,r.kind==='forecast'?r.storedAt:null]);
 }
 export function prune(records,now=Date.now()){
  if(!Array.isArray(records))return [];
@@ -49,7 +45,7 @@ export function saveRecords(storage,records,now=Date.now()){
  storage.setItem(KEY,raw);return clean;
 }
 export function describe(r){
- if(r.kind==='radar')return {title:r.product+' · '+r.radar,source:'INPE · '+r.owner,details:(r.altitude/1000)+' km'+(r.product==='Storm Tracker'?' · '+r.tracks+' deslocamento(s) estimado(s) entre quadros; não é previsão':' · refletividade observada')};
+ if(r.kind==='radar')return {title:r.product+' · '+r.radar,source:'RainViewer',details:r.tracks+' deslocamento(s) estimado(s) entre quadros observados; não é previsão'};
  if(r.kind==='satellite')return {title:'GOES-19 · '+sats[r.product],source:r.product.startsWith('b')?'INPE / NOAA':'NASA GIBS / NOAA',details:'Cobertura do recorte: '+Math.round(r.coverage*100)+'% · imagem observada; não mede chuva'};
  return {title:forecasts[r.product],source:'Open-Meteo · previsão',details:r.product==='comparison'?r.count+'/3 modelos consultados; horário de rodada não informado':'Consulta prevista; horário de rodada não informado'};
 }

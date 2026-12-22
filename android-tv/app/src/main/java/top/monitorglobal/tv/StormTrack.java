@@ -24,7 +24,7 @@ final class StormTrack {
   return 12742*Math.asin(Math.sqrt(Math.min(1,Math.pow(Math.sin(dy/2),2)+Math.cos(p)*Math.cos(q)*Math.pow(Math.sin(dx/2),2))));
  }
  static final class Cell {double lat,lon,area,radius,peak;boolean edge;}
- private static List<Cell> cells(RadarCappi g){
+ private static List<Cell> cells(RadarGrid g){
   int w=g.lon.length,h=g.lat.length,n=w*h;boolean[] visited=new boolean[n];int[] queue=new int[n];List<Cell> out=new ArrayList<>();
   for(int i=0;i<n;i++){
    if(Thread.currentThread().isInterrupted())return null;
@@ -42,10 +42,10 @@ final class StormTrack {
   }return out;
  }
  private static boolean regular(double[] a){if(a.length<2)return false;double step=(a[a.length-1]-a[0])/(a.length-1);if(!Double.isFinite(step)||Math.abs(step)<1e-6||Math.abs(step)>.1)return false;for(int i=1;i<a.length;i++)if(Math.abs(a[i]-a[i-1]-step)>Math.abs(step)*.02)return false;return true;}
- static List<StormTrack> match(RadarCappi old,RadarCappi next,long a,long b,long now){
+ static List<StormTrack> match(RadarGrid old,RadarGrid next,long a,long b,long now){
   return match(old,next,a,b,now,NOTICE_PEAK);
  }
- static List<StormTrack> match(RadarCappi old,RadarCappi next,long a,long b,long now,double minPeak){
+ static List<StormTrack> match(RadarGrid old,RadarGrid next,long a,long b,long now,double minPeak){
   if(old==null||next==null||a<=0||b>now||now-b>MAX_AGE||b-a<MIN_INTERVAL||b-a>MAX_INTERVAL||!Arrays.equals(old.lat,next.lat)||!Arrays.equals(old.lon,next.lon)||!regular(old.lat)||!regular(old.lon))return Collections.emptyList();
   List<Cell> left=cells(old),right=cells(next);if(left==null||right==null)return Collections.emptyList();double max=MAX_SPEED*(b-a)/3600000d;
   int[] forward=new int[left.size()],reverse=new int[right.size()],target=new int[left.size()];

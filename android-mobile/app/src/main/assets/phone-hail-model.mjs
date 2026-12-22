@@ -1,4 +1,4 @@
-// Explicit model forecast codes only. CAPPI reflectivity is not hail confirmation.
+// Explicit model forecast codes only. Radar reflectivity is not hail confirmation.
 export function hailForecastUrl(point){
  if(!point||!Number.isFinite(point.lat)||!Number.isFinite(point.lon)||point.lat< -35||point.lat>6||point.lon< -75||point.lon> -28)throw Error('Ponto fora da área brasileira');
  return 'https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:point.lat.toFixed(3),longitude:point.lon.toFixed(3),models:'icon_seamless',hourly:'weather_code',timezone:'GMT',timeformat:'unixtime',forecast_days:'2'});

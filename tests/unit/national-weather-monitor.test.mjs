@@ -24,8 +24,8 @@ test('shared snapshot reserves bounded attempts and refuses arbitrary query',asy
  const data=await (await handleNationalWeatherInObject(req,storage,{now,fetcher})).json();
  assert.equal(data.tracking,'catalogue-only');assert.equal(data.forecast.status,'unavailable');assert.equal(data.officialAlert,false);
  const count=calls;assert.ok(count>0);await handleNationalWeatherInObject(req,storage,{now:now+1000,fetcher});assert.equal(calls,count);
- await handleNationalWeatherInObject(req,storage,{now:now+10*60000,fetcher});assert.equal(calls,count+BOXES.length);
- await handleNationalWeatherInObject(req,storage,{now:now+30*60000,fetcher});assert.equal(calls,2*count+BOXES.length);
+ await handleNationalWeatherInObject(req,storage,{now:now+10*60000,fetcher});assert.equal(calls,count+1); // radar RainViewer: 1 metadado
+ await handleNationalWeatherInObject(req,storage,{now:now+30*60000,fetcher});assert.equal(calls,2*count+1);
  assert.equal((await handleNationalWeatherInObject(new Request(req.url+'?lat=1'),storage,{now,fetcher})).status,400);
 });
 
@@ -78,7 +78,7 @@ test('edge-compatible calls refuse source redirects without following them',asyn
  let verified=0;
  const checked=async (url,options)=>{const response=await redirects(url,options);verified++;return response;};
  await Promise.all([scanForecast(now,checked),scanRadar(now,checked)]);
- assert.equal(verified,Math.ceil(POINTS.length/16)*MODELS.length+BOXES.length);
+ assert.equal(verified,Math.ceil(POINTS.length/16)*MODELS.length+1);
 });
 
 test('potential requires valid CAPE and vector shear in the same hour above terrain',()=>{

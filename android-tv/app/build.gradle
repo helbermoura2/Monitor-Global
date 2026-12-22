@@ -28,10 +28,10 @@ android {
   // Chuva automatica no L: prepare do radar antes do SHOW_EVENT (frameExpected reserva o inset) + restart de prepare morto/falho; chuva ambiente atras do conteudo da tarja (flag do core, so rota chuva); tarja de temperatura inteira no host (briefing/outlook/tendencia + rainAt no evento).
   // Cotacao: opt-in do core segura a abertura centralizada COTAÇÕES ate o fim do slot (so marketHeadline, Mosaico liga via pin); narracao Camila fala valores dolar e Brent; Defesa Civil fala cidade + UF.
   // Defesa Civil/cell Severo+Extremo criticos: L sem exigir overlay, fallback overlay sem confirmacao, replay com expires futuro no fio (data real nos details), shown so confirmado, retencao cell 2h e preempcao de rotina; sender do celular no protocolo (civilSender).
-  // CAPPI civil: gate frescor ~20min (47min rejeitado), RainViewer/GOES frescos, nunca scan antigo procurando eco, selecao por cobertura dos municipios, escopo municipalities, STAC ordenado (sortby + ordenacao local).
+  // Civil: eco observado so RainViewer fresco sobre satelite+IR, nunca scan antigo procurando eco.
   // Defesa Civil no maximo ~17s (CAP real, replay CAP e simulacao; cell broadcast segue 20s, resto intacto).
   // Sismo vivo no L: tempo inteiro slot+tail tambem em L (M6 45s, M7 55s, M8 65s, Brasil/regional +15s, pareado 32s), expires com folga, seismicMmi + resumos reais no fio, ticker sem id interno, REPLAY uma vez sem NOVO SISMO, corpo/mapa premium continuo (replay incluso) com entrada Breaking intocada.
-  // Satelite com pin no lugar do CAPPI cinza: GOES do escopo e a base da lateral (civil/hourly/chuva/tempestade), eco de radar translucido por cima so com chuva real, pins dos municipios do aviso, rotulo honesto satelite+radar com horarios, sem hatch cinza nem caixa vazia.
+  // Satelite com pin, sem caixa cinza: GOES do escopo e a base da lateral (civil/hourly/chuva/tempestade), eco de radar translucido por cima so com chuva real, pins dos municipios do aviso, rotulo honesto satelite+radar com horarios, sem hatch cinza nem caixa vazia.
   // Fundo limpo, movimento nas letras (demo v3 aprovada): nenhum efeito/grafico/tint/anel/sweep atras das letras em nenhuma categoria (sem grafico azul atras do COTACOES, sem chuva ambiente nem brilho atras do texto); chamada entra do lado/baixo sob mascara com espacamento natural, EXTREMO pisca ao assentar e severo nao; cotacoes fora do L com grafico em painel proprio, nunca atras dos numeros.
   // Sequencia tardia do mapa em toda rota com frame real (civil/storm/satelite/chuva/temperatura), apos exibicao confirmada no L ou no overlay; demo/replay sem seed.
   // Localidade do Cell Broadcast: trecho que a propria mensagem nomeia (zonas/municipios), sem area estruturada nem GPS; sem padrao, segue 'Localidade nao informada'.
@@ -42,12 +42,13 @@ android {
   // Dolar sem cotacao recente da fonte (domingo 21h15, Yahoo parado
   // as 19h45) entra com a ultima conhecida real rotulada FECHADO ao
   // lado do Brent, em vez de o card sumir; narracao so preco vivo.
+  // 1.0.245: previsao premium (hora a hora + proximos dias, ticker complementar, lateral com mapa satelite+IR), radar antigo fora do sistema inteiro, infravermelho GOES sobre imagem de satelite em todos os mapas, eco observado so RainViewer.
   // Alarme de chuva da Liberdade no Argos TV (pedido dele,
   // 2026-12-21): eco RainViewer + modelo do mobile 0.1.115 no
   // core, tarja oficial de chuva em L na fila serial, Camila
   // narrando, pin da Liberdade no mapa hourly, dedupe por episodio.
-  versionCode 10244
-  versionName '1.0.244'
+  versionCode 10245
+  versionName '1.0.245'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

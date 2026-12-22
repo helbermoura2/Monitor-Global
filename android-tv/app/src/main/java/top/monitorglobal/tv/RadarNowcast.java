@@ -11,7 +11,7 @@ final class RadarNowcast {
   long validAt(int minutes){return newerAt+minutes*60000L;}
   boolean usable(int minutes,long now){return minutes>0&&minutes<=60&&newerAt<=now&&now-newerAt<=45*60000L&&validAt(minutes)>now;}
  }
- static Motion estimate(RadarCappi older,RadarCappi newer,long a,long b){
+ static Motion estimate(RadarGrid older,RadarGrid newer,long a,long b){
   if(older==null||newer==null||!Arrays.equals(older.lat,newer.lat)||!Arrays.equals(older.lon,newer.lon)||a<=0||b-a<5*60000L||b-a>20*60000L)return null;
   List<int[]> vectors=new ArrayList<>();
   for(int y=65;y<440;y+=75)for(int x=65;x<440;x+=75){
@@ -36,7 +36,7 @@ final class RadarNowcast {
   if(n<4||n*3<vectors.size()*2)return null;
   return new Motion(dx,dy,n,a,b);
  }
- static float extrapolate(RadarCappi newer,Motion m,int y,int x,int minutes,long now){
+ static float extrapolate(RadarGrid newer,Motion m,int y,int x,int minutes,long now){
   if(newer==null||m==null||!m.usable(minutes,now))return Float.NaN;
   double factor=minutes*60000d/(m.newerAt-m.olderAt);
   int py=(int)Math.round(y-m.dy*factor),px=(int)Math.round(x-m.dx*factor);

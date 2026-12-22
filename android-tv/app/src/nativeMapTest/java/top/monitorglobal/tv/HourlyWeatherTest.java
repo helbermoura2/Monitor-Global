@@ -88,7 +88,7 @@ public class HourlyWeatherTest {
   Prefs.get(c).edit().putBoolean("weatherSatellite",true).commit();
   CountDownLatch release=new CountDownLatch(1),sent=new CountDownLatch(1);
   long now=org.robolectric.shadows.ShadowSystem.currentTimeMillis();
-  WeatherSatelliteClient.Frame radar=WeatherSatelliteClient.Frame.radar(Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888),new RadarMapClient.Frame(now-60000,java.util.Collections.singletonList("São Roque"),java.util.Collections.emptyList()),WeatherSatelliteSequence.RADAR_REGION);
+  WeatherSatelliteClient.Frame radar=WeatherSatelliteClient.Frame.rainViewer(Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888),now-60000,WeatherSatelliteSequence.RADAR_REGION);
   WeatherSatelliteClient.Frame ir=satelliteFrame();
   WeatherSatelliteSequence sequence=new WeatherSatelliteSequence(c,()->true,()->new WeatherSatelliteSequence.Loader(){
    java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver;

@@ -8,32 +8,37 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.*;
-import java.nio.file.*;
 import java.util.*;
-import java.time.Instant;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35,qualifiers="w960dp-h540dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class AutomaticWeatherRadarTest {
- @Test public void realCatalogAndRadarRenderAreNotLabelledSatellite()throws Exception{
-  String catalog=System.getenv("ARGOS_AUTO_RADAR_CATALOG"),file=System.getenv("ARGOS_AUTO_RADAR_FILE");
-  if("1".equals(System.getenv("ARGOS_REQUIRE_AUTO_RADAR"))){assertNotNull(catalog);assertNotNull(file);}
-  org.junit.Assume.assumeTrue(catalog!=null&&file!=null);
-  long at=Instant.parse("2026-11-25T22:10:00Z").toEpochMilli(),now=at+28*60000L;
-  String json=new String(Files.readAllBytes(Paths.get(catalog)),java.nio.charset.StandardCharsets.UTF_8);
-  NavigableMap<Long,List<RadarMapClient.Item>> parsed=RadarMapClient.parseHistory(json,now);
-  assertFalse("Real INPE catalog must be usable by Android parser",parsed.isEmpty());
-  assertTrue("Known observation must be found",parsed.containsKey(at));
-  RadarCappi grid=RadarCappi.decode(Files.readAllBytes(Paths.get(file)));
-  RadarMapClient.Frame observed=new RadarMapClient.Frame(at,Collections.singletonList("Pico do Couto"),Collections.singletonList(grid));
-  Context c=RuntimeEnvironment.getApplication();WeatherSatelliteClient client=new WeatherSatelliteClient(c);
+ @Test public void sampledRadarRenderIsNotLabelledSatellite()throws Exception{
+  // Catalogo/arquivo do radar antigo sairam do sistema (Helber,
+  // 2026-12-22): o eco amostrado RainViewer renderiza e se rotula
+  // radar observado, nunca satelite/GOES.
+  long at=System.currentTimeMillis()-28*60000L,now=at+28*60000L;
+  int n=21;double[] lat=new double[n],lon=new double[n];
+  float[] dbz=new float[n*n];
+  for(int i=0;i<n;i++){lat[i]=-27+i*.45;lon[i]=-50+i*.5;}
+  for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+   dbz[y*n+x]=(x>=7&&x<=13&&y>=7&&y<=13)?45f:0f;
+  RadarGrid grid=RadarGrid.sampledGrid(lat,lon,dbz);
+  Context c=RuntimeEnvironment.getApplication();
+  WeatherSatelliteClient client=new WeatherSatelliteClient(c);
   WeatherSatelliteClient.Frame f=null;
   try{
-   Bitmap b=RadarMapRender.render(c,client,WeatherSatelliteSequence.RADAR_REGION,observed);
-   f=WeatherSatelliteClient.Frame.radar(b,observed,WeatherSatelliteSequence.RADAR_REGION);
-   assertTrue(f.isRadar());assertTrue(f.credit().contains("Pico do Couto"));assertTrue(f.validAt(now));assertFalse(f.validAt(at+61*60000L));assertFalse(f.validAt(at-1));
+   Bitmap b=RadarMapRender.render(client,
+    WeatherSatelliteSequence.RADAR_REGION,grid::sample);
+   f=WeatherSatelliteClient.Frame.rainViewer(b,at,
+    WeatherSatelliteSequence.RADAR_REGION);
+   assertTrue(f.isRadar());assertTrue(f.credit().contains("RainViewer"));
+   assertTrue(f.validAt(now));assertFalse(f.validAt(at+61*60000L));
+   assertFalse(f.validAt(at-1));
    TvBroadcastInfoView v=TvBroadcastInfoView.satellite(c,ArgosMapFrames.from(f),"");
-   assertTrue(v.getContentDescription().toString().contains("RADAR OBSERVADO"));assertTrue(v.getContentDescription().toString().contains("dBZ"));assertFalse(v.getContentDescription().toString().contains("GOES-EAST"));
+   assertTrue(v.getContentDescription().toString().contains("RADAR OBSERVADO"));
+   assertTrue(v.getContentDescription().toString().contains("RainViewer"));
+   assertFalse(v.getContentDescription().toString().contains("GOES-EAST"));
    v.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(306,View.MeasureSpec.EXACTLY));v.layout(0,0,960,306);
    v.startPresentation(Math.max(1,android.os.SystemClock.uptimeMillis()),false);
    Bitmap out=Bitmap.createBitmap(960,306,Bitmap.Config.ARGB_8888);
@@ -43,7 +48,7 @@ public class AutomaticWeatherRadarTest {
  @Test public void lateRadarGetsPriorityWithoutIndefiniteWaiting(){
   long now=System.currentTimeMillis();
   WeatherSatelliteClient.Frame ir=new WeatherSatelliteClient.Frame(Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888),null,now-600000L,WeatherSatelliteSequence.RADAR_REGION,Collections.emptyList());
-  WeatherSatelliteClient.Frame radar=WeatherSatelliteClient.Frame.radar(Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888),new RadarMapClient.Frame(now-300000L,Collections.singletonList("São Roque"),Collections.emptyList()),WeatherSatelliteSequence.RADAR_REGION);
+  WeatherSatelliteClient.Frame radar=WeatherSatelliteClient.Frame.rainViewer(Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888),now-300000L,WeatherSatelliteSequence.RADAR_REGION);
   try{
    assertTrue(WeatherSatelliteSequence.waitForRadar(ir,true,false,now));
    assertTrue(WeatherSatelliteSequence.waitForRadar(null,true,false,now));

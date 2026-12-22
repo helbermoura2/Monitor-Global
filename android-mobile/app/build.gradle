@@ -14,8 +14,8 @@ android {
   applicationId 'top.monitorglobal.mobile'
   minSdk 28
   targetSdk 35
-  versionCode 161
-  versionName '0.1.115'
+  versionCode 162
+  versionName '0.1.116'
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11; coreLibraryDesugaringEnabled true }
  buildFeatures { buildConfig true }
@@ -39,19 +39,19 @@ android {
 // The stable channel must be a strictly newer install than the current preview APK.
 androidComponents {
  onVariants(selector().all()) { variant ->
-  if (variant.name == 'stable') variant.outputs.each { output -> output.versionCode.set(162) }
+  if (variant.name == 'stable') variant.outputs.each { output -> output.versionCode.set(163) }
  }
 }
-tasks.register('prepareCappiReader', Exec) {
+tasks.register('prepareGoesReader', Exec) {
  workingDir rootProject.projectDir.parentFile
- def output = layout.buildDirectory.dir('generated/cappiVendor')
- inputs.files('../../tools/build-inpe-cappi-worker.mjs','../../tools/inpe-cappi-reader.mjs','../../tools/inpe-cappi-browser-worker.mjs','src/main/assets/inpe-radar-grid.mjs','../../tools/goes-water-vapor-reader.mjs','src/main/assets/phone-goes-grid.mjs')
+ def output = layout.buildDirectory.dir('generated/goesVendor')
+ inputs.files('../tools/build-goes-worker.mjs','../../tools/goes-water-vapor-browser-worker.mjs','../../tools/goes-water-vapor-reader.mjs','src/main/assets/phone-goes-grid.mjs')
  outputs.dir output
- commandLine 'node', 'tools/build-inpe-cappi-worker.mjs', output.get().asFile.absolutePath
+ commandLine 'node', 'android-mobile/tools/build-goes-worker.mjs', output.get().asFile.absolutePath
 }
 tasks.register('preparePhoneAssets', Sync) {
- dependsOn 'prepareCappiReader'
- from(layout.buildDirectory.dir('generated/cappiVendor')) { into 'vendor/cappi' }
+ dependsOn 'prepareGoesReader'
+ from(layout.buildDirectory.dir('generated/goesVendor')) { into 'vendor/goes' }
  // Official logo artwork ships in android-core assets and merges from the library.
  from('../../android-tv/app/src/main/assets') { include 'fonts/**'; include 'flags/**' }
  from('../../js') { include 'brazil-satellite-model.js'; include 'brazil-satellite.js' }

@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {identify,track,extrapolate,distance,selectTrackingPair,observedFeatures} from '../../android-mobile/app/src/main/assets/phone-storm-tracker.mjs';
+import {identify,track,extrapolate,distance,observedFeatures} from '../../android-mobile/app/src/main/assets/phone-storm-tracker.mjs';
 const now=Date.parse('2026-11-28T14:00:00Z'),N=64;
-function frame(time,boxes,{radar='radar-a',owner='inpe',altitude=3000,product='cappi3km',reverse=false,missing=[]}={}){
+function frame(time,boxes,{radar='RainViewer',owner='RainViewer',altitude=null,product='rainviewer',reverse=false,missing=[]}={}){
  const lon=Array.from({length:N},(_,i)=>-47+i*.01),lat=Array.from({length:N},(_,i)=>-24+(reverse?N-1-i:i)*.01),values=new Array(N*N).fill(10);
  for(const [x,y,w,h,z=48] of boxes)for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)values[(reverse?N-1-j:j)*N+i]=z;
  for(const [x,y] of missing)values[(reverse?N-1-y:y)*N+x]=null;
@@ -29,7 +29,7 @@ test('missing and edge-truncated cores remain observations only',()=>{
 });
 test('unmatched radar, altitude, product, timestamps and grid never produce tracks',()=>{
  const a=frame(now-10*60000,[[15,20,4,4]]),b=frame(now,[[20,20,4,4]]);
- for(const bad of [{...b,radar:'other'},{...b,owner:'other'},{...b,altitude:4000},{...b,product:'cappi15l'},{...b,time:now+1},{...b,time:a.time+1000},{...b,time:now-3*3600000}])assert.equal(track(a,bad,now).status,'incompatible');
+ for(const bad of [{...b,radar:'other'},{...b,owner:'other'},{...b,altitude:4000},{...b,product:'other'},{...b,time:now+1},{...b,time:a.time+1000},{...b,time:now-3*3600000}])assert.equal(track(a,bad,now).status,'incompatible');
  assert.equal(track(a,{...b,lon:b.lon.map(v=>v+.1)},now).status,'different_grid');
  assert.equal(track({...a,time:now-100*60000},b,now).status,'incompatible');
 });
@@ -43,13 +43,6 @@ test('stationary core has no asserted direction',()=>{
  const t=track(a,b,now).tracks[0];assert.equal(t.speedKmh,0);assert.equal(t.bearingDeg,null);assert.equal(extrapolate(t,15),null);
 });
 
-test('select only the newest compatible two-frame radar pair',()=>{
- const product={cappi3km:{href:'a'}},a={...frame(now-10*60000,[]),products:product},b={...frame(now,[]),products:product};
- assert.equal(selectTrackingPair([a,b],now).current.time,now);
- assert.equal(selectTrackingPair([a,{...b,radar:'other'}],now),null);
- assert.equal(selectTrackingPair([a,{...b,products:{}}],now),null);
- assert.equal(selectTrackingPair([{...a,time:now-100*60000},b],now),null);
-});
 test('observed map geometry contains past-to-present line and present point only',()=>{
  const result=track(frame(now-10*60000,[[15,20,4,4]]),frame(now,[[20,20,4,4]]),now);
  const geo=observedFeatures(result);assert.equal(geo.features.length,2);

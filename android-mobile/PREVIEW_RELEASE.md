@@ -5,17 +5,11 @@
 - Sem precisão falsa: movimento ou chegada só aparecem quando a correlação entre quadros é confiável; sem eco não confirma ausência de chuva nem cobertura.
 - Verificação aprox. a cada 15 min com notificações ativas, sem rastreamento de GPS em segundo plano; o Android pode atrasar.
 
-# Argos Orbis Celular · 0.1.89 — Radar Nacional INPE
+# Próxima versão — radar observado só RainViewer
 
-- Painéis do radar nacional e da legenda ficam acessíveis sobre o mapa, com rolagem própria e respeito à área segura inferior do Android.
-- Camada CAPPI transparente ancorada ao contêiner do mapa; teste visual compara eco observado e fundo claro para detectar retângulo opaco.
-- Preserva observações reais, lacunas transparentes, histórico da sessão e fontes oficiais; não altera TV nem site.
-
-# Argos Orbis Celular · 0.1.85 — Radar Nacional INPE
-
-- Radar nacional automático CAPPI 3 km, consulta nacional por regiões, composição de refletividade máxima e transparência sem dados.
-- Atualização periódica enquanto aberto, cache limitado, indicação de cobertura parcial e animação dos mosaicos observados durante a sessão.
-- Radar regional e Storm Tracker preservados. Disponibilidade real depende da fonte oficial; não é previsão nem alerta oficial.
+- Radar de chuva observado passa a ser somente RainViewer (radar principal, Storm Tracker e candidatos experimentais de supercélula com modelo); os painéis e camadas do radar antigo foram removidos do mapa Brasil.
+- Satélite: imagem Esri World Imagery de base com o infravermelho GOES-19 por cima em transparência ajustável, com crédito e horário da fonte.
+- Monitor Brasil segue por modelo (Open-Meteo/DWD ICON e GFS), sem regiões de pares de radar.
 
 # Argos Orbis Celular · 0.1.74
 

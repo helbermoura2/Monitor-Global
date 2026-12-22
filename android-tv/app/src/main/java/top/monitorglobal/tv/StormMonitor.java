@@ -45,7 +45,7 @@ final class StormMonitor implements AutoCloseable {
    }finally{operation.close();radar.close();}
    RainViewerStormTrack.Result secondary=fallback;
    if(secondary!=null){
-    String prior=result==null?"Catálogo INPE indisponível":result.status;
+    String prior=result==null?"Modelo nacional indisponível":result.status;
     result=new NationalStormClient.Scan(result==null?cursor:result.cursor,
      prior+" · RainViewer · "+secondary.compared+" área(s) local(is) comparada(s)"+
       (secondary.frame==null?" · sem núcleo rastreável nesta rodada":" · núcleo observado"),

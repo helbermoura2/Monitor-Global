@@ -344,16 +344,16 @@ public final class MonitorService extends Service {
      slot.key().equals(prefs.getString("dailyWeatherDisplayed","")))return;
   nextWeatherBriefAttempt=now+4*60_000L;
   try{
-   String message=DailyWeatherBrief.read(slot,now);
+   DailyWeatherBrief.Forecast forecast=DailyWeatherBrief.readForecast(slot,now);
    main.post(()->{
     DailyWeatherBrief.Slot current=DailyWeatherBrief.due(System.currentTimeMillis());
     if(destroyed||current==null||!current.key().equals(slot.key()))return;
     // Fila serial: enfileira atras do que estiver exibindo; so
     // marca exibido no finished (fim confirmado).
-    banner.showDailyWeather(slot.title(),message,15000,()->{
+    banner.showDailyWeather(slot.title(),forecast,15000,()->{
      prefs.edit().putString("dailyWeatherDisplayed",slot.key()).apply();
      drain();
-    });
+    },rain.forecastFrameSupplier(),rain.forecastFrameLoading());
    });
   }catch(java.io.IOException|org.json.JSONException|java.time.DateTimeException ignored){}
  }
@@ -711,12 +711,10 @@ public final class MonitorService extends Service {
   }
  }
  /**
-  * Mapa civil: satelite GOES do escopo e a base padrao, com pins
-  * dos municipios do aviso; eco real de radar (CAPPI, senao
-  * RainViewer) entra translucido por cima. Sem eco, satelite +
-  * pins -- nunca o CAPPI cinza vazio. Orcamento total ~12 s sem
-  * segurar o alerta (satelite 4,5 + CAPPI 5 + RainViewer 2,5) e
-  * frescor ~20 min em todas as camadas. Sem imagem nenhuma,
+  * Mapa civil: satelite (imagem + infravermelho GOES) e a base,
+  * pins dos municipios; eco real RainViewer translucido por cima.
+  * Sem eco, satelite + pins -- nunca caixa cinza vazia. Orcamento
+  * total ~12 s sem segurar o alerta (satelite 4,5 + RainViewer 7) e
   * null: a lateral fica so com texto, sem inset vazio.
   */
  private WeatherSatelliteClient.Frame civilRadar(DefesaCivilSp.Notice notice){
@@ -734,31 +732,15 @@ public final class MonitorService extends Service {
    try{
     satellite=geography.latest(scope,now,4500);
     if(satellite!=null&&System.currentTimeMillis()-satellite.at
-        >RadarMapClient.CIVIL_MAX_AGE){satellite.close();satellite=null;}
+        >20*60000L){satellite.close();satellite=null;}
    }catch(Exception|OutOfMemoryError unavailable){satellite=null;}
-   long remaining=deadline-SystemClock.elapsedRealtime();
-   if(!destroyed&&!Thread.currentThread().isInterrupted()&&remaining>0){
-    try(RadarMapClient cappi=new RadarMapClient()){
-     RadarMapClient.Regional result=cappi.regional(geography,scope,
-      System.currentTimeMillis(),Math.min(5000,remaining),satellite,pins);
-     if(result!=null&&result.frame!=null){
-      // Gate de frescor civil ~20 min tambem na borda.
-      if(System.currentTimeMillis()-result.frame.at
-          <=RadarMapClient.CIVIL_MAX_AGE){
-       if(satellite!=null)satellite.close();
-       return result.frame;
-      }
-      result.frame.close();
-     }
-    }catch(Exception|OutOfMemoryError unavailable){}
-   }
    remaining=deadline-SystemClock.elapsedRealtime();
    if(!destroyed&&!Thread.currentThread().isInterrupted()&&remaining>0){
     try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
      WeatherSatelliteClient.Frame image=radar.regional(geography,scope,
-      Math.min(2500,remaining),satellite,pins);
+      Math.min(7000,remaining),satellite,pins);
      if(image!=null&&System.currentTimeMillis()-image.at
-         <=RadarMapClient.CIVIL_MAX_AGE){
+         <=20*60000L){
       if(satellite!=null)satellite.close();
       return image;
      }

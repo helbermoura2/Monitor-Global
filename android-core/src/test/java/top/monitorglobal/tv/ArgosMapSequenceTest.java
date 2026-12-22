@@ -183,7 +183,8 @@ public class ArgosMapSequenceTest {
 
  @Test public void satelliteBaseAndPhaseCrossTheWire(){
   // O furo antigo: satelliteBase/satelliteAt nao atravessavam e o
-  // inset rotulava CAPPI/RADAR sem validar a idade da base.
+  // inset rotulava radar sem validar a idade da base (radar
+  // antigo fora do sistema por ordem do Helber, 2026-12-22).
   ArgosTarja.MapFrameData data=new ArgosTarja.MapFrameData(
    null,T0,"RADAR","SUDESTE",-54,-27,-38,-17,"INPE",false)
    .withSatelliteBase(T0-600000L).withPhase("RAIN");

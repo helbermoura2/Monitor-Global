@@ -349,7 +349,8 @@ public class MosaicoEventDetailsTest {
   details.frameScopeName="SUDESTE";
   details.frameScopeWest=-54;details.frameScopeSouth=-27;
   details.frameScopeEast=-38;details.frameScopeNorth=-17;
-  details.frameCredit="INPE / DECEA · CAPPI 3 km";
+  // Credito novo sem o radar antigo (Helber, 2026-12-22).
+  details.frameCredit="RainViewer · rainviewer.com · cobertura parcial possível";
   details.framePartialCoverage=true;
   return details;
  }
@@ -379,7 +380,7 @@ public class MosaicoEventDetailsTest {
    assertEquals(-27,details.frameScopeSouth,0.001);
    assertEquals(-38,details.frameScopeEast,0.001);
    assertEquals(-17,details.frameScopeNorth,0.001);
-   assertEquals("INPE / DECEA · CAPPI 3 km",details.frameCredit);
+   assertEquals("RainViewer · rainviewer.com · cobertura parcial possível",details.frameCredit);
    assertTrue(details.framePartialCoverage);
   }
  }

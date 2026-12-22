@@ -1,7 +1,24 @@
-// Storm Tracker: observed CAPPI reflectivity objects, bounded 4-connected components.
-// Never infer motion across different antennas, altitude, grid or expired frames.
+// Storm Tracker: observed RainViewer reflectivity objects, bounded 4-connected components.
+// Never infer motion across different tiles, grids or expired frames.
 // Development core; predictions are not official alerts.
-import {prepareGrid} from './inpe-radar-grid.mjs';
+const MAX_GRID=512,LIMIT=85.05112878;
+function axis(input,limit){
+ if(!input||!Number.isInteger(input.length)||input.length<2||input.length>MAX_GRID)throw Error('Invalid radar axis size');
+ const a=Array.from(input);
+ if(!a.every(Number.isFinite))throw Error('Nonfinite radar coordinates');
+ const step=(a.at(-1)-a[0])/(a.length-1);
+ if(!Number.isFinite(step)||step===0||a.some((v,i)=>Math.abs(v-(a[0]+i*step))>Math.abs(step)*.01))throw Error('Nonregular radar coordinates');
+ const min=Math.min(a[0],a.at(-1))-Math.abs(step)/2,max=Math.max(a[0],a.at(-1))+Math.abs(step)/2;
+ if(min< -limit||max>limit)throw Error('Radar grid outside supported bounds');
+ return {size:a.length,first:a[0],step,min,max};
+}
+export function prepareGrid({lon,lat,values,missing=-99}){
+ const x=axis(lon,180),y=axis(lat,LIMIT);
+ if(!values||values.length!==x.size*y.size)throw Error('Invalid radar data dimensions');
+ if(!Number.isFinite(missing))throw Error('Invalid missing-value marker');
+ const bounds=[x.min,y.min,x.max,y.max];
+ return {x,y,values,missing,bounds,coordinates:[[x.min,y.max],[x.max,y.max],[x.max,y.min],[x.min,y.min]]};
+}
 export const THRESHOLD=40,MIN_PIXELS=9,MAX_AGE=90*60000,MIN_INTERVAL=3*60000,MAX_INTERVAL=20*60000,MAX_SPEED=150,MAX_OBJECTS=80;
 const rad=Math.PI/180,R=6371,finite=Number.isFinite;
 export function distance(a,b){
@@ -44,9 +61,7 @@ export function identify(frame){
 }
 function compatible(a,b,now){
  if(!a||!b||typeof a.radar!=='string'||!a.radar||a.radar!==b.radar||typeof a.owner!=='string'||!a.owner||a.owner!==b.owner||a.product!==b.product)return false;
- if(a.product==='rainviewer'){
-  if(a.owner!=='RainViewer'||a.altitude!==null||b.altitude!==null)return false;
- }else if(a.altitude!==3000||b.altitude!==3000||!['cappi3km','cappi15l'].includes(a.product))return false;
+ if(a.product!=='rainviewer'||a.owner!=='RainViewer'||a.altitude!==null||b.altitude!==null)return false;
  const dt=b.time-a.time;
  return finite(now)&&finite(a.time)&&finite(b.time)&&dt>=MIN_INTERVAL&&dt<=MAX_INTERVAL&&b.time<=now&&now-a.time<=MAX_AGE;
 }
@@ -105,18 +120,6 @@ export function extrapolate(track,horizonMinutes){
  return {center:destination(track.current,km,track.bearingDeg),minutes:horizonMinutes,validAt:track.observedAt+horizonMinutes*60000,method:'linear_extrapolation_unvalidated',uncertainty:'not_calibrated'};
 }
 
-export function selectTrackingPair(frames,now=Date.now()){
- if(!Array.isArray(frames)||frames.length>6||!finite(now))return null;
- const sorted=frames.filter(f=>f&&finite(f.time)&&f.time<=now&&now-f.time<=MAX_AGE).sort((a,b)=>b.time-a.time);
- // Do not skip a newer frame to pretend that an older sequence is current.
- const current=sorted[0];if(!current)return null;
- for(const previous of sorted.slice(1)){
-  const interval=current.time-previous.time;
-  if(previous.radar!==current.radar||previous.owner!==current.owner||interval<MIN_INTERVAL||interval>MAX_INTERVAL)continue;
-  for(const product of ['cappi3km','cappi15l'])if(previous.products?.[product]&&current.products?.[product])return {previous,current,product};
- }
- return null;
-}
 export function observedFeatures(result){
  if(result?.status!=='ok'||!Array.isArray(result.tracks)||result.tracks.length>MAX_OBJECTS)return {type:'FeatureCollection',features:[]};
  const features=[];

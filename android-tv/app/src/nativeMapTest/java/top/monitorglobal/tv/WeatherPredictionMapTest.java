@@ -17,29 +17,49 @@ public class WeatherPredictionMapTest {
  private void requireFixtures(String... keys){
   for(String key:keys){String v=System.getenv(key);if("1".equals(System.getenv("ARGOS_REQUIRE_WEATHER_FIXTURES")))assertNotNull(key,v);org.junit.Assume.assumeTrue("External fixture not supplied: "+key,v!=null);}
  }
- private RadarCappi read(String env)throws Exception{
-  String file=System.getenv(env);assertNotNull(env,file);return RadarCappi.decode(Files.readAllBytes(Paths.get(file)));
+ /**
+  * Par amostrado com translacao conhecida dx=6, dy=-3 (mesmos
+  * eixos, como os tiles RainViewer de dois instantes). Os
+  * fixtures NetCDF do radar antigo sairam com o cliente apagado
+  * (ordem do Helber, 2026-12-22); os asserts sao os mesmos.
+  */
+ private static RadarGrid[] translatedPair(){
+  int n=500;double[] lat=new double[n],lon=new double[n];
+  for(int i=0;i<n;i++){lat[i]=-27+i*.02;lon[i]=-54+i*.032;}
+  float[] older=new float[n*n],newer=new float[n*n];
+  Random random=new Random(20261222L);
+  for(int i=0;i<older.length;i++)older[i]=20f+random.nextInt(41);
+  for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+   int sy=y+3,sx=x-6;
+   newer[y*n+x]=(sy<n&&sx>=0)?older[sy*n+sx]:20f+random.nextInt(41);
+  }
+  return new RadarGrid[]{
+   RadarGrid.sampledGrid(lat,lon,older),
+   RadarGrid.sampledGrid(lat.clone(),lon.clone(),newer)};
  }
- @Test public void knownTranslationAndRealRadarPair()throws Exception{
-  requireFixtures("ARGOS_SHIFT_OLD","ARGOS_SHIFT_NEW","ARGOS_REAL_OLD","ARGOS_REAL_NEW");
+ @Test public void knownTranslationAndDerivedEcho(){
   long now=1800000000000L,a=now-20*60000L,b=now-10*60000L;
-  RadarCappi old=read("ARGOS_SHIFT_OLD"),latest=read("ARGOS_SHIFT_NEW");
+  RadarGrid[] pair=translatedPair();
+  RadarGrid old=pair[0],latest=pair[1];
   RadarNowcast.Motion m=RadarNowcast.estimate(old,latest,a,b);
-  assertNotNull("Known translated test fixture",m);assertEquals(6,m.dx);assertEquals(-3,m.dy);
+  assertNotNull("Known translated sampled pair",m);assertEquals(6,m.dx);assertEquals(-3,m.dy);
   assertEquals(latest.at(159,132),RadarNowcast.extrapolate(latest,m,150,150,30,now),0.0001f);
   assertTrue(Float.isNaN(RadarNowcast.extrapolate(latest,m,0,0,30,now)));
-  RadarCappi realOld=read("ARGOS_REAL_OLD"),realNew=read("ARGOS_REAL_NEW");
-  RadarMapClient.Frame r1=new RadarMapClient.Frame(a,Collections.singletonList("Pico do Couto"),Collections.singletonList(realOld));
-  RadarMapClient.Frame r2=new RadarMapClient.Frame(b,Collections.singletonList("Pico do Couto"),Collections.singletonList(realNew));
-  List<WeatherPredictionMap.Echo> result=WeatherPredictionMap.derive(r1,r2);
-  if(!result.isEmpty()){
-   assertTrue(result.get(0).motion.matched>=4);
-   assertTrue(Float.isNaN(WeatherPredictionMap.sample(result,90,180,30,now)));
-   assertTrue(Float.isNaN(WeatherPredictionMap.sample(result,-22,-43,30,b+31*60000L)));
-  }
-  System.out.println("REAL_PAIR "+(result.isEmpty()?"no coherent estimate; unavailable as designed":"coherent estimate with "+result.get(0).motion.matched+" blocks"));
-  RadarMapClient.Frame other=new RadarMapClient.Frame(b,Collections.singletonList("São Roque"),Collections.singletonList(realNew));
-  assertTrue(WeatherPredictionMap.derive(r1,other).isEmpty());
+  List<WeatherPredictionMap.Echo> result=WeatherPredictionMap.derive(old,latest,a,b);
+  assertFalse("Par coerente deriva eco previsto",result.isEmpty());
+  assertEquals("RainViewer",result.get(0).radar);
+  assertTrue(result.get(0).motion.matched>=4);
+  assertTrue(Float.isNaN(WeatherPredictionMap.sample(result,90,180,30,now)));
+  assertTrue(Float.isNaN(WeatherPredictionMap.sample(result,-22,-43,30,b+31*60000L)));
+  // Eixos diferentes nao sao o mesmo radar: sem deriva inventada
+  // (antes a guarda era o nome da estacao do radar antigo).
+  int n=500;double[] lat=new double[n],lon=new double[n];
+  float[] values=new float[n*n];Arrays.fill(values,40f);
+  for(int i=0;i<n;i++){lat[i]=-27+i*.02;lon[i]=-53+i*.032;}
+  RadarGrid other=RadarGrid.sampledGrid(lat,lon,values);
+  assertTrue(WeatherPredictionMap.derive(old,other,a,b).isEmpty());
+  assertTrue(WeatherPredictionMap.derive(null,latest,a,b).isEmpty());
+  assertTrue(WeatherPredictionMap.derive(old,null,a,b).isEmpty());
  }
  @Test public void forecastDrawsOnlyPublishedPointSamples()throws Exception{
   requireFixtures("ARGOS_FORECAST_TIME","ARGOS_FORECAST_FIXTURE");

@@ -15,8 +15,9 @@ final class DailyWeatherBrief {
  private static final LocalTime MORNING=LocalTime.of(11,30), EVENING=LocalTime.of(23,45);
  private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("dd/MM");
  private static final String URL_SOURCE="https://api.open-meteo.com/v1/forecast"
-  +"?latitude=-23.555&longitude=-46.635&timezone=America%2FSao_Paulo&forecast_days=2"
-  +"&daily=temperature_2m_min,temperature_2m_max,precipitation_sum&hourly=precipitation_probability,weather_code";
+  +"?latitude=-23.555&longitude=-46.635&timezone=America%2FSao_Paulo&forecast_days=5"
+  +"&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,precipitation_probability_max,weather_code"
+  +"&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,relative_humidity_2m";
 
  static final class Slot {
   final ZonedDateTime at;
@@ -44,6 +45,74 @@ final class DailyWeatherBrief {
 
  static String read(Slot slot,long millis)throws IOException,JSONException{
   return summarize(fetch(),slot,millis);
+ }
+ static Forecast readForecast(Slot slot,long millis)throws IOException,JSONException{
+  return parse(fetch(),slot,millis);
+ }
+ /** Structured premium forecast: real hourly + next days, absence stays absence. */
+ static final class Hour{final int hour;final double temp,wind,gust;final int chance,humidity,code;
+  Hour(int h,double t,int c,double w,double g,int hu,int co){hour=h;temp=t;chance=c;wind=w;gust=g;humidity=hu;code=co;}}
+ static final class Day{final String date;final double min,max,precip;final int chance,code;
+  Day(String d,double mn,double mx,int c,int co,double pr){date=d;min=mn;max=mx;chance=c;code=co;precip=pr;}}
+ static final class Forecast{
+  final String summary,ticker;final double min,max;final int peakHour,peakChance;final boolean storm;
+  final java.util.List<Hour> hours;final java.util.List<Day> days;final long validUntil;
+  Forecast(String s,String t,double mn,double mx,int ph,int pc,boolean st,
+   java.util.List<Hour> h,java.util.List<Day> d,long vu){
+   summary=s;ticker=t;min=mn;max=mx;peakHour=ph;peakChance=pc;storm=st;hours=h;days=d;validUntil=vu;}
+ }
+ /** JSON pro fio do Mosaico (host desenha tarja/lateral premium). */
+ static String json(Forecast f)throws JSONException{
+  JSONObject out=new JSONObject();
+  out.put("min",f.min);out.put("max",f.max);out.put("peakHour",f.peakHour);
+  out.put("peakChance",f.peakChance);out.put("storm",f.storm);
+  out.put("summary",f.summary);out.put("ticker",f.ticker);
+  out.put("validUntil",f.validUntil);out.put("source","Open-Meteo");
+  JSONArray hours=new JSONArray();
+  for(Hour h:f.hours){JSONObject o=new JSONObject();o.put("hour",h.hour);
+   o.put("temp",h.temp);o.put("chance",h.chance);o.put("code",h.code);
+   if(Double.isFinite(h.wind))o.put("wind",h.wind);
+   if(Double.isFinite(h.gust))o.put("gust",h.gust);
+   if(h.humidity>=0)o.put("humidity",h.humidity);hours.put(o);}
+  out.put("hours",hours);
+  JSONArray days=new JSONArray();
+  for(Day d:f.days){JSONObject o=new JSONObject();o.put("date",d.date);
+   o.put("min",d.min);o.put("max",d.max);o.put("chance",d.chance);
+   o.put("code",d.code);if(Double.isFinite(d.precip))o.put("precip",d.precip);
+   days.put(o);}
+  out.put("days",days);
+  return out.toString();
+ }
+ static Forecast fromJson(String raw){
+  try{
+   if(raw==null||raw.length()>4000)return null;
+   JSONObject d=new JSONObject(raw);
+   java.util.List<Hour> hours=new java.util.ArrayList<>();
+   JSONArray hs=d.optJSONArray("hours");
+   if(hs!=null)for(int i=0;i<hs.length()&&hours.size()<12;i++){
+    JSONObject o=hs.getJSONObject(i);
+    hours.add(new Hour(o.getInt("hour"),o.getDouble("temp"),o.getInt("chance"),
+     o.optDouble("wind",Double.NaN),o.optDouble("gust",Double.NaN),
+     o.optInt("humidity",-1),o.optInt("code",-1)));}
+   java.util.List<Day> days=new java.util.ArrayList<>();
+   JSONArray ds=d.optJSONArray("days");
+   if(ds!=null)for(int i=0;i<ds.length()&&days.size()<5;i++){
+    JSONObject o=ds.getJSONObject(i);
+    days.add(new Day(o.getString("date"),o.getDouble("min"),o.getDouble("max"),
+     o.optInt("chance",-1),o.optInt("code",-1),o.optDouble("precip",Double.NaN)));}
+   return new Forecast(d.optString("summary",""),d.optString("ticker",""),
+    d.getDouble("min"),d.getDouble("max"),d.optInt("peakHour",-1),
+    d.optInt("peakChance",-1),d.optBoolean("storm"),hours,days,
+    d.optLong("validUntil",0));
+  }catch(JSONException e){return null;}
+ }
+ static String conditionLabel(int code){
+  if(code==0)return "Céu limpo";if(code==1)return "Predomínio de céu limpo";
+  if(code==2)return "Parcialmente nublado";if(code==3)return "Nublado";
+  if(code==45||code==48)return "Nevoeiro";if(code>=51&&code<=57)return "Garoa";
+  if(code>=61&&code<=67||code>=80&&code<=82)return code==65||code==82?"Chuva forte":"Chuva";
+  if(code>=71&&code<=77||code==85||code==86)return "Neve";
+  if(code==95||code==96||code==99)return "Trovoadas";return "Condição indisponível";
  }
 
  static double readDailyRain(LocalDate day)throws IOException,JSONException{
@@ -74,7 +143,7 @@ final class DailyWeatherBrief {
    try(InputStream in=c.getInputStream()){
     byte[] buffer=new byte[4096];
     for(int count;(count=in.read(buffer))!=-1;){
-     if(bytes.size()+count>64_000)throw new IOException("Previsão acima do limite");
+     if(bytes.size()+count>262_144)throw new IOException("Previsão acima do limite");
      bytes.write(buffer,0,count);
     }
    }
@@ -83,6 +152,9 @@ final class DailyWeatherBrief {
  }
 
  static String summarize(JSONObject data,Slot slot,long millis)throws JSONException{
+  return parse(data,slot,millis).summary;
+ }
+ static Forecast parse(JSONObject data,Slot slot,long millis)throws JSONException{
   if(!"America/Sao_Paulo".equals(data.getString("timezone")))throw new JSONException("Fuso incorreto");
   JSONObject daily=data.getJSONObject("daily"),hourly=data.getJSONObject("hourly");
   JSONArray dates=daily.getJSONArray("time"),hours=hourly.getJSONArray("time");
@@ -98,23 +170,64 @@ final class DailyWeatherBrief {
    first=now.withMinute(0).withSecond(0).withNano(0);
   }
   JSONArray chances=hourly.getJSONArray("precipitation_probability"),codes=hourly.getJSONArray("weather_code");
+  JSONArray temps=hourly.optJSONArray("temperature_2m"),winds=hourly.optJSONArray("wind_speed_10m");
+  JSONArray gusts=hourly.optJSONArray("wind_gusts_10m"),humids=hourly.optJSONArray("relative_humidity_2m");
   int peak=-1,probability=-1;boolean storm=false;
   int forecastHours=0;
+  java.util.List<Hour> hourList=new java.util.ArrayList<>();
   for(int i=0;i<hours.length();i++){
    LocalDateTime hour=LocalDateTime.parse(hours.getString(i));
-   if(!hour.toLocalDate().equals(slot.date())||hour.isBefore(first))continue;
+   if(hour.isBefore(first))continue;
    if(chances.isNull(i)||codes.isNull(i))continue;
    int p=chances.getInt(i),code=codes.getInt(i);
    if(p<0||p>100)continue;
-   forecastHours++;
-   boolean thunder=code==95||code==96||code==99;
-   if(thunder&&!storm||thunder==storm&&p>probability){peak=hour.getHour();probability=p;storm=thunder;}
+   if(hour.toLocalDate().equals(slot.date())){
+    forecastHours++;
+    boolean thunder=code==95||code==96||code==99;
+    if(thunder&&!storm||thunder==storm&&p>probability){peak=hour.getHour();probability=p;storm=thunder;}
+   }
+   if(hourList.size()<12&&temps!=null&&i<temps.length()&&!temps.isNull(i)){
+    double t=temps.getDouble(i);
+    if(Double.isFinite(t)&&t>=-30&&t<=60)hourList.add(new Hour(hour.getHour(),t,p,
+     winds!=null&&i<winds.length()&&!winds.isNull(i)?winds.getDouble(i):Double.NaN,
+     gusts!=null&&i<gusts.length()&&!gusts.isNull(i)?gusts.getDouble(i):Double.NaN,
+     humids!=null&&i<humids.length()&&!humids.isNull(i)?humids.getInt(i):-1,code));
+   }
   }
   if(forecastHours==0)throw new JSONException("Chuva prevista indisponível");
   String rain=storm?"Chance de tempestade por volta das "+peak+"h":
    probability>=30?"Maior chance de chuva às "+peak+"h ("+probability+"%)":
    "Baixa chance de chuva "+(slot.tomorrow?"ao longo do dia":"no restante do dia");
-  return "Mín. "+Math.round(min)+" °C · máx. "+Math.round(max)+" °C. "+rain+".";
+  String summary="Mín. "+Math.round(min)+" °C · máx. "+Math.round(max)+" °C. "+rain+".";
+  java.util.List<Day> dayList=new java.util.ArrayList<>();
+  JSONArray dChance=daily.optJSONArray("precipitation_probability_max");
+  JSONArray dCode=daily.optJSONArray("weather_code");
+  JSONArray dPrecip=daily.optJSONArray("precipitation_sum");
+  for(int i=day;i<dates.length()&&dayList.size()<5;i++){
+   double mn=daily.getJSONArray("temperature_2m_min").getDouble(i);
+   double mx=daily.getJSONArray("temperature_2m_max").getDouble(i);
+   if(!Double.isFinite(mn)||!Double.isFinite(mx))continue;
+   dayList.add(new Day(dates.getString(i),mn,mx,
+    dChance!=null&&i<dChance.length()&&!dChance.isNull(i)?dChance.getInt(i):-1,
+    dCode!=null&&i<dCode.length()&&!dCode.isNull(i)?dCode.getInt(i):-1,
+    dPrecip!=null&&i<dPrecip.length()&&!dPrecip.isNull(i)?dPrecip.getDouble(i):Double.NaN));
+  }
+  // Ticker complementar: nunca repete o corpo da tarja.
+  StringBuilder ticker=new StringBuilder("Liberdade · São Paulo – SP · previsão Open-Meteo");
+  if(!hourList.isEmpty()){
+   Hour h0=hourList.get(0);
+   ticker.append(" · agora ").append(Math.round(h0.temp)).append(" °C, ")
+    .append(conditionLabel(h0.code).toLowerCase(java.util.Locale.ROOT));
+   if(Double.isFinite(h0.wind))ticker.append(" · vento ").append(Math.round(h0.wind)).append(" km/h");
+   if(h0.humidity>=0)ticker.append(" · umidade ").append(h0.humidity).append("%");
+  }
+  if(dayList.size()>1){Day d1=dayList.get(1);
+   ticker.append(" · amanhã ").append(Math.round(d1.min)).append("–")
+    .append(Math.round(d1.max)).append(" °C");
+   if(d1.chance>=0)ticker.append(", chuva ").append(d1.chance).append("%");}
+  long validUntil=slot.date().plusDays(1).atStartOfDay(ZONE).toInstant().toEpochMilli();
+  return new Forecast(summary,ticker.toString(),min,max,peak,probability,storm,
+   hourList,dayList,validUntil);
  }
  private DailyWeatherBrief(){}
 }

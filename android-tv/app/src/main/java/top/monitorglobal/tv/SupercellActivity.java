@@ -117,7 +117,7 @@ public final class SupercellActivity extends Activity {
   if(frame==EXPERIMENT){
    status.setText("CANDIDATOS EXPERIMENTAIS · BRASIL");
    location.setText("Comparando radar e modelo…");
-   details.setText("Núcleos persistentes em dois quadros INPE, perto de uma amostra de modelo favorável.");
+   details.setText("Núcleos observados no RainViewer perto da Liberdade, com ambiente favorável no modelo nacional.");
    source.setText("Rotação não verificada. Cobertura depende dos radares com pares recentes.");
    load();
   }else if(frame==TRIAGE){
@@ -164,8 +164,8 @@ public final class SupercellActivity extends Activity {
     map.showCandidates(scan==null?Collections.emptyList():scan.candidates);
     location.setText(scan==null||scan.compared==0?"Dados insuficientes":
       scan.candidates.size()+" candidato(s) nesta rodada");
-    source.setText(scan==null?"INPE e Open-Meteo · consulta indisponível. Rotação não verificada.":
-      "INPE e Open-Meteo · "+scan.compared+"/"+scan.eligible+" radares elegíveis comparados nesta rodada. Rotação não verificada.");
+    source.setText(scan==null?"RainViewer e Open-Meteo · consulta indisponível. Rotação não verificada.":
+      "RainViewer e Open-Meteo · núcleo observado via RainViewer local. Rotação não verificada.");
     map.postDelayed(refresh,5*60000L);
    });
   });

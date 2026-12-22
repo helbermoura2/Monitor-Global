@@ -12,7 +12,7 @@ function reset(){cancelAi();$('models-explain').hidden=true;$('models-explain-co
 function cancel(){serial++;controller?.abort();controller=null;compare.disabled=false;ensemble.disabled=false;profile.disabled=false;clearTimeout(timer);}
 function close(){cancel();reset();panel.hidden=true;point=null;}
 function open(){
- close();point=window.MonitorMap?.inpeCenter?.();panel.hidden=false;window.MonitorMap?.closeStationMenu?.();
+ close();point=window.MonitorMap?.mapCenter?.();panel.hidden=false;window.MonitorMap?.closeStationMenu?.();
  if(point){point={lat:Number(point.lat.toFixed(3)),lon:Number(point.lon.toFixed(3))};$('models-point').textContent='Ponto escolhido: '+point.lat+', '+point.lon;}
  else $('models-point').textContent='Mapa ainda não disponível.';
  status.textContent='Escolha uma consulta. Para mudar o ponto, feche o painel e mova o mapa.';

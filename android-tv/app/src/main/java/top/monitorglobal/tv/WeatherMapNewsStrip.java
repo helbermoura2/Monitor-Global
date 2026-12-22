@@ -14,13 +14,6 @@ final class WeatherMapNewsStrip extends View {
  private String renderedTicker="";private long tickerStarted=SystemClock.uptimeMillis();
  private long started=SystemClock.uptimeMillis();
  WeatherMapNewsStrip(Context c){super(c);OfficialArgosLogo.prepare(c);setFocusable(false);setBackgroundColor(Color.BLACK);}
- void radar(RadarMapClient.Frame frame,String scope,long now){
-  category="RADAR";sourceLabel="INPE / DECEA";badge=frame==null?"SEM DADO":now<frame.at||now-frame.at>=60*60000L?"DEFASADO":"OBSERVADO";
-  headline="REFLETIVIDADE · "+scope;
-  detail=frame==null?"INPE / DECEA · radar indisponível":frame.credit()+" · "+InfraredPlan.timing(frame.at,now);
-  ticker="dBZ não é taxa de chuva · cobertura piloto SP/RJ · eco sobre o satélite; sem eco não confirma ausência de chuva";
-  changed();
- }
  void rainViewer(WeatherSatelliteClient.Frame frame,long now){
   category="RADAR";sourceLabel="RAINVIEWER";badge=frame.validAt(now)?"OBSERVADO":"DEFASADO";
   headline="REFLETIVIDADE · "+frame.scope.name;
@@ -32,7 +25,7 @@ final class WeatherMapNewsStrip extends View {
   category="SATÉLITE";sourceLabel="GOES-EAST";badge=frame==null?"SEM DADO":now<frame.at||now-frame.at>InfraredPlan.FRESH_AGE?"DEFASADO":"OBSERVADO";
   headline="NUVENS · "+scope;
   detail=frame==null?"Satélite indisponível":frame.credit()+" · "+InfraredPlan.timing(frame.at,now);
-  ticker="Infravermelho · não mede intensidade da chuva";
+  ticker="Satélite + infravermelho GOES · não mede intensidade da chuva";
   if(frame!=null&&frame.motion!=null)ticker+=" · "+frame.motion.description()+" · "+frame.motion.coherence();
   changed();
  }

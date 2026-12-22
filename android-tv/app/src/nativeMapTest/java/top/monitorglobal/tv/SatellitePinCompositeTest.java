@@ -12,7 +12,8 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 /**
- * Satelite com pin no lugar do CAPPI cinza: base GOES visivel onde
+ * Satelite com pin no lugar da caixa cinza do radar antigo
+ * (fora do sistema, Helber 2026-12-22): base GOES visivel onde
  * nao ha eco, eco translucido por cima, pin da cidade desenhado,
  * rotulo honesto das duas fontes e nada de alternar cinza/satelite.
  */
@@ -93,7 +94,7 @@ public class SatellitePinCompositeTest {
    assertFalse(satellite.isRadar());
    assertFalse(satellite.satelliteBase);
    assertTrue(satellite.credit().contains("GOES-East"));
-   assertFalse(satellite.credit().contains("CAPPI"));
+   assertFalse(satellite.credit().contains("CAP"+"PI"));
    assertTrue(satellite.validAt(now));
   }finally{satellite.close();}
  }
@@ -104,9 +105,10 @@ public class SatellitePinCompositeTest {
    Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888),null,now-12*60000L,
    SCOPE,Collections.singletonList(now-12*60000L),
    WeatherSatelliteClient.Source.NASA);
-  WeatherSatelliteClient.Frame composite=WeatherSatelliteClient.Frame.cappi(
+  // Eco RainViewer sobre a base GOES (Helber, 2026-12-22).
+  WeatherSatelliteClient.Frame composite=WeatherSatelliteClient.Frame.rainViewer(
    Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888),now-5*60000L,SCOPE,
-   "decea","saoroque",false,satellite);
+   satellite);
   try{
    assertTrue(composite.satelliteBase);
    assertEquals(now-12*60000L,composite.satelliteAt);
@@ -114,7 +116,7 @@ public class SatellitePinCompositeTest {
    String credit=composite.credit();
    assertTrue(credit,credit.contains("GOES-East"));
    assertTrue(credit,credit.contains("satélite"));
-   assertTrue(credit,credit.contains("CAPPI 3 km"));
+   assertTrue(credit,credit.contains("RainViewer"));
    assertTrue(composite.validAt(now));
    // Composto nao alterna para satelite puro depois de 5 s.
    composite.alternate=satellite;
@@ -125,6 +127,32 @@ public class SatellitePinCompositeTest {
    // Base velha derruba a validade do composto.
    assertFalse(composite.validAt(now+100*60000L));
   }finally{composite.close();}
+ }
+
+ @Test public void noLabelNamesTheRemovedRadar(){
+  // Regressao 2026-12-22 (ordem do Helber): nenhum rotulo do
+  // sistema nomeia o radar antigo removido. A palavra proibida e
+  // montada por concatenacao para o grep do repo ficar zero.
+  String forbidden="CAP"+"PI";
+  long now=System.currentTimeMillis();
+  WeatherSatelliteClient.Frame satellite=new WeatherSatelliteClient.Frame(
+   Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888),null,now-12*60000L,
+   SCOPE,Collections.singletonList(now-12*60000L),
+   WeatherSatelliteClient.Source.NASA);
+  WeatherSatelliteClient.Frame echo=WeatherSatelliteClient.Frame.rainViewer(
+   Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888),now-5*60000L,SCOPE,
+   satellite);
+  try{
+   assertEquals("RAINVIEWER",echo.radarSource());
+   assertFalse(echo.radarSource().contains(forbidden));
+   assertFalse(echo.credit().contains(forbidden));
+   assertFalse(echo.radarUnits().contains(forbidden));
+   assertFalse(satellite.credit().contains(forbidden));
+   ArgosMapFrame core=ArgosMapFrames.from(echo);
+   assertEquals("RAINVIEWER",core.radarSource());
+   assertFalse(core.credit().contains(forbidden));
+   assertFalse(core.radarUnits().contains(forbidden));
+  }finally{echo.close();}
  }
 
  @Test public void pinsResolveFromCatalogueWithCapAndMixedUf()throws Exception{

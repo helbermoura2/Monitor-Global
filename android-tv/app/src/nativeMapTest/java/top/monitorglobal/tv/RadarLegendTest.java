@@ -9,7 +9,6 @@ import static org.junit.Assert.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.annotation.*;
-import java.util.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35,qualifiers="w1280dp-h720dp-land-hdpi")
@@ -36,12 +35,14 @@ public class RadarLegendTest {
   Context c=RuntimeEnvironment.getApplication();
   RadarLegend legend=new RadarLegend(c);
   long now=1800000000000L;
-  RadarMapClient.Frame f=new RadarMapClient.Frame(now-28*60000L,Collections.singletonList("São Roque"),Collections.emptyList());
-  legend.update(f,now);String t=text(legend);
-  assertTrue(t.contains("OBSERVADO"));assertTrue(t.contains("INPE / DECEA"));assertTrue(t.contains("São Roque"));
+  // Legenda recebe instante + credito RainViewer (Helber,
+  // 2026-12-22: radar antigo fora, sem nome de estacao).
+  String credit="RainViewer · rainviewer.com · cobertura parcial possível";
+  legend.update(now-28*60000L,credit,now);String t=text(legend);
+  assertTrue(t.contains("OBSERVADO"));assertTrue(t.contains("RainViewer"));
   assertTrue(t.contains("há 28 min"));assertTrue(t.contains("mm/h indisponível"));assertTrue(t.contains("sem eco não confirma ausência de chuva"));
-  legend.update(f,now+40*60000L);assertTrue(text(legend).contains("DADO VENCIDO"));
-  legend.update(null,now);assertTrue(text(legend).contains("indisponível"));assertTrue(text(legend).contains("Não equivale a ausência de chuva"));
+  legend.update(now-28*60000L,credit,now+40*60000L);assertTrue(text(legend).contains("DADO VENCIDO"));
+  legend.update(0,"",now);assertTrue(text(legend).contains("indisponível"));assertTrue(text(legend).contains("Não equivale a ausência de chuva"));
  }
  private String text(View v){
   if(v instanceof TextView)return ((TextView)v).getText().toString();

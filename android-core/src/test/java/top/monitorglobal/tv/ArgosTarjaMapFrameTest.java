@@ -9,7 +9,7 @@ import static org.junit.Assert.*;
 public class ArgosTarjaMapFrameTest {
  private static ArgosTarja.MapFrameData placeholder(){
   return new ArgosTarja.MapFrameData(null,1700000000000L,"RADAR","SUDESTE",
-   -54,-27,-38,-17,"INPE / DECEA · CAPPI 3 km",true);
+   -54,-27,-38,-17,"RainViewer · rainviewer.com · cobertura parcial possível",true);
  }
  @Test public void placeholderWithRealMetaIsValid(){
   ArgosTarja.MapFrameData data=placeholder();
@@ -25,7 +25,7 @@ public class ArgosTarjaMapFrameTest {
   assertEquals(-27,frame.scope.south,0.001);
   assertEquals(-38,frame.scope.east,0.001);
   assertEquals(-17,frame.scope.north,0.001);
-  assertEquals("INPE / DECEA · CAPPI 3 km",frame.credit());
+  assertEquals("RainViewer · rainviewer.com · cobertura parcial possível",frame.credit());
   assertTrue(frame.partialRadarCoverage);
   assertTrue(frame.isRadar());
  }

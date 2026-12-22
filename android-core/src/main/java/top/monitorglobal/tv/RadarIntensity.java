@@ -32,7 +32,7 @@ final class RadarIntensity {
  static String reflectivity(float dbz){
   return band(dbz)==UNKNOWN?"Refletividade indisponível":String.format(Locale.forLanguageTag("pt-BR"),"%.1f dBZ",dbz);
  }
- /** No quantitative rainfall product is validated for the CAPPI radar layer yet. */
+ /** No quantitative rainfall product is validated for the radar layer yet. */
  static String rainRate(){return "mm/h indisponível";}
  static String accumulation(){return "Acumulado indisponível";}
  /** Integration only for a supplied quantitative rate and its actual interval. */
