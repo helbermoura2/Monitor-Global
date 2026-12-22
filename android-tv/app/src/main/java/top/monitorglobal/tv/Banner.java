@@ -415,13 +415,27 @@ final class Banner {
                   java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
                   java.util.function.BooleanSupplier frameLoading){
   return enqueueGate(null,demo?null:"rain",null,duration,
-   ()->showRainNow(rain,weather,demo,duration,finished,frameSupplier,frameLoading),finished);
+   ()->showRainNow(rain,weather,demo,duration,finished,frameSupplier,frameLoading,false),finished);
+ }
+ /** Alarme de chuva da Liberdade (eco de radar): entra na mesma
+  *  fila serial, coalesce proprio (um pendente refrescado, nunca
+  *  atropela nem repete atras do ativo), tarja oficial de chuva
+  *  inteira com os fatos do eco, L com mapa lateral e Camila
+  *  narrando distancia/intensidade/chegada. Categoria no fio
+  *  segue "rain" com campos rainAlarm*: host antigo desenha a
+  *  tarja de chuva dos campos rain*, host novo le o alarme. */
+ boolean showRainAlarm(RainForecast.Summary rain,WeatherForecast.Summary weather,long duration,Runnable finished,
+                  java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                  java.util.function.BooleanSupplier frameLoading){
+  return enqueueGate(null,"rain-alarm",null,duration,
+   ()->showRainNow(rain,weather,false,duration,finished,frameSupplier,frameLoading,true),finished);
  }
  private boolean showRainNow(RainForecast.Summary rain,WeatherForecast.Summary weather,boolean demo,long duration,Runnable finished,
                   java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
-                  java.util.function.BooleanSupplier frameLoading){
+                  java.util.function.BooleanSupplier frameLoading,boolean alarm){
   String phrase=TvNarration.category("Chuva.",demo,false);
-  java.util.List<String> summary=TvNarration.rainSummary(rain,demo,phrase);
+  java.util.List<String> summary=alarm?TvNarration.rainAlarmSummary(rain,phrase)
+   :TvNarration.rainSummary(rain,demo,phrase);
   java.util.function.BooleanSupplier overlay=()->{
    // Rota chuva (fallback overlay): chuva ambiente atras do
    // conteudo da tarja. No redirect, o host liga a mesma flag
@@ -445,7 +459,7 @@ final class Banner {
   // "rain", que o host nao tem) vai no rainBriefing: a tarja
   // da chuva no L sai inteira, igual a normal.
   details.ticker=MosaicoEventDetails.rain(rain,demo).ticker;
-  details.rainBriefing=demo?""
+  details.rainBriefing=demo||alarm?""
    :WeatherBriefingClient.text(context,"rain",weather,rain);
   boolean supplierLive=!demo&&frameSupplier!=null
    &&mode!=MosaicoProtocol.Mode.NONE;
@@ -467,9 +481,10 @@ final class Banner {
    details.framePresent=false;
   }
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(
-   eventId("rain",rain==null?"":rain.key()+"-"+rain.at),
+   eventId(alarm?"rain-alarm":"rain",rain==null?"":rain.key()+"-"+rain.at),
    (demo?"TESTE · ":"")+(rain==null?"Chuva":rain.title),
-   rain==null?"":rain.rateText+" · "+rain.amountText+" · "+rain.stopText,
+   rain==null?"":alarm?new RainBannerContent(rain).accessible
+    :rain.rateText+" · "+rain.amountText+" · "+rain.stopText,
    rain==null?"":rain.level,"rain",mode,duration,
    rain==null?System.currentTimeMillis()+duration:rain.expiresAt,
    details);

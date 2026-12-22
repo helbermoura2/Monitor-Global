@@ -88,6 +88,16 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   velocidade e ETA só com movimento confiável; sem eco nunca vira
   confirmação de ausência de chuva ou de cobertura. Município manual
   ou última localização conhecida do GPS opcional, nunca tracking.
+- Alarme de chuva da Liberdade no Argos TV (2026-12-21): mesmo
+  modelo do mobile no `android-core/` (`RainAlarmModel`), ponto fixo
+  da Liberdade, consulta ~5 min com tela ligada e modo de chuva
+  ativo; qualificado + mudança material entra na fila serial em L
+  pela tarja oficial de chuva inteira (12 s, fundo limpo, métricos
+  distância/intensidade-área/chegada), mapa lateral do escopo São
+  Paulo com pin da Liberdade e eco real, Camila narrando
+  distância/intensidade/chegada; dedupe por episódio, sem eco/falha
+  só status honesto. No fio categoria `rain` + campos `rainAlarm*`
+  (host antigo degrada para a tarja de chuva).
 
 ## Publicação
 

@@ -185,6 +185,13 @@ public final class ArgosTarja {
    *  temperatura. null/vazio = ausencia, nunca inventado. */
   public final WeatherData weather;
   public final String briefing;
+  // Alarme de chuva da Liberdade (eco de radar): fatos rainAlarm*
+  // do fio; alarm=false = chuva por previsao, como sempre.
+  public final boolean alarm,alarmRainNow,alarmPartial;
+  public final double alarmDistanceKm,alarmSpeedKmh,alarmPeakRateMmH;
+  public final int alarmIntensityScore,alarmAreaScore,alarmEtaMinutes;
+  public final String alarmDirection,alarmMotionDirection;
+  public final long alarmFrameAtEpochMs;
   public RainData(String state,String level,String title,String stopText,
                   String durationText,double rateMmH,double amountMm,
                   double forecastRateMmH,long atEpochMs,long expiresEpochMs,
@@ -197,6 +204,12 @@ public final class ArgosTarja {
    this.arrivalMinutes=arrivalMinutes;this.endMinutes=endMinutes;
    this.durationMinutes=durationMinutes;this.rain=rain;
    this.weather=null;this.briefing="";
+   this.alarm=false;this.alarmRainNow=false;this.alarmPartial=false;
+   this.alarmDistanceKm=Double.NaN;this.alarmSpeedKmh=Double.NaN;
+   this.alarmPeakRateMmH=Double.NaN;this.alarmIntensityScore=-1;
+   this.alarmAreaScore=-1;this.alarmEtaMinutes=-1;
+   this.alarmDirection="";this.alarmMotionDirection="";
+   this.alarmFrameAtEpochMs=0;
   }
   private RainData(RainData base,WeatherData weather,String briefing){
    this.state=base.state;this.level=base.level;this.title=base.title;
@@ -207,6 +220,51 @@ public final class ArgosTarja {
    this.arrivalMinutes=base.arrivalMinutes;this.endMinutes=base.endMinutes;
    this.durationMinutes=base.durationMinutes;this.rain=base.rain;
    this.weather=weather;this.briefing=briefing==null?"":briefing;
+   this.alarm=base.alarm;this.alarmRainNow=base.alarmRainNow;
+   this.alarmPartial=base.alarmPartial;
+   this.alarmDistanceKm=base.alarmDistanceKm;
+   this.alarmSpeedKmh=base.alarmSpeedKmh;
+   this.alarmPeakRateMmH=base.alarmPeakRateMmH;
+   this.alarmIntensityScore=base.alarmIntensityScore;
+   this.alarmAreaScore=base.alarmAreaScore;
+   this.alarmEtaMinutes=base.alarmEtaMinutes;
+   this.alarmDirection=base.alarmDirection;
+   this.alarmMotionDirection=base.alarmMotionDirection;
+   this.alarmFrameAtEpochMs=base.alarmFrameAtEpochMs;
+  }
+  private RainData(RainData base,boolean rainNow,boolean partial,
+                   double distanceKm,String direction,int intensityScore,
+                   int areaScore,double peakRateMmH,String motionDirection,
+                   double speedKmh,int etaMinutes,long frameAtEpochMs){
+   this.state=base.state;this.level=base.level;this.title=base.title;
+   this.stopText=base.stopText;this.durationText=base.durationText;
+   this.rateMmH=base.rateMmH;this.amountMm=base.amountMm;
+   this.forecastRateMmH=base.forecastRateMmH;
+   this.atEpochMs=base.atEpochMs;this.expiresEpochMs=base.expiresEpochMs;
+   this.arrivalMinutes=base.arrivalMinutes;this.endMinutes=base.endMinutes;
+   this.durationMinutes=base.durationMinutes;this.rain=base.rain;
+   this.weather=base.weather;this.briefing=base.briefing;
+   this.alarm=true;this.alarmRainNow=rainNow;this.alarmPartial=partial;
+   this.alarmDistanceKm=distanceKm;this.alarmSpeedKmh=speedKmh;
+   this.alarmPeakRateMmH=peakRateMmH;
+   this.alarmIntensityScore=intensityScore;this.alarmAreaScore=areaScore;
+   this.alarmEtaMinutes=etaMinutes;
+   this.alarmDirection=direction==null?"":direction;
+   this.alarmMotionDirection=motionDirection==null?"":motionDirection;
+   this.alarmFrameAtEpochMs=frameAtEpochMs;
+  }
+  /** Mesmos dados mais os fatos do alarme de chuva da Liberdade
+   *  (rainAlarm* do fio): a tarja do host desenha distancia,
+   *  intensidade/area e chegada estimada, igual ao overlay. */
+  public RainData withAlarm(boolean rainNow,boolean partial,
+                            double distanceKm,String direction,
+                            int intensityScore,int areaScore,
+                            double peakRateMmH,String motionDirection,
+                            double speedKmh,int etaMinutes,
+                            long frameAtEpochMs){
+   return new RainData(this,rainNow,partial,distanceKm,direction,
+    intensityScore,areaScore,peakRateMmH,motionDirection,speedKmh,
+    etaMinutes,frameAtEpochMs);
   }
   /** Same data plus the real hourly weather and rain AI briefing
    *  the normal rain ticker draws (temperature/feels/source age
@@ -449,6 +507,11 @@ public final class ArgosTarja {
   return wrapInfo(context,row,durationMs,cfg);
  }
  private static RainForecast.Summary toRainSummary(RainData data){
+  if(data!=null&&data.alarm)return RainForecast.Summary.alarmFacts(
+   data.alarmRainNow,data.alarmPartial,data.alarmDistanceKm,
+   data.alarmDirection,data.alarmIntensityScore,data.alarmAreaScore,
+   data.alarmPeakRateMmH,data.alarmMotionDirection,data.alarmSpeedKmh,
+   data.alarmEtaMinutes,data.alarmFrameAtEpochMs,data.expiresEpochMs);
   return data==null?null:new RainForecast.Summary(data.state,data.level,
    data.title,data.rateMmH,data.amountMm,data.stopText,data.atEpochMs,
    data.expiresEpochMs,data.rain,data.arrivalMinutes,data.endMinutes,

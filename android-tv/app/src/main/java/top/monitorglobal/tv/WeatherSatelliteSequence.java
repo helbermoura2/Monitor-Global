@@ -17,8 +17,10 @@ final class WeatherSatelliteSequence implements AutoCloseable {
    StormLocation.pin("Belo Horizonte",-43.94,-19.92));
  }
  static java.util.List<StormLocation> hourlyPins(){
+  // Escopo hourly centrado na Liberdade: o pin e do bairro, no
+  // ponto de referencia real da chuva/alarme, nao da cidade toda.
   return java.util.Collections.singletonList(
-   StormLocation.pin("São Paulo",-46.63,-23.55));
+   StormLocation.pin("Liberdade",RainForecast.LONGITUDE,RainForecast.LATITUDE));
  }
  WeatherSatelliteSequence(Context c,BooleanSupplier allowed){this(c,allowed,hourly->{
   if(hourly){

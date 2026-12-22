@@ -2,12 +2,46 @@ package top.monitorglobal.tv;
 /** Source-backed rain facts shared by rendering and accessibility. */
 final class RainBannerContent {
  final String topic,headline,amount,rate,duration,durationLabel,end,accessible;
+ // Rotulos dos tres metricos: previsao por minuto (padrao) ou
+ // alarme por eco de radar. A estrutura da tarja nao muda.
+ final String amountLabel,rateLabel,durationCaption;
  RainBannerContent(RainForecast.Summary r){
+  if(r!=null&&r.alarm){
+   topic="ALARME DE CHUVA";
+   headline=r.alarmRainNow?"SOBRE A LIBERDADE":"CHEGANDO À LIBERDADE";
+   amount=r.alarmRainNow?"AGORA":"≈"+Math.max(5,Math.round(r.alarmDistanceKm/5.0)*5)+" km";
+   amountLabel=r.alarmRainNow?"ECO SOBRE O BAIRRO"
+    :"ECO MAIS PRÓXIMO · "+r.alarmDirection.toUpperCase(java.util.Locale.forLanguageTag("pt-BR"));
+   rate=r.alarmIntensityScore+"/10";
+   rateLabel="INTENSIDADE · ÁREA "+r.alarmAreaScore+"/10";
+   duration=r.alarmRainNow?"AGORA":r.alarmEtaMinutes>=0
+    ?"~"+Math.max(5,Math.round(r.alarmEtaMinutes/5.0)*5)+" min":"—";
+   durationLabel="CHEGADA ESTIMADA";durationCaption=durationLabel;
+   String frame=new java.text.SimpleDateFormat("HH:mm",
+    java.util.Locale.forLanguageTag("pt-BR"))
+    .format(new java.util.Date(r.alarmFrameAt));
+   end=(r.alarmMotionDirection.isEmpty()
+     ?"Deslocamento não confiável nesta consulta"
+     :"Deslocamento para "+r.alarmMotionDirection+" a cerca de "
+      +Math.round(r.alarmSpeedKmh/5.0)*5+" km/h")
+    +" · radar das "+frame+(r.alarmPartial?" · cobertura parcial":"");
+   accessible=r.title+" · eco mais próximo "
+    +RainAlarmModel.distanceText(r.alarmDistanceKm)
+    +(r.alarmDirection.isEmpty()?"":" da Liberdade, a "+r.alarmDirection)
+    +" · intensidade "+r.alarmIntensityScore+"/10 ("
+    +RainAlarmModel.intensityLabel(r.alarmIntensityScore)+", pico aprox. "
+    +RainForecast.number(r.alarmPeakRateMmH)+" mm/h)"
+    +" · área "+r.alarmAreaScore+"/10 no raio de 50 km · "+end
+    +" · "+r.stopText
+    +". Estimativa do radar; a célula pode mudar, enfraquecer ou dissipar.";
+   return;
+  }
+  amountLabel="PRÓXIMOS 60 MIN";rateLabel="INTENSIDADE ESTIMADA";
   if(r!=null&&r.state.equals("evidence")){
    topic=r.level.equals("gauge")?"PLUVIÔMETRO · CEMADEN":"MODELOS HORÁRIOS";
    headline=r.level.equals("gauge")?"CHUVA MEDIDA PERTO":"MODELOS INDICAM CHUVA";
    amount=rate=duration="—";
-   durationLabel="DURAÇÃO ESTIMADA";
+   durationLabel="DURAÇÃO ESTIMADA";durationCaption=durationLabel;
    end=r.stopText;
    accessible=r.title+" · "+r.stopText;
    return;
@@ -19,6 +53,7 @@ final class RainBannerContent {
   rate=r!=null&&Double.isFinite(r.forecastRate)&&r.forecastRate>=.1?RainForecast.number(r.forecastRate)+" mm/h":"INDISPONÍVEL";
   duration=r!=null&&r.durationMinutes>0?"~"+r.durationMinutes+" min":"INDEFINIDA";
   durationLabel=r==null?"DURAÇÃO ESTIMADA":r.durationLabel.toUpperCase(java.util.Locale.forLanguageTag("pt-BR"));
+  durationCaption=durationLabel.contains("JANELA")?"JANELA ESTIMADA":r!=null&&r.state.equals("now")?"DURAÇÃO RESTANTE":"DURAÇÃO PREVISTA";
   end=r!=null&&r.endMinutes>=0?"Término em ~"+r.endMinutes+" min":"Término ainda indefinido";
   accessible=(r==null?"Chuva indisponível":r.title)+" · "+amount+" previstos · próximos 60 min · "+rate+" · "+(r==null?"Duração indefinida":r.durationText)+" · "+end;
  }

@@ -296,6 +296,18 @@ final class MosaicoSinkClient {
   data.putLong("rainAtEpochMs",details.rainAtEpochMs);
   data.putLong("rainExpiresEpochMs",details.rainExpiresEpochMs);
   data.putBoolean("rainLiquid",details.rainLiquid);
+  data.putBoolean("rainAlarm",details.rainAlarm);
+  data.putBoolean("rainAlarmRainNow",details.rainAlarmRainNow);
+  data.putBoolean("rainAlarmPartial",details.rainAlarmPartial);
+  data.putDouble("rainAlarmDistanceKm",details.rainAlarmDistanceKm);
+  data.putDouble("rainAlarmSpeedKmh",details.rainAlarmSpeedKmh);
+  data.putDouble("rainAlarmPeakRateMmH",details.rainAlarmPeakRateMmH);
+  data.putInt("rainAlarmIntensityScore",details.rainAlarmIntensityScore);
+  data.putInt("rainAlarmAreaScore",details.rainAlarmAreaScore);
+  data.putInt("rainAlarmEtaMinutes",details.rainAlarmEtaMinutes);
+  data.putString("rainAlarmDirection",details.rainAlarmDirection);
+  data.putString("rainAlarmMotionDirection",details.rainAlarmMotionDirection);
+  data.putLong("rainAlarmFrameAtEpochMs",details.rainAlarmFrameAtEpochMs);
   data.putLong("civilExpiresEpochMs",details.civilExpiresEpochMs);
   // Cotacao no L: arrays paralelos String[] (contrato exato), so
   // cotacao real; ausencia = arrays vazios/epoch 0/fonte vazia.

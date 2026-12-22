@@ -12,6 +12,7 @@ WEATHER = (CORE / "TvBroadcastInfoView.java").read_text(encoding="utf-8")
 SEISMIC = (CORE / "NewsBannerView.java").read_text(encoding="utf-8")
 CHROME = (CORE / "BroadcastVisuals.java").read_text(encoding="utf-8")
 BANNER = (ROOT / "Banner.java").read_text(encoding="utf-8")
+RAIN_FACTS = (CORE / "RainBannerContent.java").read_text(encoding="utf-8")
 
 
 class OriginalEventLayoutsTest(unittest.TestCase):
@@ -34,11 +35,24 @@ class OriginalEventLayoutsTest(unittest.TestCase):
             'categoryIcon(c,0,127,41,28,elapsed)',
             'stagger(c,facts.headline,165,60,23,',
             'label(c,counted(facts.end,elapsed),127,86,16,',
-            'metric(c,1,facts.amount,"PRÓXIMOS 60 MIN",430,elapsed)',
-            'metric(c,2,facts.rate,"INTENSIDADE ESTIMADA",558,elapsed)',
-            'metric(c,3,facts.duration,',
+            # Rotulos vem dos fatos (previsao ou alarme de radar da
+            # Liberdade); estrutura/posicoes da tarja oficial intactas.
+            'metric(c,1,facts.amount,facts.amountLabel,430,elapsed)',
+            'metric(c,2,facts.rate,facts.rateLabel,558,elapsed)',
+            'metric(c,3,facts.duration,facts.durationCaption,704,elapsed)',
         ):
             self.assertIn(piece, WEATHER)
+        for piece in (
+            # Chuva por previsao: rotulos originais, sem mudar nada.
+            'amountLabel="PRÓXIMOS 60 MIN";rateLabel="INTENSIDADE ESTIMADA";',
+            # Alarme: mesmos tres metricos, fatos do eco de radar.
+            'topic="ALARME DE CHUVA";',
+            '"ECO SOBRE O BAIRRO"',
+            '"ECO MAIS PRÓXIMO · "',
+            'rateLabel="INTENSIDADE · ÁREA "',
+            'durationLabel="CHEGADA ESTIMADA";durationCaption=durationLabel;',
+        ):
+            self.assertIn(piece, RAIN_FACTS)
 
     def test_market_retains_independent_quote_columns(self):
         # Fundo limpo/cotacoes em painel proprio (Helber, 2026-12-18)
