@@ -170,9 +170,9 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   const m=window.__map;m.jumpTo({center:[-53,-15],zoom:2.65});
   const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(20,20,10,10);
   const ok=window.MonitorMap.showObservedRadar(c.toDataURL('image/png'),[[-77,7],[-25,7],[-25,-35],[-77,-35]],'Observed radar QA');
-  return {ok,source:m.getSource('br-radar-observed')?.type};
+  return {ok,source:m.getStyle().sources['br-radar-observed']?.type};
  });
- assert.ok(national.ok);assert.equal(national.source,'image');
+ assert.ok(national.ok,'showObservedRadar must accept the observed image: '+JSON.stringify(national));assert.equal(national.source,'image','observed radar without tile template stays an image source: '+JSON.stringify(national));
  await page.waitForFunction(()=>window.__map.areTilesLoaded(),null,{timeout:15000});
  const overlayPoints=await page.evaluate(()=>{
   const m=window.__map,tl=m.project([-77,7]),tr=m.project([-25,7]),bl=m.project([-77,-35]);
