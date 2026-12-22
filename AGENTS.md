@@ -125,4 +125,10 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   nem remover assert.
 - Flake conhecido do harness do mapa mobile (timeout com tiles
   carregando e `errors=[]`): rerun uma vez e acompanhar; vermelho real
-  nunca mergeia.
+  nunca mergeia. Assercao sobre feature renderizada le um snapshot so,
+  com a camera assentada: condicao que vale no meio da animacao e
+  segunda leitura na recarga do tile e corrida, nao regressao.
+- Teste de layout assentado entre modos renderiza baseline/FULL/SOFT
+  com o mesmo instante de fixture: hora/data do corpo vem do
+  `issuedAt` e virada de minuto entre renders muda pixel sem
+  regressao visual.
