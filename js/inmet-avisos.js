@@ -461,8 +461,9 @@ async function fetchInmetAvisos() {
                 }
                 // Som: a partir de Perigo Potencial (amarelo), mas somente quando
                 // o aviso realmente atinge a localização monitorada. Grande Perigo
-                // continua podendo alertar mesmo fora da localização por ser crítico.
-                const deveAlertar = (sev >= 2 && me.hit) || (sev >= 4 && inmetIsStormLike(desc));
+                // alerta nacionalmente qualquer que seja o fenômeno — onda de
+                // calor incluída, em qualquer UF (decisão do Helber 2026-12-22).
+                const deveAlertar = (sev >= 2 && me.hit) || sev >= 4;
                 if (deveAlertar) {
                     if (!novoCritico) novoCritico = obj;
                     const soundKind = inmetAlertSoundKind(desc);
