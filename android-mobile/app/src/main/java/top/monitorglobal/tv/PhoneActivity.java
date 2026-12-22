@@ -47,7 +47,7 @@ public class PhoneActivity extends Activity {
  private double dailyRainMm=Double.NaN;
  private java.time.LocalDate dailyRainDay,dailyRainForecastDay;
  private Typeface brand;private PhoneRepository repository;private PhoneRepository.Snapshot snapshot;
- private PhoneCinemaControl cinemaControl;private WeatherBriefingClient briefing;private PhoneMapView map,rainMap,brazilMap;private PhoneUpdater updater;private ExecutorService worker;private SharedPreferences cache;
+ private PhoneCinemaControl cinemaControl;private PhoneTvPanel tvPanel;private WeatherBriefingClient briefing;private PhoneMapView map,rainMap,brazilMap;private PhoneUpdater updater;private ExecutorService worker;private SharedPreferences cache;
  private String tab="home",returnTab="home",mapFilter="all",quakeRegion="all",quakeSort="recent",settingsReturnTab="more",advancedReturnTab="more",mapReturnTab="sismos";private Alert selected,mappedEvent;
  private boolean active,destroyed,refreshing,centralRequested,forecastRequested,weeklyRequested,weeklyVisible,focusMappedEvent,detailLoading,dailyExpanded,mapFiltersExpanded;private long nextDetailAttempt,nextDailyAttempt;private int generation;
  private final Runnable pulse=new Runnable(){public void run(){if(!active||destroyed)return;refresh(false);if(selected==null&&(tab.equals("notices")||tab.equals("home")||tab.equals("weather")||tab.equals("brazil")&&severeModeOpen))refreshCivilAlerts(false);if(selected==null&&(tab.equals("home")||tab.equals("weather"))){refreshLocalForecast(false);if(tab.equals("weather"))refreshClimateForecast(false);}main.postDelayed(this,60000);}};
@@ -93,9 +93,9 @@ public class PhoneActivity extends Activity {
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==77){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)PhonePush.enable(this,()->{if(!destroyed)render();});else{PhonePush.disable(this);render();}}if(request==7315){boolean granted=false;for(int r:results)if(r==android.content.pm.PackageManager.PERMISSION_GRANTED)granted=true;if(granted){PhoneGpsLocation.setEnabled(this,true);android.location.Location fix=PhoneGpsLocation.lastKnown(this);if(fix!=null)PhoneGpsLocation.remember(this,fix);climateForecast=null;climateNextCheck=0;++climateRequest;cache.edit().remove("climateCityId").remove("climateCheckedAt").remove("climatePayload").apply();PhoneWidgetProvider.refreshAll(this);PhoneRainAlarmJob.clearState(this);refreshClimateForecast(true);}else PhoneGpsLocation.setEnabled(this,false);render();}}
  private Typeface loadBrand(){try{return Typeface.createFromAsset(getAssets(),"fonts/Rajdhani-Bold.ttf");}catch(RuntimeException ignored){return Typeface.DEFAULT_BOLD;}}
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();}
- @Override protected void onStart(){super.onStart();PhonePlaceAlerts.sync(this);PhoneWeatherBriefJob.sync(this);PhoneRainAlarmJob.sync(this);active=true;generation++;if(map!=null&&selected==null&&tab.equals("map"))map.resume();if(rainMap!=null&&selected==null&&tab.equals("rain"))rainMap.resume();if(brazilMap!=null&&selected==null&&tab.equals("brazil"))brazilMap.resume();PhoneWidgetProvider.refreshAll(this);if(automaticRefresh())main.post(pulse);}
- @Override protected void onStop(){if(quakeVolumeDialog!=null)quakeVolumeDialog.dismiss();rememberScroll();if(siteImage!=null){siteImage.cancel();siteImage=null;}active=false;generation++;refreshing=false;if(refreshIcon!=null)refreshIcon.setSpinning(false);detailLoading=false;nextDetailAttempt=nextDailyAttempt=0;main.removeCallbacks(pulse);if(repository!=null)repository.cancel();if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();if(briefing!=null)briefing.pause();super.onStop();}
- @Override protected void onDestroy(){destroyed=true;active=false;if(cinemaControl!=null)cinemaControl.close();if(updater!=null)updater.close();if(briefing!=null)briefing.close();generation++;main.removeCallbacksAndMessages(null);if(repository!=null)repository.close();if(worker!=null)worker.shutdownNow();if(localityWorker!=null)localityWorker.shutdownNow();if(map!=null){map.close();map=null;}if(rainMap!=null){rainMap.close();rainMap=null;}if(brazilMap!=null){brazilMap.close();brazilMap=null;}clearFlags();super.onDestroy();}
+ @Override protected void onStart(){super.onStart();PhonePlaceAlerts.sync(this);PhoneWeatherBriefJob.sync(this);PhoneRainAlarmJob.sync(this);active=true;generation++;if(map!=null&&selected==null&&tab.equals("map"))map.resume();if(rainMap!=null&&selected==null&&tab.equals("rain"))rainMap.resume();if(brazilMap!=null&&selected==null&&tab.equals("brazil"))brazilMap.resume();PhoneWidgetProvider.refreshAll(this);if(automaticRefresh())main.post(pulse);if(selected==null&&tab.equals("tv"))render();}
+ @Override protected void onStop(){if(quakeVolumeDialog!=null)quakeVolumeDialog.dismiss();rememberScroll();if(siteImage!=null){siteImage.cancel();siteImage=null;}active=false;generation++;refreshing=false;if(refreshIcon!=null)refreshIcon.setSpinning(false);detailLoading=false;nextDetailAttempt=nextDailyAttempt=0;main.removeCallbacks(pulse);if(repository!=null)repository.cancel();if(map!=null)map.pause();if(rainMap!=null)rainMap.pause();if(brazilMap!=null)brazilMap.pause();if(briefing!=null)briefing.pause();if(tvPanel!=null)tvPanel.setOpen(false);super.onStop();}
+ @Override protected void onDestroy(){destroyed=true;active=false;if(cinemaControl!=null)cinemaControl.close();if(tvPanel!=null)tvPanel.close();if(updater!=null)updater.close();if(briefing!=null)briefing.close();generation++;main.removeCallbacksAndMessages(null);if(repository!=null)repository.close();if(worker!=null)worker.shutdownNow();if(localityWorker!=null)localityWorker.shutdownNow();if(map!=null){map.close();map=null;}if(rainMap!=null){rainMap.close();rainMap=null;}if(brazilMap!=null){brazilMap.close();brazilMap=null;}clearFlags();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle out){rememberScroll();out.putString("weatherBriefDate",weatherBriefDate);out.putString("weatherBriefMessage",weatherBriefMessage);out.putBoolean("hourlyRainExpanded",hourlyRainExpanded);out.putString("tab",tab);out.putString("returnTab",returnTab);out.putString("mapFilter",mapFilter);out.putString("quakeRegion",quakeRegion);out.putString("mapReturnTab",mapReturnTab);out.putString("settingsReturnTab",settingsReturnTab);out.putString("advancedReturnTab",advancedReturnTab);if(mappedEvent!=null)try{out.putString("mappedEvent",AlertCodec.write(mappedEvent).toString());}catch(org.json.JSONException ignored){}out.putStringArrayList("scrollKeys",new ArrayList<>(scrollPositions.keySet()));out.putIntegerArrayList("scrollPositions",new ArrayList<>(scrollPositions.values()));if(selected!=null)try{out.putString("selected",AlertCodec.write(selected).toString());}catch(org.json.JSONException ignored){}super.onSaveInstanceState(out);}
  private void refresh(boolean force){
   if(force&&selected==null&&(tab.equals("home")||tab.equals("weather"))){refreshLocalForecast(true);if(tab.equals("weather"))refreshClimateForecast(true);}
@@ -145,7 +145,7 @@ public class PhoneActivity extends Activity {
   if(tab.equals("map")){mapPage();return;}
   if(tab.equals("rain")){rainPage();return;}
   if(tab.equals("brazil")){brazilPage();return;}
-  LinearLayout page=page();if(tab.equals("weather"))weatherPage(page);else if(tab.equals("notices"))noticesPage(page);else if(tab.equals("settings"))settingsPage(page);else if(tab.equals("advanced"))advancedPage(page);else if(tab.equals("history"))historyPage(page);else if(tab.equals("sismos"))sismosPage(page);else if(tab.equals("tsunamis"))tsunamisPage(page);else if(tab.equals("more"))morePage(page);else if(tab.equals("update"))updatePage(page);else homePage(page);
+  if(tvPanel!=null&&!tab.equals("tv"))tvPanel.setOpen(false);LinearLayout page=page();if(tab.equals("tv"))tvPage(page);else if(tab.equals("weather"))weatherPage(page);else if(tab.equals("notices"))noticesPage(page);else if(tab.equals("settings"))settingsPage(page);else if(tab.equals("advanced"))advancedPage(page);else if(tab.equals("history"))historyPage(page);else if(tab.equals("sismos"))sismosPage(page);else if(tab.equals("tsunamis"))tsunamisPage(page);else if(tab.equals("more"))morePage(page);else if(tab.equals("update"))updatePage(page);else homePage(page);
  }
  private void updateStatus(){status.setVisibility(selected==null&&(tab.equals("rain")||tab.equals("brazil"))?View.GONE:View.VISIBLE);if(snapshot==null){status.setText("Aguardando consulta");return;}String time=snapshot.refreshedAt>0?" · "+BrDates.dateTime(snapshot.refreshedAt):"";String label=snapshot.feedStatus+time;if(!label.contentEquals(status.getText())){status.setText(label);if(android.animation.ValueAnimator.areAnimatorsEnabled()){status.animate().cancel();status.setAlpha(.7f);status.animate().alpha(1).setDuration(130).start();}}}
  private String sectionFor(String route){
@@ -155,7 +155,7 @@ public class PhoneActivity extends Activity {
    case "tsunamis":case "history":return "notices";
    case "settings":return settingsReturnTab;
    case "advanced":return advancedReturnTab.equals("settings")?settingsReturnTab:"more";
-   case "update":return "more";
+   case "update":case "tv":return "more";
    default:return route;
   }
  }
@@ -1478,10 +1478,18 @@ public class PhoneActivity extends Activity {
    if(cinemaControl!=null)cinemaControl.close();
    cinemaControl=new PhoneCinemaControl(this,PhoneCinemaControl.Scope.OVERLAY);cinemaControl.show();
   }),8);
+  space(page,ensureTvPanel().summaryView(),8);
   Button alerts=button("Notificações",()->openSettings("more"));alerts.setTag("open-settings");space(page,alerts,8);
   Button update=button("Atualização do aplicativo",()->go("update"));update.setTag("open-update");space(page,update,8);
   space(page,button("Sobre e diagnóstico",()->openAdvanced("more")),8);
   space(page,button("Canal oficial no Telegram",()->openUrl("https://t.me/argosorbis")),8);
+ }
+ private PhoneTvPanel ensureTvPanel(){if(tvPanel==null)tvPanel=new PhoneTvPanel(this,()->go("tv"));return tvPanel;}
+ private void tvPage(LinearLayout page){
+  space(page,button("‹ Voltar a Mais",()->go("more")),0);heading(page,"Argos TV");
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+  page.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+  ensureTvPanel().openInto(panel);
  }
  private void openSettings(String origin){settingsReturnTab=origin;go("settings");}
  private void openAdvanced(String origin){advancedReturnTab=origin;go("advanced");}
@@ -1623,7 +1631,7 @@ public class PhoneActivity extends Activity {
    case "advanced":go(advancedReturnTab);break;
    case "settings":go(settingsReturnTab);break;
    case "history":case "tsunamis":go("notices");break;
-   case "update":go("more");break;
+   case "update":case "tv":go("more");break;
    case "home":super.onBackPressed();break;
    default:go("home");
   }

@@ -13,7 +13,8 @@ const CINEMA_ONLINE_MS=60_000, CINEMA_COMMAND_MS=75_000;
 // pelo celular). Mesmo trilho do Cinema, com versao monotonica do estado.
 const SCOPES={civil:{codeField:'currentCode',members:'phones'},
  cinema:{codeField:'cinemaCode',members:'cinemaPhones'},
- overlay:{codeField:'overlayCode',members:'overlayPhones'}};
+ overlay:{codeField:'overlayCode',members:'overlayPhones'},
+ panel:{codeField:'panelCode',members:'panelPhones'}};
 const enc=new TextEncoder();
 const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store, private',
@@ -23,14 +24,14 @@ const code=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%100000000).p
 const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
 const key2=(type,id)=>PREFIX+type+':'+id;const key=key2;
 const token=r=>{const raw=r.headers.get('authorization')||'';return /^Bearer [a-f0-9]{64}$/i.test(raw)?raw.slice(7).toLowerCase():'';};
-async function readBody(req){
- if(Number(req.headers.get('content-length')||0)>1800)throw Error('invalid');
+async function readBody(req,limit=1800){
+ if(Number(req.headers.get('content-length')||0)>limit)throw Error('invalid');
  const reader=req.body?.getReader();if(!reader)throw Error('invalid');
  let size=0;const pieces=[];
  try{
   for(;;){
    const {done,value}=await reader.read();if(done)break;
-   size+=value.byteLength;if(size>1800)throw Error('invalid');
+   size+=value.byteLength;if(size>limit)throw Error('invalid');
    pieces.push(value);
   }
  }finally{reader.releaseLock();}
@@ -199,6 +200,167 @@ async function controlPhone(request,storage,now,scope){
  });
  return reply(result,result.status||200);
 }
+// Painel Argos TV no celular: escopo 'panel'. A TV sincroniza o snapshot
+// completo das opcoes (objeto plano chave->bool|number|string, mais infos
+// read-only 'info:*' e areas M5+ como 'targetArea:<nome>' bool) e recebe no
+// maximo um comando pendente; o celular pareado le o snapshot e manda um
+// comando por vez (o pendente anterior e substituido). Allowlist estrita:
+// chave fora dela, ou valor fora do tipo/faixa/enum, e 400 invalid_command;
+// nao existe escrita livre de preferencia. Chaves/acoes = mapa das 92 opcoes
+// da TV (mapa-opcoes-tv.md) + panelRemote e rainAlarmEnabled (novas).
+const PANEL_BODY_LIMIT=65536;
+const PANEL_SOUND_CATEGORIES=['CIVIL_SEVERE','CIVIL_EXTREME','EARTHQUAKE','REGIONAL',
+ 'TSUNAMI','TSUNAMI_END','SUMMARY','RAIN','WEATHER','MARKET'];
+const PANEL_VOICES=['thiago','miro','razo'];
+// Nomes exatos de TargetAreaNames.ALL na TV (60 areas M5+).
+const PANEL_TARGET_AREAS=[
+ 'Istambul / Mármara · Turquia','Izmir · Turquia','Gaziantep / Aleppo · Turquia e Síria',
+ 'Teerã · Irã','Tabriz · Irã','Cabul / Hindu Kush · Afeganistão','Herat · Afeganistão',
+ 'Katmandu · Nepal','Islamabad / Caxemira · Paquistão','Porto Príncipe · Haiti',
+ 'Jacarta / Bandung · Indonésia','Yogyakarta · Indonésia','Padang · Indonésia',
+ 'Banda Aceh · Indonésia','Manila · Filipinas','Cebu · Filipinas','Davao · Filipinas',
+ 'Tóquio · Japão','Osaka / Kobe · Japão','Taipei / Hualien · Taiwan',
+ 'Santiago / Valparaíso · Chile','Concepción · Chile','Port Vila · Vanuatu',
+ 'Luganville · Vanuatu','Cidade do México / Puebla · México','Oaxaca · México',
+ 'Lima · Peru','Arequipa · Peru','Quito · Equador','Mandalay · Myanmar',
+ 'Wellington · Nova Zelândia','Christchurch · Nova Zelândia',
+ 'São Francisco · Estados Unidos','Los Angeles · Estados Unidos',
+ 'Seattle / Vancouver · Estados Unidos e Canadá','Anchorage · Alasca','Atenas · Grécia',
+ 'Creta · Grécia','Itália central','Sicília / Calábria · Itália',
+ 'Guatemala / San Salvador · América Central','Manágua / San José · Nicarágua e Costa Rica',
+ 'Santo Domingo · República Dominicana','San Juan · Porto Rico','Guayaquil · Equador',
+ 'Iquique / Antofagasta · Chile','Sendai · Japão','Sapporo / Hokkaido · Japão',
+ 'Chengdu / Sichuan · China','Kunming / Yunnan · China','Port Moresby · Papua-Nova Guiné',
+ 'Lae · Papua-Nova Guiné','Rabaul / Kokopo · Papua-Nova Guiné','Honiara · Ilhas Salomão',
+ "Nuku'alofa · Tonga",'Lisboa · Portugal','São Miguel / Terceira · Açores',
+ 'Faial / Flores · Açores','Marrakech / Agadir · Marrocos','Argel · Argélia'];
+const PANEL_BOOL_KEYS=['enabled','cinemaMode','cinemaRemote','overlayEnabled','overlayRemote',
+ 'panelRemote','rainAlarmEnabled','globalM6IntroEnabled','targetAlerts','dailyAuto',
+ 'weatherHourly','weatherSatellite','brentHourly','sound',
+ ...PANEL_SOUND_CATEGORIES.map(c=>'soundCue_'+c),
+ 'newsNarration','newsNarrationReplay','newsNarrationSummary','narrationSummaryServer'];
+const PANEL_INT_RANGES={soundVolume:[0,100],previewRainStyle:[0,2],previewRainLevel:[0,3],
+ narrationSummarySpeed:[70,110],
+ ...Object.fromEntries(PANEL_VOICES.map(v=>['narrationSpeed_'+v,[70,130]])),
+ ...Object.fromEntries(PANEL_VOICES.map(v=>['narrationVolume_'+v,[0,100]]))};
+const PANEL_INT_ENUMS={seconds:[15,20,30,60,90,120],rainMode:[0,1,2],brazilBannerModel:[1,2]};
+const PANEL_STRING_ENUMS={tvEffectsMode:['FULL','SOFT','OFF'],newsNarrationVoice:PANEL_VOICES};
+// Acoes sem parametro: value tem que ser exatamente true.
+const PANEL_TRUE_ACTIONS=[
+ 'overlayPermissionHelp','pairCinema','pairOverlay','pairCivil','unlinkCivilReceiver',
+ 'replayLastCivil','replayLastSevereOfficial','replayLastExtremeOfficial',
+ 'replayLastSeverePhone','replayLastExtremePhone','testCivilSevere','testCivilExtreme',
+ 'testAllEffects','cancelEffectsTest',
+ 'replayRegionalM5','testRegionalM5','replayTsunami','replayM6','replayBrazilQuake',
+ 'biggestToday','replayYesterdaySummary','testMapYelizovo','testM6Intro','testBrazilBanner',
+ 'testTsunamiRed','testTsunamiOrange','testTsunamiYellow','testTsunamiInfo','testTsunamiAll',
+ 'testQuakeTsunamiIndication','testRevisionM72M69','testTsunamiWarning','testTsunamiEnd',
+ 'testTsunamiNoThreat','testTsunamiFullSequence',
+ 'weatherNow','openSatelliteMap','openSupercell','weatherAiNow',
+ 'testRainFullscreen','testRainCard','testBrentCard','brentNow',
+ 'restoreSoundVolume','restoreNarrationDefaults','stopPhraseTest',
+ 'alexaCode','googleHomeCode','checkGoogleHome','testSpeechRecognition','checkUpdate'
+].map(name=>'action:'+name);
+// Acoes com parametro: value e string curta validada contra a lista.
+const PANEL_VALUE_ACTIONS={
+ 'action:listenSound':PANEL_SOUND_CATEGORIES,
+ 'action:listenPhrase':Array.from({length:22},(_,i)=>String(i)),
+ 'action:targetAreaOn':PANEL_TARGET_AREAS,
+ 'action:targetAreaOff':PANEL_TARGET_AREAS};
+export const PANEL_ALLOWLIST={boolean:PANEL_BOOL_KEYS,integerRanges:PANEL_INT_RANGES,
+ integerEnums:PANEL_INT_ENUMS,stringEnums:PANEL_STRING_ENUMS,trueActions:PANEL_TRUE_ACTIONS,
+ valueActions:PANEL_VALUE_ACTIONS,targetAreas:PANEL_TARGET_AREAS,
+ soundCategories:PANEL_SOUND_CATEGORIES};
+const PANEL_STATE_KEYS=new Set([...PANEL_BOOL_KEYS,...Object.keys(PANEL_INT_RANGES),
+ ...Object.keys(PANEL_INT_ENUMS),...Object.keys(PANEL_STRING_ENUMS),
+ ...PANEL_TARGET_AREAS.map(a=>'targetArea:'+a)]);
+function validPanelCommand(key,value){
+ if(typeof key!=='string')return false;
+ if(PANEL_BOOL_KEYS.includes(key))return typeof value==='boolean';
+ if(Object.hasOwn(PANEL_INT_RANGES,key)){
+  const [min,max]=PANEL_INT_RANGES[key];
+  return Number.isInteger(value)&&value>=min&&value<=max;
+ }
+ if(Object.hasOwn(PANEL_INT_ENUMS,key))return PANEL_INT_ENUMS[key].includes(value);
+ if(Object.hasOwn(PANEL_STRING_ENUMS,key))return PANEL_STRING_ENUMS[key].includes(value);
+ if(PANEL_TRUE_ACTIONS.includes(key))return value===true;
+ if(Object.hasOwn(PANEL_VALUE_ACTIONS,key))return PANEL_VALUE_ACTIONS[key].includes(value);
+ return false;
+}
+// Snapshot da TV: so chaves conhecidas (+ 'info:*' read-only), valores
+// planos. Faixa/enum nao sao conferidos aqui: o snapshot e a verdade da TV
+// (valor legado nao pode derrubar a sincronizacao inteira); a allowlist
+// estrita de tipo/faixa/enum vale para o comando do celular.
+function validPanelState(state){
+ if(!state||Array.isArray(state)||typeof state!=='object')return false;
+ const entries=Object.entries(state);
+ if(entries.length>512)return false;
+ return entries.every(([key,value])=>
+  (PANEL_STATE_KEYS.has(key)||/^info:[A-Za-z0-9_.-]{1,64}$/.test(key))&&
+  (typeof value==='boolean'||(typeof value==='number'&&Number.isFinite(value))||
+   (typeof value==='string'&&value.length<=4096)));
+}
+async function panelSync(request,storage,now){
+ const tv=await activeTV(storage,request,now);if(!tv)return reply({error:'not_paired'},401);
+ const body=await readBody(request,PANEL_BODY_LIMIT);
+ if(typeof body.allowed!=='boolean'||!validPanelState(body.state)||
+   (body.applied!==undefined&&
+    (typeof body.applied!=='string'||!/^[a-f0-9-]{36}$/i.test(body.applied)||
+     typeof body.appliedOk!=='boolean'))||
+   (body.applied===undefined&&body.appliedOk!==undefined))
+  return reply({error:'invalid_state'},400);
+ const result=await storage.transaction(async tx=>{
+  const before=await tx.get(key2('tv',tv.id));if(!before||before.expiresAt<=now)return null;
+  let command=before.panel?.command??null;
+  if(command?.state==='pending'){
+   // Confirmacao da TV vale mesmo quando o comando foi desligar a trava
+   // (allowed=false no mesmo sync): applied/failed, nunca cancelled.
+   if(body.applied===command.id)
+    command={...command,state:body.appliedOk?'applied':'failed'};
+   else if(!body.allowed)command={...command,state:'cancelled'};
+   else if(command.expiresAt<=now)command={...command,state:'expired'};
+  }
+  await tx.put(key2('tv',tv.id),{...before,
+   panel:{allowed:body.allowed,state:body.state,at:now,command}});
+  const pending=command?.state==='pending'
+   ?{id:command.id,key:command.key,value:command.value,expiresAt:command.expiresAt}:null;
+  return {command:pending};
+ });
+ return result?reply(result):reply({error:'not_paired'},401);
+}
+async function panelPhone(request,storage,now){
+ const phone=await activePhone(storage,request,now,'panel');
+ if(!phone)return reply({error:'not_paired'},401);
+ if(request.method==='GET'){
+  const tv=await storage.get(key2('tv',phone.row.tvId));
+  if(!tv?.panelPhones?.includes(phone.id))return reply({error:'not_paired'},401);
+  const panel=tv.panel,command=panel?.command;
+  return reply({online:!!panel&&now-panel.at<=CINEMA_ONLINE_MS,
+   allowed:panel?.allowed===true,state:panel?.state??{},
+   command:command?{id:command.id,key:command.key,value:command.value,
+    state:command.state==='pending'&&command.expiresAt<=now?'expired':command.state}:null,
+   at:panel?.at??null});
+ }
+ const body=await readBody(request,PANEL_BODY_LIMIT);
+ if(!Object.hasOwn(body,'value')||!validPanelCommand(body.key,body.value))
+  return reply({error:'invalid_command'},400);
+ if(!await budget(storage,request,'panel-command',60,now))
+  return reply({error:'rate_limited'},429);
+ const result=await storage.transaction(async tx=>{
+  const tv=await tx.get(key2('tv',phone.row.tvId));
+  if(!tv||tv.expiresAt<=now||!tv.panelPhones?.includes(phone.id))
+   return {error:'not_paired',status:401};
+  const panel=tv.panel;
+  if(!panel||now-panel.at>CINEMA_ONLINE_MS||panel.allowed!==true)
+   return {error:'tv_unavailable',status:409};
+  // Um comando por vez: o pendente anterior e substituido por este.
+  const command={id:crypto.randomUUID(),key:body.key,value:body.value,
+   state:'pending',expiresAt:now+CINEMA_COMMAND_MS};
+  await tx.put(key2('tv',phone.row.tvId),{...tv,panel:{...panel,command}});
+  return {commandId:command.id};
+ });
+ return reply(result,result.status||200);
+}
 export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={}){
  const path=new URL(request.url).pathname;
  const methods={
@@ -206,17 +368,21 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
   '/civil-relay/v1/tv/ack':'POST',
   '/civil-relay/v1/phone/pair':'POST','/civil-relay/v1/phone/send':'POST',
   '/civil-relay/v1/tv/cinema-code':'POST','/civil-relay/v1/tv/cinema':'POST','/civil-relay/v1/phone/cinema-pair':'POST',
-  '/civil-relay/v1/tv/overlay-code':'POST','/civil-relay/v1/tv/overlay':'POST','/civil-relay/v1/phone/overlay-pair':'POST'
+  '/civil-relay/v1/tv/overlay-code':'POST','/civil-relay/v1/tv/overlay':'POST','/civil-relay/v1/phone/overlay-pair':'POST',
+  '/civil-relay/v1/tv/panel-code':'POST','/civil-relay/v1/tv/panel':'POST','/civil-relay/v1/phone/panel-pair':'POST'
  };
  const cinemaControl=path==='/civil-relay/v1/phone/cinema';
  const overlayControl=path==='/civil-relay/v1/phone/overlay';
- if(!methods[path]&&!cinemaControl&&!overlayControl)return reply({error:'not_found'},404);
- if(cinemaControl||overlayControl?!['GET','POST'].includes(request.method):request.method!==methods[path])return reply({error:'method_not_allowed'},405);
+ const panelControl=path==='/civil-relay/v1/phone/panel';
+ if(!methods[path]&&!cinemaControl&&!overlayControl&&!panelControl)return reply({error:'not_found'},404);
+ if(cinemaControl||overlayControl||panelControl?!['GET','POST'].includes(request.method):request.method!==methods[path])return reply({error:'method_not_allowed'},405);
  try{
   if(cinemaControl)return await controlPhone(request,storage,now,'cinema');
   if(overlayControl)return await controlPhone(request,storage,now,'overlay');
+  if(panelControl)return await panelPhone(request,storage,now);
   if(path.endsWith('/tv/cinema'))return await controlSync(request,storage,now,'cinema');
   if(path.endsWith('/tv/overlay'))return await controlSync(request,storage,now,'overlay');
+  if(path.endsWith('/tv/panel'))return await panelSync(request,storage,now);
   if(path.endsWith('/tv/register')){
    if(!await budget(storage,request,'register',6,now))return reply({error:'rate_limited'},429);
    const tvToken=secret(),id=await sha(tvToken);
@@ -224,10 +390,10 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
    await storage.put(key('tv',id),{createdAt:now,expiresAt:now+DEVICE_MS,phones:[],currentCode:pairCode,events:[],recent:[]});
    return reply({tvToken,code:pairCode,codeExpiresAt:now+PAIR_MS});
   }
-  if(path.endsWith('/tv/code')||path.endsWith('/tv/cinema-code')||path.endsWith('/tv/overlay-code')){
+  if(path.endsWith('/tv/code')||path.endsWith('/tv/cinema-code')||path.endsWith('/tv/overlay-code')||path.endsWith('/tv/panel-code')){
    const tv=await activeTV(storage,request,now);if(!tv)return reply({error:'not_paired'},401);
    if(!await budget(storage,request,'code',12,now))return reply({error:'rate_limited'},429);
-   const scope=path.endsWith('/tv/cinema-code')?'cinema':path.endsWith('/tv/overlay-code')?'overlay':'civil';
+   const scope=path.endsWith('/tv/cinema-code')?'cinema':path.endsWith('/tv/overlay-code')?'overlay':path.endsWith('/tv/panel-code')?'panel':'civil';
    const field=SCOPES[scope].codeField;
    const pairCode=await storage.transaction(async tx=>{
     const current=await tx.get(key('tv',tv.id));
@@ -237,11 +403,11 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
    });
    return reply({code:pairCode,codeExpiresAt:now+PAIR_MS});
   }
-  if(path.endsWith('/phone/pair')||path.endsWith('/phone/cinema-pair')||path.endsWith('/phone/overlay-pair')){
+  if(path.endsWith('/phone/pair')||path.endsWith('/phone/cinema-pair')||path.endsWith('/phone/overlay-pair')||path.endsWith('/phone/panel-pair')){
    if(!await budget(storage,request,'pair',12,now))return reply({error:'rate_limited'},429);
    const data=await readBody(request),pin=String(data.code||'');
    if(!/^[0-9]{8}$/.test(pin))return reply({error:'invalid_code'},400);
-   const scope=path.endsWith('/phone/cinema-pair')?'cinema':path.endsWith('/phone/overlay-pair')?'overlay':'civil';
+   const scope=path.endsWith('/phone/cinema-pair')?'cinema':path.endsWith('/phone/overlay-pair')?'overlay':path.endsWith('/phone/panel-pair')?'panel':'civil';
    const field=SCOPES[scope].codeField,members=SCOPES[scope].members;
    const phoneToken=secret(),phoneId=await sha(phoneToken);
    const count=await storage.transaction(async tx=>{

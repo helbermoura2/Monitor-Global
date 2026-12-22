@@ -130,6 +130,7 @@ final class RainMonitor {
   HttpURLConnection c=(HttpURLConnection)new URL("https://black-sky-9ba0.terrestre.workers.dev/"+path).openConnection();connection=c;c.setConnectTimeout(8000);c.setReadTimeout(18000);c.setInstanceFollowRedirects(false);c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","MonitorGlobalTV/"+BuildConfig.VERSION_NAME);
   try{if(c.getResponseCode()!=200)throw new IOException("Unavailable");ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(bytes.size()+n>100000)throw new IOException("Response too large");bytes.write(b,0,n);}}return new JSONObject(bytes.toString("UTF-8"));}finally{c.disconnect();if(connection==c)connection=null;}
  }
+ private boolean rainAlarmEnabled(){return Prefs.get(context).getBoolean(TvPanelControl.RAIN_ALARM,true);}
  /**
   * Alarme de chuva da Liberdade (eco de radar, modelo do mobile
   * 0.1.115): consulta a cada ~5 min com a tela ligada e o modo de
@@ -141,7 +142,10 @@ final class RainMonitor {
   * confirmacao de ausencia de chuva.
   */
  private void alarmTick(int selected){
-  if(selected==0||manualWeather||manualRainBusy||alarmBusy)return;
+  // Liga/desliga proprio do alarme da Liberdade (switch na TV e painel
+  // no celular), padrao ligado; desligado nao consulta nem avisa, e o
+  // proximo ligar consulta na hora (nextAlarmRead nao avanca aqui).
+  if(!rainAlarmEnabled()||selected==0||manualWeather||manualRainBusy||alarmBusy)return;
   if(SystemClock.elapsedRealtime()<nextAlarmRead)return;
   nextAlarmRead=SystemClock.elapsedRealtime()+5*60000L;
   alarmBusy=true;
@@ -152,7 +156,7 @@ final class RainMonitor {
    final TvRainAlarm.Reading received=reading;
    main.post(()->{
     alarmBusy=false;
-    if(closed)return;
+    if(closed||!rainAlarmEnabled())return;
     long now=System.currentTimeMillis();
     if(received==null){
      Prefs.get(context).edit().putString("rainAlarmStatus",

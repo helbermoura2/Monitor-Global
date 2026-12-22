@@ -51,6 +51,10 @@ final class TvCivilPhoneRelay {
  static String token(Context c){return Prefs.get(c).getString(TOKEN_KEY,"");}
  static void forget(Context c){Prefs.get(c).edit().remove(TOKEN_KEY).remove("civilPhoneShown").apply();}
  private static JSONObject request(String route,String method,String auth,JSONObject body)throws Exception{
+  return request(route,method,auth,body,1800);
+ }
+ private static JSONObject request(String route,String method,String auth,JSONObject body,
+                                   int maxBodyBytes)throws Exception{
   HttpURLConnection c=(HttpURLConnection)new URL(BASE+route).openConnection();
   c.setConnectTimeout(4000);c.setReadTimeout(5500);c.setInstanceFollowRedirects(false);
   c.setRequestMethod(method);c.setRequestProperty("Accept","application/json");
@@ -58,7 +62,7 @@ final class TvCivilPhoneRelay {
   if(!auth.isEmpty())c.setRequestProperty("Authorization","Bearer "+auth);
   if(body!=null){
    byte[] raw=body.toString().getBytes(StandardCharsets.UTF_8);
-   if(raw.length>1800)throw new IOException("Pedido acima do limite");
+   if(raw.length>maxBodyBytes)throw new IOException("Pedido acima do limite");
    c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
    c.setFixedLengthStreamingMode(raw.length);
    try(OutputStream stream=c.getOutputStream()){stream.write(raw);}
@@ -75,37 +79,38 @@ final class TvCivilPhoneRelay {
  static void code(Activity a,Consumer<String> callback){code(a,false,callback);}
  static void cinemaCode(Activity a,Consumer<String> callback){code(a,true,callback);}
  static void overlayCode(Activity a,Consumer<String> callback){code(a,2,callback);}
+ static void panelCode(Activity a,Consumer<String> callback){code(a,3,callback);}
  private static void code(Activity a,boolean cinema,Consumer<String> callback){code(a,cinema?1:0,callback);}
  private static void code(Activity a,int scope,Consumer<String> callback){
-  boolean cinema=scope==1,overlay=scope==2;
+  boolean cinema=scope==1,overlay=scope==2,panel=scope==3;
+  String codeRoute=panel?"tv/panel-code":overlay?"tv/overlay-code":cinema?"tv/cinema-code":"tv/code";
   new Thread(()->{
    String result;
    try{
     String existing=token(a);
     JSONObject r;
     if(existing.matches("[0-9a-f]{64}")){
-     try{r=request(overlay?"tv/overlay-code":cinema?"tv/cinema-code":"tv/code","POST",existing,new JSONObject());}
+     try{r=request(codeRoute,"POST",existing,new JSONObject());}
      catch(IOException auth){
-      if((cinema||overlay)&&!"Ponte HTTP 401".equals(auth.getMessage()))throw auth;
+      if((cinema||overlay||panel)&&!"Ponte HTTP 401".equals(auth.getMessage()))throw auth;
       // A revoked/expired pairing can be replaced from this TV, never silently reused.
       r=request("tv/register","POST","",new JSONObject());
       String fresh=r.getString("tvToken");
       if(!fresh.matches("[0-9a-f]{64}"))throw new IOException("Registro inválido");
       Prefs.get(a).edit().putString(TOKEN_KEY,fresh).remove("civilPhoneShown").apply();
-      if(cinema)r=request("tv/cinema-code","POST",fresh,new JSONObject());
-      if(overlay)r=request("tv/overlay-code","POST",fresh,new JSONObject());
+      if(cinema||overlay||panel)r=request(codeRoute,"POST",fresh,new JSONObject());
      }
     }else{
      r=request("tv/register","POST","",new JSONObject());
      String fresh=r.getString("tvToken");
      if(!fresh.matches("[0-9a-f]{64}"))throw new IOException("Registro inválido");
      Prefs.get(a).edit().putString(TOKEN_KEY,fresh).remove("civilPhoneShown").apply();
-     if(cinema)r=request("tv/cinema-code","POST",fresh,new JSONObject());
-     if(overlay)r=request("tv/overlay-code","POST",fresh,new JSONObject());
+     if(cinema||overlay||panel)r=request(codeRoute,"POST",fresh,new JSONObject());
     }
     String pin=r.getString("code");
     if(!pin.matches("[0-9]{8}"))throw new IOException("Código inválido");
-    result=overlay?"CÓDIGO DA TV: "+pin+"\n\nNo celular, abra Mais → Tarjas da TV e digite os 8 dígitos. O código expira em 10 minutos.":
+    result=panel?"CÓDIGO DA TV: "+pin+"\n\nNo Argos Orbis do celular, abra o Painel Argos TV e digite os 8 dígitos. O código expira em 10 minutos. O monitoramento da TV precisa estar ativado.":
+     overlay?"CÓDIGO DA TV: "+pin+"\n\nNo celular, abra Mais → Tarjas da TV e digite os 8 dígitos. O código expira em 10 minutos.":
      cinema?"CÓDIGO DA TV: "+pin+"\n\nNo celular, abra Mais → Controlar Modo Cinema da TV e digite os 8 dígitos. O código expira em 10 minutos.":
      "CÓDIGO DA TV: "+pin+"\n\nNo Argos Orbis do celular abra Mais → Informações técnicas → Teste de alertas Severos/Extremos → Vincular à TV.\n\nDigite estes 8 dígitos, ative o envio e toque Enviar TESTE para a TV.\n\nO código expira em 10 minutos. Você pode gerar outro para o segundo celular. O monitoramento da TV precisa estar ativado.";
    }catch(Exception e){result="Não foi possível gerar um código. Verifique a conexão e se a ponte do Cloudflare já está publicada. ("+e.getClass().getSimpleName()+")";}
@@ -125,6 +130,22 @@ final class TvCivilPhoneRelay {
   JSONObject state=new JSONObject().put("allowed",allowed).put("enabled",enabled);
   if(!applied.isEmpty()){state.put("applied",applied);state.put("appliedVersion",appliedVersion);}
   return request("tv/overlay","POST",credential,state).optJSONObject("command");
+ }
+ /**
+  * Painel Argos TV (escopo panel): snapshot completo das opcoes +
+  * confirmacao do ultimo comando; a resposta traz no maximo um comando
+  * {id,key,value,expiresAt}. O snapshot passa do limite comum de
+  * 1800 bytes, por isso o teto proprio de 32 KiB nesta rota.
+  */
+ static JSONObject syncPanel(String credential,boolean allowed,JSONObject state,
+                             String applied,Boolean appliedOk)throws Exception{
+  if(!credential.matches("[0-9a-f]{64}"))return null;
+  JSONObject body=new JSONObject().put("allowed",allowed).put("state",state);
+  if(applied!=null&&!applied.isEmpty()){
+   body.put("applied",applied);
+   if(appliedOk!=null)body.put("appliedOk",appliedOk.booleanValue());
+  }
+  return request("tv/panel","POST",credential,body,32768).optJSONObject("command");
  }
  static List<Event> poll(Context c)throws Exception{
   String credential=token(c);
