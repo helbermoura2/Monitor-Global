@@ -231,6 +231,32 @@ public final class RainAlarmModel {
   return String.format(Locale.forLanguageTag("pt-BR"),"%.1f",value);
  }
 
+ /** Resumo falavel/legivel do alarme para o lugar nomeado.
+  *  So fatos do eco analisado: sem eco nao inventa chuva, sem
+  *  movimento confiavel nao inventa deslocamento nem chegada. */
+ public static String alarmSummary(Result alarm,String placeLabel){
+  String place=placeLabel==null||placeLabel.trim().isEmpty()
+   ?"o local":placeLabel.trim();
+  if(alarm==null||!alarm.echoFound)
+   return "Sem eco de chuva qualificado perto de "+place+" agora";
+  StringBuilder text=new StringBuilder();
+  if(alarm.rainNow)text.append("Chuva sobre ").append(place).append(" agora");
+  else text.append("Chuva ").append(distanceText(alarm.nearestKm))
+   .append(" de ").append(place).append(", a ")
+   .append(bearingTo(alarm.nearestXKm,alarm.nearestYKm));
+  text.append(", intensidade ").append(intensityLabel(alarm.intensityScore))
+   .append(" ").append(alarm.intensityScore).append(" de dez")
+   .append(", área ").append(alarm.areaScore).append(" de dez");
+  if(alarm.motion!=null)
+   text.append(", deslocamento para ").append(cardinal(alarm.motion.headingDeg))
+    .append(" a cerca de ").append(Math.max(5,Math.round(alarm.motion.speedKmh/5.0)*5))
+    .append(" quilômetros por hora");
+  if(!alarm.rainNow&&alarm.etaMinutes!=null)
+   text.append(", chegada estimada em cerca de ")
+    .append(Math.max(5,Math.round(alarm.etaMinutes/5.0)*5)).append(" minutos");
+  return text.toString();
+ }
+
  /**
   * Notification policy.  A new episode notifies once; updates need a material
   * change and normally respect a 30-minute cooldown.  Rain starting over the
