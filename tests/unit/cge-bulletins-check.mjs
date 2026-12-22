@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parseCgeBulletins,handleCgeBulletins} from '../../cge-bulletins-worker.mjs';
+import {parseCgeBulletins,parseCgeStates,handleCgeBulletins} from '../../cge-bulletins-worker.mjs';
 const html=readFileSync(new URL('../fixtures/cge-bulletin.html',import.meta.url),'utf8'),now=Date.parse('2026-10-01T15:00:00Z');
 const rows=parseCgeBulletins(html,now);assert.equal(rows.length,1);assert.equal(rows[0].time,Date.parse('2026-10-01T14:49:00Z'));assert.equal(rows[0].sourceId,'56051');assert(rows[0].description.includes('Zonas Norte, Leste e Sul'));assert(rows[0].description.includes('podem superar os 50Km/h'));assert(!rows[0].description.includes('<p>'));
 assert.equal(parseCgeBulletins(html,now+7*3600000).length,0);assert.equal(parseCgeBulletins(html,now-3600000).length,0);assert.equal(parseCgeBulletins(html+html,now).length,1);
@@ -16,3 +16,18 @@ const provider=async()=>{upstream++;return new Response(html);};
 await handleCgeBulletins(provider,now,cache);const cached=await handleCgeBulletins(provider,now+1000,cache);
 assert.equal(upstream,1);assert.equal((await cached.json()).consultedAt,now);
 console.log('PASS: successful edge cache avoids duplicate upstream fetches and preserves consultation timestamp');
+
+// Estados de criticidade (boletim real 22/12/2026 17:00, texto oficial):
+// alerta por subprefeitura, atenção nas 8 áreas, calor cidade toda;
+// menção corrida à Zona Leste no detalhe não vira alerta da zona, e
+// término mais antigo não derruba o estado mais novo.
+const statesHtml=`<div class="noticia"><a href="noticias.jsp?id=56770"><h1>Estado de alerta para transbordamentos, às 16h57</h1><h2>22/12/2026 17:00 - Terça-feira</h2></a><p><strong>Estado de alerta para transbordamentos:</strong><br>Subprefeituras de Aricanduva/Formosa e Penha: Iminência de transbordamento no Rio Aricanduva - Av. Aricanduva, Zona Leste, às 16h57</p><p><strong>Permanecem em estado de atenção para alagamentos:</strong><br>Zona Leste, desde às 15h06<br>Zona Sudeste, desde às 15h06<br>Zona Sul, desde às 15h06<br>Centro, desde às 16h05<br>Zona Oeste, desde às 16h05<br>Zona Norte, desde às 16h05<br>Marginal Tietê, desde às 16h05<br>Marginal Pinheiros, desde às 16h05</p><p>As áreas de chuva permanecem atuando. A subprefeitura de São Miguel Paulista na Zona Leste, permanece em estado de alerta devido ao transbordamento do Núcleo Jd Helena, desde às 09h44 do dia 16/12/2026.</p><p>A Defesa Civil Municipal colocou toda a cidade em estado de ATENÇÃO para altas temperaturas, a partir das 08h10 da segunda-feira (21/12).</p><div class="barra-compartilhamento"></div></div><div class="noticia"><a href="noticias.jsp?id=56769"><h1>Término</h1><h2>22/12/2026 14:00 - Terça-feira</h2></a><p><strong>Término do Estado de atenção para alagamentos:</strong><br>Zona Norte, das 08h55 às 14h24</p><div class="barra-compartilhamento"></div></div>`;
+const parsed=parseCgeStates(statesHtml,Date.parse('2026-12-22T20:30:00Z'));
+assert.equal(parsed.states.filter(x=>x.level==='alerta').length,3);
+assert.equal(parsed.states.filter(x=>x.level==='atencao'&&x.kind==='alagamento').length,8);
+assert.equal(parsed.states.find(x=>x.area==='Zona Leste').level,'atencao');
+assert.equal(parsed.states.find(x=>x.area==='Zona Norte').level,'atencao');
+assert.equal(parsed.states.find(x=>x.kind==='temperatura').since,'08h10 de 21/12');
+assert(parsed.stateKey.includes('alagamento|Subprefeitura de Penha|alerta'));
+assert.equal(parseCgeStates(statesHtml,Date.parse('2026-12-23T20:30:00Z')).states.length,0);
+console.log('PASS: estados CGE por zona/subprefeitura, calor, término antigo não derruba, sem zona inventada');

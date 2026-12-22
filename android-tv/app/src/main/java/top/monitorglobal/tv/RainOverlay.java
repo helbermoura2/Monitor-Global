@@ -74,6 +74,16 @@ final class RainOverlay {
   if(!shown)return false;
   current=banner.activeView();return true;
  }
+ /** Estado CGE: tarja oficial em L, 15 s, mapa lateral pelo supplier. */
+ boolean showCgeState(String title,String detail,String narration,
+                      java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+                      BooleanSupplier frameLoading){
+  Runnable finished=()->{current=null;stopEffect();};
+  boolean shown=banner.showCgeState(title,detail,narration,
+   CgeStateMonitor.DURATION,finished,frameSupplier,frameLoading);
+  if(!shown)return false;
+  current=banner.activeView();return true;
+ }
  boolean showRain(RainForecast.Summary rain,boolean effect,boolean demo,WeatherForecast.Summary weather,boolean stormPreview,Runnable onCompleted){
   return showRain(rain,effect,demo,weather,stormPreview,onCompleted,null,null);
  }
