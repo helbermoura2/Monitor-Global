@@ -17,10 +17,10 @@ for(const [name,version] of Object.entries(required)){
 if(!present)execFileSync(process.platform==='win32'?'npm.cmd':'npm',['install','--prefix',deps,'--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit'});
 const require=createRequire(join(deps,'package.json'));
 const {build}=require('esbuild');
-const outfile=join(dest,'goes-vapor-worker.mjs');
+const outfile=join(dest,'goes-worker.mjs');
 const result=await build({entryPoints:['tools/goes-water-vapor-browser-worker.mjs'],outfile,bundle:true,platform:'browser',format:'esm',target:'chrome100',minify:true,legalComments:'inline',metafile:true,nodePaths:[join(deps,'node_modules')],logLevel:'warning'});
 const size=(await stat(outfile)).size;
-if(size<100000||size>12*1024*1024)throw Error('Unexpected GOES bundle size '+size);
+if(size<1000000||size>12*1024*1024)throw Error('Unexpected GOES bundle size '+size);
 const shipped=new Set();
 for(const key of Object.keys(result.metafile.inputs)){
  const p=resolve(key),mark=p.lastIndexOf('/node_modules/');
@@ -40,6 +40,7 @@ for(const name of [...shipped].sort()){
  notices.push(name+' '+p.version+' | '+JSON.stringify(p.license)+'\n'+lines.join('\n\n'));
 }
 if(!shipped.has('h5wasm'))throw Error('GOES dependencies missing in bundle');
+if(shipped.has('netcdfjs'))throw Error('Removed radar reader dependency leaked into GOES bundle');
 await writeFile(join(dest,'THIRD-PARTY-NOTICES.txt'),notices.join('\n\n=================\n\n'));
 await writeFile(join(dest,'BUILD-INFO.json'),JSON.stringify({reader:required,bytes:size,packages:[...shipped].sort()},null,2));
-console.log('Packaged GOES vapor worker: '+size+' bytes; '+[...shipped].join(', '));
+console.log('Packaged GOES worker: '+size+' bytes; '+[...shipped].join(', '));

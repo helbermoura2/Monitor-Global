@@ -42,7 +42,7 @@
    note('Baixando canal '+M.product(productKey).band+' (até 32 MB)…');
    const bytes=await bounded(url,signal,M.MAX_VAPOR_BYTES);if(signal.aborted)throw Error('Cancelado');
    const data=await new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('vendor/goes/goes-vapor-worker.mjs',document.baseURI),{type:'module'});
+    const worker=new Worker(new URL('vendor/goes/goes-worker.mjs',document.baseURI),{type:'module'});
     const finish=(error,value)=>{signal.removeEventListener('abort',abort);worker.terminate();if(error)reject(Error(error));else resolve(value);};
     const abort=()=>finish('Cancelado');signal.addEventListener('abort',abort,{once:true});
     worker.onerror=()=>finish('Leitor GOES indisponível');
