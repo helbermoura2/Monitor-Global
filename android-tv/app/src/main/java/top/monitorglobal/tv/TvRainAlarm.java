@@ -28,7 +28,7 @@ import org.json.JSONObject;
  */
 final class TvRainAlarm {
  private static final long MAX_FRAME_AGE_MS=35*60000L;
- private static final int ZOOM=7,TILE=256,SAMPLE_STEP=2;
+ private static final int ZOOM=7,TILE=256,SAMPLE_STEP=4;
  private static final String METADATA_URL="https://api.rainviewer.com/public/weather-maps.json";
  private static final String TILE_ORIGIN="https://tilecache.rainviewer.com";
  // RainViewer Universal Blue (scheme 2), mesma ordem publicada do

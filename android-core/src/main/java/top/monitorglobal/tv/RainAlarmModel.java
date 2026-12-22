@@ -14,20 +14,20 @@ import java.util.Locale;
  * here invents rain: no echo, unreliable motion and no trajectory towards
  * the place are all represented explicitly.
  */
-final class RainAlarmModel {
- static final int MISSING=-999;
- static final int WET_DBZ=15;
- static final double SEARCH_RADIUS_KM=60;
- static final double AREA_RADIUS_KM=50;
- static final double MOTION_RADIUS_KM=80;
- static final double RAIN_NOW_RADIUS_KM=8;
+public final class RainAlarmModel {
+ public static final int MISSING=-999;
+ public static final int WET_DBZ=15;
+ public static final double SEARCH_RADIUS_KM=60;
+ public static final double AREA_RADIUS_KM=50;
+ public static final double MOTION_RADIUS_KM=80;
+ public static final double RAIN_NOW_RADIUS_KM=8;
  private RainAlarmModel(){}
 
- static final class Grid {
-  final int width,height;
-  final double cellKm,originXKm,originYKm;
-  final int[] dbz;
-  Grid(int width,int height,double cellKm,double originXKm,double originYKm,int[] dbz){
+ public static final class Grid {
+  public final int width,height;
+  public final double cellKm,originXKm,originYKm;
+  public final int[] dbz;
+  public Grid(int width,int height,double cellKm,double originXKm,double originYKm,int[] dbz){
    if(width<=0||height<=0||width>160||height>160||!(cellKm>0)||cellKm>10||
       !Double.isFinite(originXKm)||!Double.isFinite(originYKm)||dbz==null||dbz.length!=width*height)
     throw new IllegalArgumentException("Grade de radar inválida");
@@ -39,22 +39,22 @@ final class RainAlarmModel {
   boolean wet(int index){return dbz[index]!=MISSING&&dbz[index]>=WET_DBZ;}
  }
 
- static final class Motion {
-  final double vxKmh,vyKmh,speedKmh,headingDeg,confidence;
-  Motion(double vx,double vy,double confidence){
+ public static final class Motion {
+  public final double vxKmh,vyKmh,speedKmh,headingDeg,confidence;
+  public Motion(double vx,double vy,double confidence){
    vxKmh=vx;vyKmh=vy;speedKmh=Math.hypot(vx,vy);
    headingDeg=(Math.toDegrees(Math.atan2(vx,vy))+360)%360;
    this.confidence=confidence;
   }
  }
 
- static final class Result {
-  final boolean echoFound,rainNow,partial;
-  final double nearestKm,nearestXKm,nearestYKm,areaFraction,peakRateMmH;
-  final int intensityScore,areaScore,peakDbz,wetCells,areaCells;
-  final Motion motion;
-  final Double etaMinutes;
-  Result(boolean echo,double nearest,double nx,double ny,double area,int wet,int cells,
+ public static final class Result {
+  public final boolean echoFound,rainNow,partial;
+  public final double nearestKm,nearestXKm,nearestYKm,areaFraction,peakRateMmH;
+  public final int intensityScore,areaScore,peakDbz,wetCells,areaCells;
+  public final Motion motion;
+  public final Double etaMinutes;
+  public Result(boolean echo,double nearest,double nx,double ny,double area,int wet,int cells,
          int peakDbz,double peakRate,Motion motion,Double eta,boolean partial){
    echoFound=echo;nearestKm=nearest;nearestXKm=nx;nearestYKm=ny;
    areaFraction=area;wetCells=wet;areaCells=cells;this.peakDbz=peakDbz;
@@ -63,16 +63,16 @@ final class RainAlarmModel {
    intensityScore=echo?intensityScore(peakRate):0;
    areaScore=echo?areaScore(area):0;
   }
-  boolean approaching(){
+  public boolean approaching(){
    return echoFound&&(rainNow||(etaMinutes!=null&&etaMinutes<=120&&nearestKm<=SEARCH_RADIUS_KM));
   }
-  boolean qualifiesForAlarm(){
+  public boolean qualifiesForAlarm(){
    return echoFound&&(rainNow||(etaMinutes!=null&&etaMinutes<=60)||
       (nearestKm<=25&&etaMinutes!=null&&etaMinutes<=120));
   }
  }
 
- static Result analyze(Grid latest,Grid older,double intervalMinutes,boolean partial){
+ public static Result analyze(Grid latest,Grid older,double intervalMinutes,boolean partial){
   if(latest==null)throw new IllegalArgumentException("Quadro atual ausente");
   double nearest=Double.POSITIVE_INFINITY,nx=0,ny=0;
   int wet=0,areaCells=0,areaWet=0;
@@ -113,7 +113,7 @@ final class RainAlarmModel {
   * Motion by cross-correlation of echo masks, the same conservative idea as
   * Radar AI.  Ambiguous or weak overlap returns null instead of a direction.
   */
- static Motion estimateMotion(Grid older,Grid latest,double intervalMinutes){
+ public static Motion estimateMotion(Grid older,Grid latest,double intervalMinutes){
   if(older==null||latest==null||older.width!=latest.width||older.height!=latest.height||
      Math.abs(older.cellKm-latest.cellKm)>0.001||
      Math.abs(older.originXKm-latest.originXKm)>0.001||
@@ -175,24 +175,24 @@ final class RainAlarmModel {
   return best==null?null:best*60;
  }
 
- static double rateMmH(int dbz){
+ public static double rateMmH(int dbz){
   if(dbz==MISSING)return 0;
   // Standard Marshall-Palmer Z-R conversion, labelled approximate in the UI.
   return Math.pow(Math.pow(10,dbz/10.0)/200.0,0.625);
  }
 
- static int intensityScore(double rateMmH){
+ public static int intensityScore(double rateMmH){
   if(!(rateMmH>0))return 0;
   double score=1+9*Math.log10(Math.max(0.3,rateMmH)/0.3)/Math.log10(50/0.3);
   return Math.max(1,Math.min(10,(int)Math.round(score)));
  }
 
- static int areaScore(double fraction){
+ public static int areaScore(double fraction){
   if(!(fraction>0))return 0;
   return Math.max(1,Math.min(10,(int)Math.ceil(fraction*10)));
  }
 
- static String intensityLabel(int score){
+ public static String intensityLabel(int score){
   if(score<=0)return "sem eco";
   if(score<=3)return "fraca";
   if(score<=6)return "moderada";
@@ -200,24 +200,24 @@ final class RainAlarmModel {
   return "muito forte";
  }
 
- static String cardinal(double headingDeg){
+ public static String cardinal(double headingDeg){
   String[] names={"norte","nordeste","leste","sudeste","sul","sudoeste","oeste","noroeste"};
   return names[(int)Math.round(((headingDeg%360)+360)%360/45)%8];
  }
 
- static String bearingTo(double xKm,double yKm){
+ public static String bearingTo(double xKm,double yKm){
   return cardinal(Math.toDegrees(Math.atan2(xKm,yKm)));
  }
 
  /** Distances are deliberately rounded: radar pixels do not justify decimals. */
- static String distanceText(double km){
+ public static String distanceText(double km){
   if(!Double.isFinite(km))return "—";
   if(km<5)return "a menos de 5 km";
   long rounded=Math.max(5,Math.round(km/5.0)*5);
   return "a cerca de "+rounded+" km";
  }
 
- static String etaText(Double etaMinutes,long nowMs){
+ public static String etaText(Double etaMinutes,long nowMs){
   if(etaMinutes==null)return "sem chegada estimada nas próximas 2 h";
   if(etaMinutes<=1)return "chuva sobre o local agora";
   long rounded=Math.max(5,Math.round(etaMinutes/5.0)*5);
@@ -227,7 +227,7 @@ final class RainAlarmModel {
   return "chegada estimada em cerca de "+rounded+" min · por volta das "+clock;
  }
 
- static String number(double value){
+ public static String number(double value){
   return String.format(Locale.forLanguageTag("pt-BR"),"%.1f",value);
  }
 
@@ -236,7 +236,7 @@ final class RainAlarmModel {
   * change and normally respect a 30-minute cooldown.  Rain starting over the
   * place is the one update allowed through the cooldown.
   */
- static boolean shouldNotify(Result result,long nowMs,long episodeStartedAt,long lastNotifiedAt,
+ public static boolean shouldNotify(Result result,long nowMs,long episodeStartedAt,long lastNotifiedAt,
                              double lastDistanceKm,Double lastEtaMinutes,int lastIntensityScore,
                              boolean lastRainNow){
   if(result==null||!result.qualifiesForAlarm())return false;
