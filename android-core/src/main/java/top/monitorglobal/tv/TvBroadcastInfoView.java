@@ -1037,6 +1037,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   String peak=forecast.storm?"Tempestade ~"+forecast.peakHour+"h"
    :forecast.peakChance>=30?"Chuva "+forecast.peakChance+"% às "+forecast.peakHour+"h"
    :"Baixa chance de chuva";
+  // Granizo so quando a fonte indica (weather_code 96/99).
+  if(forecast.hail())peak+=" · granizo possível ~"+forecast.hailHour
+   +"h ("+forecast.hailChance+"%)";
   fitted(c,counted("Mín. "+Math.round(forecast.min)+"° · máx. "
    +Math.round(forecast.max)+"°",elapsed),612,50,20,14,0xffffd778,brand,208);
   label(c,peak,170,67,14,0xffbdcfdd,data,430);
@@ -1057,10 +1060,14 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     DailyWeatherBrief.Hour h=forecast.hours.get(i);
     float x=x0+i*cell;
     label(c,h.hour+"h",x,80,11,0xff8fa8ba,data,cell-4);
-    label(c,Math.round(h.temp)+"° "+h.chance+"%",x+24,80,11,foreground,brand,cell-26);
+    label(c,Math.round(h.temp)+"°",x+24,80,11,foreground,data,cell-48);
+    // Chance de chuva em % bem legivel da distancia da TV; hora de
+    // granizo (fonte 96/99) em ambar, sem inventar risco.
+    boolean hailHour=h.code==96||h.code==99;
+    label(c,h.chance+"%",x+cell-34,80,13,hailHour?0xffffc46b:0xff7fd0ff,brand,32);
     // Barra da chance de chuva, crescendo até o valor real.
     rounded(c,x,84,cell-8,4,0x33ffffff,2);
-    int barColor=h.chance>=70?0xff4db8ff:h.chance>=30?0xff7fd0ff:0xff3d7ea6;
+    int barColor=hailHour?0xffffb84d:h.chance>=70?0xff4db8ff:h.chance>=30?0xff7fd0ff:0xff3d7ea6;
     rounded(c,x,84,(cell-8)*h.chance/100f*grow,4,barColor,2);
    }
   }
@@ -1089,6 +1096,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     128f,40f,32f,elapsed,mode);
   else if(dailyWeatherText!=null){
    int hero=forecast==null?BroadcastIcons.Icon.SUN
+    :forecast.hail()?BroadcastIcons.Icon.HAIL
     :forecastIcon(forecast.hours.isEmpty()?-1:forecast.hours.get(0).code,forecast.storm);
    eventIcon(c,hero,heroTint(hero),128f,40f,32f,elapsed,mode);
   }

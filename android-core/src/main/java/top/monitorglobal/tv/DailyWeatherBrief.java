@@ -56,21 +56,48 @@ final class DailyWeatherBrief {
   Day(String d,double mn,double mx,int c,int co,double pr){date=d;min=mn;max=mx;chance=c;code=co;precip=pr;}}
  static final class Forecast{
   final String summary,ticker;final double min,max;final int peakHour,peakChance;final boolean storm;
+  // Granizo so com dado real da fonte: weather_code 96/99 do
+  // Open-Meteo (trovoada com granizo). -1 = fonte nao indicou.
+  final int hailHour,hailChance;
   final java.util.List<Hour> hours;final java.util.List<Day> days;final long validUntil;
   Forecast(String s,String t,double mn,double mx,int ph,int pc,boolean st,
    java.util.List<Hour> h,java.util.List<Day> d,long vu){
-   summary=s;ticker=t;min=mn;max=mx;peakHour=ph;peakChance=pc;storm=st;hours=h;days=d;validUntil=vu;}
+   this(s,t,mn,mx,ph,pc,st,h,d,vu,-1,-1);}
+  Forecast(String s,String t,double mn,double mx,int ph,int pc,boolean st,
+   java.util.List<Hour> h,java.util.List<Day> d,long vu,int hh,int hc){
+   summary=s;ticker=t;min=mn;max=mx;peakHour=ph;peakChance=pc;storm=st;hours=h;days=d;validUntil=vu;
+   hailHour=hh;hailChance=hc;}
+  boolean hail(){return hailHour>=0&&hailChance>=0;}
+  /** Texto da lateral DETALHES do L: chance de chuva hora a hora
+   *  (dado real Open-Meteo) e granizo so quando a fonte indica. */
+  String detailText(){
+   StringBuilder out=new StringBuilder(summary);
+   if(!hours.isEmpty()){
+    out.append("\nChance de chuva hora a hora:");
+    int n=Math.min(8,hours.size());
+    for(int i=0;i<n;i++){Hour h=hours.get(i);
+     out.append("\n").append(h.hour).append("h · ").append(h.chance)
+      .append("% de chuva · ").append(Math.round(h.temp)).append(" °C");
+     if(h.code==96||h.code==99)out.append(" · granizo possível");}
+   }
+   if(hail())out.append("\nPossibilidade de granizo por volta das ")
+    .append(hailHour).append("h (").append(hailChance)
+    .append("% de chuva, fonte Open-Meteo).");
+   return out.toString();
+  }
  }
  /** JSON pro fio do Mosaico (host desenha tarja/lateral premium). */
  static String json(Forecast f)throws JSONException{
   JSONObject out=new JSONObject();
   out.put("min",f.min);out.put("max",f.max);out.put("peakHour",f.peakHour);
   out.put("peakChance",f.peakChance);out.put("storm",f.storm);
+  if(f.hail()){out.put("hailHour",f.hailHour);out.put("hailChance",f.hailChance);}
   out.put("summary",f.summary);out.put("ticker",f.ticker);
   out.put("validUntil",f.validUntil);out.put("source","Open-Meteo");
   JSONArray hours=new JSONArray();
   for(Hour h:f.hours){JSONObject o=new JSONObject();o.put("hour",h.hour);
    o.put("temp",h.temp);o.put("chance",h.chance);o.put("code",h.code);
+   if(h.code==96||h.code==99)o.put("hail",true);
    if(Double.isFinite(h.wind))o.put("wind",h.wind);
    if(Double.isFinite(h.gust))o.put("gust",h.gust);
    if(h.humidity>=0)o.put("humidity",h.humidity);hours.put(o);}
@@ -103,7 +130,8 @@ final class DailyWeatherBrief {
    return new Forecast(d.optString("summary",""),d.optString("ticker",""),
     d.getDouble("min"),d.getDouble("max"),d.optInt("peakHour",-1),
     d.optInt("peakChance",-1),d.optBoolean("storm"),hours,days,
-    d.optLong("validUntil",0));
+    d.optLong("validUntil",0),d.optInt("hailHour",-1),
+    d.optInt("hailChance",-1));
   }catch(JSONException e){return null;}
  }
  static String conditionLabel(int code){
@@ -112,7 +140,8 @@ final class DailyWeatherBrief {
   if(code==45||code==48)return "Nevoeiro";if(code>=51&&code<=57)return "Garoa";
   if(code>=61&&code<=67||code>=80&&code<=82)return code==65||code==82?"Chuva forte":"Chuva";
   if(code>=71&&code<=77||code==85||code==86)return "Neve";
-  if(code==95||code==96||code==99)return "Trovoadas";return "Condição indisponível";
+  if(code==96||code==99)return "Trovoadas com granizo";
+  if(code==95)return "Trovoadas";return "Condição indisponível";
  }
 
  static double readDailyRain(LocalDate day)throws IOException,JSONException{
@@ -173,6 +202,7 @@ final class DailyWeatherBrief {
   JSONArray temps=hourly.optJSONArray("temperature_2m"),winds=hourly.optJSONArray("wind_speed_10m");
   JSONArray gusts=hourly.optJSONArray("wind_gusts_10m"),humids=hourly.optJSONArray("relative_humidity_2m");
   int peak=-1,probability=-1;boolean storm=false;
+  int hailHour=-1,hailChance=-1;
   int forecastHours=0;
   java.util.List<Hour> hourList=new java.util.ArrayList<>();
   for(int i=0;i<hours.length();i++){
@@ -185,6 +215,8 @@ final class DailyWeatherBrief {
     forecastHours++;
     boolean thunder=code==95||code==96||code==99;
     if(thunder&&!storm||thunder==storm&&p>probability){peak=hour.getHour();probability=p;storm=thunder;}
+    // Granizo: so weather_code 96/99 da fonte, hora de maior chance.
+    if((code==96||code==99)&&p>hailChance){hailHour=hour.getHour();hailChance=p;}
    }
    if(hourList.size()<12&&temps!=null&&i<temps.length()&&!temps.isNull(i)){
     double t=temps.getDouble(i);
@@ -198,7 +230,9 @@ final class DailyWeatherBrief {
   String rain=storm?"Chance de tempestade por volta das "+peak+"h":
    probability>=30?"Maior chance de chuva às "+peak+"h ("+probability+"%)":
    "Baixa chance de chuva "+(slot.tomorrow?"ao longo do dia":"no restante do dia");
-  String summary="Mín. "+Math.round(min)+" °C · máx. "+Math.round(max)+" °C. "+rain+".";
+  String summary="Mín. "+Math.round(min)+" °C · máx. "+Math.round(max)+" °C. "+rain+"."
+   +(hailHour>=0?" Possibilidade de granizo por volta das "+hailHour
+     +"h ("+hailChance+"%).":"");
   java.util.List<Day> dayList=new java.util.ArrayList<>();
   JSONArray dChance=daily.optJSONArray("precipitation_probability_max");
   JSONArray dCode=daily.optJSONArray("weather_code");
@@ -221,13 +255,21 @@ final class DailyWeatherBrief {
    if(Double.isFinite(h0.wind))ticker.append(" · vento ").append(Math.round(h0.wind)).append(" km/h");
    if(h0.humidity>=0)ticker.append(" · umidade ").append(h0.humidity).append("%");
   }
+  if(!hourList.isEmpty()){
+   ticker.append(" · chuva hora a hora:");
+   int n=Math.min(8,hourList.size());
+   for(int i=0;i<n;i++){Hour h=hourList.get(i);
+    ticker.append(i==0?" ":" · ").append(h.hour).append("h ")
+     .append(h.chance).append("%");}}
+  if(hailHour>=0)ticker.append(" · granizo possível ~").append(hailHour)
+   .append("h (").append(hailChance).append("%)");
   if(dayList.size()>1){Day d1=dayList.get(1);
    ticker.append(" · amanhã ").append(Math.round(d1.min)).append("–")
     .append(Math.round(d1.max)).append(" °C");
    if(d1.chance>=0)ticker.append(", chuva ").append(d1.chance).append("%");}
   long validUntil=slot.date().plusDays(1).atStartOfDay(ZONE).toInstant().toEpochMilli();
   return new Forecast(summary,ticker.toString(),min,max,peak,probability,storm,
-   hourList,dayList,validUntil);
+   hourList,dayList,validUntil,hailHour,hailChance);
  }
  private DailyWeatherBrief(){}
 }

@@ -806,6 +806,9 @@ final class Banner {
      TvNarration.forecastSummary(title,detail,"Previsão do tempo."),
      frame,details->{
       details.ticker=forecast.ticker;
+      // Lateral DETALHES do L: % de chuva hora a hora + granizo
+      // so com dado real da fonte (nunca inventado).
+      details.infoDetail=forecast.detailText();
       details.source="Open-Meteo";details.issuer="Open-Meteo";
       details.validUntilEpochMs=forecast.validUntil;
       details.originLatitude=RainForecast.LATITUDE;

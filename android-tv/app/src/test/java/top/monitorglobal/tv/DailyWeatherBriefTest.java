@@ -108,6 +108,13 @@ public class DailyWeatherBriefTest {
   assertFalse(forecast.ticker.contains(forecast.summary));
   assertFalse(forecast.ticker.contains("Mín."));
   assertFalse(forecast.ticker.contains("Maior chance de chuva"));
+  // % hora a hora no rodape/lateral; sem codigo 96/99, sem granizo.
+  assertTrue(forecast.ticker.contains("chuva hora a hora: 11h 10%"));
+  assertTrue(forecast.ticker.contains("16h 55%"));
+  assertFalse(forecast.ticker.toLowerCase().contains("granizo"));
+  assertFalse(forecast.hail());
+  assertTrue(forecast.detailText().contains("16h · 55% de chuva"));
+  assertFalse(forecast.detailText().toLowerCase().contains("granizo"));
   assertTrue(forecast.validUntil>
    Instant.parse("2026-12-01T14:30:00Z").toEpochMilli());
  }
@@ -127,6 +134,8 @@ public class DailyWeatherBriefTest {
   assertEquals(forecast.peakHour,restored.peakHour);
   assertEquals(forecast.peakChance,restored.peakChance);
   assertEquals(forecast.storm,restored.storm);
+  assertEquals(forecast.hailHour,restored.hailHour);
+  assertEquals(forecast.hailChance,restored.hailChance);
   assertEquals(forecast.validUntil,restored.validUntil);
   assertEquals(forecast.hours.size(),restored.hours.size());
   for(int i=0;i<forecast.hours.size();i++){
@@ -154,5 +163,30 @@ public class DailyWeatherBriefTest {
   assertNull(DailyWeatherBrief.fromJson(""));
   assertNull(DailyWeatherBrief.fromJson("nao e json"));
   assertNull(DailyWeatherBrief.fromJson("{\"min\":1,\"max\":2}".repeat(300)));
+ }
+
+ @Test public void hailOnlyWhenSourceCodeSaysSo()throws Exception{
+  // Granizo (Helber, 2026-12-22): so weather_code 96/99 do
+  // Open-Meteo indica; 95 (trovoada sem granizo) nao vira granizo.
+  long now=Instant.parse("2026-12-01T14:30:00Z").toEpochMilli();
+  DailyWeatherBrief.Slot slot=DailyWeatherBrief.due(now);
+  JSONObject data=new JSONObject("{\"timezone\":\"America/Sao_Paulo\",\"daily\":{\"time\":[\"2026-12-01\"],"
+   +"\"temperature_2m_min\":[19],\"temperature_2m_max\":[28]},\"hourly\":{\"time\":[\"2026-12-01T14:00\",\"2026-12-01T15:00\",\"2026-12-01T16:00\"],"
+   +"\"precipitation_probability\":[69,32,44],\"weather_code\":[96,95,99],"
+   +"\"temperature_2m\":[31,30,29]}}");
+  DailyWeatherBrief.Forecast forecast=DailyWeatherBrief.parse(data,slot,now);
+  assertTrue(forecast.hail());
+  assertEquals(14,forecast.hailHour);
+  assertEquals(69,forecast.hailChance);
+  assertTrue(forecast.summary.contains("granizo por volta das 14h (69%)"));
+  assertTrue(forecast.ticker.contains("granizo possível ~14h (69%)"));
+  assertTrue(forecast.ticker.contains("14h 69%"));
+  assertTrue(forecast.detailText().contains("14h · 69% de chuva · 31 °C · granizo possível"));
+  assertTrue(forecast.detailText().contains("15h · 32% de chuva"));
+  DailyWeatherBrief.Forecast restored=
+   DailyWeatherBrief.fromJson(DailyWeatherBrief.json(forecast));
+  assertNotNull(restored);
+  assertEquals(14,restored.hailHour);
+  assertEquals(69,restored.hailChance);
  }
 }
