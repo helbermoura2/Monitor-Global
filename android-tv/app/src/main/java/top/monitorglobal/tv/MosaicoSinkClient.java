@@ -390,6 +390,7 @@ final class MosaicoSinkClient {
   data.putString("infoTitle",details.infoTitle);
   data.putString("infoDetail",details.infoDetail);
   data.putString("forecastJson",details.forecastJson);
+  data.putString("cgeJson",details.cgeJson);
   data.putLong("validUntilEpochMs",details.validUntilEpochMs);
   long sentUptime=SystemClock.uptimeMillis();
   if(!send(MosaicoProtocol.SHOW_EVENT,0,0,data)){

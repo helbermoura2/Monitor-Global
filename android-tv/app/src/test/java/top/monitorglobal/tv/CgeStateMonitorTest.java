@@ -47,4 +47,37 @@ public class CgeStateMonitorTest {
   assertEquals("CGE · São Paulo volta à observação",
    CgeStateMonitor.title(only));
  }
+
+ @Test public void cgeJsonCarriesStructuredStates()throws Exception{
+  String json=CgeStateMonitor.cgeJson(
+   "CGE · ALERTA para alagamentos em São Paulo",states(),
+   1700000000000L);
+  JSONObject parsed=new JSONObject(json);
+  assertEquals(1700000000000L,parsed.getLong("consultedAt"));
+  JSONArray states=parsed.getJSONArray("states");
+  assertEquals(3,states.length());
+  assertEquals("alerta",states.getJSONObject(0).getString("level"));
+  assertEquals("16h57",states.getJSONObject(0).getString("since"));
+  assertEquals("temperatura",
+   states.getJSONObject(2).getString("kind"));
+  // O core relê o mesmo JSON sem perder área nem estado.
+  CgeStates core=CgeStates.fromJson(json);
+  assertNotNull(core);
+  assertEquals("CGE · ALERTA",core.headline());
+ }
+ @Test public void cgeJsonTravelsSanitizedWithoutFakeValidity()
+     throws Exception{
+  MosaicoEventDetails details=new MosaicoEventDetails();
+  details.infoKind="cge";
+  details.cgeJson=CgeStateMonitor.cgeJson(
+   "CGE · ALERTA para alagamentos em São Paulo",states(),0);
+  // Validade honesta: ausencia, nunca o fim do slot de 15 s.
+  details.validUntilEpochMs=0;
+  MosaicoEventDetails clean=details.sanitized();
+  assertEquals("cge",clean.infoKind);
+  assertTrue(clean.cgeJson.contains("Subprefeitura de Penha"));
+  assertEquals(0,clean.validUntilEpochMs);
+  details.cgeJson="lixo sem json";
+  assertEquals("",details.sanitized().cgeJson);
+ }
 }

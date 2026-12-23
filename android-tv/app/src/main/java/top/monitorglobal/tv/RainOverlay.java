@@ -76,10 +76,11 @@ final class RainOverlay {
  }
  /** Estado CGE: tarja oficial em L, 15 s, mapa lateral pelo supplier. */
  boolean showCgeState(String title,String detail,String narration,
+                      String cgeJson,
                       java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
                       BooleanSupplier frameLoading){
   Runnable finished=()->{current=null;stopEffect();};
-  boolean shown=banner.showCgeState(title,detail,narration,
+  boolean shown=banner.showCgeState(title,detail,narration,cgeJson,
    CgeStateMonitor.DURATION,finished,frameSupplier,frameLoading);
   if(!shown)return false;
   current=banner.activeView();return true;

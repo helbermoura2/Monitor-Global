@@ -62,8 +62,15 @@ android {
   // cotacoes, chuva/tempestades), padrao ligadas, na TV e no painel
   // do celular; CGE fala a frase inteira da Camila (antes a frase
   // sem clip gravado morria antes do resumo).
-  versionCode 10252
-  versionName '1.0.252'
+  // 1.0.253: tarja CGE premium (foto 2026-12-23 10:37: central
+  // generica com "...", lateral preta vazia, sem mapa): tipo CGE
+  // proprio no core + fachada ArgosTarja.cge, estados estruturados
+  // no fio (cgeJson), placa/icone/chips por nivel, validade honesta
+  // (sem fingir o slot), mapa satelite+IR de Sao Paulo sempre
+  // esperado com poll/supplier que re-prepara; ultimo resto do
+  // radar antigo removido (script orfao neutralizado).
+  versionCode 10253
+  versionName '1.0.253'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

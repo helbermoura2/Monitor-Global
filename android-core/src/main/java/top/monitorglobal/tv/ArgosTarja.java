@@ -50,7 +50,7 @@ public final class ArgosTarja {
  public enum Category {
   BREAKING_NEWS, BRAZIL_EARTHQUAKE, REGIONAL_EARTHQUAKE, TSUNAMI,
   CIVIL_SEVERE, CIVIL_EXTREME, RAIN, WEATHER, MARKET, SUMMARY,
-  SATELLITE, VOICE
+  SATELLITE, VOICE, CGE
  }
 
  private ArgosTarja(){}
@@ -67,6 +67,7 @@ public final class ArgosTarja {
    case SUMMARY:return TvEffectsController.EffectsCategory.SUMMARY;
    case SATELLITE:return TvEffectsController.EffectsCategory.SATELLITE;
    case VOICE:return TvEffectsController.EffectsCategory.VOICE;
+   case CGE:return TvEffectsController.EffectsCategory.CGE;
    default:return TvEffectsController.EffectsCategory.GLOBAL_M6;
   }
  }
@@ -76,6 +77,7 @@ public final class ArgosTarja {
   switch(category){
    case CIVIL_SEVERE:return "ALERTA SEVERO";
    case CIVIL_EXTREME:return "ALERTA EXTREMO";
+   case CGE:return "CGE · SÃO PAULO";
    default:return BannerOpening.title(effectsCategory(category));
   }
  }
@@ -731,6 +733,36 @@ public final class ArgosTarja {
   TvBroadcastInfoView row=forecast==null
    ?TvBroadcastInfoView.dailyWeather(context,title,detail,cfg)
    :TvBroadcastInfoView.dailyWeather(context,title,forecast,cfg);
+  return wrapInfo(context,row,durationMs,cfg);
+ }
+
+
+ /**
+  * Tarja CGE premium (estados de criticidade de São Paulo): a
+  * mesma peça oficial do overlay do Argos TV, inteira no host —
+  * placa CGE/SÃO PAULO, ícone animado pelo fenômeno/nível, aba
+  * com o estado + AO VIVO, chips das áreas por nível sem "...",
+  * ticker rolante inteiro e inset satélite+IR de São Paulo.
+  * cgeJson é o campo estruturado do fio (estados kind/area/
+  * level/since); sem ele, o detalhe agrupado antigo é relido —
+  * nunca reserva genérica. frame é o frame real satélite+IR (ou
+  * placeholder image null com meta, reservando o inset);
+  * expectFrame sem frame reserva o inset com placeholder
+  * honesto e o frame tardio entra por Handle.setMapFrame, sem
+  * re-entrada. Sem frame nem expectativa, nenhum inset vazio.
+  * Validade: o CGE não publica expiração do estado — nada aqui
+  * finge validade a partir do slot de exibição.
+  */
+ public static Handle cge(Context context,String title,String detail,
+   String cgeJson,long durationMs,ArgosBannerConfig config){
+  return cge(context,title,detail,cgeJson,durationMs,config,null,false);
+ }
+ public static Handle cge(Context context,String title,String detail,
+   String cgeJson,long durationMs,ArgosBannerConfig config,
+   MapFrameData frame,boolean expectFrame){
+  ArgosBannerConfig cfg=config==null?ArgosBannerConfig.defaults(context):config;
+  TvBroadcastInfoView row=TvBroadcastInfoView.cgeState(context,title,
+   detail,cgeJson,toMapFrame(frame),expectFrame||frame!=null,cfg);
   return wrapInfo(context,row,durationMs,cfg);
  }
 

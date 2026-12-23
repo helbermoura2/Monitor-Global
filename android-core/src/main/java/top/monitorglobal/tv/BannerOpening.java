@@ -35,7 +35,7 @@ final class BannerOpening {
  private static final Typeface BOLD=Typeface.create("sans-serif",Typeface.BOLD);
 
  enum Variant { BREAKING, BRAZIL, REGIONAL, TSUNAMI, WEATHER, RAIN, MARKET,
-  SUMMARY, SATELLITE, VOICE, HAIL, STORM, SEVERE_POTENTIAL, BULLETIN, SEVERE, EXTREME }
+  SUMMARY, SATELLITE, VOICE, HAIL, STORM, SEVERE_POTENTIAL, BULLETIN, SEVERE, EXTREME, CGE }
 
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final TvEffectsController effects;
@@ -88,6 +88,10 @@ final class BannerOpening {
    case SUMMARY:return Variant.SUMMARY;
    case SATELLITE:return Variant.SATELLITE;
    case CIVIL:return h.contains("EXTREMO")?Variant.EXTREME:Variant.SEVERE;
+   // CGE: chamada pelo estado; alerta maximo com a forca do
+   // extremo, alerta com a do severo, atencao/observacao proprios.
+   case CGE:return h.contains("MÁXIMO")?Variant.EXTREME
+    :h.contains("ALERTA")?Variant.SEVERE:Variant.CGE;
    case VOICE:
     if(h.contains("GRANIZO"))return Variant.HAIL;
     if(h.contains("TEMPESTADE")||h.contains("RAIOS"))return Variant.STORM;
@@ -104,7 +108,7 @@ final class BannerOpening {
    case MARKET:return 0xff3166b4;
    case SUMMARY:return 0xff8fa3b8;
    case HAIL:case STORM:return 0xffa9a6fa;
-   case SEVERE_POTENTIAL:return 0xffffaa3c;
+   case SEVERE_POTENTIAL:case CGE:return 0xffffaa3c;
    case SEVERE:return 0xffff526b;
    case EXTREME:return 0xffff1e2d;
    case BREAKING:return 0xfffa5260;
@@ -115,6 +119,7 @@ final class BannerOpening {
   switch(v){
    case EXTREME:case TSUNAMI:return 1f;
    case SEVERE:case HAIL:case STORM:case SEVERE_POTENTIAL:return .85f;
+   case CGE:return .65f;
    case BRAZIL:return .8f;
    case REGIONAL:return .65f;
    case RAIN:return .55f;
@@ -128,7 +133,7 @@ final class BannerOpening {
   switch(category){case BRAZIL:return "SISMO NO BRASIL";case REGIONAL:return "SISMO REGIONAL";
    case RAIN:return "CHUVA";case WEATHER:return "TEMPERATURA";case MARKET:return "COTAÇÕES";
    case SATELLITE:return "SATÉLITE";case TSUNAMI:return "TSUNAMI";case SUMMARY:return "RESUMO DIÁRIO";
-   case VOICE:return "CONSULTA POR VOZ";case CIVIL:return "DEFESA CIVIL";default:return "BREAKING NEWS";}
+   case VOICE:return "CONSULTA POR VOZ";case CIVIL:return "DEFESA CIVIL";case CGE:return "CGE · SÃO PAULO";default:return "BREAKING NEWS";}
  }
  long duration(){return effects.full()?GlobalM6Intro.END_MS:750;}
  /** Atraso do icone do corpo, no relogio DO CORPO: o corpo comeca
