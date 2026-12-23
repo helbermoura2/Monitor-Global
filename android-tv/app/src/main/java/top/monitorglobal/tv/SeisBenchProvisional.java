@@ -4,7 +4,7 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.*;
+import java.util.*; import java.io.ByteArrayOutputStream;
 /** Provisório SeisBench: nunca oficial. Só TV, rotulado, fila serial/L. */
 public final class SeisBenchProvisional {
  public static final String ROTULO="PROVISÓRIO — aguardando fonte oficial";
@@ -16,10 +16,10 @@ public final class SeisBenchProvisional {
   c.setRequestProperty("Cache-Control","no-cache");
   if(c.getResponseCode()!=200)return Collections.emptyList();
   try(InputStream in=c.getInputStream()){
-   return parse(new String(in.readAllBytes(),StandardCharsets.UTF_8));
+   return parse(new String(readAll(in),StandardCharsets.UTF_8));
   }
  }
- public static List<Alert> parse(String json) throws Exception {
+ private static byte[] readAll(InputStream in) throws Exception { ByteArrayOutputStream o=new ByteArrayOutputStream(); byte[] b=new byte[8192]; int n; while((n=in.read(b))!=-1) o.write(b,0,n); return o.toByteArray(); } public static List<Alert> parse(String json) throws Exception {
   JSONObject root=new JSONObject(json);
   if(!root.optBoolean("enabled",false)||!root.optBoolean("publicavel",false)
    ||root.has("exibir_tv")&&!root.optBoolean("exibir_tv",false))
