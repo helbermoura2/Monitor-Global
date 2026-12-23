@@ -114,6 +114,9 @@ public class DailyWeatherBriefTest {
   assertFalse(forecast.ticker.toLowerCase().contains("granizo"));
   assertFalse(forecast.hail());
   assertTrue(forecast.detailText().contains("16h · 55% de chuva"));
+  // Lateral DETALHES em linhas (foto 2026-12-22 23:46): hora a
+  // hora nunca vira blocao achatado atras do relogio.
+  assertTrue(forecast.detailText().contains("\nChance de chuva hora a hora:\n11h · 10% de chuva"));
   assertFalse(forecast.detailText().toLowerCase().contains("granizo"));
   assertTrue(forecast.validUntil>
    Instant.parse("2026-12-01T14:30:00Z").toEpochMilli());

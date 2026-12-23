@@ -364,7 +364,7 @@ final class MosaicoEventDetails {
   out.summaryTotalsJson=summaryJson(summaryTotalsJson,2000);
   out.infoKind=token(infoKind);
   out.infoTitle=text(infoTitle,240);
-  out.infoDetail=text(infoDetail,1200);
+  out.infoDetail=textLines(infoDetail,1200);
   out.forecastJson=summaryJson(forecastJson,4000);
   out.validUntilEpochMs=epoch(validUntilEpochMs);
   return out;
@@ -457,6 +457,17 @@ final class MosaicoEventDetails {
  private static String text(String value,int max){
   if(value==null)return "";
   String cleaned=value.replaceAll("\\p{Cntrl}"," ").trim();
+  return cleaned.length()<=max?cleaned:cleaned.substring(0,max).trim();
+ }
+ /** Como text(), mas preserva quebras de linha: a lateral DETALHES
+  *  da previsão é hora a hora em linhas; achatar no fio fazia o
+  *  host desenhar um blocão que invadia o relógio (foto
+  *  2026-12-22 23:46). Outros controles continuam fora. */
+ private static String textLines(String value,int max){
+  if(value==null)return "";
+  String cleaned=value.replaceAll("[\\p{Cntrl}&&[^\\n]]"," ")
+   .replaceAll("[ \\t]+\\n","\\n").replaceAll("\\n[ \\t]+","\\n")
+   .replaceAll("\\n{3,}","\\n\\n").trim();
   return cleaned.length()<=max?cleaned:cleaned.substring(0,max).trim();
  }
 

@@ -16,6 +16,10 @@ final class RainMonitor {
   return satellite::currentFrame;
  }
  java.util.function.BooleanSupplier forecastFrameLoading(){return satellite::loading;}
+ /** Prepara o frame satelite+IR ANTES do horario da previsao: so
+  *  preparar na hora de exibir deixava a lateral DETALHES preta
+  *  vazia durante o slot inteiro (foto 2026-12-22 23:46). */
+ void prepareForecastFrame(){if(satelliteEnabled())satellite.prepare(true);}
  private boolean satelliteEnabled(){return Prefs.get(context).getBoolean("weatherSatellite",true);}
  private boolean hourly(){return Prefs.get(context).getBoolean("weatherHourly",true);}
  private boolean screen(){PowerManager p=context.getSystemService(PowerManager.class);return p==null||p.isInteractive();}
