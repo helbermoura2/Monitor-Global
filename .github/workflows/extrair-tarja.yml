@@ -1,0 +1,51 @@
+name: Extrair tarja TV (temporário)
+on:
+  push:
+    branches: [feat/seisbench-tarja-tv-10254]
+    paths: ['.github/workflows/extrair-tarja.yml']
+permissions:
+  contents: write
+jobs:
+  extrair:
+    if: ${{ !contains(github.event.head_commit.message, '[extraido]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/seisbench-tarja-tv-10254
+          fetch-depth: 0
+      - name: Extrair zip sobre o repo
+        run: |
+          python3 - <<'PY'
+          import zipfile, os, shutil
+          zpath='argos-seisbench-tv-tarja.zip'
+          with zipfile.ZipFile(zpath) as z:
+              names=[n for n in z.namelist() if n and not n.endswith('/')]
+              print('arquivos no zip:', len(names))
+              for n in names: print(' ', n)
+              tops=set(n.split('/')[0] for n in names)
+              strip=''
+              if len(tops)==1:
+                  top=list(tops)[0]
+                  if all('/' in n for n in names) and (top.lower() in ('monitor-global','monitor_global') or 'seisbench' in top.lower() or 'tarja' in top.lower() or 'argos' in top.lower()):
+                      strip=top+'/'
+                      print('removendo pasta raiz:', strip)
+              for n in names:
+                  dest=n[len(strip):] if strip and n.startswith(strip) else n
+                  if not dest or dest.startswith('.git/') or '..' in dest.split('/'):
+                      print('ignorado:', n); continue
+                  os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
+                  with z.open(n) as src, open(dest,'wb') as out:
+                      shutil.copyfileobj(src,out)
+                  print('extraido:', dest)
+          PY
+          rm -f argos-seisbench-tv-tarja.zip .github/workflows/extrair-tarja.yml
+      - name: Commit e push
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo 'sem mudancas'; exit 0; fi
+          git commit -m 'feat: tarja TV SeisBench 1.0.254 [extraido]'
+          git push origin HEAD:feat/seisbench-tarja-tv-10254
