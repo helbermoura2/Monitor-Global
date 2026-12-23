@@ -257,14 +257,14 @@ public final class AlertProbeDiagnostics extends Activity {
   line("Vínculo salvo neste celular: "+(linked?"SIM":"NÃO"));
   line("Envio automático: "+(forwarding?"ATIVADO":"DESATIVADO"));
   line("Última tentativa: "+PhoneCivilRelay.prefs(this).getString("status","Nenhum teste ou envio."));
-  button(linked?"Vincular novamente com código da TV":"Vincular à TV (código de 8 dígitos)",()->{
+  button(linked?"Vincular novamente com o código único da TV":"Vincular à TV (código único de 8 dígitos)",()->{
    android.widget.EditText input=new android.widget.EditText(this);
    input.setSingleLine(true);
    input.setHint("Código de 8 dígitos");
    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
    input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
    new AlertDialog.Builder(this).setTitle("Vincular este celular à TV")
-    .setMessage("Na TV, abra Defesa Civil → Vincular celulares e gere um código. Não apague o receptor da TV.")
+    .setMessage("Na TV, abra Início rápido → Vincular celular · código único para tudo e gere um código. Um código só vincula alertas, Modo Cinema, tarjas e painel. Não apague o receptor da TV.")
     .setView(input).setNegativeButton("Cancelar",null)
     .setPositiveButton("Vincular",(d,w)->PhoneCivilRelay.pair(this,input.getText().toString().trim(),this::relayResult)).show();
   });
@@ -279,7 +279,7 @@ public final class AlertProbeDiagnostics extends Activity {
      .setPositiveButton("Ativar",(d,w)->{PhoneCivilRelay.setForwarding(this,true);draw();}).show();
    });
    button("Remover vínculo deste celular",()->new AlertDialog.Builder(this)
-    .setMessage("Só o vínculo salvo neste celular será removido. O receptor da TV não muda.")
+    .setMessage("Só o vínculo salvo neste celular será removido (se for o código único, sai de alertas, Cinema, tarjas e painel). O receptor da TV não muda.")
     .setNegativeButton("Cancelar",null)
     .setPositiveButton("Remover",(d,w)->{PhoneCivilRelay.forget(this);draw();}).show());
   }

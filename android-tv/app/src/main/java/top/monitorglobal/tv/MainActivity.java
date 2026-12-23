@@ -107,13 +107,6 @@ public final class MainActivity extends Activity {
   remoteCinema.setChecked(Prefs.get(this).getBoolean(CinemaMode.REMOTE,false));
   remoteCinema.setOnCheckedChangeListener((v,checked)->Prefs.get(this).edit().putBoolean(CinemaMode.REMOTE,checked).putBoolean(CinemaMode.SYNC,true).apply());
   addSwitch(remoteCinema);
-  button("Vincular celular ao Modo Cinema",v->{
-   if(!remoteCinema.isChecked()){new AlertDialog.Builder(this).setMessage("Ative o controle pelo celular para gerar um código.").setPositiveButton("Entendi",null).show();return;}
-   TvCivilPhoneRelay.cinemaCode(this,message->{
-    if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
-    new AlertDialog.Builder(this).setTitle("Modo Cinema · Vincular celular").setMessage(message).setPositiveButton("Entendi",null).show();
-   });
-  });
   Switch overlayToggle=new Switch(this);
   overlayToggle.setText("Tarjas do Argos nesta TV (desligado: só dentro do Mosaico)");
   overlayToggle.setTextColor(Color.WHITE);overlayToggle.setTextSize(17);overlayToggle.setPadding(12,10,12,10);
@@ -133,13 +126,6 @@ public final class MainActivity extends Activity {
   remoteOverlay.setOnCheckedChangeListener((v,checked)->Prefs.get(this).edit()
    .putBoolean(OverlayMode.REMOTE,checked).putBoolean(OverlayMode.SYNC,true).apply());
   addSwitch(remoteOverlay);
-  button("Vincular celular às tarjas da TV",v->{
-   if(!remoteOverlay.isChecked()){new AlertDialog.Builder(this).setMessage("Ative o controle pelo celular para gerar um código.").setPositiveButton("Entendi",null).show();return;}
-   TvCivilPhoneRelay.overlayCode(this,message->{
-    if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
-    new AlertDialog.Builder(this).setTitle("Tarjas da TV · Vincular celular").setMessage(message).setPositiveButton("Entendi",null).show();
-   });
-  });
   panelToggle=new Switch(this);Switch remotePanel=panelToggle;
   remotePanel.setText("Permitir que celulares vinculados controlem o painel");
   remotePanel.setTextColor(Color.WHITE);remotePanel.setTextSize(17);remotePanel.setPadding(12,10,12,10);
@@ -151,14 +137,13 @@ public final class MainActivity extends Activity {
    if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
   });
   addSwitch(remotePanel);
-  button("Vincular celular ao painel Argos TV",v->{
-   if(!remotePanel.isChecked()){new AlertDialog.Builder(this).setMessage("Ative o controle pelo celular para gerar um código.").setPositiveButton("Entendi",null).show();return;}
-   TvCivilPhoneRelay.panelCode(this,message->{
+  button("Vincular celular · código único para tudo",v->{
+   TvCivilPhoneRelay.linkCode(this,message->{
     if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
-    new AlertDialog.Builder(this).setTitle("Painel Argos TV · Vincular celular").setMessage(message).setPositiveButton("Entendi",null).show();
+    new AlertDialog.Builder(this).setTitle("Vincular celular · código único").setMessage(message).setPositiveButton("Entendi",null).show();
    });
   });
-  label("Painel completo no celular: liga/desliga, narrações, sons, testes e replays desta TV. Códigos de pareamento, telas de consulta e o microfone local continuam só na TV.",14,false);
+  label("Um código só vincula o celular a tudo: alertas Severos/Extremos, Modo Cinema, tarjas da TV e painel completo (liga/desliga, narrações, sons, testes e replays). As permissões de controle acima continuam separadas: vincular não liga nenhuma delas. Telas de consulta e o microfone local continuam só na TV.",14,false);
 
   section("ESTADO DO SISTEMA E DAS FONTES");
   addStatusPanel();
@@ -231,13 +216,13 @@ public final class MainActivity extends Activity {
     .setMessage(report).setPositiveButton("Entendi",null).show();
   });
   section("DEFESA CIVIL · VINCULAR CELULARES");
-  button("Gerar código de 8 dígitos para o Argos Orbis do celular",v->
-   TvCivilPhoneRelay.code(this,message->{
+  button("Vincular celular · código único para tudo",v->
+   TvCivilPhoneRelay.linkCode(this,message->{
     if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
-    new AlertDialog.Builder(this).setTitle("Argos Orbis · Vínculo da TV com celular")
+    new AlertDialog.Builder(this).setTitle("Vincular celular · código único")
      .setMessage(message).setPositiveButton("Entendi",null).show();
    }));
-  label("Um código por celular. Samsung S25 Ultra e Nothing Phone 1 podem usar a mesma TV. Depois de vincular, no celular ative o envio e toque Enviar TESTE para a TV. A TV precisa ter o monitoramento e sobreposição ativados. Avisos encaminhados são CAPTURADOS NO CELULAR e não confirmados via CAP.",14,false);
+  label("Um código único por celular vincula alertas, Modo Cinema, tarjas e painel de uma vez. Samsung S25 Ultra e Nothing Phone 1 podem usar a mesma TV. Depois de vincular, no celular ative o envio e toque Enviar TESTE para a TV. A TV precisa ter o monitoramento e sobreposição ativados. Avisos encaminhados são CAPTURADOS NO CELULAR e não confirmados via CAP. Vínculos antigos continuam funcionando.",14,false);
   button("Desvincular o receptor desta TV",v->new AlertDialog.Builder(this)
    .setTitle("Apagar vínculo do receptor da TV?")
    .setMessage("A TV deixará de consultar alertas dos celulares. Alertas oficiais via CAP continuarão separados. Será preciso gerar novos códigos depois.")

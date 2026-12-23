@@ -76,14 +76,18 @@ final class TvCivilPhoneRelay {
    return new JSONObject(new String(bytes.toByteArray(),StandardCharsets.UTF_8));
   }finally{c.disconnect();}
  }
+ // Vinculo unico: um codigo vincula civil, Cinema, tarjas e painel de
+ // uma vez. Os metodos por escopo ficam so por compatibilidade interna;
+ // a tela da TV oferece apenas o codigo unico.
+ static void linkCode(Activity a,Consumer<String> callback){code(a,4,callback);}
  static void code(Activity a,Consumer<String> callback){code(a,false,callback);}
  static void cinemaCode(Activity a,Consumer<String> callback){code(a,true,callback);}
  static void overlayCode(Activity a,Consumer<String> callback){code(a,2,callback);}
  static void panelCode(Activity a,Consumer<String> callback){code(a,3,callback);}
  private static void code(Activity a,boolean cinema,Consumer<String> callback){code(a,cinema?1:0,callback);}
  private static void code(Activity a,int scope,Consumer<String> callback){
-  boolean cinema=scope==1,overlay=scope==2,panel=scope==3;
-  String codeRoute=panel?"tv/panel-code":overlay?"tv/overlay-code":cinema?"tv/cinema-code":"tv/code";
+  boolean cinema=scope==1,overlay=scope==2,panel=scope==3,link=scope==4;
+  String codeRoute=link?"tv/link-code":panel?"tv/panel-code":overlay?"tv/overlay-code":cinema?"tv/cinema-code":"tv/code";
   new Thread(()->{
    String result;
    try{
@@ -92,24 +96,25 @@ final class TvCivilPhoneRelay {
     if(existing.matches("[0-9a-f]{64}")){
      try{r=request(codeRoute,"POST",existing,new JSONObject());}
      catch(IOException auth){
-      if((cinema||overlay||panel)&&!"Ponte HTTP 401".equals(auth.getMessage()))throw auth;
+      if((cinema||overlay||panel||link)&&!"Ponte HTTP 401".equals(auth.getMessage()))throw auth;
       // A revoked/expired pairing can be replaced from this TV, never silently reused.
       r=request("tv/register","POST","",new JSONObject());
       String fresh=r.getString("tvToken");
       if(!fresh.matches("[0-9a-f]{64}"))throw new IOException("Registro inválido");
       Prefs.get(a).edit().putString(TOKEN_KEY,fresh).remove("civilPhoneShown").apply();
-      if(cinema||overlay||panel)r=request(codeRoute,"POST",fresh,new JSONObject());
+      if(cinema||overlay||panel||link)r=request(codeRoute,"POST",fresh,new JSONObject());
      }
     }else{
      r=request("tv/register","POST","",new JSONObject());
      String fresh=r.getString("tvToken");
      if(!fresh.matches("[0-9a-f]{64}"))throw new IOException("Registro inválido");
      Prefs.get(a).edit().putString(TOKEN_KEY,fresh).remove("civilPhoneShown").apply();
-     if(cinema||overlay||panel)r=request(codeRoute,"POST",fresh,new JSONObject());
+     if(cinema||overlay||panel||link)r=request(codeRoute,"POST",fresh,new JSONObject());
     }
     String pin=r.getString("code");
     if(!pin.matches("[0-9]{8}"))throw new IOException("Código inválido");
-    result=panel?"CÓDIGO DA TV: "+pin+"\n\nNo Argos Orbis do celular, abra o Painel Argos TV e digite os 8 dígitos. O código expira em 10 minutos. O monitoramento da TV precisa estar ativado.":
+    result=link?"CÓDIGO ÚNICO DA TV: "+pin+"\n\nNo Argos Orbis do celular, digite os 8 dígitos em qualquer uma destas telas: Painel Argos TV, Controlar Modo Cinema da TV, Tarjas da TV ou Vincular à TV (alertas Severos/Extremos).\n\nUm código só vincula tudo de uma vez: alertas do celular, Modo Cinema, tarjas da TV e painel. Não precisa gerar outro código para cada um.\n\nO código expira em 10 minutos. Você pode gerar outro para o segundo celular. O monitoramento da TV precisa estar ativado.":
+     panel?"CÓDIGO DA TV: "+pin+"\n\nNo Argos Orbis do celular, abra o Painel Argos TV e digite os 8 dígitos. O código expira em 10 minutos. O monitoramento da TV precisa estar ativado.":
      overlay?"CÓDIGO DA TV: "+pin+"\n\nNo celular, abra Mais → Tarjas da TV e digite os 8 dígitos. O código expira em 10 minutos.":
      cinema?"CÓDIGO DA TV: "+pin+"\n\nNo celular, abra Mais → Controlar Modo Cinema da TV e digite os 8 dígitos. O código expira em 10 minutos.":
      "CÓDIGO DA TV: "+pin+"\n\nNo Argos Orbis do celular abra Mais → Informações técnicas → Teste de alertas Severos/Extremos → Vincular à TV.\n\nDigite estes 8 dígitos, ative o envio e toque Enviar TESTE para a TV.\n\nO código expira em 10 minutos. Você pode gerar outro para o segundo celular. O monitoramento da TV precisa estar ativado.";

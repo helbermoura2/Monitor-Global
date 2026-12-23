@@ -50,7 +50,8 @@ import org.json.JSONObject;
  * Painel Argos TV no celular: todas as opções da TV (mapa de 92 itens em
  * 10 grupos) controladas pelo relay do Worker, escopo panel.
  *
- * Protocolo: POST panel-pair {code} -> {phoneToken};
+ * Protocolo: POST link-pair {code} -> {phoneToken} (codigo unico:
+ * o mesmo token vale para civil, Cinema, tarjas e painel);
  * GET panel -> {online, allowed, state:{chave:valor},
  * command:{id,key,value,state}|null, at};
  * POST panel {key,value} -> {commandId} (409 tv_unavailable).
@@ -125,8 +126,8 @@ final class PhoneTvPanel implements AutoCloseable {
   space(body, text(linked
     ? "Ligar e desligar, narrações, sons, testes, replays e diagnostico, "
       + "com o estado real informado pela TV."
-    : "Vincule com o código de 8 dígitos exibido na TV para ver o estado "
-      + "real e controlar narrações, sons, testes e tudo mais.",
+    : "Vincule com o código único de 8 dígitos exibido na TV: um código "
+      + "só vincula alertas, Cinema, tarjas e este painel.",
    14, MUTED, 6), 6);
   Button openButton = button(linked ? "Abrir painel da TV" : "Vincular e abrir o painel",
    () -> { if (onOpen != null) onOpen.run(); });
@@ -302,7 +303,7 @@ final class PhoneTvPanel implements AutoCloseable {
    JSONObject data = null;
    String failure = null;
    try {
-    data = request("panel-pair", "", new JSONObject().put("code", code));
+    data = request("link-pair", "", new JSONObject().put("code", code));
    } catch (HttpProblem e) {
     failure = e.code == 404
      ? "Código expirado ou não reconhecido. Gere um novo código na TV."
@@ -318,11 +319,13 @@ final class PhoneTvPanel implements AutoCloseable {
     String token = result == null ? "" : result.optString("phoneToken");
     if (token.length() >= 16 && token.length() <= 512) {
      prefs.edit().putString("token", token).apply();
+     // Codigo unico: o mesmo token vale para civil, Cinema e tarjas.
+     PhoneTvLink.store(activity, token);
      clearPending();
      authExpired = false;
      contactOk = false;
      errorMessage = "";
-     statusMessage = "Celular vinculado. Consultando o estado da TV…";
+     statusMessage = "Celular vinculado a tudo (alertas, Cinema, tarjas e painel). Consultando o estado da TV…";
      rebuild();
      refresh();
     } else {
@@ -578,8 +581,9 @@ final class PhoneTvPanel implements AutoCloseable {
 
   String detail;
   if (!paired()) {
-   detail = "Na TV, gere o código de 8 dígitos do painel do celular e digite aqui. "
-    + "Depois do vínculo, esta tela mostra o estado real da TV e controla todas as opções.";
+   detail = "Na TV, abra Início rápido → Vincular celular · código único para tudo "
+    + "e digite os 8 dígitos aqui. Um código só vincula alertas, Modo Cinema, "
+    + "tarjas e este painel; depois esta tela mostra o estado real da TV.";
   } else if (authExpired) {
    detail = "Gere um novo código de 8 dígitos na TV e vincule de novo.";
   } else if (!contactOk) {
@@ -650,8 +654,9 @@ final class PhoneTvPanel implements AutoCloseable {
    actions.addView(refreshButton, new LinearLayout.LayoutParams(0, -2, 1));
    Button forget = button("Remover vínculo", () -> confirm(
     "Remover o vínculo com a TV?",
-    "Este celular deixa de controlar a TV até vincular de novo com um novo código.",
+    "Este celular deixa de controlar a TV até vincular de novo com um novo código. Se o vínculo é o código único, ele sai de alertas, Cinema, tarjas e painel de uma vez.",
     () -> {
+     PhoneTvLink.forget(activity, prefs.getString("token", ""));
      prefs.edit().clear().apply();
      authExpired = false;
      contactOk = false;
@@ -1086,8 +1091,8 @@ final class PhoneTvPanel implements AutoCloseable {
   switchRow(body, "cinemaRemote",
    "Permitir que celulares vinculados controlem o Modo Cinema",
    "Trava de permissão do controle do Modo Cinema pelo celular", false);
-  actionRow(body, "pairCinema", "Vincular celular ao Modo Cinema",
-   "Gera o código de 8 dígitos na tela da TV");
+  actionRow(body, "pairCinema", "Vincular celular · código único para tudo",
+   "Na TV: Início rápido → Vincular celular. Um código vincula alertas, Cinema, tarjas e painel");
   switchRow(body, "overlayEnabled",
    "Tarjas do Argos nesta TV (desligado: só dentro do Mosaico)",
    "Desligado, as tarjas só aparecem no L do Mosaico; crítico de verdade "
@@ -1096,8 +1101,8 @@ final class PhoneTvPanel implements AutoCloseable {
   switchRow(body, "overlayRemote",
    "Permitir que celulares vinculados controlem as tarjas da TV",
    "Trava de permissão do controle das tarjas pelo celular", false);
-  actionRow(body, "pairOverlay", "Vincular celular às tarjas da TV",
-   "Gera o código de 8 dígitos na tela da TV");
+  actionRow(body, "pairOverlay", "Vincular celular · código único para tudo",
+   "Na TV: Início rápido → Vincular celular. Um código vincula alertas, Cinema, tarjas e painel");
   switchRow(body, "panelRemote",
    "Permitir que celulares vinculados controlem este painel",
    "Trava de permissão deste painel na TV; desligar corta o controle "
@@ -1124,8 +1129,8 @@ final class PhoneTvPanel implements AutoCloseable {
   infoRow(body, "Diagnóstico · celular → Worker → TV", "info:civilPhoneDiagnostic");
   infoRow(body, "Receptor de alertas do celular vinculado", "info:civilPhonePaired");
   actionRow(body, "pairCivil",
-   "Gerar código de 8 dígitos para o Argos Orbis do celular",
-   "Pareia o envio de alertas do celular para a TV; o código aparece na TV");
+   "Vincular celular · código único para tudo",
+   "Na TV: Início rápido → Vincular celular. Um código vincula alertas, Cinema, tarjas e painel");
   actionRow(body, "unlinkCivilReceiver", "Desvincular o receptor desta TV",
    "Apaga na TV o vínculo de recebimento de alertas do celular",
    null, null);

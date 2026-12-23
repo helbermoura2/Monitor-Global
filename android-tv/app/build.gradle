@@ -54,8 +54,11 @@ android {
   // recortado acima do rodape/relogio, celulas hora a hora sem
   // colisao, infoDetail com quebras de linha no fio e frame
   // satelite+IR preparado antes do horario da previsao.
-  versionCode 10250
-  versionName '1.0.250'
+  // 1.0.251: vinculo unico celular <-> TV: um codigo de 8 digitos
+  // vincula civil, Cinema, tarjas e painel de uma vez (escopo all no
+  // relay); codigos/tokens antigos por escopo continuam valendo.
+  versionCode 10251
+  versionName '1.0.251'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
