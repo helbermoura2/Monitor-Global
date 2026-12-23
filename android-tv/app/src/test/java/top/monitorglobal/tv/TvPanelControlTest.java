@@ -96,7 +96,10 @@ public class TvPanelControlTest {
   assertEquals(85,TvPanelControl.SCHEMA.get("soundVolume").fallback);
   assertEquals(false,TvPanelControl.SCHEMA.get("newsNarration").fallback);
   // Narracao por tipo: seis chaves, padrao ligado, so bool.
-  for(String typeKey:TvNarration.TYPE_KEYS){
+  for(String typeKey:new String[]{"narrationTypeSevereExtreme",
+    "narrationTypeEarthquake","narrationTypeTsunami",
+    "narrationTypeTemperature","narrationTypeMarket",
+    "narrationTypeRainStorm"}){
    assertEquals(true,TvPanelControl.SCHEMA.get(typeKey).fallback);
    assertEquals(Boolean.FALSE,TvPanelControl.normalize(typeKey,false));
    assertNull(TvPanelControl.normalize(typeKey,"false"));

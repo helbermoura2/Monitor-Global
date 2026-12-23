@@ -199,7 +199,12 @@ final class TvPanelControl {
   add(schema,boolOpt("newsNarrationReplay",false));
   // Narracao por tipo (2026-12-23): seis chaves independentes, padrao
   // ligado; desligar severo/extremo nao silencia os outros tipos.
-  for(String typeKey:TvNarration.TYPE_KEYS)
+  // Literais espelhando TvNarration.TYPE_KEYS: o schema nao carrega a
+  // classe de audio (teste unitario puro, mesmo motivo das frases).
+  for(String typeKey:new String[]{"narrationTypeSevereExtreme",
+    "narrationTypeEarthquake","narrationTypeTsunami",
+    "narrationTypeTemperature","narrationTypeMarket",
+    "narrationTypeRainStorm"})
    add(schema,boolOpt(typeKey,true));
   add(schema,textEnumOpt("newsNarrationVoice","thiago",
    "thiago","miro","razo"));                                  // 77
