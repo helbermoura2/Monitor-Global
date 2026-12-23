@@ -104,7 +104,7 @@ public class CgeStatesTest {
   float mid=TvBroadcastInfoView.cgeScrollOffset(2500+5000,300,true);
   assertTrue(mid>0f&&mid<300f);
   assertEquals(300f,
-   TvBroadcastInfoView.cgeScrollOffset(2500+20000,300,true),0f);
+   TvBroadcastInfoView.cgeScrollOffset(14000,300,true),0f);
   // Sem movimento: inicio legivel parado, nunca cortado no meio.
   assertEquals(0f,
    TvBroadcastInfoView.cgeScrollOffset(99999,300,false),0f);
