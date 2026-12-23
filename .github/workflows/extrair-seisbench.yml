@@ -1,0 +1,61 @@
+name: Extrair SeisBench (temporario)
+
+on:
+  push:
+    branches: [feat/seisbench-escondido]
+    paths: [.github/workflows/extrair-seisbench.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extrair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/seisbench-escondido
+      - name: Extrair pacote e remover temporarios
+        run: |
+          python3 - <<'PY'
+          import os, zipfile, sys
+          zpath='argos-seisbench-aplicado.zip'
+          if not os.path.exists(zpath):
+              print('zip nao encontrado; nada a extrair'); sys.exit(0)
+          with zipfile.ZipFile(zpath) as z:
+              names=[n for n in z.namelist() if n and not n.endswith('/')]
+              print('Arquivos no zip:')
+              [print(' -', n) for n in names]
+              tops={n.split('/')[0] for n in names if '/' in n}
+              strip=''
+              if len(tops)==1 and all('/' in n for n in names):
+                  top=list(tops)[0]
+                  if 'seisbench' in top.lower() or 'argos' in top.lower() or top.lower() in ('monitor-global','monitor_global'):
+                      strip=top+'/'
+              for info in z.infolist():
+                  name=info.filename
+                  if name.endswith('/'): continue
+                  rel=name[len(strip):] if strip and name.startswith(strip) else name
+                  rel=rel.lstrip('/')
+                  parts=rel.split('/')
+                  if not rel or '..' in parts or parts[0]=='.git':
+                      raise SystemExit(f'caminho inseguro no zip: {name}')
+                  dest=os.path.join('.', rel)
+                  os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
+                  with z.open(info) as src, open(dest,'wb') as out:
+                      out.write(src.read())
+                  print('extraido:', rel)
+          os.remove(zpath)
+          wf='.github/workflows/extrair-seisbench.yml'
+          if os.path.exists(wf): os.remove(wf)
+          PY
+      - name: Commitar resultado na branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "sem mudancas"; exit 0; fi
+          git commit -m "feat: aplicar SeisBench escondido (extraido do pacote)"
+          git push origin HEAD:feat/seisbench-escondido
