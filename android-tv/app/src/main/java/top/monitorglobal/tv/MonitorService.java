@@ -339,6 +339,10 @@ public final class MonitorService extends Service {
  private void pollDailyWeather(){
   long now=System.currentTimeMillis();
   DailyWeatherBrief.Slot slot=DailyWeatherBrief.due(now);
+  // Frame da lateral pronto antes do slot (11:30/23:45): preparar
+  // so na exibicao deixava a lateral vazia o slot todo.
+  if(slot==null&&rain!=null
+   &&DailyWeatherBrief.next(now)-now<=12*60_000L)rain.prepareForecastFrame();
   android.content.SharedPreferences prefs=Prefs.get(this);
   if(destroyed||slot==null||!screenReady()||now<nextWeatherBriefAttempt||
      slot.key().equals(prefs.getString("dailyWeatherDisplayed","")))return;

@@ -49,8 +49,13 @@ android {
   // narrando, pin da Liberdade no mapa hourly, dedupe por episodio.
   // 1.0.249: INMET severo/extremo qualquer fenomeno/UF (calor incluido)
   // na fila em L + validade longa vigente nao exclui (CAP/INMET).
-  versionCode 10249
-  versionName '1.0.249'
+  // 1.0.250: tarja de previsao diagramada sem sobreposicao (foto
+  // 2026-12-22 23:46: texto atras do relogio, lateral vazia): corpo
+  // recortado acima do rodape/relogio, celulas hora a hora sem
+  // colisao, infoDetail com quebras de linha no fio e frame
+  // satelite+IR preparado antes do horario da previsao.
+  versionCode 10250
+  versionName '1.0.250'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

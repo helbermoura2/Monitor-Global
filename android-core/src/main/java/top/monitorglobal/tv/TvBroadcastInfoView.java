@@ -474,9 +474,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private static TvBroadcastInfoView weatherText(TvBroadcastInfoView view,String title,String detail){
   view.voiceTitle=title;
   android.text.TextPaint text=new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
-  text.setColor(0xffbdcfdd);text.setTypeface(view.data);text.setTextSize(15);
+  text.setColor(0xffbdcfdd);text.setTypeface(view.data);text.setTextSize(14);
   view.dailyWeatherText=android.text.StaticLayout.Builder.obtain(detail,0,detail.length(),text,650)
-   .setIncludePad(false).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+   .setIncludePad(false).setLineSpacing(0f,1.05f).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
   view.ticker=title+" · "+detail+" · Previsão Open-Meteo";
   view.setContentDescription(view.ticker);
   return view;
@@ -1051,7 +1051,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    +"h ("+forecast.hailChance+"%)";
   fitted(c,counted("Mín. "+Math.round(forecast.min)+"° · máx. "
    +Math.round(forecast.max)+"°",elapsed),612,50,20,14,0xffffd778,brand,208);
-  label(c,peak,170,67,14,0xffbdcfdd,data,430);
+  label(c,peak,170,67,14,0xffbdcfdd,data,252);
   if(!forecast.hours.isEmpty()){
    DailyWeatherBrief.Hour h0=forecast.hours.get(0);
    StringBuilder now=new StringBuilder();
@@ -1069,7 +1069,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     DailyWeatherBrief.Hour h=forecast.hours.get(i);
     float x=x0+i*cell;
     label(c,h.hour+"h",x,80,11,0xff8fa8ba,data,cell-4);
-    label(c,Math.round(h.temp)+"°",x+24,80,11,foreground,data,cell-48);
+    label(c,Math.round(h.temp)+"°",x+26,80,11,foreground,data,Math.max(18,cell-64));
     // Chance de chuva em % bem legivel da distancia da TV; hora de
     // granizo (fonte 96/99) em ambar, sem inventar risco.
     boolean hailHour=h.code==96||h.code==99;
@@ -1115,7 +1115,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(forecast!=null){drawForecastPremium(c,elapsed);return;}
   if(dailyWeatherText!=null){
    stagger(c,voiceTitle,170,52,23,17,foreground,brand,650,elapsed);
-   c.save();c.translate(170,56);dailyWeatherText.draw(c);c.restore();
+   // Diagramação (foto 2026-12-22 23:46): corpo recortado na faixa
+   // do corpo (acima do rodapé/relógio, à direita do ícone) — texto
+   // nunca atrás do relógio nem sobre o ticker, fundo limpo.
+   c.save();c.clipRect(170,54,820,93);c.translate(170,56);
+   dailyWeatherText.draw(c);c.restore();
    if(!severePotential.isEmpty())label(c,severePotential,170,95,12,0xffffd778,data,650);
    return;
   }
