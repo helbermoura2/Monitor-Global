@@ -69,8 +69,8 @@ android {
   // (sem fingir o slot), mapa satelite+IR de Sao Paulo sempre
   // esperado com poll/supplier que re-prepara; ultimo resto do
   // radar antigo removido (script orfao neutralizado).
-  versionCode 10253
-  versionName '1.0.253'
+  versionCode 10254
+  versionName '1.0.254'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
