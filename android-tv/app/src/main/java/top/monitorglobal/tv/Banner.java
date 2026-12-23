@@ -763,8 +763,17 @@ final class Banner {
   details.ticker=title+(detail==null||detail.isEmpty()?"":" · "+detail);
   if(customizer!=null)customizer.accept(details);
   if(frame!=null){
-   details.source=frame.credit();details.issuer=frame.credit();
-   details.issuedAtEpochMs=frame.at;details.validUntilEpochMs=frame.at;
+   // O frame e o mapa, nao a fonte do evento: fonte/validade
+   // que a categoria ja declarou (previsao Open-Meteo, CGE sem
+   // expiracao publicada) nunca sao sobrescritas pelo horario/
+   // credito da imagem. So ausencia e preenchida -- e validade
+   // so no boletim satelite, onde o frame E o evento. O horario
+   // do frame viaja em frameAtEpochMs.
+   if(details.source.isEmpty())details.source=frame.credit();
+   if(details.issuer.isEmpty())details.issuer=frame.credit();
+   if(details.issuedAtEpochMs<=0)details.issuedAtEpochMs=frame.at;
+   if(details.validUntilEpochMs<=0&&"satellite".equals(kind))
+    details.validUntilEpochMs=frame.at;
    details.frameExpected=true;
   }
   MosaicoFrameCodec.Attachment attachment=frame==null?null
@@ -826,30 +835,54 @@ final class Banner {
   * Camila narrando a frase inteira. 15 s (tempo de boletim).
   */
  boolean showCgeState(String title,String detail,String narration,
-     long duration,Runnable finished,
+     String cgeJson,long duration,Runnable finished,
      java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
      java.util.function.BooleanSupplier frameLoading){
   return enqueueGate("cge:"+title+":"+detail.hashCode(),null,null,duration,
    ()->{
     WeatherSatelliteClient.Frame initial=frameSupplier==null?null:frameSupplier.get();
     if(initial!=null&&!initial.validAt(System.currentTimeMillis()))initial=null;
-    boolean loading=frameLoading!=null&&frameLoading.getAsBoolean();
     WeatherSatelliteClient.Frame frame=initial;
     // Frase inteira da Camila (sem frase fixa gravada); a reserva
     // offline da Dora e vazia -- ela nao tem fragmento das areas.
     java.util.List<String> summary=java.util.Collections.singletonList(
      TvNarration.placeFragment(narration,""));
     return showInfoNow("cge",title,detail,duration,finished,
-     ()->narrated(showView(TvBroadcastInfoView.cgeState(context,title,detail,TvBannerHost.config(context)),duration,0,finished),
-      "Estado de criticidade.",summary),
+     ()->{
+      // Overlay: mesma tarja premium do L, com inset satelite+IR
+      // de Sao Paulo reservado e supplier vivo preenchendo o
+      // frame tardio sem re-entrada (antes o supplier nem era
+      // lido nesta rota e o mapa nunca aparecia).
+      TvBroadcastInfoView view=TvBroadcastInfoView.cgeState(context,
+       title,detail,cgeJson,ArgosMapFrames.from(frame),
+       frameSupplier!=null,TvBannerHost.config(context));
+      if(frameSupplier!=null)view.satelliteSource(
+       ()->ArgosMapFrames.from(frameSupplier.get()),
+       frameLoading==null?()->false:frameLoading);
+      return narrated(showView(view,duration,0,finished),
+       "Estado de criticidade.",summary);
+     },
      "Estado de criticidade.",summary,frame,details->{
       details.ticker=title+" \u00b7 "+detail.replace('\n',' ')
        +" \u00b7 CGE Prefeitura de São Paulo";
       details.source="CGE \u00b7 Prefeitura de São Paulo";
       details.issuer="CGE \u00b7 Prefeitura de São Paulo";
+      // Estruturado pro host (tarja premium + cards da lateral);
+      // infoDetail agrupado preservado como reserva.
+      details.cgeJson=cgeJson==null?"":cgeJson;
+      // Validade honesta: o CGE nao publica expiracao do estado.
+      // validUntil fica ausencia (0) -- o fim do slot de 15 s
+      // nunca mais aparece como "VALIDO ATE" na lateral.
+      details.validUntilEpochMs=0;
       details.originLatitude=RainForecast.LATITUDE;
       details.originLongitude=RainForecast.LONGITUDE;
-      details.frameExpected=frame!=null||loading;
+      // Mapa satelite+IR de Sao Paulo SEMPRE esperado nesta rota
+      // (satelite ligado): reserva do inset mesmo se a busca
+      // ainda nao entregou/falhou na hora da exibicao -- sem
+      // reserva o host recusava o frame tardio e a lateral
+      // ficava sem mapa. Placeholder/cards honestos enquanto
+      // espera, nunca caixa preta nem lateral vazia.
+      details.frameExpected=frameSupplier!=null;
      },frameSupplier);
    },finished);
  }

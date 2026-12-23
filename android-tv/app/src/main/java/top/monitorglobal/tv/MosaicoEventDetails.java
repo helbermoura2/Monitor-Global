@@ -191,6 +191,12 @@ final class MosaicoEventDetails {
  // Previsao premium estruturada (JSON teto 4000): hora a hora +
  // proximos dias reais Open-Meteo pra tarja/lateral do host.
  String forecastJson="";
+ // CGE premium estruturado (JSON teto 4000): estados de
+ // criticidade kind/area/level/since + titulo/consultedAt.
+ // infoDetail agrupado continua viajando (reserva/host antigo).
+ // Validade: CGE nao publica expiracao -- validUntil fica 0
+ // (ausencia), nunca o fim do slot de exibicao.
+ String cgeJson="";
  // Validade da categoria para a lateral DETALHES (epoch ms; 0 =
  // ausencia): civilExpires/rainExpires/weatherExpires/stormEnd/
  // marketAsOf ja viajam nos campos proprios; este e o generico
@@ -366,6 +372,7 @@ final class MosaicoEventDetails {
   out.infoTitle=text(infoTitle,240);
   out.infoDetail=textLines(infoDetail,1200);
   out.forecastJson=summaryJson(forecastJson,4000);
+  out.cgeJson=summaryJson(cgeJson,4000);
   out.validUntilEpochMs=epoch(validUntilEpochMs);
   return out;
  }

@@ -107,12 +107,13 @@ final class CgeStateMonitor {
     String title=title(states);
     String detail=detail(states);
     String narration=narration(states);
+    String cgeJson=cgeJson(title,states,data.optLong("consultedAt",0));
     if(satelliteEnabled())satellite.prepare(true);
-    boolean shown=overlay.showCgeState(title,detail,narration,
-     satelliteEnabled()?satellite::currentFrame:null,satellite::loading);
+    boolean shown=overlay.showCgeState(title,detail,narration,cgeJson,
+     satelliteEnabled()?this::frame:null,satellite::loading);
     if(!shown){if(satelliteEnabled())satellite.cancel();return;}
     if(satelliteEnabled())
-     overlay.satelliteSource(satellite::currentFrame,satellite::loading);
+     overlay.satelliteSource(this::frame,satellite::loading);
     // Enfileirado na fila serial = exibição garantida na sua vez;
     // a chave marca aqui para o próximo ciclo não repetir.
     prefs.edit().putString("cgeStateKey",key).apply();
@@ -121,6 +122,25 @@ final class CgeStateMonitor {
   });
  }
 
+ /** Frame satelite+IR de Sao Paulo vivo: se a busca preparada
+  *  falhou/expirou enquanto o CGE esperava na fila serial, o
+  *  supplier re-prepara em vez de entregar null pra sempre --
+  *  era assim que o mapa sumia da lateral (sem frame, sem
+  *  reserva, frame tardio recusado). Prepare vivo/com frame
+  *  valido e reaproveitado pela propria sequencia. */
+ private long lastFramePrepare;
+ private WeatherSatelliteClient.Frame frame(){
+  WeatherSatelliteClient.Frame current=satellite.currentFrame();
+  long now=SystemClock.elapsedRealtime();
+  // Teto de re-preparo: fonte falhando rapido nao vira martelo
+  // de rede durante o slot; 20 s cobre a fila + o poll tardio.
+  if(current==null&&!satellite.loading()&&satelliteEnabled()
+     &&now-lastFramePrepare>=20000L){
+   lastFramePrepare=now;
+   satellite.prepare(true);
+  }
+  return current;
+ }
  private JSONObject read()throws Exception{
   HttpURLConnection c=(HttpURLConnection)new URL(URL).openConnection();
   connection=c;
@@ -145,6 +165,34 @@ final class CgeStateMonitor {
   }
  }
 
+ /** Estados estruturados pro fio (cgeJson): o host desenha a
+  *  tarja CGE premium do core e os cards da lateral a partir
+  *  disto, sem parsear texto agrupado. consultedAt e o horario
+  *  real da consulta ao Worker -- nao e validade nem emissao do
+  *  boletim, e nenhum dos dois e inventado. */
+ static String cgeJson(String title,JSONArray states,long consultedAt){
+  try{
+   JSONObject out=new JSONObject();
+   out.put("title",title);
+   out.put("source","CGE \u00b7 Prefeitura de São Paulo");
+   if(consultedAt>0)out.put("consultedAt",consultedAt);
+   JSONArray clean=new JSONArray();
+   for(int i=0;i<states.length()&&clean.length()<40;i++){
+    JSONObject s=states.optJSONObject(i);
+    if(s==null)continue;
+    JSONObject o=new JSONObject();
+    o.put("kind",s.optString("kind"));
+    o.put("area",s.optString("area"));
+    o.put("level",s.optString("level"));
+    if(!s.optString("since").isEmpty())
+     o.put("since",s.optString("since"));
+    clean.put(o);
+   }
+   out.put("states",clean);
+   String json=out.toString();
+   return json.length()<=4000?json:"";
+  }catch(Exception e){return "";}
+ }
  private static String levelLabel(String level){
   switch(level){
    case "alerta_maximo":return "ALERTA MÁXIMO";

@@ -8,7 +8,7 @@ import android.graphics.RectF;
 /** Presentation only. No alert mutation, queue, timer, network or sound ownership. */
 final class TvEffectsController {
  enum EffectsMode { FULL, SOFT, OFF }
- enum EffectsCategory { GLOBAL_M6, BRAZIL, REGIONAL, TSUNAMI, WEATHER, RAIN, MARKET, SUMMARY, SATELLITE, VOICE, CIVIL }
+ enum EffectsCategory { GLOBAL_M6, BRAZIL, REGIONAL, TSUNAMI, WEATHER, RAIN, MARKET, SUMMARY, SATELLITE, VOICE, CIVIL, CGE }
  final EffectsCategory category;
  final EffectsMode requested;
  final boolean replay,demonstration;
@@ -62,7 +62,7 @@ final class TvEffectsController {
   if(!full())return category==EffectsCategory.BRAZIL?300:category==EffectsCategory.VOICE?160:220;
   switch(category){case BRAZIL:return 600;case REGIONAL:return 550;case TSUNAMI:return 400;
    case WEATHER:case MARKET:return 450;case RAIN:return 500;case SATELLITE:return 400;
-   case SUMMARY:return 320;case VOICE:return 300;case CIVIL:return 520;default:return BannerTimeline.WIPE_MS;}
+   case SUMMARY:return 320;case VOICE:return 300;case CIVIL:case CGE:return 520;default:return BannerTimeline.WIPE_MS;}
  }
  long pageFadeMs(){return !animated()?0:full()?320:160;}
  static float phase(long elapsed,long duration){return duration<=0?1:Math.max(0f,Math.min(1f,elapsed/(float)duration));}
@@ -97,7 +97,7 @@ final class TvEffectsController {
   if(!animated()||category==EffectsCategory.SUMMARY||elapsed<0||elapsed>=entranceMs())return;
   float t=progress(elapsed),x=8+(geometry.accentRight-8)*t;
   brush.setShader(null);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(full()?2:1);
-  int tint=category==EffectsCategory.GLOBAL_M6?0xffee3048:category==EffectsCategory.TSUNAMI?0xffffc56b:category==EffectsCategory.MARKET?0xff3166b4:category==EffectsCategory.REGIONAL?0xfff47a89:category==EffectsCategory.CIVIL?0xffff526b:0xff58dce5;
+  int tint=category==EffectsCategory.GLOBAL_M6?0xffee3048:category==EffectsCategory.TSUNAMI?0xffffc56b:category==EffectsCategory.MARKET?0xff3166b4:category==EffectsCategory.REGIONAL?0xfff47a89:category==EffectsCategory.CIVIL?0xffff526b:category==EffectsCategory.CGE?0xffff8a3c:0xff58dce5;
   brush.setColor(tint);brush.setAlpha(Math.round((full()?160:80)*(1-t)));
   c.save();c.clipRect(8,91.5f,geometry.accentRight,94);
   switch(category){

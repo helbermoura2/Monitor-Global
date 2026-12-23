@@ -93,6 +93,17 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   DETALHES com áreas e mapa satélite+IR, Camila narrando a cidade,
   15 s de boletim. Falha da fonte é status honesto, nunca estado
   inventado nem "sem risco" afirmado.
+  Tarja CGE premium própria no core (1.0.253, foto 2026-12-23):
+  tipo CGE em `TvBroadcastInfoView` + fachada `ArgosTarja.cge`,
+  estados estruturados no fio (`cgeJson`, infoDetail agrupado
+  preservado como reserva), placa CGE/SÃO PAULO, ícone pelo
+  fenômeno/nível, aba com o estado, chips por nível sem "...";
+  validade honesta (`validUntil` ausência — o CGE não publica
+  expiração e o fim do slot nunca vira "válido até"); mapa
+  satélite+IR de São Paulo sempre esperado com satélite ligado
+  (reserva + poll + supplier que re-prepara se a busca falhou
+  na fila), lateral nunca vazia. Categoria nova do Argos sem
+  adaptação no host nunca cai em reserva genérica silenciosa.
 - Tempos firmados não se mexem sem ele pedir: Defesa Civil no máximo
   ~17 s; cell broadcast 20 s; Breaking M6+/sismo no Brasil/tsunami 20 s
   (32 s em par); regional 15 s; chuva 12 s; temperatura 15 s;

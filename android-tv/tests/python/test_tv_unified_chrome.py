@@ -28,7 +28,7 @@ class UnifiedChrome(unittest.TestCase):
         # Civil Defense holds its ticker still for 3.5 s after the introduction.
         # Weather/satellite tickers may use a faster dedicated rate; all other banners keep the shared default.
         self.assertIn("BroadcastVisuals.tickerOffset(tickerTime,length,motionEnabled(),tickerSpeed)", other)
-        self.assertIn("(kind==SATELLITE||frame!=null&&(kind==WEATHER||kind==RAIN))?65f:BroadcastVisuals.TICKER_PX_PER_SECOND", other)
+        self.assertIn("(kind==SATELLITE||frame!=null&&(kind==WEATHER||kind==RAIN||kind==CGE))?65f:BroadcastVisuals.TICKER_PX_PER_SECOND", other)
         self.assertIn("kind==CIVIL_ALERT?Math.max(0L,elapsed-3500L):elapsed", other)
         self.assertIn("TICKER_PX_PER_SECOND=40f", shared)
         self.assertIn("RADAR_X=960f-BRAND_RIGHT_INSET-RADAR_SIZE/2f,RADAR_Y=59f", shared)

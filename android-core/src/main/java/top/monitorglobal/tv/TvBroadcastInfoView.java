@@ -18,7 +18,7 @@ import java.util.Locale;
  * pure ArgosMapFrame model. The core reads no host preferences.
  */
 final class TvBroadcastInfoView extends View implements BannerScene {
- static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6,STORM_FORECAST=7,WEATHER_OBSERVATION=8,POTENTIAL_FORECAST=9;
+ static final int WEATHER=1,BRENT=2,SATELLITE=3,RAIN=4,VOICE_STATUS=5,CIVIL_ALERT=6,STORM_FORECAST=7,WEATHER_OBSERVATION=8,POTENTIAL_FORECAST=9,CGE=10;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Typeface brand,data;
  private final int kind,accent,foreground,background;
@@ -223,12 +223,12 @@ final class TvBroadcastInfoView extends View implements BannerScene {
                              String status,boolean demo,ArgosBannerConfig config){
   super(c);OfficialArgosLogo.prepare(c);
   this.config=config==null?ArgosBannerConfig.defaults(c):config;geo=this.config.stripGeometry();
-  effects=new TvEffectsController(kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:TvEffectsController.EffectsCategory.VOICE,false,demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener(),geo);
+  effects=new TvEffectsController(kind==WEATHER?TvEffectsController.EffectsCategory.WEATHER:kind==RAIN?TvEffectsController.EffectsCategory.RAIN:kind==BRENT?TvEffectsController.EffectsCategory.MARKET:kind==SATELLITE?TvEffectsController.EffectsCategory.SATELLITE:kind==CIVIL_ALERT?TvEffectsController.EffectsCategory.CIVIL:kind==CGE?TvEffectsController.EffectsCategory.CGE:TvEffectsController.EffectsCategory.VOICE,false,demo,TvEffectsController.fromConfig(this.config.effectsMode()),this.config.frameListener(),geo);
   animate=effects.animated();this.kind=kind;this.rain=rain;this.rainFacts=kind==RAIN?new RainBannerContent(rain):null;this.weather=weather;this.brent=brent;this.dollar=dollar;
   brentSession=brent==null?closedBrentOrUnknown():brent.session;dollarSession=dollar==null?MarketState.unknown():dollar.session;
   this.satellite=satellite;this.satelliteStatus=status==null?"":status;this.demo=demo;
   this.mapBelow=this.config.mapBelow();
-  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||(kind==CIVIL_ALERT&&satellite==null)||((kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)&&satellite==null)||(kind==WEATHER||kind==RAIN)&&satellite==null&&!this.config.weatherMapEnabled()?0:this.config.mapSpace();
+  this.mapSpace=kind==BRENT||kind==VOICE_STATUS||((kind==CIVIL_ALERT||kind==CGE)&&satellite==null)||((kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)&&satellite==null)||(kind==WEATHER||kind==RAIN)&&satellite==null&&!this.config.weatherMapEnabled()?0:this.config.mapSpace();
   brand=OledNewsChrome.titleFont(null);
   data=OledNewsChrome.regularFont();
   accent=this.config.accentColor();
@@ -488,15 +488,42 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   v.ticker="ARGOS ORBIS · CONSULTA POR VOZ · "+v.voiceTitle+" · "+v.voiceDetail;
   v.setContentDescription(v.ticker);return v;
  }
- /** Estado de criticidade do CGE: mesma geometria oficial da tarja
-  *  info, ticker com a fonte; nenhum desenho novo. */
- static TvBroadcastInfoView cgeState(Context c,String title,String detail,ArgosBannerConfig config){
-  TvBroadcastInfoView v=new TvBroadcastInfoView(c,VOICE_STATUS,null,null,null,null,null,null,false,config);
-  v.voiceTitle=title==null?"CGE \u00b7 S\u00c3O PAULO":title;
-  v.voiceDetail=detail==null?"":detail;
-  v.ticker="CGE \u00b7 PREFEITURA DE S\u00c3O PAULO \u00b7 "+v.voiceTitle+" \u00b7 "+v.voiceDetail.replace('\n',' ');
+ /** Estado de criticidade do CGE, tarja premium propria
+  *  (1.0.253): placa CGE/SAO PAULO, icone animado pelo
+  *  fenomeno/nivel, aba com o estado, chips das areas por nivel
+  *  sem "...", ticker inteiro e inset satelite+IR de Sao Paulo.
+  *  frame null + expectFrame reserva o inset com placeholder
+  *  honesto (frame tardio entra por setMapFrame/supplier, sem
+  *  re-entrada); sem expectativa de frame, nenhum inset vazio. */
+ static TvBroadcastInfoView cgeState(Context c,String title,String detail,
+     String cgeJson,ArgosMapFrame frame,boolean expectFrame,
+     ArgosBannerConfig config){
+  CgeStates states=CgeStates.parse(title,detail,cgeJson);
+  ArgosMapFrame inset=frame!=null?frame:expectFrame?cgePlaceholder():null;
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,CGE,null,null,null,null,
+   inset,null,false,config);
+  v.cge=states;
+  v.voiceTitle=states.title;
+  v.voiceDetail=states.detailText();
+  v.ticker=states.ticker();
   v.setContentDescription(v.ticker);return v;
  }
+ static TvBroadcastInfoView cgeState(Context c,String title,String detail,
+     ArgosBannerConfig config){
+  return cgeState(c,title,detail,null,null,false,config);
+ }
+ /** Placeholder honesto do inset CGE: escopo real de Sao Paulo
+  *  (mesmo hourly da Liberdade), sem imagem nem horario
+  *  inventados; o frame satelite+IR real substitui ao chegar. */
+ static ArgosMapFrame cgePlaceholder(){
+  return new ArgosMapFrame(null,null,0,
+   new InfraredPlan.Scope("SÃO PAULO",
+    RainForecast.LONGITUDE-.65,RainForecast.LATITUDE-.65,
+    RainForecast.LONGITUDE+.65,RainForecast.LATITUDE+.65),
+   ArgosMapFrame.Source.NASA,"",false,null,0,0);
+ }
+ private CgeStates cge;
+ CgeStates cgeStates(){return cge;}
  static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,ArgosBannerConfig config){return civilAlert(c,notice,false,config);}
  static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,ArgosBannerConfig config){
   return civilAlert(c,notice,demo,false,config);
@@ -571,7 +598,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    if(!weatherTrend.isEmpty())refreshBriefing();
   }else if(kind==RAIN){
    rainStateChanged=rain!=null&&(previous.rain==null||!rain.state.equals(previous.rain.state));
-  }else if(kind==VOICE_STATUS){
+  }else if(kind==VOICE_STATUS||kind==CGE){
    voiceChanged=!voiceTitle.equals(previous.voiceTitle)||!voiceDetail.equals(previous.voiceDetail);
   }
   // Reuse the active strip position for incoming readings and voice results.
@@ -696,7 +723,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   c.save();c.clipRect(tickerLeft,BroadcastVisuals.FOOTER_TOP+1,tickerRight,124);
   int tickerLayer=c.saveLayer(tickerLeft,95,tickerRight,124,null);
   String visibleTicker=kind==SATELLITE?(frame==null?(mapLoading()?"MAPA METEOROLÓGICO · CONSULTANDO FONTES":"MAPA METEOROLÓGICO · DADOS INDISPONÍVEIS"):(frame.isStorm()?stormHeadline(frame):frame.isRadar()?(frame.satelliteBase?"SATÉLITE + RADAR":"RADAR OBSERVADO"):"SATÉLITE GOES-EAST")):ticker;
-  if(kind==SATELLITE||kind==WEATHER||kind==RAIN)visibleTicker+=satelliteMotionTicker(frame);
+  if(kind==SATELLITE||kind==WEATHER||kind==RAIN||kind==CGE)visibleTicker+=satelliteMotionTicker(frame);
   if(!severePotential.isEmpty())visibleTicker=severePotential+" · "+visibleTicker;
   // Detalhes do host no ticker rolante existente (coluna do L);
   // vazio = ticker identico ao de sempre, tarja intocada.
@@ -708,7 +735,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   // Let viewers read the beginning of emergency notices before the ticker starts moving.
   // Other event tickers keep their established cadence.
   long tickerTime=kind==CIVIL_ALERT?Math.max(0L,elapsed-3500L):elapsed;
-  float tickerSpeed=(kind==SATELLITE||frame!=null&&(kind==WEATHER||kind==RAIN))?65f:BroadcastVisuals.TICKER_PX_PER_SECOND;
+  float tickerSpeed=(kind==SATELLITE||frame!=null&&(kind==WEATHER||kind==RAIN||kind==CGE))?65f:BroadcastVisuals.TICKER_PX_PER_SECOND;
   float offset=BroadcastVisuals.tickerOffset(tickerTime,length,motionEnabled(),tickerSpeed);
   label(c,display,tickerLeft-offset,118.5f,14,Color.WHITE,tickerFace,Float.MAX_VALUE);
   label(c,display,tickerLeft-offset+length,118.5f,14,Color.WHITE,tickerFace,Float.MAX_VALUE);
@@ -716,6 +743,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   c.restoreToCount(tickerLayer);c.restore();
  }
  String bannerHeadline(){
+  if(kind==CGE&&cge!=null)return cge.headline();
   if(kind==CIVIL_ALERT)return civilNotice.level().toUpperCase(java.util.Locale.ROOT);
   if(dailyWeatherText!=null)return "BOLETIM DO TEMPO";
   if(kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)return voiceTitle;
@@ -791,7 +819,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   *  viajando por cima; sem validade informada, so o brilho. */
  private float civilRemainingFrozen=-1f;
  private void drawAccentLine(Canvas c,long elapsed){
-  boolean extreme=civilIsExtreme();
+  boolean extreme=civilIsExtreme()||kind==CGE&&cge!=null
+   &&"alerta_maximo".equals(cge.worstLevel());
   if(kind==CIVIL_ALERT&&civilNotice!=null&&civilNotice.expires>civilNotice.sent
    &&civilNotice.sent>0){
    long now=System.currentTimeMillis();
@@ -845,6 +874,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   else if(kind==WEATHER)drawWeather(c,elapsed);
   else if(kind==BRENT)drawBrent(c,elapsed);
   else if(kind==VOICE_STATUS||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)drawVoiceStatus(c,elapsed);
+  else if(kind==CGE)drawCge(c,elapsed);
   else if(kind==CIVIL_ALERT)drawCivilAlert(c,elapsed);
   else drawSatelliteNews(c,frame,elapsed);
   c.restoreToCount(effectLayer);effects.draw(c,elapsed,TvEffectsController.wet(rain),TvEffectsController.storm(rain,weather));
@@ -1081,6 +1111,148 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    }
   }
  }
+
+ /** Cor viva de cada estado do CGE (chips, icone, regua). */
+ static int cgeLevelColor(String level){
+  switch(level==null?"":level){
+   case "alerta_maximo":return BroadcastIcons.TINT_EXTREME;
+   case "alerta":return 0xffff7a59;
+   case "atencao":return 0xffffc46b;
+   default:return 0xff62c689;
+  }
+ }
+ /** Icone do fenomeno/nivel: calor=sol, deslizamento=triangulo,
+  *  alagamento=chuva; alerta maximo sempre o triangulo extremo. */
+ static int cgeIcon(CgeStates states){
+  CgeStates.State worst=states==null?null:states.worst();
+  if(worst==null)return BroadcastIcons.Icon.RAIN;
+  if("alerta_maximo".equals(worst.level))
+   return BroadcastIcons.Icon.ALERT_EXTREME;
+  if("temperatura".equals(worst.kind))return BroadcastIcons.Icon.SUN;
+  if("deslizamento".equals(worst.kind))
+   return BroadcastIcons.Icon.ALERT_SEVERE;
+  return BroadcastIcons.Icon.RAIN;
+ }
+ /** Rolante devagar com pausas nas pontas (nunca "..."): pausa
+  *  inicial, desliza a 28 un/s, pausa no fim e volta. Sem
+  *  movimento (OFF/SOFT assentado) fica no inicio legivel. */
+ static float cgeScrollOffset(long elapsed,float overflow,
+                              boolean animated){
+  if(!animated||overflow<=0)return 0f;
+  float travelMs=overflow/28f*1000f;
+  float cycle=2500f+travelMs+1800f;
+  float t=Math.max(0,elapsed)%cycle;
+  if(t<2500f)return 0f;
+  if(t>2500f+travelMs)return overflow;
+  return overflow*(t-2500f)/travelMs;
+ }
+ /**
+  * Tarja CGE premium: placa CGE/SAO PAULO com regua na cor do
+  * estado, icone animado do fenomeno, titulo stagger, chips das
+  * areas por nivel (contagem real, pulso no pior estado) e a
+  * linha das areas inteira rolando devagar com pausas quando nao
+  * cabe -- fundo limpo, nada atras das letras, nenhuma area
+  * cortada com "...". Relogio/ticker/logo oficiais do chrome.
+  */
+ private void drawCge(Canvas c,long elapsed){
+  CgeStates states=cge;
+  if(states==null)return;
+  String worstLevel=states.worstLevel();
+  int levelColor=cgeLevelColor(worstLevel);
+  boolean extreme="alerta_maximo".equals(worstLevel);
+  // Placa-emblema (mesmo centro optico das outras placas).
+  civilCentered(c,"CGE",68f,42f,21f,16f,96f,brand,Color.WHITE);
+  long settle=Math.max(iconOpeningDelay,effects.entranceMs());
+  float pulse=BroadcastIcons.alertPulse(extreme,elapsed,settle,
+   effects.mode());
+  int rule=Color.argb(Math.round(255*(.75f+.25f*pulse)),
+   Color.red(levelColor),Color.green(levelColor),
+   Color.blue(levelColor));
+  float centerY=62f;
+  if(extreme){
+   fill(c,24f,centerY-3.1f,34f,1.7f,rule);
+   fill(c,78f,centerY-3.1f,34f,1.7f,rule);
+   fill(c,24f,centerY+1.4f,34f,1.7f,rule);
+   fill(c,78f,centerY+1.4f,34f,1.7f,rule);
+  }else{
+   fill(c,24f,centerY-.7f,34f,1.4f,rule);
+   fill(c,78f,centerY-.7f,34f,1.4f,rule);
+  }
+  BroadcastIcons.drawAnimated(c,cgeIcon(states),58f,52f,20f,
+   levelColor,elapsed,settle,effects.mode(),false,0);
+  civilCentered(c,"SÃO PAULO",68f,84f,11.5f,9.5f,96f,data,
+   0xffdae2e8);
+  // Icone heroi do fenomeno na coluna livre, titulo stagger.
+  eventIcon(c,cgeIcon(states),levelColor,128f,40f,32f,elapsed,
+   effects.mode());
+  stagger(c,states.title,170,50,22,15,
+   voiceChanged?effects.valueInk(foreground,0xff92e4ff,elapsed)
+   :foreground,brand,650,elapsed);
+  // Chips por nivel: rotulo + contagem real de areas (+ CALOR
+  // quando o grupo e so de altas temperaturas).
+  float x=170f;
+  int chipIndex=0;
+  for(String level:CgeStates.LEVELS){
+   java.util.List<CgeStates.State> group=states.byLevel(level);
+   if(group.isEmpty())continue;
+   boolean heatOnly=true;
+   for(CgeStates.State state:group)
+    if(!"temperatura".equals(state.kind))heatOnly=false;
+   String text=CgeStates.levelLabel(level)
+    +(heatOnly?" · CALOR":"")+" · "
+    +counted(group.size()+(group.size()==1?" área":" áreas"),elapsed);
+   p.setTypeface(brand);p.setTextScaleX(1f);p.setTextSize(13);
+   float width=p.measureText(text)+22f;
+   if(x+width>820f)break; // linha das areas abaixo leva tudo
+   int color=cgeLevelColor(level);
+   boolean worst=level.equals(worstLevel);
+   float grow=motionEnabled()
+    ?Math.min(1f,Math.max(0f,(elapsed-chipIndex*140)/500f)):1f;
+   int fillAlpha=Math.round((worst?64+44*pulse:44)*grow);
+   p.setShader(null);p.setStyle(Paint.Style.FILL);
+   p.setColor(Color.argb(fillAlpha,Color.red(color),
+    Color.green(color),Color.blue(color)));
+   c.drawRoundRect(x,56f,x+width,74f,9f,9f,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.1f);
+   p.setColor(Color.argb(Math.round(200*grow),Color.red(color),
+    Color.green(color),Color.blue(color)));
+   c.drawRoundRect(x,56f,x+width,74f,9f,9f,p);
+   p.setStyle(Paint.Style.FILL);
+   p.setColor(Color.argb(Math.round(255*grow),Color.red(color),
+    Color.green(color),Color.blue(color)));
+   c.drawCircle(x+10f,65f,3.2f,p);
+   label(c,text,x+17f,69.5f,13,
+    Color.argb(Math.round(255*grow),255,255,255),brand,width-18f);
+   x+=width+8f;chipIndex++;
+  }
+  // Areas inteiras por estado, com desde quando: encolhe antes
+  // de rolar devagar com pausas; nunca reticencias.
+  StringBuilder areas=new StringBuilder();
+  for(String level:CgeStates.LEVELS){
+   java.util.List<CgeStates.State> group=states.byLevel(level);
+   if(group.isEmpty())continue;
+   if(areas.length()>0)areas.append("   ·   ");
+   areas.append(CgeStates.levelLabel(level)).append(": ");
+   for(int i=0;i<group.size();i++){
+    if(i>0)areas.append(" · ");
+    areas.append(group.get(i).line());
+   }
+  }
+  String line=areas.length()==0
+   ?"Sem estado acima de observação no boletim vigente."
+   :areas.toString();
+  p.setTypeface(data);p.setTextScaleX(1f);p.setTextSize(14);
+  float textWidth=p.measureText(line);
+  if(textWidth<=650f){
+   label(c,line,170,88,14,0xffbdcfdd,data,650);
+  }else{
+   float offset=cgeScrollOffset(elapsed,textWidth-650f,
+    motionEnabled());
+   c.save();c.clipRect(170f,76f,820f,93f);
+   label(c,line,170f-offset,88,14,0xffbdcfdd,data,Float.MAX_VALUE);
+   c.restore();
+  }
+ }
  private void drawVoiceStatus(Canvas c,long elapsed){
   if(kind==WEATHER_OBSERVATION)eventCategory(c,"OBSERVADO",satelliteLightning?"GOES-19":"METAR");
   else eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
@@ -1305,12 +1477,13 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   */
  static ArgosMapFrame frameFor(int kind,ArgosMapFrame supplied,
                                ArgosMapFrame fixed){
-  if(kind==WEATHER||kind==RAIN)return supplied!=null?supplied:fixed;
+  if(kind==WEATHER||kind==RAIN||kind==CGE)
+   return supplied!=null?supplied:fixed;
   return fixed;
  }
  private ArgosMapFrame currentFrame(){
   ArgosMapFrame frame=frameFor(kind,
-      (kind==WEATHER||kind==RAIN)&&weatherSatellite!=null
+      (kind==WEATHER||kind==RAIN||kind==CGE)&&weatherSatellite!=null
           ?weatherSatellite.get():null,satellite);
   long now=android.os.SystemClock.uptimeMillis();
   if(mapFrameRoot!=frame){if(mapFrameRoot==null||frame==null)mapFrameStart=now;mapFrameRoot=frame;}
@@ -1326,7 +1499,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
      effects.bodyMode()):null;
   ArgosMapFrame displayed=sequence==null?anchor
    :mapSequence.get(sequence.dominantIndex);
-  if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST))return;
+  if(mapSpace<=0||mapReveal<=0||!(kind==WEATHER||kind==RAIN||kind==SATELLITE||kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST||kind==CGE))return;
   if((kind==WEATHER_OBSERVATION||kind==CIVIL_ALERT||kind==POTENTIAL_FORECAST)&&displayed==null)return;
   float sx=getWidth()/960f,sy=getHeight()/(126f+mapSpace);if(sx<=0||sy<=0)return;
   float fw=BannerMapPlacement.frameWidth(config.mapLeftEdge(),config.mapRightEdge());
@@ -1351,7 +1524,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(forecastScope!=null)drawForecastPoint(c,displayed,fw,fh);
   fill(c,0,0,fw,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,fw,1,OledNewsChrome.RED_DARK);
   // Cabecalho do inset encolhe antes de elipsar (nunca clip mudo).
-  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER?"SATÉLITE + IR · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.satelliteBase?"SATÉLITE + RADAR · "+displayed.scope.name:displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"RADAR · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,textWidth);
+  fitted(c,displayed==null?(forecastScope==null?(kind==WEATHER||kind==CGE?"SATÉLITE + IR · SÃO PAULO":"MAPA METEOROLÓGICO"):"LOCAL DA PREVISÃO · "+forecastScope.name):radar?(displayed.satelliteBase?"SATÉLITE + RADAR · "+displayed.scope.name:displayed.isStorm()?"RADAR "+displayed.radarSource()+" · "+displayed.scope.name:displayed.isRainViewer()?"RADAR · "+displayed.scope.name:"RADAR · "+displayed.scope.name):"INFRAVERMELHO · "+displayed.scope.name,8,16,13,9.5f,Color.WHITE,brand,textWidth);
   fill(c,0,footerTop,fw,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,footerTop+13,10,Color.WHITE,data,textWidth);
@@ -1382,7 +1555,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    }
    label(c,"IR · °C",8,footerTop+14,9,Color.WHITE,data,40);
    label(c,displayed.source==ArgosMapFrame.Source.REALEARTH?"RealEarth / NOAA":"NASA GIBS / NOAA",8,footerTop+28,10,0xffd3d7da,data,textWidth);
-  }else label(c,mapLoading()?"Consultando fontes…":kind==WEATHER?"Radar recente indisponível":"Dados indisponíveis",8,footerTop+28,11,Color.WHITE,data,textWidth);
+  }else label(c,kind==CGE?"Mapa satélite + IR · consultando…":mapLoading()?"Consultando fontes…":kind==WEATHER?"Radar recente indisponível":"Dados indisponíveis",8,footerTop+28,11,Color.WHITE,data,textWidth);
   if(sequence!=null){
    // Horario do footer avanca frame a frame (dominante), ticks
    // discretos no footer preto -- fundo limpo, nada sobre letras.
@@ -1493,7 +1666,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(config.frameListener()!=null)config.frameListener().frame(drawStarted,SystemClock.elapsedRealtimeNanos()-drawStarted,motionEnabled());
   if(running&&isShown()){
    if(motionEnabled()||sequenceAnimating())postInvalidateOnAnimation();
-   else if(kind==SATELLITE||kind==WEATHER||kind==RAIN)postInvalidateDelayed(500);
+   else if(kind==SATELLITE||kind==WEATHER||kind==RAIN||kind==CGE)postInvalidateDelayed(500);
    else postInvalidateDelayed(60000-Math.floorMod(System.currentTimeMillis(),60000));
   }
  }
