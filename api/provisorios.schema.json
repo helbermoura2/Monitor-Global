@@ -1,1 +1,83 @@
-{"$schema":"https://json-schema.org/draft/2020-12/schema","properties":{"deteccoes":{"items":{"properties":{"estacoes":{"minimum":4,"type":"integer"},"fonteOficial":{"type":["string","null"]},"id":{"type":"string"},"incertezaKm":{"type":"number"},"lat":{"type":"number"},"lon":{"type":"number"},"magnitude":{"type":["number","null"]},"origemUtc":{"type":"string"},"rotulo":{"const":"PROVISÓRIO — aguardando fonte oficial"},"status":{"const":"provisional"}},"required":["id","status","rotulo","origemUtc","lat","lon","incertezaKm","estacoes"],"type":"object"},"type":"array"},"enabled":{"default":false,"type":"boolean"},"publicavel":{"default":false,"type":"boolean"}},"required":["enabled","publicavel","deteccoes"],"type":"object"}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "deteccoes": {
+      "items": {
+        "properties": {
+          "estacoes": {
+            "minimum": 4,
+            "type": "integer"
+          },
+          "fonteOficial": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "incertezaKm": {
+            "type": "number"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "magnitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "origemUtc": {
+            "type": "string"
+          },
+          "rotulo": {
+            "const": "PROVISÓRIO — aguardando fonte oficial"
+          },
+          "status": {
+            "const": "provisional"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "rotulo",
+          "origemUtc",
+          "lat",
+          "lon",
+          "incertezaKm",
+          "estacoes"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "enabled": {
+      "default": false,
+      "type": "boolean"
+    },
+    "publicavel": {
+      "default": false,
+      "type": "boolean"
+    },
+    "exibir_tv": {
+      "type": "boolean"
+    },
+    "exibir_site": {
+      "type": "boolean"
+    },
+    "exibir_celular": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "enabled",
+    "publicavel",
+    "deteccoes"
+  ],
+  "type": "object"
+}
