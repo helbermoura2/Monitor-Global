@@ -600,3 +600,57 @@ test('variantes da cortina do mesmo SEVERO: um evento so (regressao 2026-12-22)'
   civilBroadcastFingerprintText(full,'Severe'),
   civilBroadcastFingerprintText(full.replace('199','193'),'Severe')),false);
 });
+
+test('vinculo unico: um codigo vincula civil, Cinema, tarjas e painel; escopos antigos seguem isolados',async()=>{
+ const db=new Memory(),now=1795386000000;
+ // Vinculos existentes por escopo (setup pareia civil) continuam valendo
+ // e isolados: token civil nao controla Cinema/tarjas/painel.
+ const {tv,phone:legacyCivil}=await setup(db,now);
+ const panelPin=(await call(db,'tv/panel-code',{},tv,now)).data.code;
+ const legacyPanel=(await call(db,'phone/panel-pair',{code:panelPin},'',now)).data.phoneToken;
+ assert.match(legacyPanel,/^[a-f0-9]{64}$/);
+ assert.equal((await call(db,'phone/cinema',{enabled:true},legacyPanel,now)).code,401);
+ assert.equal((await call(db,'phone/panel',undefined,legacyCivil,now)).code,401);
+ // Codigo unico nao pareia nas rotas antigas, e codigo antigo nao
+ // pareia na rota unica: cada codigo so vale na sua rota.
+ const pin=(await call(db,'tv/link-code',{},tv,now)).data.code;
+ assert.match(pin,/^[0-9]{8}$/);
+ assert.equal((await call(db,'phone/pair',{code:pin},'',now)).code,404);
+ assert.equal((await call(db,'phone/cinema-pair',{code:pin},'',now)).code,404);
+ assert.equal((await call(db,'phone/overlay-pair',{code:pin},'',now)).code,404);
+ assert.equal((await call(db,'phone/panel-pair',{code:pin},'',now)).code,404);
+ const cinemaPin=(await call(db,'tv/cinema-code',{},tv,now)).data.code;
+ assert.equal((await call(db,'phone/link-pair',{code:cinemaPin},'',now)).code,404);
+ // Um codigo, um token, os quatro escopos.
+ const linked=await call(db,'phone/link-pair',{code:pin},'',now);
+ assert.equal(linked.code,200);
+ assert.deepEqual(linked.data.scopes,['civil','cinema','overlay','panel']);
+ const token=linked.data.phoneToken;
+ assert.match(token,/^[a-f0-9]{64}$/);
+ assert.equal((await call(db,'phone/link-pair',{code:pin},'',now)).code,404);
+ // Civil: envio aceito e visivel no poll da TV.
+ const send=await call(db,'phone/send',{severity:'Severe',source:'ACESSIBILIDADE',
+  packageName:'com.google.android.cellbroadcastreceiver',test:false,
+  deviceLabel:'Nothing Phone 1',text:official,observedAt:now},token,now);
+ assert.equal(send.code,200);assert.equal(send.data.duplicate,false);
+ const poll=await call(db,'tv/poll',undefined,tv,now);
+ assert.equal(poll.data.events.length,1);
+ // Cinema e tarjas: comando com o mesmo token, travas da TV respeitadas.
+ assert.equal((await call(db,'phone/cinema',{enabled:true},token,now)).code,409);
+ await call(db,'tv/cinema',{allowed:true,enabled:false},tv,now);
+ assert.equal((await call(db,'phone/cinema',{enabled:true},token,now)).code,200);
+ await call(db,'tv/overlay',{allowed:true,enabled:true},tv,now);
+ const overlay=await call(db,'phone/overlay',{enabled:false,baseVersion:0},token,now);
+ assert.equal(overlay.code,200);assert.equal(overlay.data.version,1);
+ // Painel: le snapshot e manda comando com o mesmo token.
+ await call(db,'tv/panel',{allowed:true,state:panelState},tv,now);
+ const panel=await call(db,'phone/panel',undefined,token,now);
+ assert.equal(panel.code,200);assert.deepEqual(panel.data.state,panelState);
+ assert.equal((await call(db,'phone/panel',{key:'sound',value:false},token,now)).code,200);
+ // Segundo celular com novo codigo unico tambem entra nos quatro.
+ const pin2=(await call(db,'tv/link-code',{},tv,now)).data.code;
+ const linked2=await call(db,'phone/link-pair',{code:pin2},'',now);
+ assert.equal(linked2.code,200);
+ assert.equal((await call(db,'phone/panel',undefined,linked2.data.phoneToken,now)).code,200);
+ assert.equal((await call(db,'tv/poll',undefined,tv,now)).data.pairedPhones,2);
+});

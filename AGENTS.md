@@ -176,3 +176,20 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   com o mesmo instante de fixture: hora/data do corpo vem do
   `issuedAt` e virada de minuto entre renders muda pixel sem
   regressao visual.
+
+## Vínculo único celular ↔ TV (2026-12-23, ordem do Helber)
+
+- Um código só de 8 dígitos, gerado na TV (Início rápido → "Vincular
+  celular · código único para tudo"), vincula os quatro escopos de uma
+  vez: civil (alertas Severos/Extremos do celular), Modo Cinema,
+  tarjas da TV e painel. Escopo `all` no relay
+  (`tv/link-code` + `phone/link-pair` em
+  `worker/civil-phone-relay.mjs`): um token, membro das quatro listas;
+  no celular o token é gravado nos quatro lugares
+  (`PhoneTvLink`), e qualquer tela de vínculo do celular aceita o
+  código único. As travas de controle de cada escopo continuam
+  separadas na TV — vincular não liga nenhuma.
+- Compatibilidade: códigos e tokens antigos por escopo continuam
+  valendo e isolados no seu escopo (app antigo e vínculo existente não
+  quebram); código único só pareia na rota única e código antigo só na
+  sua rota. Remover o vínculo apaga só os lugares com o mesmo token.

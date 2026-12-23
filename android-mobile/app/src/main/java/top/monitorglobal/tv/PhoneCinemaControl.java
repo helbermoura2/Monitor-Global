@@ -27,15 +27,17 @@ import org.json.JSONObject;
 /**
  * Controle remoto da TV pelo celular, um escopo do relay por instancia:
  * Modo Cinema e, desde a Fase 2 do Argos no Mosaico, as tarjas da TV
- * (escopo overlay, estado versionado). Pareamento separado por escopo.
+ * (escopo overlay, estado versionado). O vinculo e unico: o codigo de
+ * 8 digitos da TV vincula civil, Cinema, tarjas e painel de uma vez
+ * (PhoneTvLink); vinculos antigos por escopo continuam valendo.
  */
 final class PhoneCinemaControl implements AutoCloseable {
  enum Scope {
   CINEMA("cinema","argos-tv-cinema","Modo Cinema da TV","Modo Cinema",
-   "Na TV, abra Início rápido → Vincular celular ao Modo Cinema.",
+   "Na TV, abra Início rápido → Vincular celular · código único para tudo. Um código só vincula alertas, Cinema, tarjas e painel.",
    "Ligar Modo Cinema","Desligar Modo Cinema",""),
   OVERLAY("overlay","argos-tv-overlay","Tarjas da TV","Tarjas da TV",
-   "Na TV, abra Início rápido → Vincular celular às tarjas da TV.",
+   "Na TV, abra Início rápido → Vincular celular · código único para tudo. Um código só vincula alertas, Cinema, tarjas e painel.",
    "Ligar tarjas da TV","Desligar tarjas da TV (só no Mosaico)",
    "Desligado, as tarjas só aparecem dentro do Mosaico TV. "
    +"Alerta crítico de verdade (tsunami, Defesa Civil EXTREMO, sismo M6+) "
@@ -83,6 +85,7 @@ final class PhoneCinemaControl implements AutoCloseable {
   off=button(body,scope.offLabel,()->send(false));
   refresh=button(body,"Consultar estado da TV",this::refresh);
   forget=button(body,"Remover vínculo deste celular",()->{
+   PhoneTvLink.forget(activity,prefs.getString(TOKEN,""));
    prefs.edit().remove(TOKEN).remove(PENDING).apply();
    main.removeCallbacks(refreshPending);showPairing();
   });
@@ -113,10 +116,11 @@ final class PhoneCinemaControl implements AutoCloseable {
  private void pair(){
   String code=pin.getText().toString().trim();
   if(!code.matches("[0-9]{8}")){status.setText("Digite os 8 dígitos exibidos na TV.");return;}
-  submit(()->request(scope.route+"-pair","",new JSONObject().put("code",code)),data->{
+  submit(()->request("link-pair","",new JSONObject().put("code",code)),data->{
    String token=data.optString("phoneToken");
    if(!token.matches("[a-f0-9]{64}")){status.setText("A TV não confirmou o vínculo.");return;}
    prefs.edit().putString(TOKEN,token).remove(PENDING).apply();
+   PhoneTvLink.store(activity,token);
    pin.setText("");showPairing();refresh();
   });
  }

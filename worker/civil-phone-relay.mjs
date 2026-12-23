@@ -19,10 +19,19 @@ const CONTAINMENT_MS=2*3600_000;
 const CINEMA_ONLINE_MS=60_000, CINEMA_COMMAND_MS=75_000;
 // Fase 2 Argos no Mosaico: escopo 'overlay' (tarjas da TV ligadas/desligadas
 // pelo celular). Mesmo trilho do Cinema, com versao monotonica do estado.
+// Vinculo unico (2026-12-23, ordem do Helber): UM codigo de 8 digitos
+// (escopo 'all', rotas tv/link-code + phone/link-pair) vincula o celular
+// aos quatro escopos de uma vez (civil, Cinema, tarjas e painel): um so
+// token, membro das quatro listas. Os codigos e tokens por escopo de
+// antes continuam valendo (apps antigos e vinculos existentes nao
+// quebram); token de escopo unico continua isolado no seu escopo, e as
+// travas de controle de cada escopo (allowed) seguem separadas na TV.
 const SCOPES={civil:{codeField:'currentCode',members:'phones'},
  cinema:{codeField:'cinemaCode',members:'cinemaPhones'},
  overlay:{codeField:'overlayCode',members:'overlayPhones'},
- panel:{codeField:'panelCode',members:'panelPhones'}};
+ panel:{codeField:'panelCode',members:'panelPhones'},
+ all:{codeField:'linkCode',members:null}};
+const LINK_SCOPES=['civil','cinema','overlay','panel'];
 const enc=new TextEncoder();
 const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store, private',
@@ -135,7 +144,7 @@ async function activeTV(storage,request,now){
 }
 async function activePhone(storage,request,now,scope="civil"){
  const t=token(request);if(!t)return null;const id=await sha(t);const row=await storage.get(key('phone',id));
- if(!row||row.expiresAt<=now||(row.scope||'civil')!==scope)return null;
+ if(!row||row.expiresAt<=now||((row.scope||'civil')!==scope&&row.scope!=='all'))return null;
  const tv=await storage.get(key('tv',row.tvId));
  const members=tv?.[SCOPES[scope].members];
  return tv&&tv.expiresAt>now&&members?.includes(id)?{id,row,tv}:null;
@@ -384,7 +393,8 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
   '/civil-relay/v1/phone/pair':'POST','/civil-relay/v1/phone/send':'POST',
   '/civil-relay/v1/tv/cinema-code':'POST','/civil-relay/v1/tv/cinema':'POST','/civil-relay/v1/phone/cinema-pair':'POST',
   '/civil-relay/v1/tv/overlay-code':'POST','/civil-relay/v1/tv/overlay':'POST','/civil-relay/v1/phone/overlay-pair':'POST',
-  '/civil-relay/v1/tv/panel-code':'POST','/civil-relay/v1/tv/panel':'POST','/civil-relay/v1/phone/panel-pair':'POST'
+  '/civil-relay/v1/tv/panel-code':'POST','/civil-relay/v1/tv/panel':'POST','/civil-relay/v1/phone/panel-pair':'POST',
+  '/civil-relay/v1/tv/link-code':'POST','/civil-relay/v1/phone/link-pair':'POST'
  };
  const cinemaControl=path==='/civil-relay/v1/phone/cinema';
  const overlayControl=path==='/civil-relay/v1/phone/overlay';
@@ -405,10 +415,10 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
    await storage.put(key('tv',id),{createdAt:now,expiresAt:now+DEVICE_MS,phones:[],currentCode:pairCode,events:[],recent:[]});
    return reply({tvToken,code:pairCode,codeExpiresAt:now+PAIR_MS});
   }
-  if(path.endsWith('/tv/code')||path.endsWith('/tv/cinema-code')||path.endsWith('/tv/overlay-code')||path.endsWith('/tv/panel-code')){
+  if(path.endsWith('/tv/code')||path.endsWith('/tv/cinema-code')||path.endsWith('/tv/overlay-code')||path.endsWith('/tv/panel-code')||path.endsWith('/tv/link-code')){
    const tv=await activeTV(storage,request,now);if(!tv)return reply({error:'not_paired'},401);
    if(!await budget(storage,request,'code',12,now))return reply({error:'rate_limited'},429);
-   const scope=path.endsWith('/tv/cinema-code')?'cinema':path.endsWith('/tv/overlay-code')?'overlay':path.endsWith('/tv/panel-code')?'panel':'civil';
+   const scope=path.endsWith('/tv/link-code')?'all':path.endsWith('/tv/cinema-code')?'cinema':path.endsWith('/tv/overlay-code')?'overlay':path.endsWith('/tv/panel-code')?'panel':'civil';
    const field=SCOPES[scope].codeField;
    const pairCode=await storage.transaction(async tx=>{
     const current=await tx.get(key('tv',tv.id));
@@ -418,25 +428,35 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
    });
    return reply({code:pairCode,codeExpiresAt:now+PAIR_MS});
   }
-  if(path.endsWith('/phone/pair')||path.endsWith('/phone/cinema-pair')||path.endsWith('/phone/overlay-pair')||path.endsWith('/phone/panel-pair')){
+  if(path.endsWith('/phone/pair')||path.endsWith('/phone/cinema-pair')||path.endsWith('/phone/overlay-pair')||path.endsWith('/phone/panel-pair')||path.endsWith('/phone/link-pair')){
    if(!await budget(storage,request,'pair',12,now))return reply({error:'rate_limited'},429);
    const data=await readBody(request),pin=String(data.code||'');
    if(!/^[0-9]{8}$/.test(pin))return reply({error:'invalid_code'},400);
-   const scope=path.endsWith('/phone/cinema-pair')?'cinema':path.endsWith('/phone/overlay-pair')?'overlay':path.endsWith('/phone/panel-pair')?'panel':'civil';
-   const field=SCOPES[scope].codeField,members=SCOPES[scope].members;
+   const scope=path.endsWith('/phone/link-pair')?'all':path.endsWith('/phone/cinema-pair')?'cinema':path.endsWith('/phone/overlay-pair')?'overlay':path.endsWith('/phone/panel-pair')?'panel':'civil';
+   const field=SCOPES[scope].codeField;
    const phoneToken=secret(),phoneId=await sha(phoneToken);
    const count=await storage.transaction(async tx=>{
     const pending=await tx.get(key('pair',pin));
     if(!pending||pending.expiresAt<=now||(pending.scope||'civil')!==scope)return 0;
     const tv=await tx.get(key('tv',pending.tvId));
     if(!tv||tv.expiresAt<=now||tv[field]!==pin)return 0;
-    const phones=[...(tv[members]||[]).slice(-1),phoneId];
+    // Vinculo unico entra nas quatro listas de membros (mesmo teto de
+    // dois celulares por lista); escopo antigo entra so na sua.
+    const next={...tv,[field]:''};
+    let phones=null;
+    for(const name of scope==='all'?LINK_SCOPES:[scope]){
+     const members=SCOPES[name].members;
+     phones=[...(tv[members]||[]).filter(id=>id!==phoneId).slice(-1),phoneId];
+     next[members]=phones;
+    }
     await tx.delete(key('pair',pin));
-    await tx.put(key('tv',pending.tvId),{...tv,[field]:'',[members]:phones});
+    await tx.put(key('tv',pending.tvId),next);
     await tx.put(key('phone',phoneId),{tvId:pending.tvId,scope,expiresAt:now+DEVICE_MS,lastSend:0,count:0,windowAt:now});
     return phones.length;
    });
-   return count?reply({phoneToken,paired:true,phones:count}):reply({error:'expired'},404);
+   return count?reply(scope==='all'
+    ?{phoneToken,paired:true,phones:count,scopes:LINK_SCOPES}
+    :{phoneToken,paired:true,phones:count}):reply({error:'expired'},404);
   }
   if(path.endsWith('/phone/send')){
    const phone=await activePhone(storage,request,now);if(!phone)return reply({error:'not_paired'},401);

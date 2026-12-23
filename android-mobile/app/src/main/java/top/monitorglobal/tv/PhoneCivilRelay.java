@@ -34,7 +34,8 @@ final class PhoneCivilRelay {
  static boolean paired(Context c){return PhoneCivilRelayPolicy.isSupportedPackage(c.getPackageName())&&token(c).matches("[0-9a-f]{64}");}
  static boolean forwarding(Context c){return paired(c)&&prefs(c).getBoolean(FORWARDING,false);}
  static void setForwarding(Context c,boolean enabled){if(paired(c))prefs(c).edit().putBoolean(FORWARDING,enabled).apply();}
- static void forget(Context c){prefs(c).edit().remove("phoneToken").remove(FORWARDING)
+ static void forget(Context c){PhoneTvLink.forget(c,token(c));
+  prefs(c).edit().remove("phoneToken").remove(FORWARDING)
    .remove("forwarding").remove(SEEN)
    .putString("status","Vínculo removido deste celular.").apply();}
  // Voluntary display label only: no IMEI, serial, phone number or location.
@@ -80,14 +81,16 @@ final class PhoneCivilRelay {
   IO.execute(()->{
    String result;
    try{
-    JSONObject response=request("phone/pair","",new JSONObject().put("code",code));
+    JSONObject response=request("phone/link-pair","",new JSONObject().put("code",code));
     String phoneToken=response.getString("phoneToken");
     if(!phoneToken.matches("[0-9a-f]{64}"))throw new IOException("Vínculo inválido");
     // Vínculo novo é outra TV: a memória de consumidos do vínculo
     // anterior não pode segurar um aviso que esta TV nunca viu.
     prefs(activity).edit().putString("phoneToken",phoneToken).putBoolean(FORWARDING,false).remove("forwarding").remove(SEEN)
      .putString("status","Vinculado à TV. Ative o envio quando desejar.").apply();
-    result="Celular vinculado. Você já pode enviar um teste. O encaminhamento automático continua desativado.";
+    // Codigo unico: o mesmo token vale para Cinema, tarjas e painel.
+    PhoneTvLink.store(activity,phoneToken);
+    result="Celular vinculado a tudo com um código só: alertas, Modo Cinema, tarjas da TV e painel. Você já pode enviar um teste. O encaminhamento automático continua desativado.";
    }catch(Exception e){result=pairFailure(e);}
    final String text=result;MAIN.post(()->{if(!activity.isDestroyed())done.accept(text);});
   });
