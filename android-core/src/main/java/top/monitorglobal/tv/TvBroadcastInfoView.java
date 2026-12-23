@@ -488,6 +488,15 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   v.ticker="ARGOS ORBIS · CONSULTA POR VOZ · "+v.voiceTitle+" · "+v.voiceDetail;
   v.setContentDescription(v.ticker);return v;
  }
+ /** Estado de criticidade do CGE: mesma geometria oficial da tarja
+  *  info, ticker com a fonte; nenhum desenho novo. */
+ static TvBroadcastInfoView cgeState(Context c,String title,String detail,ArgosBannerConfig config){
+  TvBroadcastInfoView v=new TvBroadcastInfoView(c,VOICE_STATUS,null,null,null,null,null,null,false,config);
+  v.voiceTitle=title==null?"CGE \u00b7 S\u00c3O PAULO":title;
+  v.voiceDetail=detail==null?"":detail;
+  v.ticker="CGE \u00b7 PREFEITURA DE S\u00c3O PAULO \u00b7 "+v.voiceTitle+" \u00b7 "+v.voiceDetail.replace('\n',' ');
+  v.setContentDescription(v.ticker);return v;
+ }
  static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,ArgosBannerConfig config){return civilAlert(c,notice,false,config);}
  static TvBroadcastInfoView civilAlert(Context c,DefesaCivilSp.Notice notice,boolean demo,ArgosBannerConfig config){
   return civilAlert(c,notice,demo,false,config);

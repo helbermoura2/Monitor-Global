@@ -47,12 +47,14 @@ android {
   // 2026-12-21): eco RainViewer + modelo do mobile 0.1.115 no
   // core, tarja oficial de chuva em L na fila serial, Camila
   // narrando, pin da Liberdade no mapa hourly, dedupe por episodio.
+  // 1.0.247: cell broadcast severo/extremo uma vez so (segmentos + contenção).
+  // 1.0.248: estados de criticidade do CGE em L so quando mudam.
   // 1.0.246: painel Argos TV no celular (escopo panel do relay, snapshot
   // completo das 92 opcoes + comando validado, trava panelRemote desligada
   // de fabrica) e liga/desliga proprio do alarme de chuva da Liberdade
   // (rainAlarmEnabled, padrao ligado). Duracao 'seconds' segue padrao 20.
-  versionCode 10247
-  versionName '1.0.247'
+  versionCode 10248
+  versionName '1.0.248'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

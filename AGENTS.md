@@ -75,6 +75,16 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   TV exibido) mais contenção de core para variante truncada/com
   resíduo da mesma captura; localidade/instrução distintas quebram a
   contenção e entram.
+- Estados de criticidade do CGE São Paulo no Argos (2026-12-22,
+  ordem do Helber): observação/atenção/alerta/alerta máximo de
+  alagamentos e deslizamentos por zona/marginal e subprefeitura,
+  mais atenção para altas temperaturas, lidos do texto oficial dos
+  boletins no Worker (`states`/`stateKey` em `/cge-bulletins`, sem
+  API oficial de estados). Na TV só entra na fila serial em L quando
+  o estado muda, nunca repete; tarja oficial inteira, lateral
+  DETALHES com áreas e mapa satélite+IR, Camila narrando a cidade,
+  15 s de boletim. Falha da fonte é status honesto, nunca estado
+  inventado nem "sem risco" afirmado.
 - Tempos firmados não se mexem sem ele pedir: Defesa Civil no máximo
   ~17 s; cell broadcast 20 s; Breaking M6+/sismo no Brasil/tsunami 20 s
   (32 s em par); regional 15 s; chuva 12 s; temperatura 15 s;
