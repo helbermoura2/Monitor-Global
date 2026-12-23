@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handleCivilPhoneRelay,civilBroadcastFingerprintText} from '../../worker/civil-phone-relay.mjs';
+import {handleCivilPhoneRelay,civilBroadcastFingerprintText,civilBroadcastSameWarning} from '../../worker/civil-phone-relay.mjs';
 class Memory {
  map=new Map(); pending=Promise.resolve();
  async get(k){return this.map.get(k)}
@@ -367,4 +367,236 @@ test('simulacao manual nao fica presa no tombstone de 24h',async()=>{
  assert.equal(again.data.duplicate,false);
  assert.notEqual(again.data.id,first.data.id);
  assert.equal((await call(db,'tv/poll',undefined,tv,now+151000)).data.events.length,1);
+});
+
+async function setupPanel(storage,now=1795386000000){
+ const {tv,phone}=await setup(storage,now);
+ const pin=(await call(storage,'tv/panel-code',{},tv,now)).data.code;
+ const panel=(await call(storage,'phone/panel-pair',{code:pin},'',now)).data.phoneToken;
+ return {tv,phone,panel,pin};
+}
+const panelState={enabled:true,cinemaMode:false,overlayEnabled:true,panelRemote:true,
+ rainAlarmEnabled:true,seconds:20,rainMode:2,tvEffectsMode:'FULL',
+ newsNarrationVoice:'thiago',soundVolume:85,'targetArea:Tóquio · Japão':true,
+ 'info:version':'1.0.245','info:monitoring':'ligado'};
+
+test('Panel pairing has its own scope and the phone reads the TV snapshot',async()=>{
+ const db=new Memory(),now=1795386000000;
+ const {tv,phone}=await setup(db,now);
+ const pin=(await call(db,'tv/panel-code',{},tv,now)).data.code;
+ assert.match(pin,/^[0-9]{8}$/);
+ // Codigo do painel nao pareia em nenhum outro escopo.
+ assert.equal((await call(db,'phone/pair',{code:pin},'',now)).code,404);
+ assert.equal((await call(db,'phone/cinema-pair',{code:pin},'',now)).code,404);
+ assert.equal((await call(db,'phone/overlay-pair',{code:pin},'',now)).code,404);
+ const panel=(await call(db,'phone/panel-pair',{code:pin},'',now)).data.phoneToken;
+ assert.match(panel,/^[a-f0-9]{64}$/);
+ // Isolamento de escopo nos dois sentidos.
+ assert.equal((await call(db,'phone/send',{},panel,now)).code,401);
+ assert.equal((await call(db,'phone/cinema',{enabled:true},panel,now)).code,401);
+ assert.equal((await call(db,'phone/overlay',{enabled:true},panel,now)).code,401);
+ assert.equal((await call(db,'phone/panel',undefined,phone,now)).code,401);
+ assert.equal((await call(db,'phone/panel',{key:'sound',value:true},phone,now)).code,401);
+ // Antes da primeira sincronizacao: offline, sem estado, comando recusado.
+ const before=await call(db,'phone/panel',undefined,panel,now);
+ assert.deepEqual(before.data,{online:false,allowed:false,state:{},command:null,at:null});
+ assert.equal((await call(db,'phone/panel',{key:'sound',value:false},panel,now)).code,409);
+ // TV sincroniza o snapshot completo; celular le igual.
+ const sync=await call(db,'tv/panel',{allowed:true,state:panelState},tv,now);
+ assert.equal(sync.code,200);assert.equal(sync.data.command,null);
+ const status=await call(db,'phone/panel',undefined,panel,now+1000);
+ assert.equal(status.data.online,true);
+ assert.equal(status.data.allowed,true);
+ assert.deepEqual(status.data.state,panelState);
+ assert.equal(status.data.command,null);
+ assert.equal(status.data.at,now);
+ // Snapshot com chave desconhecida ou valor nao plano e recusado inteiro.
+ assert.equal((await call(db,'tv/panel',
+  {allowed:true,state:{...panelState,freeWrite:true}},tv,now)).code,400);
+ assert.equal((await call(db,'tv/panel',
+  {allowed:true,state:{...panelState,sound:{nested:1}}},tv,now)).code,400);
+ assert.equal((await call(db,'tv/panel',
+  {allowed:true,state:{...panelState,'action:checkUpdate':true}},tv,now)).code,400);
+});
+
+test('Panel allowlist rejects unknown keys and out-of-type/range/enum values',async()=>{
+ const db=new Memory(),now=1795386000000,{tv,panel}=await setupPanel(db,now);
+ await call(db,'tv/panel',{allowed:true,state:panelState},tv,now);
+ const invalid=[
+  {key:'freeWrite',value:true},
+  {key:'info:version',value:'9.9.9'},
+  {key:'targetArea:Tóquio · Japão',value:false},
+  {key:'sound',value:'true'},
+  {key:'panelRemote',value:1},
+  {key:'rainAlarmEnabled',value:'sim'},
+  {key:'seconds',value:25},
+  {key:'seconds',value:'20'},
+  {key:'rainMode',value:3},
+  {key:'brazilBannerModel',value:0},
+  {key:'tvEffectsMode',value:'FAST'},
+  {key:'newsNarrationVoice',value:'camila'},
+  {key:'soundVolume',value:101},
+  {key:'soundVolume',value:85.5},
+  {key:'narrationSpeed_thiago',value:131},
+  {key:'narrationVolume_razo',value:-1},
+  {key:'narrationSummarySpeed',value:111},
+  {key:'previewRainStyle',value:3},
+  {key:'previewRainLevel',value:4},
+  {key:'action:unknown',value:true},
+  {key:'action:checkUpdate',value:false},
+  {key:'action:checkUpdate',value:'sim'},
+  {key:'action:listenSound',value:'NOPE'},
+  {key:'action:listenSound',value:true},
+  {key:'action:listenPhrase',value:'22'},
+  {key:'action:listenPhrase',value:3},
+  {key:'action:targetAreaOff',value:'Nárnia'},
+  {key:'sound'},
+  {value:true}
+ ];
+ for(const body of invalid){
+  const r=await call(db,'phone/panel',body,panel,now);
+  assert.equal(r.code,400,JSON.stringify(body));
+  assert.equal(r.data.error,'invalid_command',JSON.stringify(body));
+ }
+ // Nenhum comando invalido ficou pendente.
+ assert.equal((await call(db,'phone/panel',undefined,panel,now)).data.command,null);
+ // Amostra valida de cada tipo da allowlist e aceita.
+ const valid=[
+  {key:'sound',value:false},{key:'panelRemote',value:true},
+  {key:'rainAlarmEnabled',value:false},{key:'seconds',value:30},
+  {key:'rainMode',value:1},{key:'brazilBannerModel',value:1},
+  {key:'tvEffectsMode',value:'SOFT'},{key:'newsNarrationVoice',value:'miro'},
+  {key:'soundVolume',value:0},{key:'narrationSpeed_razo',value:130},
+  {key:'narrationVolume_miro',value:100},{key:'narrationSummarySpeed',value:70},
+  {key:'previewRainStyle',value:2},{key:'previewRainLevel',value:3},
+  {key:'soundCue_RAIN',value:false},{key:'action:testCivilSevere',value:true},
+  {key:'action:listenSound',value:'RAIN'},{key:'action:listenPhrase',value:'21'},
+  {key:'action:targetAreaOff',value:'Tóquio · Japão'}
+ ];
+ for(const body of valid)
+  assert.equal((await call(db,'phone/panel',body,panel,now)).code,200,JSON.stringify(body));
+});
+
+test('Panel command flows pending -> applied, and a new command replaces the pending one',async()=>{
+ const db=new Memory(),now=1795386000000,{tv,panel}=await setupPanel(db,now);
+ await call(db,'tv/panel',{allowed:true,state:panelState},tv,now);
+ const first=await call(db,'phone/panel',{key:'sound',value:false},panel,now);
+ assert.equal(first.code,200);assert.match(first.data.commandId,/^[a-f0-9-]{36}$/);
+ let status=(await call(db,'phone/panel',undefined,panel,now)).data;
+ assert.deepEqual(status.command,
+  {id:first.data.commandId,key:'sound',value:false,state:'pending'});
+ // Segundo comando substitui o pendente: a TV so recebe o mais novo.
+ const second=await call(db,'phone/panel',{key:'seconds',value:30},panel,now+1000);
+ const delivery=await call(db,'tv/panel',
+  {allowed:true,state:panelState},tv,now+2000);
+ assert.deepEqual(delivery.data.command,{id:second.data.commandId,key:'seconds',
+  value:30,expiresAt:now+1000+75_000});
+ // TV confirma aplicado; estado novo vem no mesmo sync.
+ const ack=await call(db,'tv/panel',{allowed:true,
+  state:{...panelState,seconds:30},applied:second.data.commandId,appliedOk:true},
+  tv,now+3000);
+ assert.equal(ack.data.command,null);
+ status=(await call(db,'phone/panel',undefined,panel,now+3000)).data;
+ assert.deepEqual(status.command,
+  {id:second.data.commandId,key:'seconds',value:30,state:'applied'});
+ assert.equal(status.state.seconds,30);
+});
+
+test('Panel command confirmed as failed, and allowed=false cancels the pending one',async()=>{
+ const db=new Memory(),now=1795386000000,{tv,panel}=await setupPanel(db,now);
+ await call(db,'tv/panel',{allowed:true,state:panelState},tv,now);
+ const sent=await call(db,'phone/panel',{key:'action:checkUpdate',value:true},panel,now);
+ await call(db,'tv/panel',{allowed:true,state:panelState,
+  applied:sent.data.commandId,appliedOk:false},tv,now+1000);
+ let status=(await call(db,'phone/panel',undefined,panel,now+1000)).data;
+ assert.equal(status.command.state,'failed');
+ // applied sem appliedOk nao e confirmacao valida.
+ const again=await call(db,'phone/panel',{key:'sound',value:true},panel,now+2000);
+ assert.equal((await call(db,'tv/panel',{allowed:true,state:panelState,
+  applied:again.data.commandId},tv,now+3000)).code,400);
+ // Desligar o permitido na TV cancela o pendente e bloqueia comando novo.
+ await call(db,'tv/panel',{allowed:false,state:panelState},tv,now+4000);
+ status=(await call(db,'phone/panel',undefined,panel,now+4000)).data;
+ assert.equal(status.allowed,false);
+ assert.equal(status.command.state,'cancelled');
+ const blocked=await call(db,'phone/panel',{key:'sound',value:false},panel,now+4000);
+ assert.equal(blocked.code,409);assert.equal(blocked.data.error,'tv_unavailable');
+});
+
+test('Panel command expires unconfirmed and an offline TV returns 409',async()=>{
+ const db=new Memory(),now=1795386000000,{tv,panel}=await setupPanel(db,now);
+ await call(db,'tv/panel',{allowed:true,state:panelState},tv,now);
+ const sent=await call(db,'phone/panel',{key:'sound',value:false},panel,now);
+ assert.equal(sent.code,200);
+ // Sem confirmacao em 75 s: expirado, e a TV nao o recebe mais.
+ let status=(await call(db,'phone/panel',undefined,panel,now+76_000)).data;
+ assert.equal(status.command.state,'expired');
+ assert.equal(status.online,false);
+ const late=await call(db,'tv/panel',{allowed:true,state:panelState},tv,now+76_000);
+ assert.equal(late.data.command,null);
+ status=(await call(db,'phone/panel',undefined,panel,now+76_000)).data;
+ assert.equal(status.command.state,'expired');
+ // TV offline (ultimo sync ha mais de 60 s): comando novo e 409.
+ const offline=await call(db,'phone/panel',{key:'sound',value:true},panel,now+140_000);
+ assert.equal(offline.code,409);assert.equal(offline.data.error,'tv_unavailable');
+});
+
+test('Panel routes accept a large body; other routes keep the small limit',async()=>{
+ const db=new Memory(),now=1795386000000,{tv,panel}=await setupPanel(db,now);
+ const bigState={...panelState,'info:diagnostic':'x'.repeat(4000),
+  'info:diagnostic2':'y'.repeat(4000),'info:diagnostic3':'z'.repeat(4000)};
+ assert.ok(JSON.stringify(bigState).length>1800);
+ const sync=await call(db,'tv/panel',{allowed:true,state:bigState},tv,now);
+ assert.equal(sync.code,200);
+ const status=(await call(db,'phone/panel',undefined,panel,now)).data;
+ assert.equal(status.state['info:diagnostic'].length,4000);
+ // Corpo grande tambem no POST do celular do painel.
+ const padded=await call(db,'phone/panel',
+  {key:'sound',value:false,pad:'p'.repeat(5000)},panel,now);
+ assert.equal(padded.code,200);
+ // Fora do painel o limite continua 1800: cinema recusa o mesmo tamanho.
+ assert.equal((await call(db,'tv/cinema',
+  {allowed:true,enabled:false,pad:'p'.repeat(5000)},tv,now)).code,400);
+ const cinemaPin=(await call(db,'tv/cinema-code',{},tv,now)).data.code;
+ const cinema=(await call(db,'phone/cinema-pair',{code:cinemaPin},'',now)).data.phoneToken;
+ assert.equal((await call(db,'phone/cinema',
+  {enabled:true,pad:'p'.repeat(5000)},cinema,now)).code,400);
+ // Acima de 65536 nem o painel aceita.
+ const huge=await call(db,'phone/panel',
+  {key:'sound',value:false,pad:'p'.repeat(70000)},panel,now);
+ assert.equal(huge.code,400);assert.equal(huge.data.error,'invalid_body');
+});
+
+test('variantes da cortina do mesmo SEVERO: um evento so (regressao 2026-12-22)',async()=>{
+ const now=1795386000000,db=new Memory(),{tv,phone}=await setup(db,now);
+ const full='Alerta severo Defesa Civil: Chuva forte nas Zonas Sul e Oeste de São Paulo. Tem raios, vento e condição para granizo. Abrigue-se e ligue 199.';
+ const variants=[
+  // Corpo truncado na cortina.
+  'Alerta severo Defesa Civil: Chuva forte nas Zonas Sul e Oeste de São Paulo. Tem raios…',
+  // Corpo inteiro no diálogo.
+  full,
+  // Resíduo de outras notificações antes/depois (celular antigo).
+  'Compra aprovada no cartão final 1234. '+full+' Promoção imperdível só hoje, aproveite.',
+  'WhatsApp Mãe chegou em casa. '+full,
+  full+' Gmail promoção imperdível'
+ ];
+ const base={severity:'Severe',source:'ACESSIBILIDADE',
+  packageName:'com.google.android.cellbroadcastreceiver',test:false,deviceLabel:'Nothing Phone 1'};
+ let firstId='';
+ for(let i=0;i<variants.length;i++){
+  const r=await call(db,'phone/send',{...base,text:variants[i],observedAt:now+i*30000},phone,now+i*30000);
+  assert.equal(r.code,200,'variante '+i);
+  assert.equal(r.data.duplicate,i>0,'variante '+i+' nao pode disparar de novo');
+  if(i===0)firstId=r.data.id;
+  assert.equal(r.data.id,firstId,'variante '+i);
+ }
+ const poll=await call(db,'tv/poll',undefined,tv,now+5*30000);
+ assert.equal(poll.data.events.length,1);
+ // Localidade distinta quebra a contenção: aviso novo entra.
+ const distinct=await call(db,'phone/send',
+  {...base,text:full.replace('São Paulo','Campinas'),observedAt:now+6*30000},phone,now+6*30000);
+ assert.equal(distinct.data.duplicate,false);
+ assert.equal(civilBroadcastSameWarning(
+  civilBroadcastFingerprintText(full,'Severe'),
+  civilBroadcastFingerprintText(full.replace('199','193'),'Severe')),false);
 });

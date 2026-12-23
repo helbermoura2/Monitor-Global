@@ -565,6 +565,51 @@ public final class MonitorService extends Service {
    });
   }catch(Exception unavailable){/* Civil Defense polling remains independent. */}
  }
+ // Painel Argos TV no celular (escopo panel do relay): snapshot completo
+ // das opcoes + um comando por vez, mesmo ritmo/autenticacao do Cinema e
+ // das tarjas. Schema e aplicacao validados em TvPanelControl.
+ private void pollPanel(){
+  if(destroyed||!screenReady())return;
+  SharedPreferences prefs=Prefs.get(this);
+  boolean allowed=prefs.getBoolean(TvPanelControl.REMOTE,false);
+  if(!allowed&&!prefs.getBoolean(TvPanelControl.SYNC,false))return;
+  String credential=TvCivilPhoneRelay.token(this);
+  if(!TvCivilPhoneRelay.paired(this))return;
+  try{
+   org.json.JSONObject command=TvCivilPhoneRelay.syncPanel(credential,allowed,
+    TvPanelControl.snapshot(this),prefs.getString(TvPanelControl.APPLIED,""),
+    prefs.contains(TvPanelControl.APPLIED_OK)
+     ?prefs.getBoolean(TvPanelControl.APPLIED_OK,false):null);
+   main.post(()->{
+    if(destroyed||!credential.equals(TvCivilPhoneRelay.token(this)))return;
+    if(!prefs.getBoolean(TvPanelControl.REMOTE,false)){
+     // Trava desligada (na TV ou pelo proprio painel): o sync acima ja
+     // avisou allowed=false com a confirmacao; nenhum comando e aplicado.
+     if(!allowed)prefs.edit().remove(TvPanelControl.SYNC)
+      .remove(TvPanelControl.APPLIED).remove(TvPanelControl.APPLIED_OK).apply();
+     return;
+    }
+    if(!allowed||command==null||!screenReady())return;
+    String id=command.optString("id");long expires=command.optLong("expiresAt");
+    long now=System.currentTimeMillis();
+    if(!id.matches("[a-f0-9-]{36}")||id.equals(prefs.getString(TvPanelControl.APPLIED,""))||
+      expires<=now||expires>now+90_000||!command.has("key")||!command.has("value"))return;
+    String key=command.optString("key");
+    boolean appliedOk=TvPanelControl.apply(this,key,command.opt("value"));
+    prefs.edit().putString(TvPanelControl.APPLIED,id)
+     .putBoolean(TvPanelControl.APPLIED_OK,appliedOk).apply();
+    // Confirmacao imediata com snapshot novo; drena o proximo comando.
+    civilPhoneExecutor.execute(this::pollPanel);
+    if("enabled".equals(key)&&appliedOk&&!prefs.getBoolean("enabled",false)){
+     // Desligar o monitoramento pelo painel: para o servico so depois
+     // da janela de confirmacao acima, como o botao Parar da TV.
+     main.postDelayed(()->{
+      if(!destroyed&&!Prefs.get(this).getBoolean("enabled",false))stopSelf();
+     },4000);
+    }
+   });
+  }catch(Exception unavailable){/* Civil Defense polling remains independent. */}
+ }
  private void pollPhoneCivil(){
    if(destroyed||!Prefs.get(this).getBoolean("enabled",false)||!screenReady())return;
    try{
@@ -599,7 +644,7 @@ public final class MonitorService extends Service {
     Prefs.get(this).edit().putLong("civilPhoneLastPollAt",System.currentTimeMillis())
      .putString("civilPhoneLastPollStatus","Falha na consulta: "+unavailable.getClass().getSimpleName()).apply();
    }
-   if(!destroyed){pollCinema();pollOverlay();}
+   if(!destroyed){pollCinema();pollOverlay();pollPanel();}
  }
   private void showPhoneCivilEvents(java.util.List<TvCivilPhoneRelay.Event> events){
   long now=System.currentTimeMillis();

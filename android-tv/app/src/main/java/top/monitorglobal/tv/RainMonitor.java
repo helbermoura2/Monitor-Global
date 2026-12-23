@@ -4,11 +4,11 @@ import android.content.*;import android.os.*;import java.net.*;import java.io.*;
 final class RainMonitor {
  static final long MANUAL_DELAY=10000;
  private final Callable<JSONObject> reader,weatherReader;private final Context context;private final BooleanSupplier allowed;private final Handler main=new Handler(Looper.getMainLooper());private final RainOverlay overlay;private final WeatherSatelliteSequence satellite;private boolean lastSatellite;private final StormMonitor storm;
- private WeatherBriefingClient briefing;private ExecutorService worker;private boolean busy,weatherBusy,closed,manualWeather,manualRainBusy,alarmBusy;private long nextAlarmRead;private final TvRainAlarm rainAlarm=new TvRainAlarm();private volatile HttpURLConnection connection;private int lastMode;private boolean lastHourly;private JSONObject data,weatherData;private long nextRead,nextWeatherRead,demoUntil,manualUntil,manualNotBefore;private int manualGeneration;private final Runnable demoEnd=()->{demoUntil=0;};private final Runnable manualStart=this::tick;private Runnable manualFinished=()->{};
+ private WeatherBriefingClient briefing;private ExecutorService worker;private boolean busy,weatherBusy,closed,manualWeather,manualRainBusy,alarmBusy;private long nextAlarmRead;private final TvRainAlarm rainAlarm=new TvRainAlarm();private CgeStateMonitor cge;private volatile HttpURLConnection connection;private int lastMode;private boolean lastHourly;private JSONObject data,weatherData;private long nextRead,nextWeatherRead,demoUntil,manualUntil,manualNotBefore;private int manualGeneration;private final Runnable demoEnd=()->{demoUntil=0;};private final Runnable manualStart=this::tick;private Runnable manualFinished=()->{};
  RainMonitor(Context c,BooleanSupplier free){this(c,free,null,null);}
  RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read){this(c,free,read,null);}
  RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly){this(c,free,read,hourly,null);}
- RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly,WeatherSatelliteSequence sequence){context=c;allowed=free;if(!Prefs.get(c).getString("rainArea","").equals("liberdade-v1")||Prefs.get(c).getInt("rainDeliveryVersion",0)<2)Prefs.get(c).edit().putString("rainArea","liberdade-v1").putInt("rainDeliveryVersion",2).remove("rainLastKey").remove("rainLastNotice").remove("rainLastValidAt").putString("rainStatus","Liberdade: aguardando consulta").apply();reader=read==null?()->read("tv-rain?area=liberdade"):read;weatherReader=hourly==null?()->read("tv-weather"):hourly;lastMode=mode();lastHourly=hourly();overlay=new RainOverlay(c);if(read==null&&hourly==null)briefing=new WeatherBriefingClient(c,()->{if(!closed&&screen())overlay.refreshBriefing();});lastSatellite=satelliteEnabled();satellite=sequence==null?new WeatherSatelliteSequence(c,()->allowed.getAsBoolean()&&screen()):sequence;storm=read==null&&hourly==null&&sequence==null?new StormMonitor(c,()->!closed&&screen()&&allowed.getAsBoolean()):null;}
+ RainMonitor(Context c,BooleanSupplier free,Callable<JSONObject> read,Callable<JSONObject> hourly,WeatherSatelliteSequence sequence){context=c;allowed=free;if(!Prefs.get(c).getString("rainArea","").equals("liberdade-v1")||Prefs.get(c).getInt("rainDeliveryVersion",0)<2)Prefs.get(c).edit().putString("rainArea","liberdade-v1").putInt("rainDeliveryVersion",2).remove("rainLastKey").remove("rainLastNotice").remove("rainLastValidAt").putString("rainStatus","Liberdade: aguardando consulta").apply();reader=read==null?()->read("tv-rain?area=liberdade"):read;weatherReader=hourly==null?()->read("tv-weather"):hourly;lastMode=mode();lastHourly=hourly();overlay=new RainOverlay(c);if(read==null&&hourly==null)briefing=new WeatherBriefingClient(c,()->{if(!closed&&screen())overlay.refreshBriefing();});lastSatellite=satelliteEnabled();satellite=sequence==null?new WeatherSatelliteSequence(c,()->allowed.getAsBoolean()&&screen()):sequence;storm=read==null&&hourly==null&&sequence==null?new StormMonitor(c,()->!closed&&screen()&&allowed.getAsBoolean()):null;cge=read==null&&hourly==null?new CgeStateMonitor(c,()->!closed&&allowed.getAsBoolean(),overlay,satellite):null;}
  private int mode(){return Prefs.get(context).getInt("rainMode",2);}
  java.util.function.Supplier<WeatherSatelliteClient.Frame> forecastFrameSupplier(){
   if(!satelliteEnabled())return null;
@@ -86,6 +86,7 @@ final class RainMonitor {
   if(closed||CinemaMode.enabled(context)||manualRainBusy)return;int selected=mode();boolean enabled=hourly();if(selected!=lastMode||enabled!=lastHourly||satelliteEnabled()!=lastSatellite){hide();lastMode=selected;lastHourly=enabled;lastSatellite=satelliteEnabled();}
   if(!screen()){hide();return;}
   if(storm!=null)storm.tick();
+  if(cge!=null)cge.tick();
   alarmTick(selected);
   if(SystemClock.elapsedRealtime()<demoUntil)return;
   if(selected==0&&!enabled&&!manualPending()){hideWeather();return;}
@@ -130,6 +131,7 @@ final class RainMonitor {
   HttpURLConnection c=(HttpURLConnection)new URL("https://black-sky-9ba0.terrestre.workers.dev/"+path).openConnection();connection=c;c.setConnectTimeout(8000);c.setReadTimeout(18000);c.setInstanceFollowRedirects(false);c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","MonitorGlobalTV/"+BuildConfig.VERSION_NAME);
   try{if(c.getResponseCode()!=200)throw new IOException("Unavailable");ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(bytes.size()+n>100000)throw new IOException("Response too large");bytes.write(b,0,n);}}return new JSONObject(bytes.toString("UTF-8"));}finally{c.disconnect();if(connection==c)connection=null;}
  }
+ private boolean rainAlarmEnabled(){return Prefs.get(context).getBoolean(TvPanelControl.RAIN_ALARM,true);}
  /**
   * Alarme de chuva da Liberdade (eco de radar, modelo do mobile
   * 0.1.115): consulta a cada ~5 min com a tela ligada e o modo de
@@ -141,7 +143,10 @@ final class RainMonitor {
   * confirmacao de ausencia de chuva.
   */
  private void alarmTick(int selected){
-  if(selected==0||manualWeather||manualRainBusy||alarmBusy)return;
+  // Liga/desliga proprio do alarme da Liberdade (switch na TV e painel
+  // no celular), padrao ligado; desligado nao consulta nem avisa, e o
+  // proximo ligar consulta na hora (nextAlarmRead nao avanca aqui).
+  if(!rainAlarmEnabled()||selected==0||manualWeather||manualRainBusy||alarmBusy)return;
   if(SystemClock.elapsedRealtime()<nextAlarmRead)return;
   nextAlarmRead=SystemClock.elapsedRealtime()+5*60000L;
   alarmBusy=true;
@@ -152,7 +157,7 @@ final class RainMonitor {
    final TvRainAlarm.Reading received=reading;
    main.post(()->{
     alarmBusy=false;
-    if(closed)return;
+    if(closed||!rainAlarmEnabled())return;
     long now=System.currentTimeMillis();
     if(received==null){
      Prefs.get(context).edit().putString("rainAlarmStatus",
@@ -221,5 +226,5 @@ final class RainMonitor {
  }
  void hide(){if(storm!=null)storm.hide();hideWeather();}
  private void hideWeather(){if(briefing!=null)briefing.pause();satellite.cancel();demoUntil=0;main.removeCallbacks(demoEnd);overlay.hide();}
- void close(){closed=true;rainAlarm.cancel();if(storm!=null)storm.close();if(briefing!=null)briefing.close();satellite.close();manualWeather=false;manualRainBusy=false;manualUntil=0;manualNotBefore=0;hide();main.removeCallbacksAndMessages(null);if(connection!=null)connection.disconnect();if(worker!=null)worker.shutdownNow();data=null;weatherData=null;}
+ void close(){closed=true;rainAlarm.cancel();if(cge!=null)cge.close();if(storm!=null)storm.close();if(briefing!=null)briefing.close();satellite.close();manualWeather=false;manualRainBusy=false;manualUntil=0;manualNotBefore=0;hide();main.removeCallbacksAndMessages(null);if(connection!=null)connection.disconnect();if(worker!=null)worker.shutdownNow();data=null;weatherData=null;}
 }

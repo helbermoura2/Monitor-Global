@@ -160,4 +160,62 @@ public class PhoneCivilRelayPolicyTest {
    start+PhoneCivilRelayPolicy.DEDUPE_WINDOW_MS+1000).isEmpty());
   assertTrue(PhoneCivilRelayPolicy.decodeSeen("lixo;zz:1:a",start).isEmpty());
  }
+
+ @Test public void shadeWithOtherNotificationsExtractsOnlyTheWarning(){
+  // Regressão 2026-12-22: a cortina inteira (relógio, ajustes e
+  // todas as notificações) virava o "aviso"; cada subconjunto
+  // relido tinha fingerprint novo e o SEVERO disparou 5 vezes.
+  String body="Defesa Civil: Chuva forte nas Zonas Sul e Oeste de São Paulo. "
+   +"Tem raios, vento e condição para granizo. Abrigue-se e ligue 199.";
+  java.util.List<String> shade=java.util.Arrays.asList(
+   "15:59","Wi-Fi","Bluetooth","Lanterna",
+   "WhatsApp","Mãe","Chegou em casa?","15:57",
+   "Google","agora","Alerta severo",body,"Recolher",
+   "Gmail","Promoção imperdível só hoje, aproveite","15:40",
+   "Banco","Compra aprovada no cartão final 1234");
+  String extracted=PhoneCivilRelayPolicy.extractAlert(shade);
+  assertEquals("Alerta severo "+body,extracted);
+  // Cortina relida com outro subconjunto/ordem de alheias: mesmo aviso.
+  java.util.List<String> reread=java.util.Arrays.asList(
+   "16:00","Google","1 minuto atrás","Alerta severo",body,"Expandir",
+   "WhatsApp","Mãe","Chegou em casa?","E o almoço de domingo?");
+  assertEquals(PhoneCivilRelayPolicy.fingerprint(extracted),
+   PhoneCivilRelayPolicy.fingerprint(PhoneCivilRelayPolicy.extractAlert(reread)));
+  // Diálogo do sistema: título, corpo, botão.
+  assertEquals(extracted,PhoneCivilRelayPolicy.extractAlert(
+   java.util.Arrays.asList("Alerta severo",body,"OK")));
+  // Notificação: título + corpo inteiro; resumo/alheia fora.
+  assertEquals(extracted,PhoneCivilRelayPolicy.extractAlert(
+   java.util.Arrays.asList("Alerta severo",body,"Defesa Civil")));
+  // Sem segmento oficial, nada vira aviso; título sozinho também não.
+  assertEquals("",PhoneCivilRelayPolicy.extractAlert(
+   java.util.Arrays.asList("WhatsApp","Alerta de promoção severo desconto")));
+  assertEquals("",PhoneCivilRelayPolicy.extractAlert(
+   java.util.Arrays.asList("Google","agora","Alerta severo","Recolher")));
+ }
+ @Test public void captureVariantsOfSameWarningEnterOnlyOnce(){
+  String full="Alerta severo Defesa Civil: Chuva forte nas Zonas Sul e Oeste "
+   +"de São Paulo. Tem raios, vento e condição para granizo. Abrigue-se e ligue 199.";
+  String truncated="Alerta severo Defesa Civil: Chuva forte nas Zonas Sul e Oeste de São Paulo. Tem raios…";
+  String withResidue="Compra aprovada no cartão. "+full+" Promoção imperdível só hoje.";
+  long start=1800000000000L;
+  Map<String,PhoneCivilRelayPolicy.Seen> seen=PhoneCivilRelayPolicy.decodeSeen("",start);
+  assertTrue(PhoneCivilRelayPolicy.claimSeen(seen,
+   PhoneCivilRelayPolicy.fingerprint(truncated),
+   PhoneCivilRelayPolicy.core(truncated),start));
+  PhoneCivilRelayPolicy.ackSeen(seen,PhoneCivilRelayPolicy.fingerprint(truncated),
+   PhoneCivilRelayPolicy.core(truncated),start);
+  // Persistido e relido: variante inteira e com resíduo não reentram.
+  String persisted=PhoneCivilRelayPolicy.encodeSeen(seen,start);
+  seen=PhoneCivilRelayPolicy.decodeSeen(persisted,start+60_000L);
+  assertFalse(PhoneCivilRelayPolicy.claimSeen(seen,
+   PhoneCivilRelayPolicy.fingerprint(full),PhoneCivilRelayPolicy.core(full),start+60_000L));
+  assertFalse(PhoneCivilRelayPolicy.claimSeen(seen,
+   PhoneCivilRelayPolicy.fingerprint(withResidue),
+   PhoneCivilRelayPolicy.core(withResidue),start+120_000L));
+  // Outra localidade quebra a contenção: aviso distinto entra.
+  String other=full.replace("São Paulo","Campinas");
+  assertTrue(PhoneCivilRelayPolicy.claimSeen(seen,
+   PhoneCivilRelayPolicy.fingerprint(other),PhoneCivilRelayPolicy.core(other),start+180_000L));
+ }
 }

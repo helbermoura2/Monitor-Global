@@ -819,6 +819,37 @@ final class Banner {
      },frameSupplier);
    },finished);
  }
+ /**
+  * Estados de criticidade do CGE São Paulo: tarja oficial inteira
+  * (mesma geometria info, sem redesenhar), fila serial em L,
+  * lateral DETALHES com as áreas por estado e mapa satélite+IR,
+  * Camila narrando a frase inteira. 15 s (tempo de boletim).
+  */
+ boolean showCgeState(String title,String detail,String narration,
+     long duration,Runnable finished,
+     java.util.function.Supplier<WeatherSatelliteClient.Frame> frameSupplier,
+     java.util.function.BooleanSupplier frameLoading){
+  return enqueueGate("cge:"+title+":"+detail.hashCode(),null,null,duration,
+   ()->{
+    WeatherSatelliteClient.Frame initial=frameSupplier==null?null:frameSupplier.get();
+    if(initial!=null&&!initial.validAt(System.currentTimeMillis()))initial=null;
+    boolean loading=frameLoading!=null&&frameLoading.getAsBoolean();
+    WeatherSatelliteClient.Frame frame=initial;
+    java.util.List<String> summary=java.util.Collections.singletonList(narration);
+    return showInfoNow("cge",title,detail,duration,finished,
+     ()->narrated(showView(TvBroadcastInfoView.cgeState(context,title,detail,TvBannerHost.config(context)),duration,0,finished),
+      "Estado de criticidade.",summary),
+     "Estado de criticidade.",summary,frame,details->{
+      details.ticker=title+" \u00b7 "+detail.replace('\n',' ')
+       +" \u00b7 CGE Prefeitura de São Paulo";
+      details.source="CGE \u00b7 Prefeitura de São Paulo";
+      details.issuer="CGE \u00b7 Prefeitura de São Paulo";
+      details.originLatitude=RainForecast.LATITUDE;
+      details.originLongitude=RainForecast.LONGITUDE;
+      details.frameExpected=frame!=null||loading;
+     },frameSupplier);
+   },finished);
+ }
  boolean showDailyWeather(String title,String detail,long duration,Runnable finished){
   return enqueueGate("daily_weather:"+title+":"+detail.hashCode(),
    null,null,duration,

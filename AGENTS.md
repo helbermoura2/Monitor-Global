@@ -75,6 +75,24 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   imediato e fallback em overlay sem confirmação do L em ~1,5 s, mesmo
   com o botão do celular desligado. Captura desligada no celular nunca
   falha em silêncio: tem que deixar evidência no diagnóstico.
+- Cell broadcast severo/extremo aparece UMA vez só, nunca repete
+  (regressões 2026-12-19 e 2026-12-22): a captura entrega segmentos
+  (nó da janela/campo da notificação) e só o segmento do aviso entra
+  — a cortina inteira com notificações alheias nunca vira texto nem
+  identidade. Dedupe por fingerprint exato (celular 6 h, Worker 24 h,
+  TV exibido) mais contenção de core para variante truncada/com
+  resíduo da mesma captura; localidade/instrução distintas quebram a
+  contenção e entram.
+- Estados de criticidade do CGE São Paulo no Argos (2026-12-22,
+  ordem do Helber): observação/atenção/alerta/alerta máximo de
+  alagamentos e deslizamentos por zona/marginal e subprefeitura,
+  mais atenção para altas temperaturas, lidos do texto oficial dos
+  boletins no Worker (`states`/`stateKey` em `/cge-bulletins`, sem
+  API oficial de estados). Na TV só entra na fila serial em L quando
+  o estado muda, nunca repete; tarja oficial inteira, lateral
+  DETALHES com áreas e mapa satélite+IR, Camila narrando a cidade,
+  15 s de boletim. Falha da fonte é status honesto, nunca estado
+  inventado nem "sem risco" afirmado.
 - Tempos firmados não se mexem sem ele pedir: Defesa Civil no máximo
   ~17 s; cell broadcast 20 s; Breaking M6+/sismo no Brasil/tsunami 20 s
   (32 s em par); regional 15 s; chuva 12 s; temperatura 15 s;
@@ -133,6 +151,24 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   nem remover assert.
 - Flake conhecido do harness do mapa mobile (timeout com tiles
   carregando e `errors=[]`): rerun uma vez e acompanhar; vermelho real
+  nunca mergeia.
+
+## Painel Argos TV no celular (2026-12-22, ordem do Helber)
+
+- Seção "Argos TV" no Argos do celular com todas as opções da TV
+  (liga/desliga, narrações, sons, testes, replays): escopo `panel` no
+  relay Worker (`worker/civil-phone-relay.mjs`), um pareamento por
+  código de 8 dígitos gerado na TV, trava `panelRemote` padrão
+  desligado. TV sincroniza o estado real completo; celular manda
+  `{chave,valor}` validado por allowlist estrita no Worker (tipo,
+  faixa, enum; nada de escrita livre em preferência). Comando sem
+  confirmação da TV aparece pendente/falhou/expirado no celular,
+  nunca fingindo aplicado. Ações que exigem a tela da TV (gerar
+  código, desvincular receptor, telas de consulta, microfone)
+  respondem `appliedOk=false` com honestidade.
+- Alarme de chuva da Liberdade na TV tem liga/desliga próprio
+  (`rainAlarmEnabled`, padrão ligado). Duração das tarjas no painel
+  não muda o padrão de 20 s nem os tempos firmados por evento.
   nunca mergeia. Assercao sobre feature renderizada le um snapshot so,
   com a camera assentada: condicao que vale no meio da animacao e
   segunda leitura na recarga do tile e corrida, nao regressao.

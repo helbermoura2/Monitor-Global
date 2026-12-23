@@ -140,6 +140,25 @@ public final class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("Tarjas da TV · Vincular celular").setMessage(message).setPositiveButton("Entendi",null).show();
    });
   });
+  panelToggle=new Switch(this);Switch remotePanel=panelToggle;
+  remotePanel.setText("Permitir que celulares vinculados controlem o painel");
+  remotePanel.setTextColor(Color.WHITE);remotePanel.setTextSize(17);remotePanel.setPadding(12,10,12,10);
+  remotePanel.setChecked(Prefs.get(this).getBoolean(TvPanelControl.REMOTE,false));
+  remotePanel.setOnCheckedChangeListener((v,checked)->{
+   if(Prefs.get(this).getBoolean(TvPanelControl.REMOTE,false)==checked)return;
+   Prefs.get(this).edit().putBoolean(TvPanelControl.REMOTE,checked)
+    .putBoolean(TvPanelControl.SYNC,true).apply();
+   if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
+  });
+  addSwitch(remotePanel);
+  button("Vincular celular ao painel Argos TV",v->{
+   if(!remotePanel.isChecked()){new AlertDialog.Builder(this).setMessage("Ative o controle pelo celular para gerar um código.").setPositiveButton("Entendi",null).show();return;}
+   TvCivilPhoneRelay.panelCode(this,message->{
+    if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
+    new AlertDialog.Builder(this).setTitle("Painel Argos TV · Vincular celular").setMessage(message).setPositiveButton("Entendi",null).show();
+   });
+  });
+  label("Painel completo no celular: liga/desliga, narrações, sons, testes e replays desta TV. Códigos de pareamento, telas de consulta e o microfone local continuam só na TV.",14,false);
 
   section("ESTADO DO SISTEMA E DAS FONTES");
   addStatusPanel();
@@ -309,6 +328,16 @@ public final class MainActivity extends Activity {
   label("Resumo por 12 segundos nas horas cheias de Brasília; à meia-noite, aparece às 00h05 depois do resumo sísmico. Se a TV estiver desligada, recupera apenas o resumo atual ao retomar. Sismos, tsunami e resumos sísmicos têm prioridade. Valores horários são estimativas do modelo; campos ausentes não viram zero. Chuva por minuto e condições horárias aparecem juntas quando disponíveis.",15,false);
   section("CHUVA E APRESENTAÇÃO");
   button("Avisos de chuva na Liberdade: "+rainModeLabel(),v->{int next=(Prefs.get(this).getInt("rainMode",2)+1)%3;Prefs.get(this).edit().putInt("rainMode",next).apply();((Button)v).setText("Avisos de chuva na Liberdade: "+rainModeLabel());if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);});
+  rainAlarmToggle=new Switch(this);Switch rainAlarm=rainAlarmToggle;
+  rainAlarm.setText("Alarme de chuva na Liberdade · eco de radar se aproximando");
+  rainAlarm.setTextColor(Color.WHITE);rainAlarm.setTextSize(17);rainAlarm.setPadding(12,10,12,10);
+  rainAlarm.setChecked(Prefs.get(this).getBoolean(TvPanelControl.RAIN_ALARM,true));
+  rainAlarm.setOnCheckedChangeListener((v,checked)->{
+   if(Prefs.get(this).getBoolean(TvPanelControl.RAIN_ALARM,true)==checked)return;
+   Prefs.get(this).edit().putBoolean(TvPanelControl.RAIN_ALARM,checked).apply();
+   if(Prefs.get(this).getBoolean("enabled",false))launch(MonitorService.START);
+  });
+  addSwitch(rainAlarm);
   section("TESTES · CHUVA E TEMPO");
   button("Testar chuva em tela inteira · fictícia",v->WeatherPreviewOptions.show(this,()->launch(MonitorService.TEST+"_STORM")));
   button("Testar cartão e chuva (fictício, em 10 s)",v->launch(MonitorService.TEST+"_RAIN"));
@@ -865,12 +894,17 @@ public final class MainActivity extends Activity {
  private void setIfChanged(TextView view,String value){
   if(view!=null&&!value.contentEquals(view.getText()))view.setText(value);
  }
- private Switch cinemaToggle;
+ private Switch cinemaToggle,panelToggle,rainAlarmToggle;
  private CinemaStatusPopup cinemaPopup;
  private void update(){
   if(status==null)return;
   android.content.SharedPreferences p=Prefs.get(this);
   if(cinemaToggle!=null)cinemaToggle.setChecked(CinemaMode.enabled(this));
+  // Mudancas vindas do painel no celular refletem nos switches abertos.
+  if(panelToggle!=null&&panelToggle.isChecked()!=p.getBoolean(TvPanelControl.REMOTE,false))
+   panelToggle.setChecked(p.getBoolean(TvPanelControl.REMOTE,false));
+  if(rainAlarmToggle!=null&&rainAlarmToggle.isChecked()!=p.getBoolean(TvPanelControl.RAIN_ALARM,true))
+   rainAlarmToggle.setChecked(p.getBoolean(TvPanelControl.RAIN_ALARM,true));
   boolean overlay=Settings.canDrawOverlays(this),enabled=p.getBoolean("enabled",false);
   long now=System.currentTimeMillis(),last=p.getLong("lastCheck",0);
   String when=last==0?"nenhuma consulta confirmada":Math.max(0,(now-last)/1000)+" s atrás";

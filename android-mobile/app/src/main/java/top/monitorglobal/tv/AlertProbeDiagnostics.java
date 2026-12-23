@@ -73,12 +73,22 @@ public final class AlertProbeDiagnostics extends Activity {
   return safe.length()>650?safe.substring(0,650):safe;
  }
  static void found(Context c,String source,String pkg,String value){
-  found(c,source,pkg,value,System.currentTimeMillis());
+  found(c,source,pkg,java.util.Collections.singletonList(value),
+   System.currentTimeMillis());
  }
- private static void found(Context c,String source,String pkg,String value,long observedAt){
+ // Segmentos: um por nó da janela (acessibilidade) ou campo da
+ // notificação. Só o segmento do cell broadcast vira aviso; o resto
+ // da cortina (relógio, ajustes, notificações alheias) nunca entra
+ // no texto nem na identidade — era ele que mudava a cada releitura
+ // e fazia o mesmo SEVERO disparar 1 por 1 na TV (2026-12-22).
+ private static void found(Context c,String source,String pkg,
+     java.util.List<String> segments,long observedAt){
   SharedPreferences p=pref(c);
   if(!p.getBoolean("armed",false)||!sourceAllowed(pkg,c.getPackageName()))return;
-  if(!hasOfficialWords(value)){rejected(c,pkg,value);return;}
+  String value=PhoneCivilRelayPolicy.extractAlert(segments);
+  if(value.isEmpty()||!hasOfficialWords(value)){
+   rejected(c,pkg,String.join(" ",segments));return;
+  }
   boolean simulation=pkg.equals(c.getPackageName());
   long now=System.currentTimeMillis();
   if(simulation && (p.getLong("simulationUntil",0)<now))return;
@@ -106,7 +116,8 @@ public final class AlertProbeDiagnostics extends Activity {
   java.util.Map<String,PhoneCivilRelayPolicy.Seen> seen=
    PhoneCivilRelayPolicy.decodeSeen(p.getString("seenV2",""),now);
   if(!PhoneCivilRelayPolicy.seenRecently(seen,fingerprint,now)){
-   PhoneCivilRelayPolicy.ackSeen(seen,fingerprint,now);
+   PhoneCivilRelayPolicy.ackSeen(seen,fingerprint,
+    PhoneCivilRelayPolicy.core(value),now);
    p.edit().putString("seenV2",PhoneCivilRelayPolicy.encodeSeen(seen,now))
     .putString("fingerprint",fingerprint)
     .putLong("last",now).putString("source",source).putString("package",pkg)
@@ -128,13 +139,13 @@ public final class AlertProbeDiagnostics extends Activity {
       t!=AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED)return;
    String from=String.valueOf(event.getPackageName());
    if(!sourceAllowed(from,getPackageName()))return;
-   StringBuilder body=new StringBuilder();
+   java.util.List<String> body=new java.util.ArrayList<>();
    for(CharSequence s:event.getText())append(body,s);
    try{
     AccessibilityNodeInfo source=event.getSource();
     if(source!=null){int[] seen={0};walk(source,body,seen,0);}
    }catch(RuntimeException ignored){/* System can protect its emergency dialog. */}
-   readWindows(from,body.toString());
+   readWindows(from,body);
    // Screen already on/unlocked: the alert dialog can win the window
    // race after this event, so the first read may still see the app
    // underneath and the static dialog may never fire another content
@@ -143,16 +154,18 @@ public final class AlertProbeDiagnostics extends Activity {
    // this from forwarding twice.
    for(long delay:new long[]{350,1000,2500,5000})
     handler.postDelayed(()->{
-     if(pref(this).getBoolean("armed",false))readWindows(from,"");
+     if(pref(this).getBoolean("armed",false))
+      readWindows(from,java.util.Collections.emptyList());
     },delay);
   }
-  private void readWindows(String from,String seed){
-   StringBuilder body=new StringBuilder(seed);
+  private void readWindows(String from,java.util.List<String> seed){
+   java.util.List<String> body=new java.util.ArrayList<>(seed);
    try{
     AccessibilityNodeInfo node=getRootInActiveWindow();
     if(node!=null&&sourceAllowed(String.valueOf(node.getPackageName()),getPackageName())){
      int[] seen={0};walk(node,body,seen,0);
-     found(this,"ACESSIBILIDADE",String.valueOf(node.getPackageName()),body.toString());
+     found(this,"ACESSIBILIDADE",String.valueOf(node.getPackageName()),body,
+      System.currentTimeMillis());
      return;
     }
    }catch(RuntimeException ignored){/* System can protect its emergency dialog. */}
@@ -166,19 +179,22 @@ public final class AlertProbeDiagnostics extends Activity {
      if(root==null)continue;
      String pkg=String.valueOf(root.getPackageName());
      if(!sourceAllowed(pkg,getPackageName()))continue;
-     StringBuilder text=new StringBuilder(seed);
+     java.util.List<String> text=new java.util.ArrayList<>(seed);
      int[] seen={0};walk(root,text,seen,0);
-     found(this,"ACESSIBILIDADE",pkg,text.toString());
+     found(this,"ACESSIBILIDADE",pkg,text,System.currentTimeMillis());
     }
    }catch(RuntimeException ignored){/* System can protect its emergency dialog. */}
-   if(body.length()>0)found(this,"ACESSIBILIDADE",from,body.toString());
+   if(!body.isEmpty())found(this,"ACESSIBILIDADE",from,body,
+    System.currentTimeMillis());
   }
   @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();}
-  private static void append(StringBuilder out,CharSequence s){
-   if(s!=null&&s.length()>0&&out.length()<3500)out.append(s).append(' ');
+  private static void append(java.util.List<String> out,CharSequence s){
+   // Um segmento por nó: é a fronteira que separa o aviso do resto
+   // da cortina. Teto de segmentos, não de texto concatenado.
+   if(s!=null&&s.length()>0&&out.size()<160)out.add(s.toString());
   }
-  private static void walk(AccessibilityNodeInfo n,StringBuilder out,int[] count,int depth){
-   if(n==null||++count[0]>120||depth>12||out.length()>3500)return;
+  private static void walk(AccessibilityNodeInfo n,java.util.List<String> out,int[] count,int depth){
+   if(n==null||++count[0]>240||depth>12||out.size()>=160)return;
    append(out,n.getText());append(out,n.getContentDescription());
    int limit=Math.min(40,n.getChildCount());
    for(int i=0;i<limit;i++)walk(n.getChild(i),out,count,depth+1);
@@ -198,17 +214,15 @@ public final class AlertProbeDiagnostics extends Activity {
    if(!pref(this).getBoolean("armed",false)||sbn==null||sbn.getNotification()==null||!sourceAllowed(sbn.getPackageName(),getPackageName()))return;
    Bundle x=sbn.getNotification().extras;
    if(x==null)return;
-   StringBuilder s=new StringBuilder();
-   for(String key:new String[]{Notification.EXTRA_TITLE,Notification.EXTRA_TEXT,
-       Notification.EXTRA_BIG_TEXT,Notification.EXTRA_SUB_TEXT,
-       Notification.EXTRA_SUMMARY_TEXT,Notification.EXTRA_TITLE_BIG}){
+   // Campos separados, corpo inteiro (BIG_TEXT) antes do truncado:
+   // concatenar tudo duplicava o corpo e mudava a identidade.
+   java.util.List<String> s=new java.util.ArrayList<>();
+   for(String key:new String[]{Notification.EXTRA_TITLE,Notification.EXTRA_BIG_TEXT,
+       Notification.EXTRA_TEXT,Notification.EXTRA_TITLE_BIG}){
     CharSequence value=x.getCharSequence(key,"");
-    if(value!=null&&value.length()>0)s.append(value).append(' ');
+    if(value!=null&&value.length()>0)s.add(value.toString());
    }
-   CharSequence[] lines=x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
-   if(lines!=null)for(CharSequence line:lines)
-    if(line!=null&&line.length()>0)s.append(line).append(' ');
-   found(this,"NOTIFICACAO",sbn.getPackageName(),s.toString(),sbn.getPostTime());
+   found(this,"NOTIFICACAO",sbn.getPackageName(),s,sbn.getPostTime());
   }
  }
  @Override public void onCreate(Bundle b){super.onCreate(b);draw();}
