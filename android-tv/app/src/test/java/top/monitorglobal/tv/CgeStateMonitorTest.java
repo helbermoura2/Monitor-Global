@@ -29,6 +29,17 @@ public class CgeStateMonitorTest {
   assertTrue(narration.contains("Subprefeitura de Penha"));
   assertTrue(narration.contains("CGE da Prefeitura de São Paulo"));
  }
+ @Test public void narrationFitsNeuralVoiceCap()throws Exception{
+  JSONArray many=new JSONArray();
+  for(int i=0;i<40;i++)many.put(new JSONObject()
+   .put("kind","alagamento")
+   .put("area","Subprefeitura de Nome Bem Comprido "+i)
+   .put("level","alerta").put("since","16h57"));
+  String narration=CgeStateMonitor.narration(many);
+  assertTrue(narration.length()<=400);
+  assertTrue(narration.contains("outras áreas na tarja"));
+  assertTrue(narration.contains("CGE da Prefeitura de São Paulo"));
+ }
  @Test public void observationOnlyTitleIsReturnToObservation()throws Exception{
   JSONArray only=new JSONArray().put(new JSONObject()
    .put("kind","alagamento").put("area","Zona Norte")

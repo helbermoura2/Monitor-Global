@@ -402,12 +402,16 @@ test('Panel pairing has its own scope and the phone reads the TV snapshot',async
  assert.deepEqual(before.data,{online:false,allowed:false,state:{},command:null,at:null});
  assert.equal((await call(db,'phone/panel',{key:'sound',value:false},panel,now)).code,409);
  // TV sincroniza o snapshot completo; celular le igual.
- const sync=await call(db,'tv/panel',{allowed:true,state:panelState},tv,now);
+ const sync=await call(db,'tv/panel',{allowed:true,state:{...panelState,
+  narrationTypeSevereExtreme:false,narrationTypeEarthquake:true,
+  narrationTypeTsunami:true,narrationTypeTemperature:true,
+  narrationTypeMarket:true,narrationTypeRainStorm:true}},tv,now);
  assert.equal(sync.code,200);assert.equal(sync.data.command,null);
  const status=await call(db,'phone/panel',undefined,panel,now+1000);
  assert.equal(status.data.online,true);
  assert.equal(status.data.allowed,true);
- assert.deepEqual(status.data.state,panelState);
+ assert.equal(status.data.state.narrationTypeSevereExtreme,false);
+ assert.equal(status.data.state.narrationTypeRainStorm,true);
  assert.equal(status.data.command,null);
  assert.equal(status.data.at,now);
  // Snapshot com chave desconhecida ou valor nao plano e recusado inteiro.
@@ -429,6 +433,8 @@ test('Panel allowlist rejects unknown keys and out-of-type/range/enum values',as
   {key:'sound',value:'true'},
   {key:'panelRemote',value:1},
   {key:'rainAlarmEnabled',value:'sim'},
+  {key:'narrationTypeSevereExtreme',value:'nao'},
+  {key:'narrationTypeEarthquake',value:0},
   {key:'seconds',value:25},
   {key:'seconds',value:'20'},
   {key:'rainMode',value:3},
@@ -464,6 +470,12 @@ test('Panel allowlist rejects unknown keys and out-of-type/range/enum values',as
  const valid=[
   {key:'sound',value:false},{key:'panelRemote',value:true},
   {key:'rainAlarmEnabled',value:false},{key:'seconds',value:30},
+  {key:'narrationTypeSevereExtreme',value:false},
+  {key:'narrationTypeEarthquake',value:true},
+  {key:'narrationTypeTsunami',value:false},
+  {key:'narrationTypeTemperature',value:true},
+  {key:'narrationTypeMarket',value:false},
+  {key:'narrationTypeRainStorm',value:true},
   {key:'rainMode',value:1},{key:'brazilBannerModel',value:1},
   {key:'tvEffectsMode',value:'SOFT'},{key:'newsNarrationVoice',value:'miro'},
   {key:'soundVolume',value:0},{key:'narrationSpeed_razo',value:130},

@@ -835,7 +835,10 @@ final class Banner {
     if(initial!=null&&!initial.validAt(System.currentTimeMillis()))initial=null;
     boolean loading=frameLoading!=null&&frameLoading.getAsBoolean();
     WeatherSatelliteClient.Frame frame=initial;
-    java.util.List<String> summary=java.util.Collections.singletonList(narration);
+    // Frase inteira da Camila (sem frase fixa gravada); a reserva
+    // offline da Dora e vazia -- ela nao tem fragmento das areas.
+    java.util.List<String> summary=java.util.Collections.singletonList(
+     TvNarration.placeFragment(narration,""));
     return showInfoNow("cge",title,detail,duration,finished,
      ()->narrated(showView(TvBroadcastInfoView.cgeState(context,title,detail,TvBannerHost.config(context)),duration,0,finished),
       "Estado de criticidade.",summary),

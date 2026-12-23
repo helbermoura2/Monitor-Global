@@ -17,7 +17,8 @@ import java.util.Set;
 /**
  * Painel Argos TV no celular: escopo 'panel' do relay (mesma ponte e
  * mesmo tvToken dos escopos cinema/overlay). A TV publica um snapshot
- * completo das opcoes do mapa (92 itens) e recebe UM comando por vez
+ * completo das opcoes do mapa (92 itens + 6 chaves de narracao por
+ * tipo) e recebe UM comando por vez
  * {id,key,value,expiresAt}; o resultado volta no sync seguinte como
  * applied/appliedOk.
  *
@@ -196,6 +197,10 @@ final class TvPanelControl {
   add(schema,boolOpt("newsNarration",false));                 // 75
   // 76: sem padrao proprio; segue a narracao ao vivo ate ser mexido.
   add(schema,boolOpt("newsNarrationReplay",false));
+  // Narracao por tipo (2026-12-23): seis chaves independentes, padrao
+  // ligado; desligar severo/extremo nao silencia os outros tipos.
+  for(String typeKey:TvNarration.TYPE_KEYS)
+   add(schema,boolOpt(typeKey,true));
   add(schema,textEnumOpt("newsNarrationVoice","thiago",
    "thiago","miro","razo"));                                  // 77
   for(String voice:VOICES){
@@ -508,7 +513,8 @@ final class TvPanelControl {
      startServiceAction(context,MonitorService.START);
     break;
    default:
-    if(key.startsWith("soundCue_")&&!(Boolean)value)TvSounds.stopPreview();
+    if(key.startsWith("narrationType")&&!(Boolean)value)TvNarration.stop();
+    else if(key.startsWith("soundCue_")&&!(Boolean)value)TvSounds.stopPreview();
     else if(key.startsWith("narrationSpeed_")
       ||key.startsWith("narrationVolume_")
       ||"narrationSummarySpeed".equals(key))

@@ -12,6 +12,48 @@ final class TvNarration {
  private static final Handler MAIN=new Handler(Looper.getMainLooper());
  private static Session active;
  static final String REPLAY_PREF="newsNarrationReplay",VOICE_PREF="newsNarrationVoice",SUMMARY_PREF="newsNarrationSummary",SUMMARY_SPEED_PREF="narrationSummarySpeed",SUMMARY_SERVER_PREF="narrationSummaryServer";
+ // Narracao por tipo (ordem do Helber, 2026-12-22/23): seis chaves
+ // independentes, todas ligadas por padrao, por cima da chave geral
+ // (ao vivo) e da de replays. Desligar Severo/extremo -- o tipo que
+ // cansa quando vem muito alerta -- NAO silencia sismo, tsunami,
+ // temperatura, cotacoes nem chuva/tempestades.
+ static final String TYPE_SEVERE_EXTREME="narrationTypeSevereExtreme",
+  TYPE_EARTHQUAKE="narrationTypeEarthquake",
+  TYPE_TSUNAMI="narrationTypeTsunami",
+  TYPE_TEMPERATURE="narrationTypeTemperature",
+  TYPE_MARKET="narrationTypeMarket",
+  TYPE_RAIN_STORM="narrationTypeRainStorm";
+ static final String[] TYPE_KEYS={TYPE_SEVERE_EXTREME,TYPE_EARTHQUAKE,
+  TYPE_TSUNAMI,TYPE_TEMPERATURE,TYPE_MARKET,TYPE_RAIN_STORM};
+ static final String[] TYPE_LABELS={
+  "Severo e extremo · Defesa Civil, cell broadcast e CGE",
+  "Sismo · inclui o resumo sísmico diário",
+  "Tsunami",
+  "Temperatura · inclui a previsão do tempo",
+  "Cotações · Brent e dólar",
+  "Chuva e tempestades · inclui alarme da Liberdade e granizo"};
+ /** Chave do tipo da frase, ou null se a frase nao tem tipo proprio. */
+ static String typeKey(String text){
+  if(text==null)return null;
+  String phrase=text.startsWith("replay:")?text.substring(7):text;
+  // CGE nao tem frase fixa gravada: fala so o resumo da Camila.
+  if("Estado de criticidade.".equals(phrase))return TYPE_SEVERE_EXTREME;
+  switch(clip(phrase)){
+   case "civil_severe":case "civil_extreme":return TYPE_SEVERE_EXTREME;
+   case "global":case "brasil":case "regional":
+   case "seismic_update":case "seismic_estimate":case "summary":
+    return TYPE_EARTHQUAKE;
+   case "weather":case "forecast":return TYPE_TEMPERATURE;
+   case "market":return TYPE_MARKET;
+   case "rain":case "storm":case "hail":return TYPE_RAIN_STORM;
+   default:
+    return clip(phrase).startsWith("tsunami_")?TYPE_TSUNAMI:null;
+  }
+ }
+ static boolean typeEnabled(Context c,String text){
+  String key=typeKey(text);
+  return key==null||Prefs.get(c).getBoolean(key,true);
+ }
  private static final java.util.Map<String,Long> LAST_SPOKEN=new java.util.HashMap<>();
  private static final long REPEAT_WINDOW_MS=90000;
  /** Alert priority: tsunami/extreme civil defense > seismic/civil severe > storm > routine. */
@@ -602,23 +644,35 @@ final class TvNarration {
  static int summarySpeedPercent(Context c){return Math.max(70,Math.min(110,Prefs.get(c).getInt(SUMMARY_SPEED_PREF,90)));}
  static int volume(Context c,String v){return Math.max(0,Math.min(100,Prefs.get(c).getInt("narrationVolume_"+v,85)));}
  static boolean enabled(Context c){return Prefs.get(c).getBoolean(PREF,false);}
- static boolean allowed(Context c,String text,boolean preview){return (preview|| (text.startsWith("replay:")?Prefs.get(c).getBoolean(REPLAY_PREF,enabled(c)):enabled(c)))&&volume(c,voice(c))>0;}
+ static boolean allowed(Context c,String text,boolean preview){
+  // Teste explicito de frase (preview) toca mesmo com o tipo desligado:
+  // quem apertou Ouvir quer ouvir. Ao vivo e replay respeitam a chave
+  // geral/replay E a chave do tipo.
+  return (preview||((text.startsWith("replay:")
+   ?Prefs.get(c).getBoolean(REPLAY_PREF,enabled(c)):enabled(c))
+   &&typeEnabled(c,text)))&&volume(c,voice(c))>0;
+ }
  static void announce(Context c,Object owner,String text,boolean preview){announce(c,owner,text,preview,null);}
  static void announce(Context c,Object owner,String text,boolean preview,java.util.List<String> summary){
   if(text==null||text.isEmpty()||!allowed(c,text,preview))return;
-  String clip=clip(text);if(clip.isEmpty())return;
-  int priority=priority(clip);long now=SystemClock.uptimeMillis();
+  Context app=c.getApplicationContext();
+  java.util.List<String> fragments=summaryEnabled(app)&&summary!=null?summary:java.util.Collections.emptyList();
+  String clip=clip(text);
+  // Sem frase fixa gravada (CGE), so o resumo da Camila fala; sem
+  // resumo tambem, nao ha o que narrar.
+  if(clip.isEmpty()&&fragments.isEmpty())return;
+  int priority=clip.isEmpty()?2:priority(clip);
+  long now=SystemClock.uptimeMillis();
+  String spokenKey=clip.isEmpty()?text:clip;
   if(!preview&&priority<3){
-   Long last=LAST_SPOKEN.get(clip);
+   Long last=LAST_SPOKEN.get(spokenKey);
    if(last!=null&&now-last<REPEAT_WINDOW_MS)return;
   }
   // A lower-priority banner never cuts an alert that is still speaking.
   if(active!=null&&!active.closed&&priority<active.priority)return;
-  Context app=c.getApplicationContext();
   if(active!=null)active.close();
-  java.util.List<String> fragments=summaryEnabled(app)&&summary!=null?summary:java.util.Collections.emptyList();
   Session session=new Session(app,owner,text,preview,priority,fragments);active=session;
-  if(!preview)LAST_SPOKEN.put(clip,now);
+  if(!preview)LAST_SPOKEN.put(spokenKey,now);
   session.begin();
  }
  static void cancel(Object owner){if(active!=null&&active.owner==owner)active.close();}
@@ -673,9 +727,12 @@ final class TvNarration {
   void begin(){
    if(!usable()){status("Verifique o som, volume de mídia e tela ligada.");close();return;}
    String name=clip(text);
-   if(name.isEmpty()){status("Categoria sem áudio gravado.");close();return;}
+   if(name.isEmpty()&&summary.isEmpty()){status("Categoria sem áudio gravado.");close();return;}
    status("Preparando narração integrada…");MAIN.postDelayed(timeout,summary.isEmpty()?13000:40000);
    if(!summary.isEmpty()){summarySentence=summaryText(summary);if(summaryServerEnabled(c)&&summarySentence.length()>=1&&summarySentence.length()<=400)fetchSummary();decodeSummary();}
+   // So resumo (CGE): mesma espera de entrada da frase fixa, ai a
+   // Camila fala a frase inteira; Dora offline e a reserva.
+   if(name.isEmpty()){MAIN.postDelayed(this::next,preview?150:1600);return;}
    prepareAsset("narration/"+voice+"/"+name+".mp3",preview?150:1600);
   }
   /** Fixed phrase first, then the dynamic summary fragments in sequence. */
