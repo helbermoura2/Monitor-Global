@@ -126,7 +126,7 @@ public class TvEffectsControllerTest {
    try{for(TvEffectsController.EffectsMode mode:new TvEffectsController.EffectsMode[]{TvEffectsController.EffectsMode.FULL,TvEffectsController.EffectsMode.SOFT}){
     TvEffectsPrefs.select(c,mode);Bitmap next=render(TvEffectsDemo.create(c,category,fixtureNow),settled);
     try{int top=category==TvEffectsController.EffectsCategory.MARKET||category==TvEffectsController.EffectsCategory.VOICE||category==TvEffectsController.EffectsCategory.CIVIL?31:Banner.insetDp(c)+31;
-     int bottom=top+60;
+     int bottom=Math.min(top+60,Math.min(baseline.getHeight(),next.getHeight()));
      int heroDifferences=0;
      for(int y=top;y<bottom;y++)for(int x=category==TvEffectsController.EffectsCategory.BRAZIL?272:223;x<812;x++){
       // Tarjas vivas: hero icon, market percent pills (bobbing in

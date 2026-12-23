@@ -32,7 +32,7 @@ final class BannerOpening {
  // direita mora o logo oficial intocado.
  static final float CONTENT_RIGHT=812f;
  static final float SWEEP_EXTENT=CONTENT_RIGHT-CENTER_X; // 332
- private static final Typeface BOLD=Typeface.create("sans-serif",Typeface.BOLD);
+ private static Typeface boldTypeface;private static Typeface bold(){if(boldTypeface==null)boldTypeface=Typeface.create("sans-serif",Typeface.BOLD);return boldTypeface;}
 
  enum Variant { BREAKING, BRAZIL, REGIONAL, TSUNAMI, WEATHER, RAIN, MARKET,
   SUMMARY, SATELLITE, VOICE, HAIL, STORM, SEVERE_POTENTIAL, BULLETIN, SEVERE, EXTREME, CGE }
@@ -66,7 +66,7 @@ final class BannerOpening {
   variant=variant(policy.category,headline);
   accent=accent(variant);
   intensity=intensity(variant);
-  paint.setTypeface(BOLD);
+  paint.setTypeface(bold());
   float base=policy.full()?(variant==Variant.EXTREME?55f:intensity>=.8f?50f:47f):40f;
   paint.setTextSize(base);
   float width=paint.measureText(title);
@@ -238,7 +238,7 @@ final class BannerOpening {
  }
  private void drawTitle(Canvas c,float centerY,int opacity,float arrival,
                         long elapsed){
-  paint.setTypeface(BOLD);paint.setTextAlign(Paint.Align.LEFT);paint.setTextScaleX(1);
+  paint.setTypeface(bold());paint.setTextAlign(Paint.Align.LEFT);paint.setTextScaleX(1);
   float scale=variant==Variant.EXTREME?1f+.08f*(1-arrival):1f;
   paint.setTextSize(titleSize*scale);paint.setShader(null);paint.setStyle(Paint.Style.FILL);
   float baseline=centerY+titleBaselineOffset*scale;
