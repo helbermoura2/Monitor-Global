@@ -226,7 +226,18 @@ final class CgeStateMonitor {
     .append(" em ").append(String.join(", ",e.getValue())).append(". ");
   }
   out.append("Fonte: CGE da Prefeitura de São Paulo.");
-  return out.toString();
+  // Teto da voz neural do servidor (400 caracteres): com muitas areas
+  // a frase corta no limite de palavra e avisa que o resto esta na
+  // tarja, em vez de a Camila nao falar nada.
+  String text=out.toString();
+  if(text.length()>380){
+   String suffix=" e outras áreas na tarja."
+    +" Fonte: CGE da Prefeitura de São Paulo.";
+   int limit=400-suffix.length();
+   int cut=text.lastIndexOf(' ',limit);
+   text=(cut>0?text.substring(0,cut):text.substring(0,limit))+suffix;
+  }
+  return text;
  }
 
  void close(){

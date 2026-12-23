@@ -96,6 +96,38 @@ final class TvNarrationSettings {
  static void addTo(Activity a,LinearLayout content,BiConsumer<View,Boolean> track){
   List<View> chain=new ArrayList<>();
 
+  // Narracao por tipo: seis chaves independentes (padrao ligado), por
+  // cima da chave geral e da de replays. Desligar Severo/extremo nao
+  // silencia os outros tipos.
+  content.addView(header(a,"NARRAÇÃO POR TIPO"));
+  for(int i=0;i<TvNarration.TYPE_KEYS.length;i++){
+   String key=TvNarration.TYPE_KEYS[i];
+   Switch type=new Switch(a);
+   type.setText(TvNarration.TYPE_LABELS[i]);
+   type.setTextColor(Color.WHITE);type.setTextSize(17);
+   type.setPadding(dp(a,18),dp(a,10),dp(a,18),dp(a,10));
+   type.setBackground(card(a));type.setMinHeight(dp(a,64));
+   type.setThumbTintList(ColorStateList.valueOf(GOLD));
+   type.setChecked(Prefs.get(a).getBoolean(key,true));
+   type.setTag("narration-type-"+key);
+   type.setOnFocusChangeListener((v,focused)->{
+    GradientDrawable d=new GradientDrawable();
+    d.setColor(focused?0xff392e23:SURFACE);d.setCornerRadius(dp(a,12));
+    d.setStroke(dp(a,focused?2:1),focused?GOLD:EDGE);v.setBackground(d);
+   });
+   type.setOnCheckedChangeListener((b,on)->{
+    Prefs.get(a).edit().putBoolean(key,on).apply();
+    if(!on)TvNarration.stop();
+   });
+   focusable(a,type,chain,track,true);
+   LinearLayout.LayoutParams typeLp=new LinearLayout.LayoutParams(-1,-2);
+   typeLp.setMargins(0,dp(a,3),0,dp(a,7));content.addView(type,typeLp);
+  }
+  TextView typeHint=new TextView(a);
+  typeHint.setText("Cada tipo liga e desliga sozinho, nos avisos ao vivo e nos replays. Desligar Severo e extremo não silencia sismo, tsunami, temperatura, cotações nem chuva e tempestades.");
+  typeHint.setTextColor(MUTED);typeHint.setTextSize(14);
+  typeHint.setPadding(dp(a,2),dp(a,2),dp(a,2),dp(a,8));content.addView(typeHint);
+
   content.addView(header(a,"LOCUTOR"));
   LinearLayout voices=panel(a,content);
   RadioGroup group=new RadioGroup(a);group.setOrientation(RadioGroup.VERTICAL);

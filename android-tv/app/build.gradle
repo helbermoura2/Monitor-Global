@@ -57,8 +57,13 @@ android {
   // 1.0.251: vinculo unico celular <-> TV: um codigo de 8 digitos
   // vincula civil, Cinema, tarjas e painel de uma vez (escopo all no
   // relay); codigos/tokens antigos por escopo continuam valendo.
-  versionCode 10251
-  versionName '1.0.251'
+  // 1.0.252: narracao por tipo -- seis chaves independentes (severo/
+  // extremo+CGE, sismo+resumo, tsunami, temperatura/previsao,
+  // cotacoes, chuva/tempestades), padrao ligadas, na TV e no painel
+  // do celular; CGE fala a frase inteira da Camila (antes a frase
+  // sem clip gravado morria antes do resumo).
+  versionCode 10252
+  versionName '1.0.252'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

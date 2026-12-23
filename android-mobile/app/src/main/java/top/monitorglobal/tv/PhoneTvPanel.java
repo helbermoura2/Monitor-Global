@@ -1517,10 +1517,22 @@ final class PhoneTvPanel implements AutoCloseable {
 
  private View group8() {
   LinearLayout body = groupCard("g8", "8 · NARRAÇÃO · CENTRAL DE ÁUDIO",
-   "Frases fixas, locutor, resumo dinâmico e teste de frase");
+   "Narração por tipo, frases fixas, locutor, resumo dinâmico e teste");
   switchRow(body, "newsNarration", "Narração dos avisos ao vivo",
    "Frases fixas faladas nos avisos", false);
   narrationReplayRow(body);
+  subHeading(body, "NARRAÇÃO POR TIPO · CADA UM LIGA E DESLIGA SOZINHO");
+  switchRow(body, "narrationTypeSevereExtreme",
+   "Severo e extremo", "Defesa Civil, cell broadcast e CGE", true);
+  switchRow(body, "narrationTypeEarthquake",
+   "Sismo", "Inclui o resumo sísmico diário", true);
+  switchRow(body, "narrationTypeTsunami", "Tsunami", null, true);
+  switchRow(body, "narrationTypeTemperature",
+   "Temperatura", "Inclui a previsão do tempo", true);
+  switchRow(body, "narrationTypeMarket",
+   "Cotações", "Brent e dólar", true);
+  switchRow(body, "narrationTypeRainStorm",
+   "Chuva e tempestades", "Inclui alarme da Liberdade e granizo", true);
   enumRow(body, "newsNarrationVoice", "Locutor das frases fixas",
    "Voz das 22 frases fixas", false,
    new String[][]{

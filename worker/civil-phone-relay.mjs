@@ -231,7 +231,8 @@ async function controlPhone(request,storage,now,scope){
 // comando por vez (o pendente anterior e substituido). Allowlist estrita:
 // chave fora dela, ou valor fora do tipo/faixa/enum, e 400 invalid_command;
 // nao existe escrita livre de preferencia. Chaves/acoes = mapa das 92 opcoes
-// da TV (mapa-opcoes-tv.md) + panelRemote e rainAlarmEnabled (novas).
+// da TV (mapa-opcoes-tv.md) + panelRemote, rainAlarmEnabled e as 6 chaves
+// de narracao por tipo (novas).
 const PANEL_BODY_LIMIT=65536;
 const PANEL_SOUND_CATEGORIES=['CIVIL_SEVERE','CIVIL_EXTREME','EARTHQUAKE','REGIONAL',
  'TSUNAMI','TSUNAMI_END','SUMMARY','RAIN','WEATHER','MARKET'];
@@ -262,7 +263,9 @@ const PANEL_BOOL_KEYS=['enabled','cinemaMode','cinemaRemote','overlayEnabled','o
  'panelRemote','rainAlarmEnabled','globalM6IntroEnabled','targetAlerts','dailyAuto',
  'weatherHourly','weatherSatellite','brentHourly','sound',
  ...PANEL_SOUND_CATEGORIES.map(c=>'soundCue_'+c),
- 'newsNarration','newsNarrationReplay','newsNarrationSummary','narrationSummaryServer'];
+ 'newsNarration','newsNarrationReplay','newsNarrationSummary','narrationSummaryServer',
+ 'narrationTypeSevereExtreme','narrationTypeEarthquake','narrationTypeTsunami',
+ 'narrationTypeTemperature','narrationTypeMarket','narrationTypeRainStorm'];
 const PANEL_INT_RANGES={soundVolume:[0,100],previewRainStyle:[0,2],previewRainLevel:[0,3],
  narrationSummarySpeed:[70,110],
  ...Object.fromEntries(PANEL_VOICES.map(v=>['narrationSpeed_'+v,[70,130]])),

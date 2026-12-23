@@ -104,6 +104,15 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
 - Narração: Camila gera a frase inteira e fala a cidade (Defesa Civil:
   cidade e estado); Thiago nas frases fixas; Dora só reserva offline.
   Cotações: só os valores de Brent e dólar, sem percentuais, narrados.
+- Narração por tipo (2026-12-22/23, ordem do Helber): seis chaves
+  independentes, padrão ligadas, por cima da chave geral e da de
+  replays — severo/extremo (Defesa Civil, cell broadcast e CGE),
+  sismo (com o resumo sísmico diário), tsunami, temperatura (com a
+  previsão), cotações e chuva/tempestades (com alarme da Liberdade e
+  granizo). Desligar severo/extremo nunca silencia os outros tipos.
+  As chaves vivem na Central de Áudio da TV e no painel do celular
+  (allowlist do relay incluída); teste explícito de frase toca mesmo
+  com o tipo desligado.
 - Sismos sem enquadramento "perto de você"; piso de magnitude 0 no
   Brasil; magnitude em cada ponto do mapa mobile, no epicentro.
 - Ruptura de falha finita só quando o modelo USGS existe publicado;

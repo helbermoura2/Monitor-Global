@@ -67,6 +67,50 @@ public class TvNarrationTest {
   assertTrue(TvNarration.allowed(c,"Chuva.",false));assertFalse(TvNarration.allowed(c,"replay:Chuva.",false));
  }
 
+ @Test public void narrationByTypeSevereOffKeepsOtherTypes(){
+  android.content.Context c=org.robolectric.RuntimeEnvironment.getApplication();
+  // Toda frase fixa tem um tipo; nenhuma fica orfa fora das 6 chaves.
+  java.util.Set<String> types=new java.util.HashSet<>();
+  for(String phrase:TvNarration.PHRASES){
+   String type=TvNarration.typeKey(phrase);
+   assertNotNull(phrase,type);types.add(type);
+   assertEquals(type,TvNarration.typeKey("replay:"+phrase));
+  }
+  assertEquals(6,types.size());
+  assertEquals(TvNarration.TYPE_SEVERE_EXTREME,
+   TvNarration.typeKey("Estado de criticidade."));
+  Prefs.get(c).edit().clear()
+   .putBoolean(TvNarration.PREF,true)
+   .putBoolean(TvNarration.REPLAY_PREF,true).apply();
+  // Padrao: os seis tipos ligados.
+  for(String phrase:TvNarration.PHRASES)
+   assertTrue(phrase,TvNarration.allowed(c,phrase,false));
+  // Desligar severo/extremo nao silencia sismo, tsunami, temperatura,
+  // cotacoes nem chuva/tempestades -- ao vivo nem em replay.
+  Prefs.get(c).edit()
+   .putBoolean(TvNarration.TYPE_SEVERE_EXTREME,false).apply();
+  assertFalse(TvNarration.allowed(c,"Defesa Civil. Alerta severo.",false));
+  assertFalse(TvNarration.allowed(c,"Defesa Civil. Alerta extremo.",false));
+  assertFalse(TvNarration.allowed(c,"replay:Defesa Civil. Alerta severo.",false));
+  assertFalse(TvNarration.allowed(c,"Estado de criticidade.",false));
+  for(String phrase:new String[]{"Breaking News. Argos Orbis.",
+    "Sismo no Brasil.","Resumo diário.",
+    "Atenção. Tsunami. Alerta vermelho.","Temperatura.",
+    "Previsão do tempo.","Cotações.","Chuva.","Storm Tracker.",
+    "Possibilidade de granizo."}){
+   assertTrue(phrase,TvNarration.allowed(c,phrase,false));
+   assertTrue(phrase,TvNarration.allowed(c,"replay:"+phrase,false));
+  }
+  // Cada tipo desliga so o seu: sismo fora, tsunami continua.
+  Prefs.get(c).edit()
+   .putBoolean(TvNarration.TYPE_EARTHQUAKE,false).apply();
+  assertFalse(TvNarration.allowed(c,"Sismo regional.",false));
+  assertFalse(TvNarration.allowed(c,"Resumo diário.",false));
+  assertTrue(TvNarration.allowed(c,
+   "Atenção. Tsunami. Boletim informativo.",false));
+  // Teste explicito de frase toca mesmo com o tipo desligado.
+  assertTrue(TvNarration.allowed(c,"Defesa Civil. Alerta severo.",true));
+ }
  @Test public void civilSummaryPhenomenonAndState(){
   DefesaCivilSp.Notice n=new DefesaCivilSp.Notice("1","Defesa Civil Estadual De São Paulo",
    "Defesa Civil:Chuva forte se espalhando pela regiao de Sao Bernardo do Campo. Tem raios, vento e condicao para granizo. Abrigue-se.",
