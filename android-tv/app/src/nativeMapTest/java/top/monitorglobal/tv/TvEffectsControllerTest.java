@@ -118,9 +118,13 @@ public class TvEffectsControllerTest {
   for(TvEffectsController.EffectsCategory category:TvEffectsController.EffectsCategory.values()){
    // Sample the tsunami page before its crossfade into the next bulletin page.
    long settled=category==TvEffectsController.EffectsCategory.TSUNAMI?BannerTimeline.PAGE_MS-200:8000;
-   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);Bitmap baseline=render(TvEffectsDemo.create(c,category),settled);
+   // Instante fixo (meio do minuto/dia em Sao Paulo) para baseline,
+   // FULL e SOFT: hora/data do corpo vem do issuedAt do fixture e
+   // nao pode virar entre renderizacoes (flake TSUNAMI/SOFT).
+   long fixtureNow=1797964230000L;
+   TvEffectsPrefs.select(c,TvEffectsController.EffectsMode.OFF);Bitmap baseline=render(TvEffectsDemo.create(c,category,fixtureNow),settled);
    try{for(TvEffectsController.EffectsMode mode:new TvEffectsController.EffectsMode[]{TvEffectsController.EffectsMode.FULL,TvEffectsController.EffectsMode.SOFT}){
-    TvEffectsPrefs.select(c,mode);Bitmap next=render(TvEffectsDemo.create(c,category),settled);
+    TvEffectsPrefs.select(c,mode);Bitmap next=render(TvEffectsDemo.create(c,category,fixtureNow),settled);
     try{int top=category==TvEffectsController.EffectsCategory.MARKET||category==TvEffectsController.EffectsCategory.VOICE||category==TvEffectsController.EffectsCategory.CIVIL?31:Banner.insetDp(c)+31;
      int bottom=top+60;
      int heroDifferences=0;
@@ -179,7 +183,7 @@ public class TvEffectsControllerTest {
         &&Color.alpha(before)==Color.alpha(after));
        continue;
       }
-      assertEquals("settled content layout: "+category+" / "+mode,baseline.getPixel(x,y),next.getPixel(x,y));
+      assertEquals("settled content layout: "+category+" / "+mode+" at "+x+","+y,baseline.getPixel(x,y),next.getPixel(x,y));
      }
      if(category==TvEffectsController.EffectsCategory.WEATHER
       &&mode==TvEffectsController.EffectsMode.FULL)
