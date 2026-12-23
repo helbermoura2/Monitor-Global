@@ -125,6 +125,24 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   nem remover assert.
 - Flake conhecido do harness do mapa mobile (timeout com tiles
   carregando e `errors=[]`): rerun uma vez e acompanhar; vermelho real
+  nunca mergeia.
+
+## Painel Argos TV no celular (2026-12-22, ordem do Helber)
+
+- Seção "Argos TV" no Argos do celular com todas as opções da TV
+  (liga/desliga, narrações, sons, testes, replays): escopo `panel` no
+  relay Worker (`worker/civil-phone-relay.mjs`), um pareamento por
+  código de 8 dígitos gerado na TV, trava `panelRemote` padrão
+  desligado. TV sincroniza o estado real completo; celular manda
+  `{chave,valor}` validado por allowlist estrita no Worker (tipo,
+  faixa, enum; nada de escrita livre em preferência). Comando sem
+  confirmação da TV aparece pendente/falhou/expirado no celular,
+  nunca fingindo aplicado. Ações que exigem a tela da TV (gerar
+  código, desvincular receptor, telas de consulta, microfone)
+  respondem `appliedOk=false` com honestidade.
+- Alarme de chuva da Liberdade na TV tem liga/desliga próprio
+  (`rainAlarmEnabled`, padrão ligado). Duração das tarjas no painel
+  não muda o padrão de 20 s nem os tempos firmados por evento.
   nunca mergeia. Assercao sobre feature renderizada le um snapshot so,
   com a camera assentada: condicao que vale no meio da animacao e
   segunda leitura na recarga do tile e corrida, nao regressao.
