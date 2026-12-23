@@ -79,7 +79,7 @@ jobs:
             }
             python - <<'PY'
           import os,subprocess
-          allowed={'data/defesa-civil-sp.json','data/defesa-civil-br.json','data/goes-19-lightning.json'}
+          allowed={'data/defesa-civil-sp.json','data/defesa-civil-br.json','data/goes-19-lightning.json','data/inmet-avisos-br.json'}
           changed=set(subprocess.check_output([
            'git','diff','--name-only',os.environ['GITHUB_SHA'],'origin/main'
           ],text=True).splitlines())
