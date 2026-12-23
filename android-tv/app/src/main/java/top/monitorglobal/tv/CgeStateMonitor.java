@@ -231,9 +231,11 @@ final class CgeStateMonitor {
   // tarja, em vez de a Camila nao falar nada.
   String text=out.toString();
   if(text.length()>380){
-   int cut=text.lastIndexOf(' ',340);
-   text=(cut>0?text.substring(0,cut):text.substring(0,340))
-    +" e outras áreas na tarja. Fonte: CGE da Prefeitura de São Paulo.";
+   String suffix=" e outras áreas na tarja."
+    +" Fonte: CGE da Prefeitura de São Paulo.";
+   int limit=400-suffix.length();
+   int cut=text.lastIndexOf(' ',limit);
+   text=(cut>0?text.substring(0,cut):text.substring(0,limit))+suffix;
   }
   return text;
  }
