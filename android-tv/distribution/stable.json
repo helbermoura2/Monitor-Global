@@ -5,10 +5,10 @@
   "certificateSha256": "1e11295641c7701f909a73683eda7b9fefc62504a20730c5785bdfe22e0d5b82",
   "release": {
     "enabled": true,
-    "versionCode": 10252,
-    "versionName": "1.0.252",
-    "url": "https://monitorglobal.top/downloads/monitor-global-tv-1.0.252.apk",
-    "sha256": "6b18ba4d4b384ce73c19083cdee1a08379169664e5e7840b37bb69ca9ba81a91"
+    "versionCode": 10253,
+    "versionName": "1.0.253",
+    "url": "https://monitorglobal.top/downloads/monitor-global-tv-1.0.253.apk",
+    "sha256": "8ef957d028b609b042a1a5fdf5b3a70278b3057221762fb2c9ebf2fd1d887e85"
   },
   "theme": {
     "version": 1,
