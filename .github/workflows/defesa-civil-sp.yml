@@ -78,14 +78,14 @@ jobs:
         run: |
           set -eu
           candidate=$(mktemp -d)
-          cp data/defesa-civil-{sp,br}.json "$candidate/"
+          cp data/defesa-civil-{sp,br}.json "$candidate/"; if [ -f data/inmet-avisos-br.json ]; then cp data/inmet-avisos-br.json "$candidate/"; fi
           # Keep the reviewed verifier even if main advances while collecting.
           cp tools/check-cap-publication.py "$candidate/check.py"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           for attempt in 1 2 3 4; do
             git fetch origin main
-            git restore --source=HEAD -- data/defesa-civil-{sp,br}.json
+            git restore --source=HEAD -- data/defesa-civil-{sp,br}.json; if git cat-file -e HEAD:data/inmet-avisos-br.json 2>/dev/null; then git restore --source=HEAD -- data/inmet-avisos-br.json; else rm -f data/inmet-avisos-br.json; fi
             git switch --detach FETCH_HEAD
             status=0
             python "$candidate/check.py" "$candidate" data || status=$?
@@ -95,7 +95,7 @@ jobs:
             fi
             [ "$status" = 0 ] || exit "$status"
             cp "$candidate"/defesa-civil-{sp,br}.json data/
-            git add data/defesa-civil-{sp,br}.json
+            git add data/defesa-civil-{sp,br}.json; if [ -f "$candidate/inmet-avisos-br.json" ]; then cp "$candidate/inmet-avisos-br.json" data/; git add data/inmet-avisos-br.json; fi
             git commit -m 'Refresh official Defesa Civil alerts for Brazil and São Paulo'
             if git push origin HEAD:main; then break; fi
             [ "$attempt" != 4 ] || exit 1
