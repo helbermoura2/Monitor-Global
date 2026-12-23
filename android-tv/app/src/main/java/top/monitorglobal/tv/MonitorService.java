@@ -323,6 +323,7 @@ public final class MonitorService extends Service {
    executor.scheduleWithFixedDelay(this::poll,0,30,TimeUnit.SECONDS);
    executor.scheduleWithFixedDelay(this::pollCivilAlerts,2,60,TimeUnit.SECONDS);
    executor.scheduleWithFixedDelay(this::pollDailyWeather,5,60,TimeUnit.SECONDS);
+   executor.scheduleWithFixedDelay(this::pollSeisBenchProvisional,7,60,TimeUnit.SECONDS);
   }
   if(civilPhoneExecutor==null&&TvCivilPhoneRelay.paired(this)){
     civilPhoneExecutor=Executors.newSingleThreadScheduledExecutor();
@@ -336,6 +337,21 @@ public final class MonitorService extends Service {
   }
  }
  private long nextWeatherBriefAttempt;
+
+ private void pollSeisBenchProvisional(){
+  if(destroyed)return;
+  try{
+   List<Alert> found=SeisBenchProvisional.fetch();
+   if(found.isEmpty())return;
+   Set<String> seen=new HashSet<>(Prefs.get(this).getStringSet("seisbenchProvisionalSeen",Collections.emptySet()));
+   List<Alert> fresh=new ArrayList<>();
+   for(Alert a:found)if(seen.add(a.id))fresh.add(a);
+   if(fresh.isEmpty())return;
+   Prefs.get(this).edit().putStringSet("seisbenchProvisionalSeen",seen).apply();
+   // Mesma fila serial unica: entra em L na vez, sem furar nem repetir.
+   main.post(()->{if(!destroyed)enqueue(fresh,Collections.emptyList(),true,true);});
+  }catch(Exception ignored){/* feed ausente/desligado: silencio honesto */}
+ }
  private void pollDailyWeather(){
   long now=System.currentTimeMillis();
   DailyWeatherBrief.Slot slot=DailyWeatherBrief.due(now);

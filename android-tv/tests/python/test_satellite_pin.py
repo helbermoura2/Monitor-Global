@@ -102,8 +102,8 @@ class SatellitePinTest(unittest.TestCase):
         # acompanha a versao nova, mesma intencao (versao exata no gradle).
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
-        self.assertIn("versionCode 10253", gradle)
-        self.assertIn("versionName '1.0.253'", gradle)
+        self.assertIn("versionCode 10254", gradle)
+        self.assertIn("versionName '1.0.254'", gradle)
 
 
 if __name__ == "__main__":
