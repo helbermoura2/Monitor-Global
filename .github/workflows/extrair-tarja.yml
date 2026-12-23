@@ -1,4 +1,4 @@
-name: Extrair tarja TV (temporário)
+name: Extrair tarja TV (temporario)
 on:
   push:
     branches: [feat/seisbench-tarja-tv-10254]
@@ -7,7 +7,6 @@ permissions:
   contents: write
 jobs:
   extrair:
-    if: ${{ !contains(github.event.head_commit.message, '[extraido]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
