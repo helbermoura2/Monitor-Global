@@ -736,8 +736,20 @@ public final class MonitorService extends Service {
   if(national!=null&&national.fresh(now))for(DefesaCivilBr.Notice n:national.alerts){
    DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice(n.id,n.issuer,n.message,n.severity,n.sent,n.expires,n.area,n.municipalities,n.safetyInstructions);
    String key=civilKey(notice);
-   notices.put(key,notice);
-   nationalKeys.add(key);
+   DefesaCivilSp.Notice existing=notices.get(key);
+   if(existing==null){
+    notices.put(key,notice);
+    nationalKeys.add(key);
+   }else{
+    // Same notice local + national: keep the more specific local
+    // record, filling only what it lacks from the national one.
+    // Neither version is lost and the local alert is not downgraded.
+    notices.put(key,new DefesaCivilSp.Notice(existing.id,existing.issuer,
+     existing.message,existing.severity,existing.sent,existing.expires,
+     existing.area.isEmpty()?notice.area:existing.area,
+     existing.municipalities.isEmpty()?notice.municipalities:existing.municipalities,
+     existing.safetyInstructions.isEmpty()?notice.safetyInstructions:existing.safetyInstructions));
+   }
   }
   Set<String> seen=Prefs.get(this).getStringSet("civilSpShown",Collections.emptySet());
   // Fila serial: todos os elegiveis enfileiram FIFO pela chegada
@@ -824,6 +836,10 @@ public final class MonitorService extends Service {
    notice.issuer+"|"+notice.id+"|"+notice.sent+"@"+notice.expires;
  }
  static boolean eligibleCivil(DefesaCivilSp.Notice notice,long now,Set<String> seen,boolean fromNational){
+  // Teto do Helber (2026-12-22 20:54): alerta com validade total
+  // maior que 6h nacional / 1h local NÃO entra — aparece muito de
+  // 12h/24h. Calor entra pelo INMET só quando a janela do aviso
+  // couber no teto; o coletor nem emite janela maior que 6h.
   long maxValidity=(fromNational?6:1)*60*60_000L;
   return notice.sent>0&&notice.sent<=now&&notice.expires-now>=5000&&notice.expires-notice.sent<=maxValidity&&
    (!notice.area.isEmpty()||now-notice.sent<=30*60_000L)&&!seen.contains(civilKey(notice));
@@ -850,7 +866,7 @@ public final class MonitorService extends Service {
    Runnable onDisplayed=()->{
     java.util.Set<String> shown=new HashSet<>(
      prefs.getStringSet("civilSpShown",Collections.emptySet()));
-    shown.removeIf(item->{try{return now-Long.parseLong(item.substring(item.lastIndexOf('@')+1))>7*24*60*60_000L;}catch(NumberFormatException ignored){return true;}});
+    shown.removeIf(item->{try{return item.contains("|")&&now-Long.parseLong(item.substring(item.lastIndexOf('@')+1))>7*24*60*60_000L;}catch(NumberFormatException ignored){return true;}});
     shown.add(civilKey(notice));
     prefs.edit().putStringSet("civilSpShown",shown).apply();
    };

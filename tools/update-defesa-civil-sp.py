@@ -1,4 +1,4 @@
-"""Publish official Severe/Extreme CAP records locally and for a national information catalogue."""
+"""Publish official Severe/Extreme CAP and INMET records for the national alert queue."""
 import gzip
 import json
 import math
@@ -8,7 +8,7 @@ import time
 import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from functools import lru_cache
 
@@ -26,6 +26,8 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 BOUNDARIES = ROOT / "android-mobile/app/src/main/assets/data/br-municipalities-sp.geojson"
 OUTPUT = ROOT / "data/defesa-civil-sp.json"
 NATIONAL_OUTPUT = ROOT / "data/defesa-civil-br.json"
+INMET_SOURCE = "https://apiprevmet3.inmet.gov.br/avisos/ativos"
+INMET_OUTPUT = ROOT / "data/inmet-avisos-br.json"
 WGS84 = Geod(ellps="WGS84")
 
 
@@ -226,6 +228,136 @@ def parse(stream, city, now, include_national=False):
     return updated, local, nationwide
 
 
+def inmet_epoch(value):
+    """INMET inicio/fim are naive Brasilia wall-clock strings
+    ("2026-12-09 10:00:00"); the site parses them at -03:00 and so
+    does the collector. Aware ISO values keep their own offset."""
+    if not isinstance(value, str) or not value.strip():
+        return 0
+    text = value.strip().replace(" ", "T", 1)
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return 0
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone(timedelta(hours=-3)))
+    return int(parsed.timestamp() * 1000)
+
+
+def truncate_words(text, limit):
+    text = " ".join(str(text or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return cut or text[:limit]
+
+
+def inmet_severity(label):
+    """Grande Perigo -> Extreme, Perigo -> Severe. Perigo Potencial
+    (amarelo) stays out: only severe/extreme enters the queue, for
+    any phenomenon (heat wave included) and any UF."""
+    text = normalized(str(label or ""))
+    if "grande perigo" in text:
+        return "Extreme"
+    if "potencial" in text:
+        return None
+    if "perigo" in text:
+        return "Severe"
+    return None
+
+
+def _inmet_texts(value):
+    if isinstance(value, list):
+        return [" ".join(str(item).split()) for item in value if str(item).strip()]
+    if isinstance(value, str) and value.strip():
+        return [" ".join(value.split())]
+    return []
+
+
+def parse_inmet(payload, now):
+    """INMET avisos/ativos (hoje + futuro) in the same snapshot
+    schema as defesa-civil-br.json, within the TV parser limits
+    (id<=80, area<=350, message<=500). Future notices are kept:
+    the TV parser skips sent>now rows and picks them up when the
+    validity starts, without waiting for the next collection."""
+    rows = {}
+    for bucket in ("hoje", "futuro"):
+        entries = payload.get(bucket) if isinstance(payload, dict) else None
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("encerrado"):
+                continue
+            severity = inmet_severity(entry.get("severidade"))
+            identifier = str(entry.get("id_aviso") or entry.get("id") or "").strip()
+            description = " ".join(str(entry.get("descricao") or "").split())
+            sent = inmet_epoch(entry.get("inicio"))
+            expires = inmet_epoch(entry.get("fim"))
+            # Teto do Helber (2026-12-22 20:54): validade total maior
+            # que 6h não entra (muito alerta de 12h/24h). Calor só
+            # entra quando a janela do aviso couber no teto.
+            if (not severity or not identifier or not description
+                    or not 0 < sent or expires <= now or expires <= sent
+                    or expires - sent > 6 * 60 * 60 * 1000):
+                continue
+            risks = _inmet_texts(entry.get("riscos"))
+            instructions = (_inmet_texts(entry.get("instrucoes"))
+                            or _inmet_texts(entry.get("instruções"))
+                            or _inmet_texts(entry.get("instrucao")))
+            message = truncate_words(
+                ". ".join(part.rstrip(".") for part in
+                          [description, *risks, *instructions] if part) + ".", 500)
+            municipalities = []
+            for raw in str(entry.get("municipios") or "").replace(";", ",").split(","):
+                name = raw.strip()
+                for suffix in (" - ", " ("):
+                    if suffix in name:
+                        name = name.split(suffix)[0].strip()
+                if 2 <= len(name) <= 80 and name not in municipalities:
+                    municipalities.append(name)
+                if len(municipalities) >= 40:
+                    break
+            area = truncate_words(entry.get("estados"), 350)
+            if not area:
+                area = truncate_words(", ".join(municipalities[:4]), 350) or "Brasil"
+            alert_id = f"inmet-{identifier}"[:80]
+            if alert_id in rows:
+                continue  # hoje antes de futuro: primeira ocorrência manda
+            rows[alert_id] = dict(
+                id=alert_id, sent=sent, expires=expires, issuer="INMET",
+                severity=severity, message=message, area=area,
+                municipalities=municipalities,
+                safetyInstructions=truncate_words(" ".join(instructions), 600))
+    return sorted(rows.values(), key=lambda a: (a["sent"], a["id"]), reverse=True)
+
+
+def collect_inmet(now):
+    """Best-effort INMET snapshot. Any failure returns None so the
+    CAP snapshot still publishes and the previous INMET file is
+    kept untouched (stale INMET is rejected by the TV on its own;
+    it never takes the CAP catalogue down with it)."""
+    try:
+        request = urllib.request.Request(
+            INMET_SOURCE,
+            headers={"User-Agent": "ArgosOrbis/1.0 (+https://argosorbis.com.br)",
+                     "Accept": "application/json"})
+        with urllib.request.urlopen(request, timeout=12) as response:
+            if response.geturl() != INMET_SOURCE:
+                raise ValueError("Unexpected INMET redirect")
+            body = response.read(30_000_001)
+        if len(body) > 30_000_000:
+            raise ValueError("INMET response exceeds budget")
+        alerts = parse_inmet(json.loads(body.decode("utf-8")), now)
+    except Exception as error:  # noqa: BLE001 - INMET must not break CAP
+        print(f"INMET: coleta falhou ({error}); mantendo snapshot anterior", flush=True)
+        return None
+    limit = 1500
+    print(f"INMET: {len(alerts)} avisos Severe/Extreme (qualquer fenômeno/UF)", flush=True)
+    return dict(version=1, checkedAt=now, updatedAt=now, source=INMET_SOURCE,
+                scope="BRASIL", total=len(alerts),
+                truncated=len(alerts) > limit, alerts=alerts[:limit])
+
+
 def main():
     features = json.loads(BOUNDARIES.read_text())["features"]
     city = make_valid(shape(next(f["geometry"] for f in features if f["properties"]["cd_geocmu"] == "3550308")))
@@ -260,7 +392,11 @@ def main():
     national_payload = dict(version=1, checkedAt=now, updatedAt=updated, source=SOURCE,
                             scope="BRASIL", total=len(nationwide),
                             truncated=len(nationwide)>limit, alerts=nationwide[:limit])
-    for path, data in ((OUTPUT, payload), (NATIONAL_OUTPUT, national_payload)):
+    outputs = [(OUTPUT, payload), (NATIONAL_OUTPUT, national_payload)]
+    inmet_payload = collect_inmet(now) if len(sys.argv) != 2 else None
+    if inmet_payload is not None:
+        outputs.append((INMET_OUTPUT, inmet_payload))
+    for path, data in outputs:
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
         temporary.replace(path)

@@ -117,3 +117,80 @@ class DefesaCivilCapitalTest(unittest.TestCase):
         _, alerts = parse(entry("cancel", kind="Cancel", references="CENAD-SEDEC,original,2026-11-22T18:45:00-03:00"),
                           entry("original"))
         self.assertEqual(alerts, [])
+
+
+class InmetAvisosTest(unittest.TestCase):
+    """INMET severo/extremo, qualquer fenômeno e UF, entra na fila."""
+
+    def payload(self):
+        return {
+            "hoje": [
+                {"id_aviso": 4242, "descricao": "Onda de Calor",
+                 "severidade": "Grande Perigo", "estados": "Bahia, Piauí, Tocantins",
+                 "municipios": "Salvador - BA, Teresina - PI, Palmas - TO",
+                 "inicio": "2026-11-22 18:00:00", "fim": "2026-11-22 22:00:00",
+                 "riscos": ["Risco à saúde por exposição prolongada ao calor."],
+                 "instrucoes": ["Hidrate-se e evite exposição ao sol."]},
+                {"id_aviso": 4243, "descricao": "Chuvas Intensas",
+                 "severidade": "Perigo", "estados": "Amazonas",
+                 "municipios": "Manaus - AM",
+                 "inicio": "2026-11-22 16:00:00", "fim": "2026-11-22 20:00:00",
+                 "riscos": [], "instrucoes": []},
+                {"id_aviso": 4247, "descricao": "Onda de Calor",
+                 "severidade": "Grande Perigo", "estados": "Bahia",
+                 "municipios": "Salvador - BA",
+                 "inicio": "2026-11-22 08:00:00", "fim": "2026-11-22 20:00:00",
+                 "riscos": [], "instrucoes": []},
+                {"id_aviso": 4244, "descricao": "Onda de Calor",
+                 "severidade": "Perigo Potencial", "estados": "Goiás",
+                 "municipios": "Goiânia - GO",
+                 "inicio": "2026-11-22 08:00:00", "fim": "2026-11-25 08:00:00",
+                 "riscos": [], "instrucoes": []},
+                {"id_aviso": 4245, "descricao": "Vendaval",
+                 "severidade": "Grande Perigo", "estados": "Paraná",
+                 "municipios": "Curitiba - PR", "encerrado": True,
+                 "inicio": "2026-11-22 08:00:00", "fim": "2026-11-23 08:00:00",
+                 "riscos": [], "instrucoes": []},
+                {"id_aviso": 4246, "descricao": "Estiagem",
+                 "severidade": "Perigo", "estados": "Ceará",
+                 "municipios": "Fortaleza - CE",
+                 "inicio": "2026-11-01 08:00:00", "fim": "2026-11-20 08:00:00",
+                 "riscos": [], "instrucoes": []},
+            ],
+            "futuro": [
+                {"id_aviso": 4242, "descricao": "Onda de Calor",
+                 "severidade": "Grande Perigo", "estados": "Bahia, Piauí, Tocantins",
+                 "municipios": "Salvador - BA",
+                 "inicio": "2026-11-22 18:00:00", "fim": "2026-11-22 22:00:00",
+                 "riscos": [], "instrucoes": []},
+            ],
+        }
+
+    def test_heat_wave_grande_perigo_any_uf_enters_within_tv_limits(self):
+        alerts = MODULE["parse_inmet"](self.payload(), NOW)
+        by_id = {a["id"]: a for a in alerts}
+        # Potencial, encerrado, expirado e janela >6h (4247, 12h) fora; duplicado deduplica.
+        self.assertEqual(set(by_id), {"inmet-4242", "inmet-4243"})
+        heat = by_id["inmet-4242"]
+        self.assertEqual(heat["issuer"], "INMET")
+        self.assertEqual(heat["severity"], "Extreme")
+        self.assertEqual(by_id["inmet-4243"]["severity"], "Severe")
+        # Janela curta de 4h dentro do teto de 6h (naive = Brasília -03:00).
+        self.assertEqual(heat["sent"], EPOCH("2026-11-22T18:00:00-03:00"))
+        self.assertEqual(heat["expires"], EPOCH("2026-11-22T22:00:00-03:00"))
+        self.assertLessEqual(heat["sent"], NOW)
+        self.assertLess(NOW, heat["expires"])
+        self.assertEqual(heat["area"], "Bahia, Piauí, Tocantins")
+        self.assertEqual(heat["municipalities"], ["Salvador", "Teresina", "Palmas"])
+        self.assertIn("Onda de Calor", heat["message"])
+        for alert in alerts:
+            self.assertLessEqual(len(alert["id"]), 80)
+            self.assertLessEqual(len(alert["area"]), 350)
+            self.assertLessEqual(len(alert["message"]), 500)
+
+    def test_severity_mapping(self):
+        severity = MODULE["inmet_severity"]
+        self.assertEqual(severity("Grande Perigo"), "Extreme")
+        self.assertEqual(severity("Perigo"), "Severe")
+        self.assertIsNone(severity("Perigo Potencial"))
+        self.assertIsNone(severity(""))

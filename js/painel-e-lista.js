@@ -937,6 +937,12 @@ function cinematicFlyTo(o, flash) {
 // Fonte central da prioridade automática: independe dos filtros da lista e
 // do limite de 50 registros. Cliques manuais continuam livres.
 function isWithinAutoCycleAge(item, now = Date.now()) {
+    // Aviso oficial vigente de janela curta (<=6h, teto do Helber
+    // 2026-12-22 20:54) conta dentro da idade; janela de 12h/24h+
+    // não entra na rotação automática.
+    if (Number.isFinite(item?.inicioTs) && Number.isFinite(item?.fimTs) &&
+        item.fimTs - item.inicioTs <= 6 * 3600000 &&
+        item.inicioTs <= now && now < item.fimTs) return true;
     // Usa o horário do evento, nunca o horário em que uma revisão chegou.
     const time = item?.time;
     return Number.isFinite(time) && time <= now && now - time <= 72 * 3600000;

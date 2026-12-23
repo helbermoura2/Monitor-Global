@@ -63,6 +63,14 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   tempo cheio contado da exibição confirmada (cauda incluída), nada
   atropela, fura, se perde ou é recusado. Som e narração só na exibição
   confirmada.
+- Severo/extremo oficial, qualquer fenômeno e UF, entra uma vez na
+  fila: CAP nacional (IDAP) e INMET (Perigo = Severe, Grande Perigo
+  = Extreme; onda de calor incluída, decisão dele 2026-12-22) em
+  tarja inteira em L, todo o Brasil. Teto dele (2026-12-22 20:54):
+  validade total maior que 6h nacional / 1h local NÃO entra —
+  aparece muito alerta de 12h/24h. Calor só entra quando a janela
+  do aviso couber no teto; o coletor INMET nem emite janela >6h.
+  Perigo Potencial não entra.
 - Cell broadcast/CAP severo e extremo sempre na tela, sem falhas: som
   imediato e fallback em overlay sem confirmação do L em ~1,5 s, mesmo
   com o botão do celular desligado. Captura desligada no celular nunca
