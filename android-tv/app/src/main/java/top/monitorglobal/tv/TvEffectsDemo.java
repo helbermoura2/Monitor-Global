@@ -8,7 +8,9 @@ import java.util.Arrays;
 final class TvEffectsDemo {
  private TvEffectsDemo(){}
  static Alert quake(boolean brazil,boolean regional){
-  long now=System.currentTimeMillis();
+  return quake(brazil,regional,System.currentTimeMillis());
+ }
+ static Alert quake(boolean brazil,boolean regional,long now){
   Alert a=new Alert("EFFECTS-DEMO","earthquake","demo",brazil?"M3,8 · Jacobina, Bahia, Brasil":regional?"M5,4 · Katmandu, Nepal":"M6,8 · Honshu, Japão","SIMULAÇÃO · NÃO É ALERTA REAL","earthquake",now,now,false);
   a.magnitude=brazil?3.8:regional?5.4:6.8;a.depth=12;a.countryCode=brazil?"BR":regional?"NP":"JP";
   a.source="SIMULAÇÃO";a.originLongitude=brazil?-40.516:regional?85.324:141.4;
@@ -17,13 +19,21 @@ final class TvEffectsDemo {
   return a;
  }
  static View create(Context c,TvEffectsController.EffectsCategory category){
-  long now=System.currentTimeMillis();
+  return create(c,category,System.currentTimeMillis());
+ }
+ /** Mesmo instante em todas as renderizacoes: o teste de layout
+  *  assentado compara modos pixel a pixel e a hora/data do corpo
+  *  vem do issuedAt do fixture -- com now novo por render, uma
+  *  virada de minuto entre baseline e SOFT mudava o texto da hora
+  *  e o pixel assentado diferia sem regressao visual (TSUNAMI/SOFT
+  *  esperado cinza do antialias, veio preto). */
+ static View create(Context c,TvEffectsController.EffectsCategory category,long now){
   RainForecast.Summary rain=new RainForecast.Summary("now","fraca","Chuva estimada · SIMULAÇÃO",1.2,3.2,"Término estimado em ~35 min",now,now+600000,true,0,35,35,4.5,"Duração estimada: ~35 min");
   WeatherForecast.Summary weather=new WeatherForecast.Summary("22°C","Nublado · SIMULAÇÃO","Vento 12 km/h","Umidade 81%","SIMULAÇÃO",now+600000,false,"22°C","23°C","81%","12 km/h","19 km/h","Cloudy");
   switch(category){
-   case GLOBAL_M6:return new NewsBannerView(c,quake(false,false),true,false,TvBannerHost.config(c));
-   case BRAZIL:{Alert brazil=quake(true,false);return new BrazilNationalBannerView(c,brazil,true,false,TvBannerHost.config(c,brazil));}
-   case REGIONAL:return new NewsBannerView(c,quake(false,true),true,false,true,TvBannerHost.config(c));
+   case GLOBAL_M6:return new NewsBannerView(c,quake(false,false,now),true,false,TvBannerHost.config(c));
+   case BRAZIL:{Alert brazil=quake(true,false,now);return new BrazilNationalBannerView(c,brazil,true,false,TvBannerHost.config(c,brazil));}
+   case REGIONAL:return new NewsBannerView(c,quake(false,true,now),true,false,true,TvBannerHost.config(c));
    case TSUNAMI:return new NewsBannerView(c,DemoAlerts.create("tsunami",now).get(0),true,false,TvBannerHost.config(c));
    case WEATHER:return TvBroadcastInfoView.weather(c,null,weather,true,TvBannerHost.config(c));
    case RAIN:return TvBroadcastInfoView.rain(c,rain,weather,true,TvBannerHost.config(c));
@@ -33,7 +43,7 @@ final class TvEffectsDemo {
      new DollarQuote(5.6733,-.088,-1.53,now,"SIMULAÇÃO",MarketState.unknown(),
       new double[]{5.76,5.74,5.75,5.71,5.72,5.69,5.70,5.68,5.69,5.6733}),
      true,TvBannerHost.config(c));
-   case SUMMARY:return NewsBannerView.simulationSummary(c,Arrays.asList(quake(false,false),quake(true,false)),TvBannerHost.config(c));
+   case SUMMARY:return NewsBannerView.simulationSummary(c,Arrays.asList(quake(false,false,now),quake(true,false,now)),TvBannerHost.config(c));
    case SATELLITE:return TvBroadcastInfoView.satelliteDemo(c,TvBannerHost.config(c));
    case CIVIL:return TvBroadcastInfoView.civilAlert(c,
      new DefesaCivilSp.Notice("EFFECTS-CIVIL-DEMO","ARGOS ORBIS · TESTE FICTÍCIO",
@@ -101,12 +111,12 @@ final class TvEffectsDemo {
      java.util.Locale.ROOT).format(new java.util.Date(now));
     try{
      return NewsBannerView.simulationSummaryTotals(c,
-      Arrays.asList(quake(false,false),quake(true,false)),day,
+      Arrays.asList(quake(false,false,now),quake(true,false,now)),day,
       new DailySeismicTotals(day,128,1,4,37,86,false),
       TvBannerHost.config(c));
     }catch(org.json.JSONException e){
      return NewsBannerView.simulationSummary(c,
-      Arrays.asList(quake(false,false),quake(true,false)),
+      Arrays.asList(quake(false,false,now),quake(true,false,now)),
       TvBannerHost.config(c));}}
    default:{ // Chuva ambiente da tarja (rota chuva do L)
     RainForecast.Summary rain=new RainForecast.Summary("now","moderada",
