@@ -59,6 +59,63 @@ final class PhoneCivilRelayPolicy {
   return n.contains("extremo")?"Extreme":"Severe";
  }
 
+ // ---- Extração do segmento do aviso (causa raiz 2026-12-22) ----
+ // A acessibilidade lê a CORTINA INTEIRA: relógio, ajustes rápidos e
+ // TODAS as notificações do celular num texto só. Como o filtro só
+ // exigia a frase oficial em algum lugar, cada releitura com um
+ // subconjunto diferente da cortina (expandindo, rolando, outra
+ // notificação chegando) gerava um fingerprint novo e o mesmo
+ // SEVERO disparava 1 por 1 na TV (5 vezes). A captura agora entrega
+ // os segmentos (um por nó da janela / campo da notificação) e só o
+ // segmento do cell broadcast entra: título + corpo vizinho, ou o
+ // corpo inteiro quando ele já traz a frase. Notificação alheia,
+ // relógio e chrome ficam fora da identidade e do texto enviado.
+ private static boolean chromeSegment(String segment){
+  String n=normalized(segment).trim();
+  return n.isEmpty()||n.matches("recolher|expandir|ok|entendi|dispensar|fechar|mais opcoes")
+   ||n.matches("(google|android|sistema)( .*)?")
+   ||n.matches("\\d{1,2}:\\d{2}(:\\d{2})?")
+   ||n.matches("\\d{1,3}%")
+   ||n.matches("(agora( mesmo)?|ha \\d+ (segundos?|minutos?|min|horas?|dias?)|\\d+ (segundos?|minutos?|min|horas?|dias?)( atras)?)");
+ }
+ private static boolean officialSegment(String segment){
+  String n=normalized(segment);
+  return n.contains("alerta severo")||n.contains("alerta extremo")
+   ||(n.contains("defesa civil")&&(n.contains("severo")||n.contains("extremo")));
+ }
+ static String extractAlert(java.util.List<String> segments){
+  if(segments==null)return "";
+  java.util.List<String> clean=new ArrayList<>();
+  for(String segment:segments){
+   if(segment==null)continue;
+   String value=segment.replaceAll("\\s+"," ").trim();
+   // Texto e contentDescription do mesmo nó repetem o segmento.
+   if(!value.isEmpty()&&!clean.contains(value))clean.add(value);
+  }
+  String best="";
+  for(int i=0;i<clean.size();i++){
+   String segment=clean.get(i);
+   if(!officialSegment(segment))continue;
+   String candidate=segment;
+   if(segment.length()<60){
+    // Título curto ("Alerta severo"): o corpo é o segmento vizinho
+    // seguinte que não é chrome. Sem corpo vizinho, título sozinho
+    // não vira aviso (era a cortina sem o corpo legível).
+    String body="";
+    for(int j=i+1;j<clean.size();j++){
+     String next=clean.get(j);
+     if(chromeSegment(next))continue;
+     if(next.length()>=15){body=next;}
+     break;
+    }
+    if(body.isEmpty())continue;
+    candidate=segment+" "+body;
+   }
+   if(candidate.length()>best.length())best=candidate;
+  }
+  return best;
+ }
+
  // ---- Texto substantivo sem o chrome volátil da cortina ----
  private static final int FLAGS=Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE;
  private static final String UNIT="(?:segundos?|minutos?|horas?|dias?|seg|min|h)";
@@ -151,13 +208,31 @@ final class PhoneCivilRelayPolicy {
   * mais/menos é o mesmo fingerprint; lugar, duração, instrução ou
   * severidade diferentes são avisos diferentes e entram.
   */
- static String fingerprint(String raw){
+ /** Conteúdo substantivo dobrado, sem título/chrome: a identidade comparável. */
+ static String core(String raw){
   String folded=normalized(canonicalText(raw)).replaceAll("[^a-z0-9]+"," ").trim();
   for(int i=0;i<3;i++)folded=folded.replaceAll(
    "^(?:alerta (?:extremo|severo|de emergencia) )?(?:defesa civil )?","");
-  folded=folded.replaceAll("\\b(?:google|android|recolher|expandir|ok)\\b"," ")
+  return folded.replaceAll("\\b(?:google|android|recolher|expandir|ok)\\b"," ")
    .replaceAll("\\s+"," ").trim();
-  String identity=severity(raw==null?"":raw)+"\n"+folded;
+ }
+ /**
+  * Mesmo aviso em outra roupa de captura: um core contém o outro
+  * como sequência de palavras (corpo truncado na cortina, corpo
+  * inteiro no diálogo, resíduo antes/depois). Localidade ou
+  * instrução diferentes quebram a contenção e continuam avisos
+  * distintos. Mínimo de palavras para um fragmento genérico curto
+  * nunca engolir um aviso de verdade.
+  */
+ static boolean sameWarning(String coreA,String coreB){
+  if(coreA==null||coreB==null||coreA.isEmpty()||coreB.isEmpty())return false;
+  String shorter=coreA.length()<=coreB.length()?coreA:coreB;
+  String longer=shorter==coreA?coreB:coreA;
+  if(shorter.split(" ").length<8)return shorter.equals(longer);
+  return (" "+longer+" ").contains(" "+shorter+" ");
+ }
+ static String fingerprint(String raw){
+  String identity=severity(raw==null?"":raw)+"\n"+core(raw);
   try{
    byte[] digest=MessageDigest.getInstance("SHA-256")
     .digest(identity.getBytes(StandardCharsets.UTF_8));
@@ -181,27 +256,44 @@ final class PhoneCivilRelayPolicy {
  // ---- Memória longa de dedupe (persistida pelo chamador) ----
  /** Um aviso lembrado: claim pendente de ack ou já consumido. */
  static final class Seen{
-  final long at;final boolean acked;
-  Seen(long at,boolean acked){this.at=at;this.acked=acked;}
+  final long at;final boolean acked;final String core;
+  Seen(long at,boolean acked){this(at,acked,"");}
+  Seen(long at,boolean acked,String core){
+   this.at=at;this.acked=acked;this.core=core==null?"":core;
+  }
  }
+ // Contenção (variante truncada/com resíduo) só segura a rajada da
+ // mesma captura; passado este prazo, texto contido é aviso novo.
+ static final long CONTAINMENT_WINDOW_MS=2*60*60_000L;
  /**
   * Tenta reservar o aviso para envio. Retorna false quando ele já
   * foi consumido dentro de 6 h ou já há um envio aguardando ack;
   * true quando o chamador deve enviar (e depois ackSeen/releaseSeen).
   */
  static boolean claimSeen(Map<String,Seen> seen,String fingerprint,long now){
-  Seen prior=seen.get(fingerprint);
-  if(prior!=null){
+  return claimSeen(seen,fingerprint,"",now);
+ }
+ static boolean claimSeen(Map<String,Seen> seen,String fingerprint,String core,long now){
+  for(Map.Entry<String,Seen> entry:seen.entrySet()){
+   Seen prior=entry.getValue();
    long age=now-prior.at;
-   if(prior.acked&&age<DEDUPE_WINDOW_MS)return false;
+   boolean exact=entry.getKey().equals(fingerprint);
+   boolean contained=!exact&&sameWarning(core,prior.core);
+   if(!exact&&!contained)continue;
+   if(prior.acked&&age<(exact?DEDUPE_WINDOW_MS:CONTAINMENT_WINDOW_MS))return false;
    if(!prior.acked&&age<PENDING_WINDOW_MS)return false;
   }
-  seen.put(fingerprint,new Seen(now,false));
+  seen.put(fingerprint,new Seen(now,false,core));
   return true;
  }
  /** Ack de consumo da ponte: o aviso fica lembrado por 6 h. */
  static void ackSeen(Map<String,Seen> seen,String fingerprint,long now){
-  seen.put(fingerprint,new Seen(now,true));
+  ackSeen(seen,fingerprint,"",now);
+ }
+ static void ackSeen(Map<String,Seen> seen,String fingerprint,String core,long now){
+  Seen prior=seen.get(fingerprint);
+  String kept=core!=null&&!core.isEmpty()?core:(prior==null?"":prior.core);
+  seen.put(fingerprint,new Seen(now,true,kept));
  }
  /**
   * Envio sem ack (rede, recusa, cancelamento): libera o claim para a
@@ -221,11 +313,12 @@ final class PhoneCivilRelayPolicy {
   Map<String,Seen> seen=new LinkedHashMap<>();
   if(encoded==null||encoded.isEmpty())return seen;
   for(String entry:encoded.split(";")){
-   String[] fields=entry.split(":");
-   if(fields.length!=3||!fields[0].matches("[0-9a-f]{64}"))continue;
+   String[] fields=entry.split(":",4);
+   if(fields.length<3||!fields[0].matches("[0-9a-f]{64}"))continue;
    try{
     long at=Long.parseLong(fields[1]);
-    if(now-at<DEDUPE_WINDOW_MS)seen.put(fields[0],new Seen(at,"a".equals(fields[2])));
+    if(now-at<DEDUPE_WINDOW_MS)seen.put(fields[0],
+     new Seen(at,"a".equals(fields[2]),fields.length>3?fields[3]:""));
    }catch(NumberFormatException ignored){/* entrada corrompida não bloqueia aviso */}
   }
   return seen;
@@ -241,6 +334,9 @@ final class PhoneCivilRelayPolicy {
    if(out.length()>0)out.append(';');
    out.append(entry.getKey()).append(':').append(entry.getValue().at)
     .append(':').append(entry.getValue().acked?'a':'p');
+   // Core dobrado só tem [a-z0-9 ]: cabe no 4º campo sem escapar.
+   if(!entry.getValue().core.isEmpty())
+    out.append(':').append(entry.getValue().core);
   }
   return out.toString();
  }

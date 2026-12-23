@@ -8,6 +8,14 @@ const PREFIX='argos-phone-civil-v1:', PAIR_MS=10*60_000, DEVICE_MS=90*86400_000,
 // sem renovar a cada releitura). Simulacao manual mantem a janela curta,
 // senao o botao de teste ficaria bloqueado por um dia.
 const TOMBSTONE_MS=24*3600_000, TEST_DEDUPE_MS=150_000, TOMBSTONE_MAX=128;
+// Variante de captura do MESMO aviso (corpo truncado na cortina, corpo
+// inteiro no dialogo, residuo de outras notificacoes antes/depois) tem
+// hash exato diferente e furava o tombstone: em 2026-12-22 o mesmo
+// SEVERO disparou 5 vezes, 1 por variante da cortina. Contencao de
+// core (um texto contem o outro como sequencia de palavras) segura a
+// rajada; localidade/instrucao diferentes quebram a contencao. Janela
+// curta: passado ela, texto contido e aviso novo de verdade.
+const CONTAINMENT_MS=2*3600_000;
 const CINEMA_ONLINE_MS=60_000, CINEMA_COMMAND_MS=75_000;
 // Fase 2 Argos no Mosaico: escopo 'overlay' (tarjas da TV ligadas/desligadas
 // pelo celular). Mesmo trilho do Cinema, com versao monotonica do estado.
@@ -84,6 +92,13 @@ export function civilBroadcastFingerprintText(text,severity){
 }
 // The device display name is volunteered by the paired app; it is not a hardware attestation.
 // Only these short, fixed labels can be shown to the owner on the paired TV.
+export function civilBroadcastSameWarning(coreA,coreB){
+ if(!coreA||!coreB)return false;
+ const shorter=coreA.length<=coreB.length?coreA:coreB;
+ const longer=shorter===coreA?coreB:coreA;
+ if(shorter.split(' ').length<8)return shorter===longer;
+ return (' '+longer+' ').includes(' '+shorter+' ');
+}
 const deviceLabel=s=>s==='Galaxy S25 Ultra'||s==='Nothing Phone 1'?s:'Celular Android';
 function validatedNotice(body,now){
  if(typeof body.text!=='string'||body.text.length<28||body.text.length>500||
@@ -434,8 +449,8 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
    // Clock-independent identifier for the SAME substantive warning, including
    // text coming from the notification vs accessibility UI. Do not use a
    // coarse time/geographic heuristic that could hide a second real warning.
-   const fingerprint=await sha(alert.type+':'+alert.severity+':'
-     +civilBroadcastFingerprintText(alert.text,alert.severity));
+   const core=civilBroadcastFingerprintText(alert.text,alert.severity);
+   const fingerprint=await sha(alert.type+':'+alert.severity+':'+core);
    const label=deviceLabel(body.deviceLabel);
    // Read the TV record INSIDE its transaction. Two phones can POST together;
    // stale copies of the TV state could otherwise each create a separate ID.
@@ -451,7 +466,10 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
     const previous=(tv.recent||[]).filter(x=>
      now-x.at<(x.type==='test'?TEST_DEDUPE_MS:TOMBSTONE_MS));
     const events=(tv.events||[]).filter(x=>x.expiresAt>now).slice(-9);
-    const repeated=previous.find(x=>x.hash===fingerprint&&now-x.at<windowMs);
+    const repeated=previous.find(x=>now-x.at<windowMs&&
+     (x.hash===fingerprint||
+      (x.type===alert.type&&x.severity===alert.severity&&now-x.at<CONTAINMENT_MS&&
+       civilBroadcastSameWarning(core,x.core))));
     if(repeated){
      const prior=events.find(x=>x.id===repeated.id);
      if(prior&&phone.id!==prior.firstPhone&&!prior.secondPhone){
@@ -476,7 +494,8 @@ export async function handleCivilPhoneRelay(request,storage,{now=Date.now()}={})
     events.push(alert);
     await tx.put(key('tv',phone.row.tvId),
       {...tv,events,recent:[...previous.filter(x=>x.hash!==fingerprint),
-       {hash:fingerprint,id:alert.id,at:now,type:alert.type,firstDevice:label,firstReceivedAt:now}]
+       {hash:fingerprint,id:alert.id,at:now,type:alert.type,severity:alert.severity,
+        core,firstDevice:label,firstReceivedAt:now}]
        .slice(-TOMBSTONE_MAX)});
     return {accepted:true,duplicate:false,id:alert.id,firstDevice:label,
       firstReceivedAt:now,expiresAt:alert.expiresAt};

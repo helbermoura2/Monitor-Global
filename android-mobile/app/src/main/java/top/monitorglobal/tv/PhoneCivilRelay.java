@@ -114,7 +114,7 @@ final class PhoneCivilRelay {
   if(!allowed(app,false,token(app))
     ||!AlertProbeDiagnostics.pref(app).getBoolean("armed",false))return;
   String fingerprint=PhoneCivilRelayPolicy.fingerprint(text);
-  if(!claim(app,fingerprint,now)){
+  if(!claim(app,fingerprint,PhoneCivilRelayPolicy.core(text),now)){
    String note="Mesmo aviso já enviado à TV; releitura da cortina ignorada neste celular.";
    if(!note.equals(prefs(app).getString("status","")))
     prefs(app).edit().putString("status",note).apply();
@@ -124,11 +124,11 @@ final class PhoneCivilRelay {
  }
  // Claim/ack/release do dedupe persistido. commit() porque a memória
  // precisa sobreviver à morte do processo entre uma releitura e outra.
- private static boolean claim(Context app,String fingerprint,long now){
+ private static boolean claim(Context app,String fingerprint,String core,long now){
   synchronized(DEDUPE_LOCK){
    java.util.Map<String,PhoneCivilRelayPolicy.Seen> seen=
     PhoneCivilRelayPolicy.decodeSeen(prefs(app).getString(SEEN,""),now);
-   if(!PhoneCivilRelayPolicy.claimSeen(seen,fingerprint,now))return false;
+   if(!PhoneCivilRelayPolicy.claimSeen(seen,fingerprint,core,now))return false;
    prefs(app).edit().putString(SEEN,PhoneCivilRelayPolicy.encodeSeen(seen,now)).commit();
    return true;
   }
