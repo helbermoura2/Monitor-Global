@@ -69,8 +69,16 @@ android {
   // (sem fingir o slot), mapa satelite+IR de Sao Paulo sempre
   // esperado com poll/supplier que re-prepara; ultimo resto do
   // radar antigo removido (script orfao neutralizado).
-  versionCode 10255
-  versionName '1.0.255'
+  // 1.0.256: lateral preta no comeco do alerta (foto 2026-12-24
+  // 19:17, CGE alagamentos SP: "Aguardando frame do radar..." e
+  // depois o mapa): cache last-good do frame satelite+IR por
+  // escopo retido entre eventos + pre-carga periodica fora do
+  // alerta (10 min, gate de frescor intacto) -- o SHOW_EVENT ja
+  // sai com o frame real e a meta honesta dele, o poll tardio
+  // substitui pelo novo. Placeholder do inset premium animado
+  // (radar dourado vivo), nunca preto vazio.
+  versionCode 10256
+  versionName '1.0.256'
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
