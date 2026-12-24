@@ -78,7 +78,7 @@ android {
   // substitui pelo novo. Placeholder do inset premium animado
   // (radar dourado vivo), nunca preto vazio.
   versionCode 10256
-  versionName '1.0.256'
+  versionName '1.0.256' // lateral preta: pre-carga sem roubar prepare hourly/rain
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

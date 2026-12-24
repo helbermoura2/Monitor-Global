@@ -185,7 +185,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   *  ack nem narracao -- e so o prepare de sempre, antecipado. */
  void preload(){
   long now=System.currentTimeMillis();
-  if(closed||loading())return;
+  if(closed||pending)return; // pre-carga nunca rouba escopo de prepare vivo/falho do evento
   WeatherSatelliteClient.Frame cached=cachedFrame(true,now);
   if(cached!=null&&!preloadDue(cached.at,now))return;
   if(now-lastPreloadAt<PRELOAD_REFRESH_MS)return;

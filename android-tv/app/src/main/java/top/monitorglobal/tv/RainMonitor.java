@@ -91,11 +91,6 @@ final class RainMonitor {
   if(!screen()){hide();return;}
   if(storm!=null)storm.tick();
   if(cge!=null)cge.tick();
-  // Pre-carga do mapa satelite+IR de Sao Paulo fora do alerta
-  // (foto 2026-12-24: lateral preta no comeco de quase todo
-  // alerta). Throttle e gate de frescor vivem na sequencia;
-  // aqui so o pulso do monitor com tela ligada e permitido.
-  if(satelliteEnabled()&&allowed.getAsBoolean())satellite.preload();
   alarmTick(selected);
   if(SystemClock.elapsedRealtime()<demoUntil)return;
   if(selected==0&&!enabled&&!manualPending()){hideWeather();return;}
@@ -114,6 +109,7 @@ final class RainMonitor {
   if((selected>0||wanted&&weather!=null)&&!busy&&SystemClock.elapsedRealtime()>=nextRead)fetch(false);
   if(briefing!=null){if(wanted&&weather!=null)briefing.prefetch("hourly",weather,rain);if(rainNotice&&displayRain!=null)briefing.prefetch("rain",weather,displayRain);}
   boolean waiting=manualWeather&&SystemClock.elapsedRealtime()<manualNotBefore;
+  if(!rainNotice&&!wanted&&satelliteEnabled()&&allowed.getAsBoolean())satellite.preload(); // fora do alerta, sem roubar prepare hourly/rain
   if(wanted&&satelliteEnabled()&&allowed.getAsBoolean()&&(manualWeather||!rainNotice||displayRain==null))satellite.prepare(true);
   boolean shown=false;
   Runnable delivered=rainNotice&&displayRain!=null?rainDelivered(displayRain,now,manualWeather):null;
