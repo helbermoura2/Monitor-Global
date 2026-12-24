@@ -91,6 +91,11 @@ final class RainMonitor {
   if(!screen()){hide();return;}
   if(storm!=null)storm.tick();
   if(cge!=null)cge.tick();
+  // Pre-carga do mapa satelite+IR de Sao Paulo fora do alerta
+  // (foto 2026-12-24: lateral preta no comeco de quase todo
+  // alerta). Throttle e gate de frescor vivem na sequencia;
+  // aqui so o pulso do monitor com tela ligada e permitido.
+  if(satelliteEnabled()&&allowed.getAsBoolean())satellite.preload();
   alarmTick(selected);
   if(SystemClock.elapsedRealtime()<demoUntil)return;
   if(selected==0&&!enabled&&!manualPending()){hideWeather();return;}

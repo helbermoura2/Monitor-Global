@@ -8,6 +8,19 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   RainForecast.LONGITUDE-.65,RainForecast.LATITUDE-.65,RainForecast.LONGITUDE+.65,RainForecast.LATITUDE+.65);
  interface Loader {WeatherSatelliteClient.Frame load()throws Exception;void close();default void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver){}}
  private final Context context;private final BooleanSupplier allowed;private final Banner banner;private final Handler main=new Handler(Looper.getMainLooper());private final Handler delivery=new Handler(Looper.getMainLooper());private final java.util.function.Function<Boolean,Loader> factory;private ExecutorService worker;private Loader reader;private WeatherSatelliteClient.Frame frame;private WeatherSatelliteCard card;private FrameLayout current;private int generation;private boolean hourlyScope,closed,pending,armed,failed,rendered,flipExpected,waitingShown;private long showAt;
+ // Last-good por escopo (foto Helber 2026-12-24 19:17: quase todo
+ // alerta comecava com a lateral preta "Aguardando frame" e o mapa
+ // so aparecia depois). Causa: prepare comecava na deteccao do
+ // evento, o SHOW_EVENT saia na hora sem frame e o cancel entre
+ // eventos fechava o frame bom -- cache vazio a cada alerta. O
+ // frame valido agora fica retido por escopo (hourly Sao Paulo x
+ // regiao) e currentFrame o entrega ja no SHOW_EVENT, com a meta
+ // honesta dele (fonte/escopo/horario); o poll tardio substitui
+ // pelo frame novo quando a busca termina. Gate de frescor
+ // (validAt) intacto: cache vencido nunca e exibido.
+ static final long PRELOAD_REFRESH_MS=10*60000L;
+ private WeatherSatelliteClient.Frame lastGoodHourly,lastGoodRegion;
+ private long lastPreloadAt;
  static final long RADAR_BUDGET=14000,FALLBACK_BUDGET=12000,PARALLEL_BUDGET=30000;
  /** Pins de referencia da regiao SP/RJ e do hourly. */
  static java.util.List<StormLocation> regionPins(){
@@ -99,6 +112,7 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   else if(preferPrimary(frame,incoming)&&!rendered){WeatherSatelliteClient.Frame old=frame;incoming.alternate=old.alternate;old.alternate=null;frame=incoming;old.close();}
   else if(frame.isRadar()&&!frame.satelliteBase&&!incoming.isRadar()&&frame.alternate==null)frame.alternate=incoming;
   else{incoming.close();return;}
+  retainLastGood();
   Prefs.get(context).edit().putString("satelliteStatus",InfraredPlan.timing(frame.at,System.currentTimeMillis())).apply();
   if(armed&&SystemClock.uptimeMillis()>=showAt&&!waitForRadar(frame,reader!=null,failed,System.currentTimeMillis()))show(token);
  }
@@ -149,7 +163,36 @@ final class WeatherSatelliteSequence implements AutoCloseable {
  }
  private void closeReader(){if(reader!=null){reader.close();reader=null;}}
  static boolean hasValidFrame(WeatherSatelliteClient.Frame root,long now){return root!=null&&(root.validAt(now)||root.alternate!=null&&root.alternate.validAt(now));}
- WeatherSatelliteClient.Frame currentFrame(){return hasValidFrame(frame,System.currentTimeMillis())?frame:null;}
+ WeatherSatelliteClient.Frame currentFrame(){return cachedFrame(hourlyScope,System.currentTimeMillis());}
+ /** Frame exibivel do escopo: o da busca atual ou o last-good
+  *  retido entre eventos, sempre dentro do gate validAt. */
+ private WeatherSatelliteClient.Frame cachedFrame(boolean hourly,long now){
+  if(hourlyScope==hourly&&hasValidFrame(frame,now))return frame;
+  WeatherSatelliteClient.Frame cached=hourly?lastGoodHourly:lastGoodRegion;
+  return hasValidFrame(cached,now)?cached:null;
+ }
+ /** Guarda o frame atual como last-good do escopo dele. */
+ private void retainLastGood(){
+  if(frame==null||!hasValidFrame(frame,System.currentTimeMillis()))return;
+  if(hourlyScope){if(lastGoodHourly!=null&&lastGoodHourly!=frame)lastGoodHourly.close();lastGoodHourly=frame;}
+  else{if(lastGoodRegion!=null&&lastGoodRegion!=frame)lastGoodRegion.close();lastGoodRegion=frame;}
+ }
+ /** Pre-carga periodica do frame de Sao Paulo fora do alerta:
+  *  sem ela, o primeiro alerta apos um periodo sem mapa nasce
+  *  com a lateral preta esperando a rede. Tentativa no maximo a
+  *  cada PRELOAD_REFRESH_MS (fonte falhando nao vira martelo) e
+  *  so busca se o cache esta ausente/velho; nunca bloqueia fila,
+  *  ack nem narracao -- e so o prepare de sempre, antecipado. */
+ void preload(){
+  long now=System.currentTimeMillis();
+  if(closed||loading())return;
+  WeatherSatelliteClient.Frame cached=cachedFrame(true,now);
+  if(cached!=null&&!preloadDue(cached.at,now))return;
+  if(now-lastPreloadAt<PRELOAD_REFRESH_MS)return;
+  lastPreloadAt=now;
+  prepare(true);
+ }
+ static boolean preloadDue(long frameAt,long now){return frameAt<=0||now-frameAt>=PRELOAD_REFRESH_MS;}
  boolean pending(){return pending;}
  /** Called at weather-card exit: only a genuine, current image can trigger the flip. */
  boolean readyForFlip(){boolean ready=armed&&!failed&&hasValidFrame(frame,System.currentTimeMillis());
@@ -160,8 +203,15 @@ final class WeatherSatelliteSequence implements AutoCloseable {
   main.removeCallbacksAndMessages(null);
   banner.hide();current=null;
   if(card!=null){card.clear();card=null;}
-  if(frame!=null){frame.close();frame=null;}
+  // Cancel entre eventos NAO fecha o frame bom: ele vira o
+  // last-good do escopo e o proximo alerta ja nasce com mapa.
+  // Frame vencido fecha aqui e nunca volta pelo cache.
+  if(frame!=null){
+   if(hasValidFrame(frame,System.currentTimeMillis()))retainLastGood();
+   else if(frame!=lastGoodHourly&&frame!=lastGoodRegion)frame.close();
+   frame=null;
+  }
   closeReader();
  }
- public void close(){closed=true;cancel();if(worker!=null)worker.shutdownNow();}
+ public void close(){closed=true;cancel();if(lastGoodHourly!=null){lastGoodHourly.close();lastGoodHourly=null;}if(lastGoodRegion!=null){lastGoodRegion.close();lastGoodRegion=null;}if(worker!=null)worker.shutdownNow();}
 }

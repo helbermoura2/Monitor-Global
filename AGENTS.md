@@ -102,7 +102,17 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   expiração e o fim do slot nunca vira "válido até"); mapa
   satélite+IR de São Paulo sempre esperado com satélite ligado
   (reserva + poll + supplier que re-prepara se a busca falhou
-  na fila), lateral nunca vazia. Categoria nova do Argos sem
+  na fila), lateral nunca vazia. Lateral preta no começo do
+  alerta nunca mais (foto 2026-12-24 19:17, CGE alagamentos:
+  "Aguardando frame do radar…" e depois o mapa — em quase todos
+  os alertas): o frame satélite+IR válido fica retido como
+  last-good por escopo entre eventos (cancel não fecha frame
+  bom; gate de frescor `validAt` intacto, cache vencido nunca
+  exibido, meta honesta do frame que sai), há pré-carga
+  periódica fora do alerta (10 min, tela ligada) e o
+  placeholder do inset é premium animado (radar dourado vivo),
+  nunca preto vazio — o frame novo substitui pelo poll tardio
+  sem re-entrada e sem atrasar fila/ack/narração. Categoria nova do Argos sem
   adaptação no host nunca cai em reserva genérica silenciosa.
 - Tempos firmados não se mexem sem ele pedir: Defesa Civil no máximo
   ~17 s; cell broadcast 20 s; Breaking M6+/sismo no Brasil/tsunami 20 s

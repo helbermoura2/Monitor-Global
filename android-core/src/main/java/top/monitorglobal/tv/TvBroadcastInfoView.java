@@ -1532,6 +1532,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    drawMapImage(c,mapSequence.get(sequence.index),fw,fh,
     sequence.incomingAlpha);
   }
+  if(displayed==null)drawMapPlaceholder(c,fw,fh,now);
   if(forecastScope!=null)drawForecastPoint(c,displayed,fw,fh);
   fill(c,0,0,fw,23,Color.BLACK);fill(c,0,0,4,23,OledNewsChrome.RED_DARK);fill(c,0,22,fw,1,OledNewsChrome.RED_DARK);
   // Cabecalho do inset encolhe antes de elipsar (nunca clip mudo).
@@ -1616,6 +1617,74 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    :Math.min(boxW/bmpW,boxH/bmpH);
   float w=bmpW*ratio,h=bmpH*ratio;
   return new float[]{(fw-w)/2,24+(boxH-h)/2,(fw+w)/2,24+(boxH+h)/2};
+ }
+ /**
+  * Placeholder premium do inset (foto Helber 2026-12-24 19:17:
+  * lateral preta "Aguardando frame do radar..." no comeco de
+  * quase todo alerta, mapa so depois). Enquanto o frame real
+  * nao chega, o quadro nunca e preto vazio: vidro azul-noite em
+  * gradiente, aneis de radar dourados expandindo, varredura
+  * girando, pin dourado pulsando no centro e barra de consulta
+  * viva -- tudo contido na caixa da imagem (entre cabecalho e
+  * rodape, nada atras das letras) e sem fingir imagem, fonte
+  * nem horario: o texto honesto continua no rodape. Reduced
+  * motion congela na pose completa. O frame real substitui
+  * isto inteiro ao chegar, sem re-entrada.
+  */
+ private void drawMapPlaceholder(Canvas c,float fw,float fh,long now){
+  float top=24f,bottom=fh-46f;
+  if(bottom<=top+8f)return;
+  int clip=c.save();c.clipRect(2f,top,fw-2f,bottom);
+  p.setStyle(Paint.Style.FILL);p.setAlpha(255);
+  p.setShader(new LinearGradient(0f,top,0f,bottom,
+   0xff10202f,0xff060b12,Shader.TileMode.CLAMP));
+  c.drawRect(2f,top,fw-2f,bottom,p);
+  p.setShader(null);
+  float cx=fw/2f,cy=(top+bottom)/2f;
+  float maxR=Math.min(fw,bottom-top)*0.42f;
+  boolean motion=motionEnabled();
+  // Aneis do radar expandindo e desvanecendo, defasados.
+  p.setStyle(Paint.Style.STROKE);
+  for(int i=0;i<3;i++){
+   float phase=motion?((now%2400L)/2400f+i/3f)%1f:0.35f+i*0.3f;
+   p.setStrokeWidth(1.4f);
+   p.setColor(0xffc4a16a);
+   p.setAlpha(Math.round(150f*(1f-phase)));
+   c.drawCircle(cx,cy,Math.max(2f,maxR*phase),p);
+  }
+  // Grade fixa discreta do escopo (sem fingir mapa).
+  p.setColor(0xff2a4258);p.setAlpha(120);p.setStrokeWidth(1f);
+  for(int i=1;i<4;i++){
+   float gx=2f+(fw-4f)*i/4f;
+   c.drawLine(gx,top,gx,bottom,p);
+   float gy=top+(bottom-top)*i/4f;
+   c.drawLine(2f,gy,fw-2f,gy,p);
+  }
+  // Varredura girando a partir do pin.
+  if(motion){
+   double angle=(now%3600L)/3600.0*Math.PI*2-Math.PI/2;
+   p.setColor(0xfff4cd8b);p.setAlpha(170);p.setStrokeWidth(2f);
+   c.drawLine(cx,cy,cx+(float)(Math.cos(angle)*maxR),
+    cy+(float)(Math.sin(angle)*maxR),p);
+  }
+  // Pin dourado pulsando no centro do escopo.
+  float pulse=motion?0.5f+0.5f*(float)Math.sin(now/280.0):0.5f;
+  p.setStyle(Paint.Style.FILL);p.setColor(0xfff4cd8b);p.setAlpha(255);
+  c.drawCircle(cx,cy,3.2f+1.1f*pulse,p);
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.6f);
+  p.setColor(0xffc4a16a);p.setAlpha(Math.round(120f+100f*pulse));
+  c.drawCircle(cx,cy,7f+2.5f*pulse,p);
+  // Barra de consulta viva no pe da caixa da imagem.
+  float barTop=bottom-7f,barLeft=10f,barRight=fw-10f;
+  p.setStyle(Paint.Style.FILL);p.setColor(0xff22384d);p.setAlpha(255);
+  c.drawRoundRect(barLeft,barTop,barRight,barTop+3f,1.5f,1.5f,p);
+  float sweep=motion?((now%1600L)/1600f):0.5f;
+  float seg=(barRight-barLeft)*0.34f;
+  float segLeft=barLeft+(barRight-barLeft-seg)*sweep;
+  p.setColor(0xffc4a16a);
+  c.drawRoundRect(segLeft,barTop,segLeft+seg,barTop+3f,1.5f,1.5f,p);
+  p.setAlpha(255);
+  c.restoreToCount(clip);
  }
  private void drawMapImage(Canvas c,ArgosMapFrame frame,float fw,float fh,
                            int alpha){

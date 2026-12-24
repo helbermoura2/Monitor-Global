@@ -92,4 +92,48 @@ public class RainMonitorTest {
    set(sink,"nextBindUptime",SystemClock.uptimeMillis()+60000L);set(sink,"shutdown",false);
   }
  }
+
+ @Test public void lastGoodFrameSurvivesCancelAndPreloadGateHolds()throws Exception{
+  // Foto 2026-12-24 19:17: lateral preta "Aguardando frame" no
+  // comeco do alerta. O frame bom fica retido entre eventos
+  // (last-good por escopo) e ja sai no SHOW_EVENT seguinte; a
+  // busca nova substitui quando chega, sem preto no meio.
+  Context c=RuntimeEnvironment.getApplication();
+  long now=System.currentTimeMillis();
+  InfraredPlan.Scope scope=WeatherSatelliteSequence.HOURLY_SCOPE;
+  WeatherSatelliteClient.Frame first=new WeatherSatelliteClient.Frame(
+   android.graphics.Bitmap.createBitmap(64,64,android.graphics.Bitmap.Config.ARGB_8888),
+   null,now-5*60000L,scope,java.util.Collections.singletonList(now-5*60000L));
+  WeatherSatelliteClient.Frame second=new WeatherSatelliteClient.Frame(
+   android.graphics.Bitmap.createBitmap(64,64,android.graphics.Bitmap.Config.ARGB_8888),
+   null,now-60000L,scope,java.util.Collections.singletonList(now-60000L));
+  java.util.ArrayDeque<WeatherSatelliteClient.Frame> frames=new java.util.ArrayDeque<>();
+  frames.add(first);frames.add(second);
+  WeatherSatelliteSequence sequence=new WeatherSatelliteSequence(c,()->true,()->
+   new WeatherSatelliteSequence.Loader(){
+    public WeatherSatelliteClient.Frame load(){return frames.poll();}
+    public void close(){}
+   });
+  try{
+   sequence.prepare(true);
+   for(int n=0;n<1000&&sequence.currentFrame()==null;n++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+   assertSame(first,sequence.currentFrame());
+   // Fim do evento (cancel): o frame bom NAO fecha nem some.
+   sequence.cancel();
+   assertSame("last-good retido entre eventos",first,sequence.currentFrame());
+   assertFalse(first.image.isRecycled());
+   // Proximo alerta: prepare novo com o last-good ja na mao.
+   sequence.prepare(true);
+   assertSame(first,sequence.currentFrame());
+   for(int n=0;n<1000&&sequence.currentFrame()!=second;n++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+   assertSame("frame novo substitui o last-good",second,sequence.currentFrame());
+   sequence.cancel();
+   assertSame(second,sequence.currentFrame());
+  }finally{sequence.close();}
+  assertTrue("close libera o cache",second.image.isRecycled());
+  // Gate da pre-carga: sem frame ou frame velho busca; fresco nao.
+  assertTrue(WeatherSatelliteSequence.preloadDue(0,now));
+  assertTrue(WeatherSatelliteSequence.preloadDue(now-11*60000L,now));
+  assertFalse(WeatherSatelliteSequence.preloadDue(now-60000L,now));
+ }
 }
