@@ -21,7 +21,7 @@ import org.json.JSONObject;
 final class CgeStates {
  static final String SOURCE="CGE · Prefeitura de São Paulo";
  static final String[] LEVELS=
-  {"alerta_maximo","alerta","atencao","observacao"};
+  {"emergencia","alerta_maximo","alerta","atencao","observacao"};
 
  static final class State {
   final String kind,area,level,since;
@@ -29,7 +29,9 @@ final class CgeStates {
    this.kind=kind;this.area=area;this.level=level;this.since=since;
   }
   String line(){
-   return area+("temperatura".equals(kind)?" (altas temperaturas)":"")
+   return area+("temperatura".equals(kind)?" (altas temperaturas)"
+    :"temperatura_baixa".equals(kind)?" (baixas temperaturas)"
+    :"umidade".equals(kind)?" (baixa umidade do ar)":"")
     +(since.isEmpty()?"":" · desde "+since);
   }
  }
@@ -49,6 +51,7 @@ final class CgeStates {
  }
  static String levelLabel(String level){
   switch(level==null?"":level){
+   case "emergencia":return "EMERGÊNCIA";
    case "alerta_maximo":return "ALERTA MÁXIMO";
    case "alerta":return "ALERTA";
    case "atencao":return "ATENÇÃO";
@@ -59,6 +62,8 @@ final class CgeStates {
   switch(kind==null?"":kind){
    case "deslizamento":return "deslizamentos";
    case "temperatura":return "altas temperaturas";
+   case "temperatura_baixa":return "baixas temperaturas";
+   case "umidade":return "baixa umidade do ar";
    default:return "alagamentos";
   }
  }
@@ -161,6 +166,7 @@ final class CgeStates {
  private static State sanitize(String kind,String area,
                                String level,String since){
   String k="deslizamento".equals(kind)||"temperatura".equals(kind)
+   ||"temperatura_baixa".equals(kind)||"umidade".equals(kind)
    ?kind:"alagamento".equals(kind)?kind:null;
   if(k==null||rank(level)>=LEVELS.length)return null;
   String a=clean(area,80);
@@ -185,7 +191,9 @@ final class CgeStates {
  static CgeStates fromDetail(String title,String detail){
   List<State> states=new ArrayList<>();
   String titleKind=title!=null&&title.contains("deslizamento")
-   ?"deslizamento":title!=null&&title.contains("temperatura")
+   ?"deslizamento":title!=null&&title.contains("baixas temperaturas")
+   ?"temperatura_baixa":title!=null&&title.contains("umidade")
+   ?"umidade":title!=null&&title.contains("temperatura")
    ?"temperatura":"alagamento";
   if(detail!=null)for(String rawLine:detail.split("\n")){
    String line=rawLine.trim();
@@ -204,8 +212,12 @@ final class CgeStates {
     // "área · desde 16h57" já foi separado pelo " · ": o desde
     // é o pedaço seguinte, tratado abaixo via marcador.
     states.add(new State(piece.contains("(altas temperaturas)")
-      ?"temperatura":titleKind,
-     piece.replace(" (altas temperaturas)",""),level,since));
+      ?"temperatura":piece.contains("(baixas temperaturas)")
+      ?"temperatura_baixa":piece.contains("(baixa umidade do ar)")
+      ?"umidade":titleKind,
+     piece.replace(" (altas temperaturas)","")
+      .replace(" (baixas temperaturas)","")
+      .replace(" (baixa umidade do ar)",""),level,since));
    }
    // Reanexa cada "desde ..." à área imediatamente anterior.
    String[] parts=line.split(" · ");
