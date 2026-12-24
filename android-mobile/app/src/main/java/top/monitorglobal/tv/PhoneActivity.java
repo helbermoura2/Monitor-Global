@@ -424,8 +424,37 @@ public class PhoneActivity extends Activity {
     retry.setTag("climate-retry");space(body,retry,8);
    }
   }
+  Button shareClimate=button("Compartilhar clima nos stories",()->shareClimateStory(place));
+  shareClimate.setTag("climate-share-story");space(body,shareClimate,12);
   footer(panel,"Estimativa Open-Meteo para o município · consultada às "+
    WeatherForecast.time(climateForecast.checkedAt)+" · Não é aviso oficial");
+ }
+ private void shareClimateStory(PhoneLocalWeather.City place){
+  PhoneClimateForecast.Forecast forecast=climateForecast;
+  if(forecast==null){Toast.makeText(this,"Clima ainda indisponível para compartilhar.",Toast.LENGTH_LONG).show();return;}
+  boolean gps=PhoneGpsLocation.isGps(place,homeCity);
+  Toast.makeText(this,"Preparando o cartão do clima…",Toast.LENGTH_SHORT).show();
+  if(localityWorker==null)localityWorker=Executors.newSingleThreadExecutor();
+  localityWorker.execute(()->{
+   Uri uri=null;
+   try{uri=EventShareCard.fromSite(this,PhoneClimateStoryCard.png(this,place.title(),gps,forecast));}
+   catch(Exception unavailable){}
+   Uri card=uri;
+   main.post(()->{
+    if(destroyed||!active)return;
+    if(card==null){Toast.makeText(this,"Não foi possível preparar o cartão do clima. Tente novamente.",Toast.LENGTH_LONG).show();return;}
+    String caption="Clima em "+place.title()+": "+
+     PhoneClimateForecast.label(forecast.current.code)+", "+
+     PhoneClimateForecast.rounded(forecast.current.temperature)+"°\n"+
+     "Estimativa Open-Meteo · argosorbis.com.br";
+    Intent send=new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_SUBJECT,"Argos Orbis · Clima em "+place.title());
+    send.setType("image/png").putExtra(Intent.EXTRA_STREAM,card).putExtra(Intent.EXTRA_TEXT,caption)
+     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    send.setClipData(android.content.ClipData.newRawUri("Cartão do clima",card));
+    try{startActivity(Intent.createChooser(send,"Compartilhar clima"));}
+    catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Nenhum aplicativo disponível para compartilhar.",Toast.LENGTH_LONG).show();}
+   });
+  });
  }
  private double climateValue(PhoneClimateForecast.Hour hour){
   switch(climateTab){
