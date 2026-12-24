@@ -61,3 +61,4 @@ republicar histórico; não migrar hostname das APIs até DNS/TLS confirmado.
 A publicação só pode avançar após os testes do Worker e verificações de saúde.
 
 24/12/2026 — autorização permanente do proprietário para publicar: implantar o Worker atual da main com o PR #965 (CGE todos os alertas: calor em alerta cidade toda, frio e baixa umidade) pelo fluxo protegido Cloudflare Worker maintenance. Preservar bindings, segredos, cron, Durable Objects e rotas; sem alertas fictícios nem republicação. Se qualquer validação falhar, interromper sem forçar.
+24/12/2026 — idem para o PR #966 (zonas CGE formato novo + alerta Itaim Paulista): implantar o Worker atual da main pelo mesmo fluxo protegido, mesmas preservações.
