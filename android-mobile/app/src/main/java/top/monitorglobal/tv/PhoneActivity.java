@@ -712,6 +712,7 @@ public class PhoneActivity extends Activity {
    footer(brief,"Resumo recebido na notificação · Open-Meteo");
   }
   requestDetails(false);liveSection(page,LiveData.SNAPSHOT,this::hourlyCard);
+  liveSection(page,LiveData.BRIEFING,part->{if(snapshot!=null&&snapshot.weather!=null)briefingCard(part,"hourly",snapshot.weather,snapshot.rain);});
   if(!homeCity.id.equals(PhoneLocalWeather.DEFAULT.id))liveSection(page,LiveData.SNAPSHOT,part->rainCard(part,true));
  }
 
