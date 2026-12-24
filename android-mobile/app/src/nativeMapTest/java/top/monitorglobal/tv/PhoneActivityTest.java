@@ -38,7 +38,7 @@ public class PhoneActivityTest {
  @Test public void homeAndWeatherUseRealModelFieldsAndKeepNavigationVisible()throws Exception{
   activity.applySnapshot(data());layout();String home=texts(root());assertTrue(home.contains("18°C"));assertTrue(home.contains("92%"));assertTrue(home.contains("Chuva prevista em ~15 min"));assertTrue(home.contains("M5,4"));
   for(String id:new String[]{"home","sismos","weather","notices","more"}){View nav=root().findViewWithTag("tab-"+id);assertNotNull(nav);assertTrue(nav.getHeight()>=48);assertTrue(nav.getBottom()<=800);}
-  export("home");root().findViewWithTag("tab-weather").performClick();layout();String weather=texts(root());assertTrue(weather.contains("2,5 mm"));assertTrue(weather.contains("~25 min"));assertTrue(weather.contains("6,0 mm/h no início previsto"));assertTrue(weather.contains("~40 min a partir de agora"));assertTrue(weather.contains("Modelo horário"));export("weather");
+  export("home");root().findViewWithTag("tab-weather").performClick();layout();String weather=texts(root());assertTrue(weather.contains("2,5 mm"));assertTrue(weather.contains("~25 min"));assertTrue(weather.contains("6,0 mm/h no início previsto"));assertTrue(weather.contains("~40 min a partir de agora"));assertNotNull(root().findViewWithTag("climate-share-story"));assertTrue(weather.contains("Compartilhar clima nos stories"));assertFalse(weather.contains("TEMPO · LIBERDADE, SP"));export("weather");
  }
  @Test public void hourlyForecastExplainsPredictedRainVolume()throws Exception{
   PhoneRepository.Snapshot fixture=data();
@@ -326,7 +326,7 @@ public class PhoneActivityTest {
   assertFalse(texts(municipal).contains("Sem chuva estimada"));
   assertTrue(texts(neighborhood).contains("Próximos 60 min"));
   assertTrue(texts(neighborhood).contains("Rainbow Weather"));
-  root().findViewWithTag("tab-weather").performClick();layout();String weather=texts(root());assertTrue(weather.contains("Nublado"));assertTrue(weather.contains("Sem chuva estimada"));
+  root().findViewWithTag("tab-weather").performClick();layout();String weather=texts(root());assertFalse(weather.contains("TEMPO · LIBERDADE, SP"));assertTrue(weather.contains("Sem chuva estimada"));
  }
  @Test public void weatherUsesOneMinuteRainReadingAndDoesNotCallMissingHoursDry()throws Exception{
   long now=System.currentTimeMillis();org.json.JSONArray rows=new org.json.JSONArray();for(int i=0;i<120;i++){double rate=i<10?0:i<20?.1:i<30?.5:2.4;rows.put(new org.json.JSONObject().put("start",now+i*60000).put("end",now+(i+1)*60000).put("rate",rate).put("type",rate==0?"no_precipitation":"rain"));}

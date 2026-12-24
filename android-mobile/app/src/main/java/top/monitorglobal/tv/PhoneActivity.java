@@ -424,8 +424,6 @@ public class PhoneActivity extends Activity {
     retry.setTag("climate-retry");space(body,retry,8);
    }
   }
-  Button shareClimate=button("Compartilhar clima nos stories",()->shareClimateStory(place));
-  shareClimate.setTag("climate-share-story");space(body,shareClimate,12);
   footer(panel,"Estimativa Open-Meteo para o município · consultada às "+
    WeatherForecast.time(climateForecast.checkedAt)+" · Não é aviso oficial");
  }
@@ -681,6 +679,9 @@ public class PhoneActivity extends Activity {
    tools.addView(action,sizing);
   }
   space(page,tools,8);
+  Button shareClimate=primaryButton("Compartilhar clima nos stories",
+   ()->shareClimateStory(climatePlace!=null?climatePlace:homeCity));
+  shareClimate.setTag("climate-share-story");space(page,shareClimate,8);
   refreshCivilAlerts(false);refreshClimateForecast(false);
   LinearLayout climateTop=liveSection(page,LiveData.CLIMATE,this::climateHeaderCard);
    rainAlarmCard(page);
@@ -711,7 +712,7 @@ public class PhoneActivity extends Activity {
    footer(brief,"Resumo recebido na notificação · Open-Meteo");
   }
   requestDetails(false);liveSection(page,LiveData.SNAPSHOT,this::hourlyCard);
-  liveSection(page,LiveData.BRIEFING,part->weatherCard(part,true));
+  liveSection(page,LiveData.BRIEFING,part->{if(snapshot!=null&&snapshot.weather!=null)briefingCard(part,"hourly",snapshot.weather,snapshot.rain);});
   if(!homeCity.id.equals(PhoneLocalWeather.DEFAULT.id))liveSection(page,LiveData.SNAPSHOT,part->rainCard(part,true));
  }
 
