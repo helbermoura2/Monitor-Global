@@ -395,21 +395,23 @@ public class PhoneActivity extends Activity {
   }
   PhoneClimateForecast.Current current=climateForecast.current;
   PhoneClimateForecast.Day today=climateForecast.days.get(0);
+  PhoneSkyObservation observed=observedSky(place,now);
+  int shownCode=observed!=null?observedCode(observed):PhoneClimateForecast.displayCode(current);
   int top,bottom;
-  if(current.code>=51){top=0xff173650;bottom=0xff071019;}
-  else if(current.code==0||current.code==1){top=PhoneDaylight.isDay(now)?0xff3d2f16:0xff141c38;bottom=0xff071019;}
+  if(shownCode>=51){top=0xff173650;bottom=0xff071019;}
+  else if(shownCode==0||shownCode==1){top=PhoneDaylight.isDay(now)?0xff3d2f16:0xff141c38;bottom=0xff071019;}
   else{top=0xff1d2f3a;bottom=0xff080f16;}
   panel.setBackground(surface(top,bottom,0xff2c4656,18));
   LinearLayout hero=new LinearLayout(this);hero.setGravity(Gravity.CENTER_VERTICAL);body.addView(hero);
   LinearLayout readings=new LinearLayout(this);readings.setOrientation(LinearLayout.VERTICAL);
   hero.addView(readings,new LinearLayout.LayoutParams(0,-2,1));
-  readings.addView(text(PhoneClimateForecast.label(current.code),20,TEXT,2));
+  readings.addView(text(observed!=null?observed.condition(now):PhoneClimateForecast.currentLabel(current),20,TEXT,2));
   readings.addView(text(PhoneClimateForecast.rounded(current.temperature)+"°",68,TEXT,1));
   space(readings,text("Máx "+PhoneClimateForecast.rounded(today.max)+"° · Mín "+
    PhoneClimateForecast.rounded(today.min)+"° · Chuva "+PhoneClimateForecast.rounded(today.rainChance)+"%",16,AMBER,2),2);
   // Featured condition icon: the one animated glyph of the weather card.
-  PhoneIcons climateIcon=new PhoneIcons(this,PhoneClimateForecast.icon(current.code,now),
-   current.code>=51?CYAN:AMBER).featured(2);
+  PhoneIcons climateIcon=new PhoneIcons(this,PhoneClimateForecast.icon(shownCode,now),
+   shownCode>=51?CYAN:AMBER).featured(2);
   climateIcon.setTag("climate-hero-icon");
   hero.addView(climateIcon,new LinearLayout.LayoutParams(dp(76),dp(76)));
   space(body,text("Sensação "+PhoneClimateForecast.rounded(current.feels)+"° · Vento "+
@@ -424,27 +426,48 @@ public class PhoneActivity extends Activity {
     retry.setTag("climate-retry");space(body,retry,8);
    }
   }
-  footer(panel,"Estimativa Open-Meteo para o município · consultada às "+
+  footer(panel,observed!=null?"Céu observado em Congonhas · "+WeatherForecast.time(observed.at)+
+   " · valores do modelo Open-Meteo · Não é aviso oficial":
+   "Estimativa Open-Meteo para o município · consultada às "+
    WeatherForecast.time(climateForecast.checkedAt)+" · Não é aviso oficial");
+ }
+ // Congonhas (SBSP) is a real station observation; near São Paulo it
+ // outranks the municipal model for the sky condition right now.
+ private PhoneSkyObservation observedSky(PhoneLocalWeather.City place,long now){
+  PhoneSkyObservation observed=snapshot==null?null:snapshot.sky;
+  if(observed==null||!observed.fresh(now))return null;
+  double dLat=place.lat-(-23.6261),dLon=place.lon-(-46.6564);
+  return dLat*dLat+dLon*dLon<=0.12?observed:null;
+ }
+ private static int observedCode(PhoneSkyObservation observed){
+  if(observed.key.equals("Clear"))return 0;
+  if(observed.key.equals("MostlyClear")||observed.key.isEmpty())return 1;
+  if(observed.key.equals("PartlyCloudy"))return 2;
+  return 3;
  }
  private void shareClimateStory(PhoneLocalWeather.City place){
   PhoneClimateForecast.Forecast forecast=climateForecast;
   if(forecast==null){Toast.makeText(this,"Clima ainda indisponível para compartilhar.",Toast.LENGTH_LONG).show();return;}
   boolean gps=PhoneGpsLocation.isGps(place,homeCity);
+  long shareNow=System.currentTimeMillis();
+  PhoneSkyObservation observed=observedSky(place,shareNow);
+  String condition=observed!=null?observed.condition(shareNow):
+   PhoneClimateForecast.currentLabel(forecast.current);
+  String source=observed!=null?"Céu observado em Congonhas · "+WeatherForecast.time(observed.at):null;
   Toast.makeText(this,"Preparando o cartão do clima…",Toast.LENGTH_SHORT).show();
   if(localityWorker==null)localityWorker=Executors.newSingleThreadExecutor();
   localityWorker.execute(()->{
    Uri uri=null;
-   try{uri=EventShareCard.fromSite(this,PhoneClimateStoryCard.png(this,place.title(),gps,forecast));}
+   try{uri=EventShareCard.fromSite(this,PhoneClimateStoryCard.png(this,place.title(),gps,forecast,observed!=null?condition:null,observed!=null?observedCode(observed):-1,source));}
    catch(Exception unavailable){}
    Uri card=uri;
    main.post(()->{
     if(destroyed||!active)return;
     if(card==null){Toast.makeText(this,"Não foi possível preparar o cartão do clima. Tente novamente.",Toast.LENGTH_LONG).show();return;}
     String caption="Clima em "+place.title()+": "+
-     PhoneClimateForecast.label(forecast.current.code)+", "+
+     condition+", "+
      PhoneClimateForecast.rounded(forecast.current.temperature)+"°\n"+
-     "Estimativa Open-Meteo · argosorbis.com.br";
+     (source!=null?source+" · valores Open-Meteo":"Estimativa Open-Meteo")+" · argosorbis.com.br";
     Intent send=new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_SUBJECT,"Argos Orbis · Clima em "+place.title());
     send.setType("image/png").putExtra(Intent.EXTRA_STREAM,card).putExtra(Intent.EXTRA_TEXT,caption)
      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
