@@ -57,3 +57,5 @@ Em **Avisos → Configurar notificações → Informações técnicas e atualiza
 O download e a conferência acontecem no próprio aplicativo; na primeira vez o Android pode pedir permissão para instalar aplicativos desta fonte. A **instalação exige confirmação do usuário**, e preserva os dados quando o identificador e o certificado de assinatura coincidem. Não existe instalação silenciosa, serviço contínuo, Worker adicional nem consulta por GitHub Actions. O aplicativo não é iniciado no boot; o job de avisos de reserva só é novamente programado quando a aplicação for aberta após reiniciar o telefone.
 
 **Limite:** este canal estável atualiza a instalação móvel existente `top.monitorglobal.mobile.dev`. O pacote oficial `top.monitorglobal.mobile` e a versão da TV continuam separados. Se o cache da chave de assinatura for perdido e o certificado mudar, a atualização segura será bloqueada até recuperar a continuidade da assinatura. A instalação continua exigindo confirmação do Android; não há instalação silenciosa.
+
+Versão 0.1.122 (24/12/2026): botão Compartilhar clima nos stories no topo da tela Clima e remoção do card duplicado de tempo.
