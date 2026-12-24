@@ -1115,6 +1115,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  /** Cor viva de cada estado do CGE (chips, icone, regua). */
  static int cgeLevelColor(String level){
   switch(level==null?"":level){
+   case "emergencia":return BroadcastIcons.TINT_EXTREME;
    case "alerta_maximo":return BroadcastIcons.TINT_EXTREME;
    case "alerta":return 0xffff7a59;
    case "atencao":return 0xffffc46b;
@@ -1126,9 +1127,13 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  static int cgeIcon(CgeStates states){
   CgeStates.State worst=states==null?null:states.worst();
   if(worst==null)return BroadcastIcons.Icon.RAIN;
-  if("alerta_maximo".equals(worst.level))
+  if("emergencia".equals(worst.level)
+   ||"alerta_maximo".equals(worst.level))
    return BroadcastIcons.Icon.ALERT_EXTREME;
-  if("temperatura".equals(worst.kind))return BroadcastIcons.Icon.SUN;
+  if("temperatura".equals(worst.kind)
+   ||"umidade".equals(worst.kind))return BroadcastIcons.Icon.SUN;
+  if("temperatura_baixa".equals(worst.kind))
+   return BroadcastIcons.Icon.SNOW;
   if("deslizamento".equals(worst.kind))
    return BroadcastIcons.Icon.ALERT_SEVERE;
   return BroadcastIcons.Icon.RAIN;
@@ -1159,7 +1164,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(states==null)return;
   String worstLevel=states.worstLevel();
   int levelColor=cgeLevelColor(worstLevel);
-  boolean extreme="alerta_maximo".equals(worstLevel);
+  boolean extreme="emergencia".equals(worstLevel)
+   ||"alerta_maximo".equals(worstLevel);
   // Placa-emblema (mesmo centro optico das outras placas).
   civilCentered(c,"CGE",68f,42f,21f,16f,96f,brand,Color.WHITE);
   long settle=Math.max(iconOpeningDelay,effects.entranceMs());
@@ -1195,11 +1201,16 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   for(String level:CgeStates.LEVELS){
    java.util.List<CgeStates.State> group=states.byLevel(level);
    if(group.isEmpty())continue;
-   boolean heatOnly=true;
-   for(CgeStates.State state:group)
-    if(!"temperatura".equals(state.kind))heatOnly=false;
-   String text=CgeStates.levelLabel(level)
-    +(heatOnly?" · CALOR":"")+" · "
+   String onlyKind=null;boolean singleKind=true;
+   for(CgeStates.State state:group){
+    if(onlyKind==null)onlyKind=state.kind;
+    else if(!onlyKind.equals(state.kind))singleKind=false;
+   }
+   String tag=!singleKind?"":"temperatura".equals(onlyKind)?" · CALOR"
+    :"temperatura_baixa".equals(onlyKind)?" · FRIO"
+    :"umidade".equals(onlyKind)?" · UMIDADE"
+    :"deslizamento".equals(onlyKind)?" · DESLIZAMENTO":"";
+   String text=CgeStates.levelLabel(level)+tag+" · "
     +counted(group.size()+(group.size()==1?" área":" áreas"),elapsed);
    p.setTypeface(brand);p.setTextScaleX(1f);p.setTextSize(13);
    float width=p.measureText(text)+22f;

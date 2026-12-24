@@ -195,6 +195,7 @@ final class CgeStateMonitor {
  }
  private static String levelLabel(String level){
   switch(level){
+   case "emergencia":return "EMERGÊNCIA";
    case "alerta_maximo":return "ALERTA MÁXIMO";
    case "alerta":return "ALERTA";
    case "atencao":return "ATENÇÃO";
@@ -205,15 +206,18 @@ final class CgeStateMonitor {
   switch(kind){
    case "deslizamento":return "deslizamentos";
    case "temperatura":return "altas temperaturas";
+   case "temperatura_baixa":return "baixas temperaturas";
+   case "umidade":return "baixa umidade do ar";
    default:return "alagamentos";
   }
  }
  private static int rank(String level){
   switch(level){
-   case "alerta_maximo":return 0;
-   case "alerta":return 1;
-   case "atencao":return 2;
-   default:return 3;
+   case "emergencia":return 0;
+   case "alerta_maximo":return 1;
+   case "alerta":return 2;
+   case "atencao":return 3;
+   default:return 4;
   }
  }
  /** Título da tarja: maior estado vigente, sem inventar severidade. */
@@ -233,13 +237,16 @@ final class CgeStateMonitor {
  /** Lateral DETALHES: áreas agrupadas por estado, com desde quando. */
  static String detail(JSONArray states){
   Map<String,List<String>> groups=new LinkedHashMap<>();
-  for(String level:new String[]{"alerta_maximo","alerta","atencao","observacao"})
+  for(String level:new String[]{"emergencia","alerta_maximo","alerta","atencao","observacao"})
    groups.put(level,new ArrayList<>());
   for(int i=0;i<states.length();i++){
    JSONObject s=states.optJSONObject(i);if(s==null)continue;
    String area=s.optString("area"),since=s.optString("since");
-   String line=area+("temperatura".equals(s.optString("kind"))
-     ?" (altas temperaturas)":"")
+   String kind=s.optString("kind");
+   String line=area+("temperatura".equals(kind)
+     ?" (altas temperaturas)":"temperatura_baixa".equals(kind)
+     ?" (baixas temperaturas)":"umidade".equals(kind)
+     ?" (baixa umidade do ar)":"")
     +(since.isEmpty()?"":" · desde "+since);
    List<String> group=groups.get(s.optString("level"));
    if(group!=null&&!area.isEmpty())group.add(line);

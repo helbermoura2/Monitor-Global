@@ -31,3 +31,24 @@ assert.equal(parsed.states.find(x=>x.kind==='temperatura').since,'08h10 de 21/12
 assert(parsed.stateKey.includes('alagamento|Subprefeitura de Penha|alerta'));
 assert.equal(parseCgeStates(statesHtml,Date.parse('2026-12-23T20:30:00Z')).states.length,0);
 console.log('PASS: estados CGE por zona/subprefeitura, calor, término antigo não derruba, sem zona inventada');
+
+// Todos os tipos CGE (frases oficiais reais): calor em ALERTA
+// (não só atenção — era o furo de 24/12/2026, cidade toda desde
+// 09h55 de 23/12 e o Argos não mostrava), frio, umidade com
+// retorno à observação no mesmo boletim, e nenhuma área
+// inventada a partir do texto seguinte ao estado de calor.
+const heatHtml=`<div class="noticia"><a href="noticias.jsp?id=56808"><h1>Mais uma tarde de forte calor</h1><h2>24/12/2026 15:33 - Quinta-feira</h2></a><p>A Defesa Civil Municipal, com base nos dados meteorológicos do CGE da Prefeitura de São Paulo, mantém toda a cidade em estado de ALERTA para altas temperaturas, desde às 09h55 da última quarta-feira (23).</p><p>A subprefeitura de São Miguel Paulista na Zona Leste, permanece em estado de alerta devido ao transbordamento do Núcleo Jd Helena, desde às 09h44 do dia 16/12/2026.</p><div class="barra-compartilhamento"></div></div>`;
+const heat=parseCgeStates(heatHtml,Date.parse('2026-12-24T20:00:00Z'));
+assert.equal(heat.states.find(x=>x.kind==='temperatura').level,'alerta');
+assert.equal(heat.states.find(x=>x.kind==='temperatura').area,'São Paulo (cidade toda)');
+assert.equal(heat.states.find(x=>x.kind==='temperatura').since,'09h55 de 23/12');
+assert(!heat.states.some(x=>x.area.includes('de de')));
+assert.equal(heat.states.filter(x=>x.kind==='alagamento').length,1);
+const coldHtml=`<div class="noticia"><a href="noticias.jsp?id=55622"><h1>Frio</h1><h2>10/08/2026 23:57 - Segunda-feira</h2></a><p>A Defesa Civil Municipal mantém toda a Capital paulista em estado de ALERTA para baixas temperaturas desde o domingo (09/08).</p><div class="barra-compartilhamento"></div></div>`;
+const cold=parseCgeStates(coldHtml,Date.parse('2026-08-11T02:00:00Z'));
+assert.equal(cold.states[0].kind,'temperatura_baixa');assert.equal(cold.states[0].level,'alerta');
+const humHtml=`<div class="noticia"><a href="noticias.jsp?id=52932"><h1>Umidade</h1><h2>30/09/2025 18:05 - Terça-feira</h2></a><p>Às 14h00 a Defesa Civil Municipal decretou estado de atenção para baixa umidade do ar. Às 18h00 a cidade retornou ao estado de observação para baixa umidade do ar.</p><div class="barra-compartilhamento"></div></div>`;
+const hum=parseCgeStates(humHtml,Date.parse('2025-09-30T22:00:00Z'));
+assert.equal(hum.states.length,1);assert.equal(hum.states[0].kind,'umidade');
+assert.equal(hum.states[0].level,'observacao');
+console.log('PASS: calor alerta cidade toda, frio, umidade retorno observação, sem área inventada');
