@@ -26,10 +26,10 @@ final class PhoneClimateForecast {
 
  static final class Current {
   final long at;
-  final double temperature,feels,humidity,wind;
+  final double temperature,feels,humidity,wind,precipitation,cloudCover;
   final int code;
-  Current(long at,double temperature,double feels,double humidity,double wind,int code){
-   this.at=at;this.temperature=temperature;this.feels=feels;this.humidity=humidity;this.wind=wind;this.code=code;
+  Current(long at,double temperature,double feels,double humidity,double wind,int code,double precipitation,double cloudCover){
+   this.at=at;this.temperature=temperature;this.feels=feels;this.humidity=humidity;this.wind=wind;this.code=code;this.precipitation=precipitation;this.cloudCover=cloudCover;
   }
  }
  static final class Hour {
@@ -63,7 +63,7 @@ final class PhoneClimateForecast {
 
  static Forecast fetch(PhoneLocalWeather.City city)throws Exception{
   String url="https://api.open-meteo.com/v1/forecast?latitude="+city.lat+"&longitude="+city.lon+
-   "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m"+
+   "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation,cloud_cover"+
    "&hourly=temperature_2m,apparent_temperature,precipitation_probability,relative_humidity_2m,wind_speed_10m,uv_index"+
    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max"+
    "&timezone=auto&timeformat=unixtime&forecast_days=16";
@@ -95,7 +95,9 @@ final class PhoneClimateForecast {
    bounded(currentData.optDouble("apparent_temperature",Double.NaN),-90,75),
    bounded(currentData.optDouble("relative_humidity_2m",Double.NaN),0,100),
    bounded(currentData.optDouble("wind_speed_10m",Double.NaN),0,300),
-   currentData.optInt("weather_code",-1));
+   currentData.optInt("weather_code",-1),
+   bounded(currentData.optDouble("precipitation",Double.NaN),0,500),
+   bounded(currentData.optDouble("cloud_cover",Double.NaN),0,100));
   if(!Double.isFinite(current.temperature))throw new JSONException("Temperatura atual ausente");
 
   JSONObject hourly=payload.getJSONObject("hourly"),hourlyUnits=payload.getJSONObject("hourly_units");
@@ -148,6 +150,25 @@ final class PhoneClimateForecast {
   return new Forecast(city.id,checkedAt,current,List.copyOf(hours),List.copyOf(days),raw);
  }
 
+ // A municipal model code alone must never assert drizzle/rain now:
+ // Helber saw "Garoa" under strong sun. Precipitation is only shown as
+ // happening when the same payload reports amount > 0; otherwise the sky
+ // is described from cloud cover, and an old cached payload without
+ // amount is worded as a possibility, never a fact.
+ static int displayCode(Current current){
+  if(current.code<51||current.precipitation>0.05)return current.code;
+  if(!Double.isFinite(current.cloudCover))return current.code;
+  if(current.cloudCover<=10)return 0;
+  if(current.cloudCover<=35)return 1;
+  if(current.cloudCover<=70)return 2;
+  return 3;
+ }
+ static String currentLabel(Current current){
+  int shown=displayCode(current);
+  if(shown>=51&&!Double.isFinite(current.precipitation))
+   return "Possibilidade de "+label(shown).toLowerCase(java.util.Locale.ROOT);
+  return label(shown);
+ }
  static String label(int code){
   switch(code){
    case 0:return "Céu limpo";

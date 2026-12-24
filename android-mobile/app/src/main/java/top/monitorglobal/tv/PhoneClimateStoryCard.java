@@ -29,7 +29,12 @@ final class PhoneClimateStoryCard {
 
  static byte[] png(Context context,String place,boolean gps,
    PhoneClimateForecast.Forecast forecast)throws IOException{
-  Bitmap bitmap=render(context,place,gps,forecast);
+  return png(context,place,gps,forecast,null,-1,null);
+ }
+ static byte[] png(Context context,String place,boolean gps,
+   PhoneClimateForecast.Forecast forecast,String observedCondition,
+   int observedCode,String observedSource)throws IOException{
+  Bitmap bitmap=render(context,place,gps,forecast,observedCondition,observedCode,observedSource);
   try{
    ByteArrayOutputStream bytes=new ByteArrayOutputStream();
    if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,bytes))
@@ -40,6 +45,11 @@ final class PhoneClimateStoryCard {
 
  static Bitmap render(Context context,String place,boolean gps,
    PhoneClimateForecast.Forecast forecast){
+  return render(context,place,gps,forecast,null,-1,null);
+ }
+ static Bitmap render(Context context,String place,boolean gps,
+   PhoneClimateForecast.Forecast forecast,String observedCondition,
+   int observedCode,String observedSource){
   PhoneClimateForecast.Current current=forecast.current;
   PhoneClimateForecast.Day today=forecast.days.get(0);
   Bitmap bitmap=Bitmap.createBitmap(WIDTH,HEIGHT,Bitmap.Config.ARGB_8888);
@@ -71,11 +81,12 @@ final class PhoneClimateStoryCard {
   text(canvas,paint,header,fitSize(paint,header,37,920),AMBER,false,WIDTH/2f,y,.08f);y+=58;
   paint.setColor(0xc8d8a441);canvas.drawRect(150,y,WIDTH-150,y+3,paint);y+=118;
   // Condition, big temperature and the condition glyph.
-  String condition=PhoneClimateForecast.label(current.code);
+  String condition=observedCondition!=null?observedCondition:PhoneClimateForecast.currentLabel(current);
   leftText(canvas,paint,condition,fitSize(paint,condition,92,600),WHITE,true,92,y);
+  int shownCode=observedCondition!=null?observedCode:PhoneClimateForecast.displayCode(current);
   PhoneIcons icon=new PhoneIcons(context,
-   PhoneClimateForecast.icon(current.code,System.currentTimeMillis()),
-   current.code>=51?0xff8adbe7:0xfff4a63c);
+   PhoneClimateForecast.icon(shownCode,System.currentTimeMillis()),
+   shownCode>=51?0xff8adbe7:0xfff4a63c);
   int iconSize=300;
   icon.measure(View.MeasureSpec.makeMeasureSpec(iconSize,View.MeasureSpec.EXACTLY),
    View.MeasureSpec.makeMeasureSpec(iconSize,View.MeasureSpec.EXACTLY));
@@ -92,7 +103,7 @@ final class PhoneClimateStoryCard {
   card(canvas,paint,392,y,"VENTO",PhoneClimateForecast.number(current.wind),"km/h");
   card(canvas,paint,712,y,"UMIDADE",PhoneClimateForecast.rounded(current.humidity)+"%","");
   y+=300;
-  text(canvas,paint,"Estimativa Open-Meteo",36,MUTED,false,WIDTH/2f,y,0);y+=46;
+  text(canvas,paint,observedSource!=null?observedSource:"Estimativa Open-Meteo",36,MUTED,false,WIDTH/2f,y,0);y+=46;
   text(canvas,paint,"para o município · "+WeatherForecast.time(forecast.checkedAt)+" BRT",
    36,MUTED,false,WIDTH/2f,y,0);y+=54;
   text(canvas,paint,"Não é aviso oficial",36,MUTED,false,WIDTH/2f,y,0);y+=78;
