@@ -123,6 +123,12 @@ export function parseCgeStates(html,now=Date.now()){
     put('alagamento','Subprefeitura de '+name.trim(),'alerta',
      (m[2].match(/[àa]s\s*(\d{1,2}h\d{2})/i)||[])[1]||'',m[2].trim().slice(0,240),raw);
   }
+  // Alerta de extravasamento listado sem "subprefeitura":
+  // "Estado de alerta, 18h02 Itaim Paulista, Extravasamento do
+  // Córrego Três Pontes - Av Marechal Tito, nº 7557" (24/12/2026).
+  for(const m of full.matchAll(/estado de (alerta(?: m[áa]ximo)?),\s*(\d{1,2}h\d{2})\s+([A-ZÀ-Ú][\wÀ-ú/ ]{2,40}?),\s*(?:extravasamento|transbordamento|imin[êe]ncia)/gi))
+   put('alagamento','Subprefeitura de '+m[3].trim(),cgeLevel(m[1],m[0]),m[2],
+    full.slice(m.index,m.index+240).split('.')[0].trim(),raw);
   // Seções por zona/marginal.
   const headers=[...full.matchAll(CGE_SECTION)];
   for(let i=0;i<headers.length;i++){
@@ -141,7 +147,7 @@ export function parseCgeStates(html,now=Date.now()){
    for(const area of CGE_AREAS)
     // Só item de lista oficial ("Zona Leste, desde às 15h06"): menção
     // corrida dentro do detalhe de transbordamento não vira estado da zona.
-    if(new RegExp('(^|\\d{1,2}h\\d{2}\\s+|:\\s*)'+area.replace(/ /g,'\\s+')+'\\s*,\\s*(desde\\s+)?(às|das)\\s*\\d','i').test(section))
+    if(new RegExp('(^|\\d{1,2}h\\d{2}\\s+|[:;]\\s*)'+area.replace(/ /g,'\\s+')+'\\s*,\\s*(desde\\s+)?((às|das)\\s*)?\\d{1,2}h\\d{2}','i').test(section))
      put(kind,area,level,cgeSince(section,area),'',raw);
    // Alerta listado por subprefeitura dentro da seção.
    for(const m of section.matchAll(/(?:subprefeituras?:?\s*)([A-ZÀ-Ú][\wÀ-ú/ ]{2,40}?)(?:,| desde| às|$)/gi))

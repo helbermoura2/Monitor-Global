@@ -52,3 +52,18 @@ const hum=parseCgeStates(humHtml,Date.parse('2025-09-30T22:00:00Z'));
 assert.equal(hum.states.length,1);assert.equal(hum.states[0].kind,'umidade');
 assert.equal(hum.states[0].level,'observacao');
 console.log('PASS: calor alerta cidade toda, frio, umidade retorno observação, sem área inventada');
+
+// Boletim real 56810 (24/12/2026 18h02): zonas em atenção no formato
+// "Zona Leste, 16h45" (sem "desde às") e alerta de extravasamento
+// "Estado de alerta, 18h02 Itaim Paulista, Extravasamento..." —
+// todos têm que entrar, junto do calor em alerta cidade toda.
+const real56810=`<div class="noticia"><a href="noticias.jsp?id=56810"><h1>Estado de alerta para alagamentos, Itaim Paulista, 18h02</h1><h2>24/12/2026 18:02</h2></a><p>As pancadas de chuva seguem atuando na capital.</p><p>Estado de alerta, 18h02</p><p>Itaim Paulista, Extravasamento do Córrego Três Pontes - Av Marechal Tito, nº 7557</p><p>Estado de atenção para alagamentos;</p><p>Zona Leste, 16h45</p><p>Zona Norte, 17h05</p><p>Zona Oeste, 17h05</p><p>Centro, 17h05</p><p>Marginal Tietê, 17h05</p><p>A subprefeitura de São Miguel Paulista na Zona Leste, permanece em estado de alerta devido ao transbordamento do Núcleo Jd Helena, desde às 09h44 do dia 16/12/2026.</p><p>A Defesa Civil Municipal mantém toda a cidade em estado de ALERTA para altas temperaturas, desde às 09h55 da última quarta-feira (23).</p></div>`;
+const st56810=parseCgeStates(real56810,Date.parse('2026-12-24T21:30:00Z')).states;
+const byArea=Object.fromEntries(st56810.map(s=>[s.kind+'|'+s.area,s]));
+assert.equal(byArea['alagamento|Subprefeitura de Itaim Paulista']?.level,'alerta');
+assert.equal(byArea['alagamento|Subprefeitura de Itaim Paulista']?.since,'18h02');
+for(const z of ['Zona Leste','Zona Norte','Zona Oeste','Centro','Marginal Tietê'])
+ assert.equal(byArea['alagamento|'+z]?.level,'atencao',z);
+assert.equal(byArea['alagamento|Zona Leste']?.since,'16h45');
+assert.equal(byArea['temperatura|São Paulo (cidade toda)']?.level,'alerta');
+assert.equal(byArea['temperatura|São Paulo (cidade toda)']?.since,'09h55 de 23/12');
