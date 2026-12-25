@@ -38,6 +38,38 @@ public final class Alert {
   }
   return changed;
  }
+ /** Cidade de referencia mais proxima do epicentro, do contexto
+  *  real USGS/GeoNames ja entregue no rodape (ordenado por
+  *  distancia). Sem contexto real, vazio -- nunca inventada. */
+ public String nearestReferenceCity(){
+  if(!"earthquake".equals(kind)||!realSeismicSummary(nearbySummary))return "";
+  String marker="USGS/GeoNames: ";
+  int start=nearbySummary.indexOf(marker);
+  if(start<0)return "";
+  start+=marker.length();
+  int dash=nearbySummary.indexOf(" \u2014 ",start);
+  if(dash<0)return "";
+  String city=nearbySummary.substring(start,dash).trim();
+  return city.length()>=2&&city.length()<=65?city:"";
+ }
+ /** Titulo exibido: a fonte as vezes nomeia so a regiao generica
+  *  (foto 2026-12-24: "SAO PAULO, Brasil" para epicentro a 12 km
+  *  de Presidente Bernardes, perto de Presidente Prudente).
+  *  Com a cidade real do contexto, o titulo diz "perto de
+  *  <cidade>" (honesto: o epicentro nao e na cidade) mantendo
+  *  magnitude e pais do titulo original. Identidade, versao e
+  *  dedupe seguem no titulo original; isto e so exibicao. */
+ public String displayTitle(){
+  String city=nearestReferenceCity();
+  if(city.isEmpty())return title;
+  int sep=title.indexOf(" \u00b7 ");
+  if(sep<0)return title;
+  String location=title.substring(sep+3).trim();
+  String country="";
+  int comma=location.lastIndexOf(',');
+  if(comma>=0)country=location.substring(comma).trim();
+  return title.substring(0,sep+3)+"perto de "+city+country;
+ }
  public Alert copy(){Alert out=new Alert(id,kind,version,title,detail,state,issuedAt,eventTime,eligible);out.mapJson=mapJson;out.targetArea=targetArea;out.targetAreas=new java.util.ArrayList<>(targetAreas);out.compact=compact;out.legacyVersion=legacyVersion;out.bulletinProduct=bulletinProduct;out.officialEventId=officialEventId;out.originTime=originTime;out.originLongitude=originLongitude;out.originLatitude=originLatitude;out.provider=provider;out.catalog=catalog;out.aliases=new java.util.ArrayList<>(aliases);out.populationSummary=populationSummary;out.nearbySummary=nearbySummary;out.feltSummary=feltSummary;out.contextVersion=contextVersion;out.contextState=contextState;out.source=source;out.countryCode=countryCode;out.tsunamiSummary=tsunamiSummary;out.relatedQuakeId=relatedQuakeId;out.magnitude=magnitude;out.depth=depth;out.previousMagnitude=previousMagnitude;out.revision=revision;return out;}
  /** Conservative same-product identity; never lets another region/product cancel this one. */
  public static boolean sameBulletin(Alert a,Alert b){

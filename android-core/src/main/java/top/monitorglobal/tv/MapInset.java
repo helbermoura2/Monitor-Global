@@ -321,7 +321,7 @@ final class MapInset implements ArgosBannerMapHost {
     }
     fit(c,MMI_LABELS[i],8+(i-1)*w,footerTop+22,8,font,Color.WHITE,w);
    }
-   fit(c,a.title,8,footerTop+34,10,font,0xffd3d7da,textWidth);
+   fit(c,a.displayTitle(),8,footerTop+34,10,font,0xffd3d7da,textWidth);
    fit(c,(d.official?"USGS · MMI oficial":"Modelo Gen2 · estimativa")+(d.image!=null?" · Esri":""),8,footerTop+43,8,font,0xffd3d7da,textWidth);
   }else fit(c,note,8,footerTop+28,10,font,0xffd3d7da,textWidth);
   c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(0xff45484d);c.drawRoundRect(0,0,fw,fh,5,5,paint);paint.setStyle(Paint.Style.FILL);
