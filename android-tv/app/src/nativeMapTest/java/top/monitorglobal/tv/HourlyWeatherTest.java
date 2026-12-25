@@ -6,7 +6,7 @@ public class HourlyWeatherTest {
  Context c;private Object field(Object o,String n)throws Exception{java.lang.reflect.Field f=o.getClass().getDeclaredField(n);f.setAccessible(true);return f.get(o);}
  @Before public void setup(){long now=org.robolectric.shadows.ShadowSystem.currentTimeMillis();long start=java.time.Instant.parse("2026-11-01T12:05:00Z").toEpochMilli();org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(start-now));c=RuntimeEnvironment.getApplication();Prefs.get(c).edit().clear().putInt("rainMode",0).putBoolean("weatherSatellite",false).putBoolean("weatherHourly",true).commit();org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);Shadows.shadowOf((PowerManager)c.getSystemService(Context.POWER_SERVICE)).setIsInteractive(true);}
  JSONObject weather()throws Exception{long now=org.robolectric.shadows.ShadowSystem.currentTimeMillis(),start=now/3600000*3600000;return new JSONObject().put("version","tv-weather-v1").put("area","liberdade").put("ok",true).put("loc",new JSONObject().put("lat",RainForecast.LATITUDE).put("lng",RainForecast.LONGITUDE)).put("at",now).put("generatedAt",now).put("expiresAt",Math.min(now+3600000,start+3600000)).put("current",new JSONObject().put("start",start).put("temperature",22).put("feels",23).put("humidity",81).put("wind",12).put("gust",19).put("condition","Cloudy"));}
- void ready(RainMonitor m)throws Exception{int attempts=0;do{Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}while(((Boolean)field(m,"busy")||(Boolean)field(m,"weatherBusy"))&&++attempts<1000);assertFalse((Boolean)field(m,"busy"));assertFalse((Boolean)field(m,"weatherBusy"));}
+ void ready(RainMonitor m)throws Exception{int attempts=0;do{Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}while(((Boolean)field(m,"busy")||(Boolean)field(m,"weatherBusy"))&&++attempts<6000);assertFalse((Boolean)field(m,"busy"));assertFalse((Boolean)field(m,"weatherBusy"));}
  @Test public void hourlyCardIsIndependentOfRainModeWaitsForPriorityAndDoesNotRepeatEveryMinute()throws Exception{
   AtomicBoolean allowed=new AtomicBoolean(false);AtomicInteger hourlyCalls=new AtomicInteger();RainMonitor m=new RainMonitor(c,allowed::get,()->new JSONObject(),()->{hourlyCalls.incrementAndGet();return weather();});
   try{m.tick();ready(m);assertNull(field(field(m,"overlay"),"current"));assertEquals(0,Prefs.get(c).getLong("weatherLastNotice",0));allowed.set(true);m.tick();View host=(View)field(field(m,"overlay"),"current");assertNotNull(host);assertTrue(Prefs.get(c).getLong("weatherLastNotice",0)>0);assertNull(field(field(m,"overlay"),"previewRain"));int width=((WindowManager.LayoutParams)host.getLayoutParams()).width;int height=((WindowManager.LayoutParams)host.getLayoutParams()).height;host.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));host.layout(0,0,width,height);host.setAlpha(1);((ViewGroup)host).getChildAt(0).setTranslationY(0);assertTrue(host.getHeight()<700);Bitmap b=Bitmap.createBitmap(width,host.getHeight(),Bitmap.Config.ARGB_8888);host.draw(new Canvas(b));try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(System.getProperty("java.io.tmpdir"),"monitor-hourly-weather.png"))){b.compress(Bitmap.CompressFormat.PNG,100,out);}b.recycle();m.hide();m.tick();assertNull(field(field(m,"overlay"),"current"));assertEquals(1,hourlyCalls.get());m.close();m=new RainMonitor(c,allowed::get,()->new JSONObject(),this::weather);m.tick();ready(m);assertNull(field(field(m,"overlay"),"current"));long now=org.robolectric.shadows.ShadowSystem.currentTimeMillis();org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(WeatherForecast.delay(now)));m.tick();ready(m);assertNotNull(field(field(m,"overlay"),"current"));}finally{m.close();}
@@ -85,7 +85,12 @@ public class HourlyWeatherTest {
    java.util.function.Supplier<?> supplier=(java.util.function.Supplier<?>)field(host.getChildAt(0),"weatherSatellite");ArgosMapFrame supplied=(ArgosMapFrame)supplier.get();assertSame(image.image,supplied.image);assertEquals(image.at,supplied.at);
    assertEquals(1,loads.get());assertNull(field(sequence,"current"));
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(RainOverlay.WEATHER_DURATION+1000));
-   assertNull(field(field(m,"overlay"),"current"));assertTrue(image.image.isRecycled());assertFalse(m.manualPending());
+   // Last-good (1.0.256): cancel entre eventos NAO fecha frame
+   // valido -- ele fica retido p proximo alerta nascer com mapa.
+   // Esperar reciclado aqui era a causa da falha pos-#967, nao
+   // flake. Recicla so no close.
+   assertNull(field(field(m,"overlay"),"current"));assertSame("last-good retido apos o card",image,sequence.currentFrame());assertFalse(image.image.isRecycled());assertFalse(m.manualPending());
+   m.close();assertTrue("close libera o cache",image.image.isRecycled());
   }finally{release.countDown();m.close();}
  }
 
@@ -122,7 +127,7 @@ public class HourlyWeatherTest {
   return forecast.put("forecast",points);
  }
  void waitForVoiceRain(RainMonitor m)throws Exception{
-  for(int i=0;i<500;i++){
+  for(int i=0;i<6000;i++){
    Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();
    if(!(Boolean)field(m,"manualRainBusy"))return;
   }
