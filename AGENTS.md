@@ -150,6 +150,17 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   rebaixado depois; bandeira do país ao lado do lugar, sem bandeira
   inventada para evento no oceano. Vídeo M6+ só vai ao Telegram com a
   aprovação dele.
+- Sensação térmica do clima mobile (foto do Helber 2026-12-25
+  01:41, 27° com sensação 30° a 64% de umidade e vento 3,7 km/h
+  de madrugada — "não está com sensação de 30"): a sensação do
+  modelo só entra quando as outras leituras exibidas sustentam o
+  salto (mais de 2° da temperatura exige ar muito úmido ou sol
+  forte para calor, vento forte para frio); sem sustentação ela
+  fica indisponível ("—"/omitida), nunca afirmada. Vale no cartão
+  compartilhado, na tela de clima, no widget e no gráfico horário
+  (`PhoneClimateForecast.displayFeels`). Rodapé do cartão: o fuso
+  aparece uma vez só (`WeatherForecast.time` já traz "BRT"; nunca
+  somar outro).
 - Radar AI projeta ~2 h à frente com trajetória e ETA, com honestidade
   na incerteza. GPS opcional, sem rastreamento em segundo plano.
 - Alarme de chuva mobile: distância do eco arredondada (sem decimal

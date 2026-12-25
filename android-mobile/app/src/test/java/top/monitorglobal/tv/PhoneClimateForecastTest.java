@@ -51,6 +51,28 @@ public class PhoneClimateForecastTest {
   assertTrue(forecast.cacheUsable(start+2*3_600_000L));
  }
 
+ @Test public void sensationOnlyWhenDisplayedReadingsSustainIt(){
+  // Helber's photo, 25/12 01:40: 27 degrees, model sensation 30,
+  // humidity 64%, wind 3.7 km/h, night. Not sustained: unavailable.
+  long night=1_800_000_000_000L/86_400_000L*86_400_000L+100*60_000L;
+  var photo=new PhoneClimateForecast.Current(night,27,30,64,3.7,0,0,5);
+  assertTrue(Double.isNaN(PhoneClimateForecast.displayFeels(photo)));
+  // Close to the temperature it enters as-is.
+  var close=new PhoneClimateForecast.Current(night,27,28.5,64,3.7,0,0,5);
+  assertEquals(28.5,PhoneClimateForecast.displayFeels(close),.01);
+  // Very humid air sustains a hotter sensation at night.
+  var humid=new PhoneClimateForecast.Current(night,27,30,85,3.7,0,0,5);
+  assertEquals(30,PhoneClimateForecast.displayFeels(humid),.01);
+  // Strong wind sustains a colder sensation; calm air does not.
+  var windy=new PhoneClimateForecast.Current(night,20,16,60,30,0,0,5);
+  assertEquals(16,PhoneClimateForecast.displayFeels(windy),.01);
+  var calm=new PhoneClimateForecast.Current(night,20,16,60,3,0,0,5);
+  assertTrue(Double.isNaN(PhoneClimateForecast.displayFeels(calm)));
+  // Strong sun sustains a hotter hourly sensation.
+  var sunny=new PhoneClimateForecast.Hour(night,34,38,35,3,0,9);
+  assertEquals(38,PhoneClimateForecast.displayFeels(sunny),.01);
+ }
+
  @Test public void rejectsWrongCoordinates()throws Exception{
   long start=1_800_000_000_000L/86_400_000L*86_400_000L;
   JSONObject payload=payload(start).put("latitude",0);
