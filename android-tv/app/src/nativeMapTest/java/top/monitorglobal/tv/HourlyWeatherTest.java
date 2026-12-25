@@ -55,7 +55,7 @@ public class HourlyWeatherTest {
   WeatherSatelliteSequence sequence=new WeatherSatelliteSequence(c,()->true,()->new WeatherSatelliteSequence.Loader(){public WeatherSatelliteClient.Frame load(){loads.incrementAndGet();return satelliteFrame();}public void close(){}});
   RainMonitor m=new RainMonitor(c,()->true,()->new JSONObject(),this::weather,sequence);m.setManualFinished(finished::incrementAndGet);
   try{
-   m.weatherNow();ready(m);for(int i=0;i<300&&sequence.currentFrame()==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+   m.weatherNow();ready(m);for(int i=0;i<6000&&sequence.currentFrame()==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
    assertNotNull(sequence.currentFrame());assertEquals(1,loads.get());
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10));ready(m);
    Object host=field(field(m,"overlay"),"current");assertNotNull(host);m.tick();
@@ -65,17 +65,22 @@ public class HourlyWeatherTest {
    assertNull(field(field(m,"overlay"),"current"));assertFalse(m.manualPending());assertFalse(sequence.pending());assertEquals(1,finished.get());
   }finally{m.close();}
  }
+ // Flake 2026-12-24: o loader falso esperava so 5s reais; em CI
+ // lento ele entregava a imagem sozinho antes do release e o
+ // assertNull(currentFrame) quebrava. Agora so entrega quando o
+ // teste libera (finally/close sempre contam o latch) e as
+ // esperas reais tem folga de CI lento, sem mudar assert nenhum.
  @Test public void slowSatelliteUpdatesExistingWeatherInsetWithoutSecondBanner()throws Exception{
   Prefs.get(c).edit().putBoolean("weatherHourly",false).putBoolean("weatherSatellite",true).putInt("rainMode",0).commit();
   CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);AtomicInteger loads=new AtomicInteger();WeatherSatelliteClient.Frame image=satelliteFrame();
-  WeatherSatelliteSequence sequence=new WeatherSatelliteSequence(c,()->true,()->new WeatherSatelliteSequence.Loader(){public WeatherSatelliteClient.Frame load()throws Exception{loads.incrementAndGet();entered.countDown();release.await(5,TimeUnit.SECONDS);return image;}public void close(){release.countDown();}});
+  WeatherSatelliteSequence sequence=new WeatherSatelliteSequence(c,()->true,()->new WeatherSatelliteSequence.Loader(){public WeatherSatelliteClient.Frame load()throws Exception{loads.incrementAndGet();entered.countDown();release.await();return image;}public void close(){release.countDown();}});
   RainMonitor m=new RainMonitor(c,()->true,()->new JSONObject(),this::weather,sequence);
   try{
-   m.weatherNow();assertTrue(entered.await(3,TimeUnit.SECONDS));ready(m);
+   m.weatherNow();assertTrue(entered.await(30,TimeUnit.SECONDS));ready(m);
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10));ready(m);
    android.widget.FrameLayout host=(android.widget.FrameLayout)field(field(m,"overlay"),"current");assertNotNull(host);
    assertNull(sequence.currentFrame());assertNull(field(sequence,"current"));
-   release.countDown();for(int i=0;i<300&&sequence.currentFrame()==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+   release.countDown();for(int i=0;i<6000&&sequence.currentFrame()==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
    assertSame(image,sequence.currentFrame());assertSame(host,field(field(m,"overlay"),"current"));
    java.util.function.Supplier<?> supplier=(java.util.function.Supplier<?>)field(host.getChildAt(0),"weatherSatellite");ArgosMapFrame supplied=(ArgosMapFrame)supplier.get();assertSame(image.image,supplied.image);assertEquals(image.at,supplied.at);
    assertEquals(1,loads.get());assertNull(field(sequence,"current"));
@@ -93,13 +98,13 @@ public class HourlyWeatherTest {
   WeatherSatelliteSequence sequence=new WeatherSatelliteSequence(c,()->true,()->new WeatherSatelliteSequence.Loader(){
    java.util.function.Consumer<WeatherSatelliteClient.Frame> receiver;
    public void onFrame(java.util.function.Consumer<WeatherSatelliteClient.Frame> consumer){receiver=consumer;}
-   public WeatherSatelliteClient.Frame load()throws Exception{receiver.accept(radar);sent.countDown();release.await(5,TimeUnit.SECONDS);receiver.accept(ir);return null;}
+   public WeatherSatelliteClient.Frame load()throws Exception{receiver.accept(radar);sent.countDown();release.await();receiver.accept(ir);return null;}
    public void close(){release.countDown();}
   });
-  try{sequence.prepare();assertTrue(sent.await(3,TimeUnit.SECONDS));
-   for(int i=0;i<200&&sequence.currentFrame()==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+  try{sequence.prepare();assertTrue(sent.await(30,TimeUnit.SECONDS));
+   for(int i=0;i<4000&&sequence.currentFrame()==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
    assertSame(radar,sequence.currentFrame());assertTrue(sequence.loading());assertNull(radar.alternate);
-   release.countDown();for(int i=0;i<200&&radar.alternate==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+   release.countDown();for(int i=0;i<4000&&radar.alternate==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}
    assertSame(ir,radar.alternate);assertSame(radar,WeatherSatelliteSequence.displayFrame(radar,0,now));assertSame(ir,WeatherSatelliteSequence.displayFrame(radar,8000,now));
   }finally{release.countDown();sequence.close();}
  }
