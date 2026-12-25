@@ -68,6 +68,19 @@ public class PhoneClimateForecastTest {
   assertEquals(16,PhoneClimateForecast.displayFeels(windy),.01);
   var calm=new PhoneClimateForecast.Current(night,20,16,60,3,0,0,5);
   assertTrue(Double.isNaN(PhoneClimateForecast.displayFeels(calm)));
+  // Helber's photo, 25/12 10:59: 34 degrees, few clouds (code 1),
+  // humidity 35%, wind 3.3 km/h, late morning. The displayed sky
+  // sustains the sensation even when the cloud-cover percent
+  // disagrees with the label.
+  long day=1_800_000_000_000L/86_400_000L*86_400_000L+14*3_600_000L;
+  var sunnyCard=new PhoneClimateForecast.Current(day,34,38,35,3.3,1,0,55);
+  assertEquals(38,PhoneClimateForecast.displayFeels(sunnyCard),.01);
+  // Partial cloud cover in daytime also sustains it.
+  var partly=new PhoneClimateForecast.Current(day,34,38,35,3.3,2,0,70);
+  assertEquals(38,PhoneClimateForecast.displayFeels(partly),.01);
+  // Overcast daytime sky with no other support still does not.
+  var overcast=new PhoneClimateForecast.Current(day,34,38,35,3.3,3,0,95);
+  assertTrue(Double.isNaN(PhoneClimateForecast.displayFeels(overcast)));
   // Strong sun sustains a hotter hourly sensation.
   var sunny=new PhoneClimateForecast.Hour(night,34,38,35,3,0,9);
   assertEquals(38,PhoneClimateForecast.displayFeels(sunny),.01);
