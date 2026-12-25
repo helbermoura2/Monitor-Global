@@ -51,39 +51,31 @@ public class PhoneClimateForecastTest {
   assertTrue(forecast.cacheUsable(start+2*3_600_000L));
  }
 
- @Test public void sensationOnlyWhenDisplayedReadingsSustainIt(){
-  // Helber's photo, 25/12 01:40: 27 degrees, model sensation 30,
-  // humidity 64%, wind 3.7 km/h, night. Not sustained: unavailable.
-  long night=1_800_000_000_000L/86_400_000L*86_400_000L+100*60_000L;
-  var photo=new PhoneClimateForecast.Current(night,27,30,64,3.7,0,0,5);
-  assertTrue(Double.isNaN(PhoneClimateForecast.displayFeels(photo)));
-  // Close to the temperature it enters as-is.
-  var close=new PhoneClimateForecast.Current(night,27,28.5,64,3.7,0,0,5);
-  assertEquals(28.5,PhoneClimateForecast.displayFeels(close),.01);
-  // Very humid air sustains a hotter sensation at night.
-  var humid=new PhoneClimateForecast.Current(night,27,30,85,3.7,0,0,5);
-  assertEquals(30,PhoneClimateForecast.displayFeels(humid),.01);
-  // Strong wind sustains a colder sensation; calm air does not.
-  var windy=new PhoneClimateForecast.Current(night,20,16,60,30,0,0,5);
-  assertEquals(16,PhoneClimateForecast.displayFeels(windy),.01);
-  var calm=new PhoneClimateForecast.Current(night,20,16,60,3,0,0,5);
-  assertTrue(Double.isNaN(PhoneClimateForecast.displayFeels(calm)));
-  // Helber's photo, 25/12 10:59: 34 degrees, few clouds (code 1),
-  // humidity 35%, wind 3.3 km/h, late morning. The displayed sky
-  // sustains the sensation even when the cloud-cover percent
-  // disagrees with the label.
-  long day=1_800_000_000_000L/86_400_000L*86_400_000L+14*3_600_000L;
-  var sunnyCard=new PhoneClimateForecast.Current(day,34,38,35,3.3,1,0,55);
-  assertEquals(38,PhoneClimateForecast.displayFeels(sunnyCard),.01);
-  // Partial cloud cover in daytime also sustains it.
-  var partly=new PhoneClimateForecast.Current(day,34,38,35,3.3,2,0,70);
-  assertEquals(38,PhoneClimateForecast.displayFeels(partly),.01);
-  // Overcast daytime sky with no other support still does not.
-  var overcast=new PhoneClimateForecast.Current(day,34,38,35,3.3,3,0,95);
-  assertTrue(Double.isNaN(PhoneClimateForecast.displayFeels(overcast)));
-  // Strong sun sustains a hotter hourly sensation.
-  var sunny=new PhoneClimateForecast.Hour(night,34,38,35,3,0,9);
-  assertEquals(38,PhoneClimateForecast.displayFeels(sunny),.01);
+ @Test public void sensationIsPreciseNotSolarInflated(){
+  // Helber's photos, 25/12: 27 degrees at 64% humidity at night
+  // read 30, and 35 degrees at 33% humidity read 40, both from
+  // Open-Meteo apparent_temperature with its solar term. The
+  // precise shade indices read about 28 and about 35 instead.
+  assertEquals(28.4,PhoneClimateForecast.preciseFeels(27,64,3.7),.2);
+  assertEquals(35.3,PhoneClimateForecast.preciseFeels(35,33,3.9),.2);
+  assertEquals(34.3,PhoneClimateForecast.preciseFeels(34,35,3.3),.2);
+  // Humid heat really does feel hotter; dry heat barely moves.
+  assertTrue(PhoneClimateForecast.preciseFeels(30,85,5)>36);
+  assertTrue(PhoneClimateForecast.preciseFeels(35,20,5)<36);
+  // Cold wind chill, and mild air reads as itself.
+  assertTrue(PhoneClimateForecast.preciseFeels(5,60,30)<1);
+  assertEquals(20,PhoneClimateForecast.preciseFeels(20,60,3),.01);
+  // Parse ignores the payload apparent_temperature entirely:
+  // the fixture says 27.1 for 25.4 degrees at 70% humidity, the
+  // precise value is the heat index of the displayed readings.
+  long start=1_800_000_000_000L/86_400_000L*86_400_000L;
+  try{
+   var forecast=PhoneClimateForecast.parse(payload(start),
+    PhoneLocalWeather.DEFAULT,start+1_800_000,start,"{}");
+   assertEquals(PhoneClimateForecast.preciseFeels(25.4,70,6.2),
+    PhoneClimateForecast.displayFeels(forecast.current),.01);
+   assertFalse(forecast.metFeels);
+  }catch(Exception e){fail(e.toString());}
  }
 
  @Test public void rejectsWrongCoordinates()throws Exception{

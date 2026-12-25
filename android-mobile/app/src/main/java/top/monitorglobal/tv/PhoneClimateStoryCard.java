@@ -103,7 +103,7 @@ final class PhoneClimateStoryCard {
   card(canvas,paint,392,y,"VENTO",PhoneClimateForecast.number(current.wind),"km/h");
   card(canvas,paint,712,y,"UMIDADE",PhoneClimateForecast.rounded(current.humidity)+"%","");
   y+=300;
-  text(canvas,paint,observedSource!=null?observedSource:"Estimativa Open-Meteo",36,MUTED,false,WIDTH/2f,y,0);y+=46;
+  text(canvas,paint,observedSource!=null?observedSource:forecast.metFeels?"Estimativa Open-Meteo · sensação MET Norway":"Estimativa Open-Meteo",36,MUTED,false,WIDTH/2f,y,0);y+=46;
   text(canvas,paint,"para o município · "+WeatherForecast.time(forecast.checkedAt),
    36,MUTED,false,WIDTH/2f,y,0);y+=54;
   text(canvas,paint,"Não é aviso oficial",36,MUTED,false,WIDTH/2f,y,0);y+=78;
