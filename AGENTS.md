@@ -150,21 +150,20 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   rebaixado depois; bandeira do país ao lado do lugar, sem bandeira
   inventada para evento no oceano. Vídeo M6+ só vai ao Telegram com a
   aprovação dele.
-- Sensação térmica do clima mobile (foto do Helber 2026-12-25
-  01:41, 27° com sensação 30° a 64% de umidade e vento 3,7 km/h
-  de madrugada — "não está com sensação de 30"): a sensação do
-  modelo só entra quando as outras leituras exibidas sustentam o
-  salto (mais de 2° da temperatura exige ar muito úmido ou sol
-  forte para calor, vento forte para frio); de dia, o céu exibido
-  limpo/poucas nuvens/parcialmente nublado também sustenta o
-  calor (foto 2026-12-25 10:59, 34° poucas nuvens sem sensação —
-  o rótulo vinha do código do céu e a regra só olhava a % de
-  nuvem); sem sustentação ela
-  fica indisponível ("—"/omitida), nunca afirmada. Vale no cartão
-  compartilhado, na tela de clima, no widget e no gráfico horário
-  (`PhoneClimateForecast.displayFeels`). Rodapé do cartão: o fuso
-  aparece uma vez só (`WeatherForecast.time` já traz "BRT"; nunca
-  somar outro).
+- Sensação térmica do clima mobile precisa e de outra fonte
+  (fotos do Helber 2026-12-25: 27° sensação 30° de madrugada,
+  35° sensação 40° a 33% de umidade — "Eu preciso de algo
+  preciso. Qualquer coisa pega de outro lugar"): nunca o
+  `apparent_temperature` do Open-Meteo, que soma termo de
+  radiação solar e infla calor seco em cinco graus. A sensação
+  exibida vem do `apparent_air_temperature` do MET Norway
+  Locationforecast (grátis, sem chave, User-Agent identificado,
+  atribuição no cartão), aplicado como delta sobre a temperatura
+  exibida; sem MET ou em cache, índice de calor NWS (Rothfusz)
+  no calor, wind chill Environment Canada no frio e a própria
+  temperatura no meio (`PhoneClimateForecast.preciseFeels`).
+  Vale no cartão, tela, widget e gráfico (`displayFeels`).
+  Rodapé do cartão: fuso uma vez só.
 - Radar AI projeta ~2 h à frente com trajetória e ETA, com honestidade
   na incerteza. GPS opcional, sem rastreamento em segundo plano.
 - Alarme de chuva mobile: distância do eco arredondada (sem decimal

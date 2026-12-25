@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -54,8 +56,12 @@ final class PhoneClimateForecast {
   final Current current;
   final List<Hour> hours;
   final List<Day> days;
+  final boolean metFeels;
   Forecast(String cityId,long checkedAt,Current current,List<Hour> hours,List<Day> days,String raw){
-   this.cityId=cityId;this.checkedAt=checkedAt;this.current=current;this.hours=hours;this.days=days;this.raw=raw;
+   this(cityId,checkedAt,current,hours,days,raw,false);
+  }
+  Forecast(String cityId,long checkedAt,Current current,List<Hour> hours,List<Day> days,String raw,boolean metFeels){
+   this.cityId=cityId;this.checkedAt=checkedAt;this.current=current;this.hours=hours;this.days=days;this.raw=raw;this.metFeels=metFeels;
   }
   boolean fresh(long now){return checkedAt<=now+5*60_000L&&now-checkedAt<=FRESH_MS;}
   boolean cacheUsable(long now){return checkedAt<=now+5*60_000L&&now-checkedAt<=CACHE_MS;}
@@ -74,7 +80,8 @@ final class PhoneClimateForecast {
    try(InputStream stream=connection.getInputStream()){
     String raw=read(stream,240_000);
     long now=System.currentTimeMillis();
-    return parse(new JSONObject(raw),city,now,now,raw);
+    Forecast forecast=parse(new JSONObject(raw),city,now,now,raw);
+    try{return withMetFeels(forecast,city);}catch(Exception unavailable){return forecast;}
    }
   }finally{connection.disconnect();}
  }
@@ -99,6 +106,9 @@ final class PhoneClimateForecast {
    bounded(currentData.optDouble("precipitation",Double.NaN),0,500),
    bounded(currentData.optDouble("cloud_cover",Double.NaN),0,100));
   if(!Double.isFinite(current.temperature))throw new JSONException("Temperatura atual ausente");
+  current=new Current(current.at,current.temperature,
+   preciseFeels(current.temperature,current.humidity,current.wind),
+   current.humidity,current.wind,current.code,current.precipitation,current.cloudCover);
 
   JSONObject hourly=payload.getJSONObject("hourly"),hourlyUnits=payload.getJSONObject("hourly_units");
   if(!"°C".equals(hourlyUnits.optString("temperature_2m"))||!"%".equals(hourlyUnits.optString("precipitation_probability"))||
@@ -119,7 +129,9 @@ final class PhoneClimateForecast {
    if(at!=start+hours.size()*HOUR)throw new JSONException("Série horária descontínua");
    hours.add(new Hour(at,
     bounded(temperature.optDouble(i,Double.NaN),-90,65),
-    bounded(feels.optDouble(i,Double.NaN),-90,75),
+    preciseFeels(bounded(temperature.optDouble(i,Double.NaN),-90,65),
+     bounded(humidity.optDouble(i,Double.NaN),0,100),
+     bounded(wind.optDouble(i,Double.NaN),0,300)),
     bounded(rain.optDouble(i,Double.NaN),0,100),
     bounded(humidity.optDouble(i,Double.NaN),0,100),
     bounded(wind.optDouble(i,Double.NaN),0,300),
@@ -205,41 +217,96 @@ final class PhoneClimateForecast {
   if(code>=0)return PhoneIcons.CLOUD;
   return PhoneIcons.UNKNOWN;
  }
- // Open-Meteo apparent_temperature is a model estimate, not an
- // observation. Helber's 25/12 01:40 card showed 27 degrees with a
- // 30-degree sensation at 64% humidity and 3.7 km/h wind at night:
- // the other displayed readings did not sustain that jump, and he
- // said it was not how it felt. A sensation more than 2 degrees
- // away from the temperature only enters when the displayed
- // conditions support it (very humid air or strong sun for heat,
- // strong wind for cold); otherwise it is honestly unavailable
- // instead of asserted. The raw model value stays in the payload.
- // Helber's 25/12 10:59 card then showed 34 degrees, few clouds
- // and no sensation at all: the sky label came from the weather
- // code while this gate only looked at the cloud-cover percent,
- // so the two readings disagreed and the sun lost. Daytime heat
- // is therefore also sustained by the displayed sky itself
- // (clear / few clouds / partly cloudy) or by partial cloud
- // cover, not only by near-clear sky.
- static double displayFeels(Current current){
-  return displayFeels(current.temperature,current.feels,current.humidity,
-   current.wind,Double.NaN,current.at,current.cloudCover,current.code);
+ // Precise sensation, from another source than the Open-Meteo
+ // apparent_temperature that kept misleading Helber (27 degrees
+ // showing 30 at night; 35 showing 40 at 33% humidity, 25/12):
+ // that field adds a solar-radiation term on top of humidity, so
+ // dry midday heat inflates by five degrees. The displayed value
+ // now comes from MET Norway Locationforecast apparent_air_
+ // temperature (see withMetFeels), applied as its delta over its
+ // own air temperature so it stays consistent with the displayed
+ // temperature. When MET is unavailable (or for a cached payload),
+ // the fallback is the standard shade indices computed from the
+ // displayed readings themselves: NWS heat index (Rothfusz) for
+ // heat, Environment Canada wind chill for cold, air temperature
+ // in between. 35/33% therefore reads about 35, 27/64% about 28.
+ static double displayFeels(Current current){return current.feels;}
+ static double displayFeels(Hour hour){return hour.feels;}
+ static double preciseFeels(double temperature,double humidity,double wind){
+  if(!Double.isFinite(temperature))return Double.NaN;
+  if(temperature<=10&&Double.isFinite(wind)&&wind>4.8){
+   double v=Math.pow(wind,0.16);
+   return 13.12+0.6215*temperature-11.37*v+0.3965*temperature*v;
+  }
+  if(!Double.isFinite(humidity))return temperature;
+  double t=temperature*9/5+32,rh=Math.max(0,Math.min(100,humidity));
+  double simple=0.5*(t+61+(t-68)*1.2+rh*0.094);
+  double heat=(simple+t)/2;
+  if(heat>=80){
+   heat=-42.379+2.04901523*t+10.14333127*rh-0.22475541*t*rh
+    -0.00683783*t*t-0.05481717*rh*rh+0.00122874*t*t*rh
+    +0.00085282*t*rh*rh-0.00000199*t*t*rh*rh;
+   if(rh<13&&t<=112)heat-=((13-rh)/4)*Math.sqrt((17-Math.abs(t-95))/17);
+   else if(rh>85&&t<=87)heat+=((rh-85)/10)*((87-t)/5);
+  }
+  return Math.max(temperature,(heat-32)*5/9);
  }
- static double displayFeels(Hour hour){
-  return displayFeels(hour.temperature,hour.feels,hour.humidity,
-   hour.wind,hour.uv,hour.at,Double.NaN,-1);
- }
- private static double displayFeels(double temperature,double feels,
-   double humidity,double wind,double uv,long at,double cloudCover,int code){
-  if(!Double.isFinite(temperature)||!Double.isFinite(feels))return Double.NaN;
-  double delta=feels-temperature;
-  if(Math.abs(delta)<=2)return feels;
-  if(delta>2&&(humidity>=80||uv>=6||
-   (PhoneDaylight.isDay(at)&&((code>=0&&code<=2)||
-    (Double.isFinite(cloudCover)&&cloudCover<=70)))))
-   return feels;
-  if(delta<-2&&wind>=15)return feels;
-  return Double.NaN;
+ // MET Norway is free, keyless and global; its terms require an
+ // identifying User-Agent and attribution (CC BY 4.0), shown on
+ // the shared card. Coordinates are rounded to four decimals.
+ private static Forecast withMetFeels(Forecast forecast,PhoneLocalWeather.City city)throws Exception{
+  String url=String.format(Locale.US,
+   "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=%.4f&lon=%.4f",
+   city.lat,city.lon);
+  HttpURLConnection connection=(HttpURLConnection)new URL(url).openConnection();
+  connection.setConnectTimeout(5000);connection.setReadTimeout(9000);
+  connection.setInstanceFollowRedirects(false);
+  connection.setRequestProperty("User-Agent","ArgosOrbis/0.1.126 (+https://argosorbis.com.br)");
+  Map<Long,Double> deltaByHour=new HashMap<>();
+  try{
+   if(connection.getResponseCode()!=200)throw new IOException("MET Norway indisponível");
+   JSONObject payload;
+   try(InputStream stream=connection.getInputStream()){
+    payload=new JSONObject(read(stream,240_000));
+   }
+   JSONArray series=payload.getJSONObject("properties").getJSONArray("timeseries");
+   for(int i=0;i<series.length();i++){
+    JSONObject entry=series.getJSONObject(i);
+    long at=java.time.Instant.parse(entry.getString("time")).toEpochMilli();
+    JSONObject details=entry.getJSONObject("data").getJSONObject("instant")
+     .getJSONObject("details");
+    double air=details.optDouble("air_temperature",Double.NaN);
+    double apparent=details.optDouble("apparent_air_temperature",Double.NaN);
+    if(Double.isFinite(air)&&Double.isFinite(apparent))
+     deltaByHour.put(at,apparent-air);
+   }
+  }finally{connection.disconnect();}
+  if(deltaByHour.isEmpty())throw new IOException("MET Norway sem sensação");
+  Current c=forecast.current;
+  Double currentDelta=null;long best=Long.MAX_VALUE;
+  for(Map.Entry<Long,Double> e:deltaByHour.entrySet()){
+   long distance=Math.abs(e.getKey()-c.at);
+   if(distance<best){best=distance;currentDelta=e.getValue();}
+  }
+  Current current=c;
+  boolean applied=false;
+  if(currentDelta!=null&&best<=90*60_000L){
+   current=new Current(c.at,c.temperature,bounded(c.temperature+currentDelta,-90,75),
+    c.humidity,c.wind,c.code,c.precipitation,c.cloudCover);
+   applied=Double.isFinite(current.feels);
+  }
+  List<Hour> hours=new ArrayList<>(forecast.hours.size());
+  for(Hour h:forecast.hours){
+   Double delta=deltaByHour.get(h.at);
+   if(delta!=null&&Double.isFinite(h.temperature)){
+    double feels=bounded(h.temperature+delta,-90,75);
+    hours.add(new Hour(h.at,h.temperature,feels,h.rainChance,h.humidity,h.wind,h.uv));
+    applied|=Double.isFinite(feels);
+   }else hours.add(h);
+  }
+  if(!applied)throw new IOException("MET Norway sem hora correspondente");
+  return new Forecast(forecast.cityId,forecast.checkedAt,current,
+   List.copyOf(hours),forecast.days,forecast.raw,true);
  }
  static String number(double value){
   if(!Double.isFinite(value))return "—";
