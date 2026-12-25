@@ -414,7 +414,8 @@ public class PhoneActivity extends Activity {
    shownCode>=51?CYAN:AMBER).featured(2);
   climateIcon.setTag("climate-hero-icon");
   hero.addView(climateIcon,new LinearLayout.LayoutParams(dp(76),dp(76)));
-  space(body,text("Sensação "+PhoneClimateForecast.rounded(current.feels)+"° · Vento "+
+  space(body,text((Double.isFinite(PhoneClimateForecast.displayFeels(current))?"Sensação "+
+   PhoneClimateForecast.rounded(PhoneClimateForecast.displayFeels(current))+"° · ":"")+"Vento "+
    PhoneClimateForecast.number(current.wind)+" km/h · Umidade "+
    PhoneClimateForecast.rounded(current.humidity)+"%",15,MUTED,3),10);
   if(!climateForecast.fresh(now)){
@@ -479,7 +480,7 @@ public class PhoneActivity extends Activity {
  }
  private double climateValue(PhoneClimateForecast.Hour hour){
   switch(climateTab){
-   case 1:return hour.feels;
+   case 1:return PhoneClimateForecast.displayFeels(hour);
    case 2:return hour.rainChance;
    case 3:return hour.wind;
    case 4:return hour.humidity;

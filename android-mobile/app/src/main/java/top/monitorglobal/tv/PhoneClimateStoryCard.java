@@ -99,12 +99,12 @@ final class PhoneClimateStoryCard {
   card(canvas,paint,392,y,"MÍNIMA",PhoneClimateForecast.rounded(today.min)+"°","");
   card(canvas,paint,712,y,"CHUVA",PhoneClimateForecast.rounded(today.rainChance)+"%","");
   y+=246;
-  card(canvas,paint,72,y,"SENSAÇÃO",PhoneClimateForecast.rounded(current.feels)+"°","");
+  card(canvas,paint,72,y,"SENSAÇÃO",Double.isFinite(PhoneClimateForecast.displayFeels(current))?PhoneClimateForecast.rounded(PhoneClimateForecast.displayFeels(current))+"°":"—","");
   card(canvas,paint,392,y,"VENTO",PhoneClimateForecast.number(current.wind),"km/h");
   card(canvas,paint,712,y,"UMIDADE",PhoneClimateForecast.rounded(current.humidity)+"%","");
   y+=300;
   text(canvas,paint,observedSource!=null?observedSource:"Estimativa Open-Meteo",36,MUTED,false,WIDTH/2f,y,0);y+=46;
-  text(canvas,paint,"para o município · "+WeatherForecast.time(forecast.checkedAt)+" BRT",
+  text(canvas,paint,"para o município · "+WeatherForecast.time(forecast.checkedAt),
    36,MUTED,false,WIDTH/2f,y,0);y+=54;
   text(canvas,paint,"Não é aviso oficial",36,MUTED,false,WIDTH/2f,y,0);y+=78;
   text(canvas,paint,"argosorbis.com.br",44,GOLD_LIGHT,true,WIDTH/2f,y,0);

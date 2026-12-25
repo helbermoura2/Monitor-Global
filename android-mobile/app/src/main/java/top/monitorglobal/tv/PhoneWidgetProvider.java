@@ -81,7 +81,8 @@ public final class PhoneWidgetProvider extends AppWidgetProvider {
     PhoneClimateForecast.label(forecast.current.code);
    weatherDetail="Máx "+PhoneClimateForecast.rounded(today.max)+"° · Mín "+
     PhoneClimateForecast.rounded(today.min)+"° · Chuva "+PhoneClimateForecast.rounded(today.rainChance)+
-    "% · Sensação "+PhoneClimateForecast.rounded(forecast.current.feels)+"°";
+    "%"+(Double.isFinite(PhoneClimateForecast.displayFeels(forecast.current))?
+    " · Sensação "+PhoneClimateForecast.rounded(PhoneClimateForecast.displayFeels(forecast.current))+"°":"");
    String[] rain=rainLines(forecast.hours,TimeZone.getDefault());
    rainLine=rain[0];rainDetail=rain[1];
    weatherAt=now;

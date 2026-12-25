@@ -205,6 +205,34 @@ final class PhoneClimateForecast {
   if(code>=0)return PhoneIcons.CLOUD;
   return PhoneIcons.UNKNOWN;
  }
+ // Open-Meteo apparent_temperature is a model estimate, not an
+ // observation. Helber's 25/12 01:40 card showed 27 degrees with a
+ // 30-degree sensation at 64% humidity and 3.7 km/h wind at night:
+ // the other displayed readings did not sustain that jump, and he
+ // said it was not how it felt. A sensation more than 2 degrees
+ // away from the temperature only enters when the displayed
+ // conditions support it (very humid air or strong sun for heat,
+ // strong wind for cold); otherwise it is honestly unavailable
+ // instead of asserted. The raw model value stays in the payload.
+ static double displayFeels(Current current){
+  return displayFeels(current.temperature,current.feels,current.humidity,
+   current.wind,Double.NaN,current.at,current.cloudCover);
+ }
+ static double displayFeels(Hour hour){
+  return displayFeels(hour.temperature,hour.feels,hour.humidity,
+   hour.wind,hour.uv,hour.at,Double.NaN);
+ }
+ private static double displayFeels(double temperature,double feels,
+   double humidity,double wind,double uv,long at,double cloudCover){
+  if(!Double.isFinite(temperature)||!Double.isFinite(feels))return Double.NaN;
+  double delta=feels-temperature;
+  if(Math.abs(delta)<=2)return feels;
+  if(delta>2&&(humidity>=80||uv>=6||
+   (PhoneDaylight.isDay(at)&&Double.isFinite(cloudCover)&&cloudCover<=35)))
+   return feels;
+  if(delta<-2&&wind>=15)return feels;
+  return Double.NaN;
+ }
  static String number(double value){
   if(!Double.isFinite(value))return "—";
   return String.format(Locale.forLanguageTag("pt-BR"),"%.1f",value);
