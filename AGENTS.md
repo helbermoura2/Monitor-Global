@@ -136,6 +136,13 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   com o tipo desligado.
 - Sismos sem enquadramento "perto de você"; piso de magnitude 0 no
   Brasil; magnitude em cada ponto do mapa mobile, no epicentro.
+- Título do sismo com a cidade real (2026-12-24, foto do M2,7
+  "SAO PAULO, Brasil" perto de Presidente Bernardes/Presidente
+  Prudente — "São Paulo é relativo"): com o contexto USGS/GeoNames
+  real, tarja e lateral dizem "perto de <cidade mais próxima>"
+  (`Alert.displayTitle`), contexto tardio troca sem re-entrada nem
+  som; sem contexto real, fica o título da fonte, cidade nunca
+  inventada. Identidade/versão/dedupe seguem no título original.
 - Ruptura de falha finita só quando o modelo USGS existe publicado;
   sem modelo, nunca fingir "como foi" — alcance sentido é estimativa de
   cenário rotulada, nunca ShakeMap oficial nem promessa de dano.

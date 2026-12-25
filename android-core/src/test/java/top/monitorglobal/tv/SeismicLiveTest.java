@@ -61,6 +61,36 @@ public class SeismicLiveTest {
   assertFalse(tsunamiFooter,tsunamiFooter.contains("REGISTRO ·"));
  }
 
+ @Test public void titleShowsRealNearestCityNotGenericRegion(){
+  // Foto 2026-12-24: EMSC nomeou "SAO PAULO, Brasil", mas o
+  // epicentro era a 12 km de Presidente Bernardes (oeste do
+  // estado, perto de Presidente Prudente). Titulo exibido tem
+  // que dizer a cidade real; identidade segue no original.
+  Alert a=quake("emsc-sp","M2,7 · SAO PAULO, Brasil",2.7);
+  a.nearbySummary="Cidades de referência próximas · USGS/GeoNames: "
+   +"Presidente Bernardes \u2014 12 km; Santo Anastácio \u2014 16 km; "
+   +"Álvares Machado \u2014 18 km · Distâncias ao epicentro; "
+   +"não indica danos";
+  assertEquals("Presidente Bernardes",a.nearestReferenceCity());
+  assertEquals("M2,7 · perto de Presidente Bernardes, Brasil",
+   a.displayTitle());
+  assertEquals("M2,7 · SAO PAULO, Brasil",a.title);
+  // Sem contexto real (em consulta/indisponivel/ausente), o
+  // titulo original fica -- cidade nunca inventada.
+  Alert pending=quake("x","M2,7 · SAO PAULO, Brasil",2.7);
+  pending.nearbySummary="Cidades de referência em consulta";
+  assertEquals(pending.title,pending.displayTitle());
+  pending.nearbySummary="Cidades de referência indisponíveis";
+  assertEquals(pending.title,pending.displayTitle());
+  pending.nearbySummary="";
+  assertEquals(pending.title,pending.displayTitle());
+  // Tsunami nao troca titulo por cidade de sismo.
+  Alert tsunami=new Alert("t","tsunami","v","Costas de Vanuatu","",
+   "warning",1,1,true);
+  tsunami.nearbySummary=a.nearbySummary;
+  assertEquals("Costas de Vanuatu",tsunami.displayTitle());
+ }
+
  @Test public void replayHeadingNeverSaysNewQuake(){
   Alert a=quake("a","M6,6 · Vanuatu",6.6);
   assertEquals("NOVO SISMO",

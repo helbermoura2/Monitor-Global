@@ -77,8 +77,14 @@ android {
   // sai com o frame real e a meta honesta dele, o poll tardio
   // substitui pelo novo. Placeholder do inset premium animado
   // (radar dourado vivo), nunca preto vazio.
-  versionCode 10256
-  versionName '1.0.256' // lateral preta + slowSatellite last-good (cancel nao recicla frame valido)
+  // 1.0.257: titulo do sismo com a cidade real (foto 2026-12-24:
+  // "SAO PAULO, Brasil" para epicentro perto de Presidente
+  // Bernardes/Presidente Prudente -- "Sao Paulo e relativo").
+  // Com o contexto USGS/GeoNames real, tarja e lateral dizem
+  // "perto de <cidade mais proxima>"; contexto tardio troca o
+  // titulo sem re-entrada/som; sem contexto, titulo da fonte.
+  versionCode 10257
+  versionName '1.0.257' // titulo do sismo com cidade real (perto de X)
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

@@ -32,6 +32,10 @@ final class NewsBannerView extends View implements BannerScene {
   boolean changed=false;
   for(int i=0;i<pages.length;i++){
    if(!SeismicSummaryMerge.applyUpdate(pages[i].alert,update))continue;
+   // Contexto real chegou depois da abertura: o titulo troca a
+   // regiao generica da fonte pela cidade real, sem re-entrada,
+   // sem som e sem reiniciar o relogio da pagina.
+   pages[i].refreshLocation();
    String footer=ArgosBannerConfig.appendTickerDetails(
     SeismicFooter.forEvent(pages[i].alert,demo,replay,summary,summaryDay,completedSummary),
     config.footerTickerDetails());
@@ -62,11 +66,11 @@ final class NewsBannerView extends View implements BannerScene {
   *  sismo comeca junto com ela, entao espera o fim da abertura. */
  private long bodySettle(){return summary?0:bodySettle;}
  private final class Page {
-  String caption;final Alert alert;final String magnitude,oldMagnitude,location,headline,heading,time,first,source,intensity,dateText;final Bitmap flag;
+  String caption;final Alert alert;final String magnitude,oldMagnitude,heading,time,first,source,intensity,dateText;String location,headline;final Bitmap flag;
   Page(Alert a){
-   alert=a;Matcher m=Pattern.compile("^(M[0-9]+[,.][0-9]+)\\s*·\\s*(.*)$").matcher(a.title);
+   alert=a;Matcher m=Pattern.compile("^(M[0-9]+[,.][0-9]+)\\s*·\\s*(.*)$").matcher(a.displayTitle());
    boolean quake=m.matches();magnitude=quake?m.group(1):"TSUNAMI";location=quake?m.group(2):a.title.replaceFirst("^Sem ameaça segundo o boletim · ","");
-   headline=BannerTimeline.magnitudeChanged(a)?a.revision+" · "+location:!a.revision.isEmpty()?(a.revision.startsWith("Nova estimativa")?"NOVA ESTIMATIVA · ":"DADOS REVISADOS · ")+location:location;
+   headline=headlineFor(a,location);
    time=formatTime(a.kind.equals("tsunami")?a.issuedAt:a.eventTime);flag=CountryFlag.load(getContext(),a);
    String details=a.detail.replaceFirst("^Revisão · ","");int split=details.indexOf(" · ");
    first=a.kind.equals("tsunami")?tsunamiLabel(a.state):split<0?details:details.substring(0,split);
@@ -84,6 +88,17 @@ final class NewsBannerView extends View implements BannerScene {
    String stateLabel=stateLabel(a,summary,a!=root,replay,demo);
    heading=headingText(demo,replay,summary,summaryDay,a.issuedAt,stateLabel);
    caption=heading;
+  }
+  private String headlineFor(Alert a,String location){
+   return BannerTimeline.magnitudeChanged(a)?a.revision+" · "+location
+    :!a.revision.isEmpty()?(a.revision.startsWith("Nova estimativa")
+     ?"NOVA ESTIMATIVA · ":"DADOS REVISADOS · ")+location:location;
+  }
+  void refreshLocation(){
+   Matcher m=Pattern.compile("^(M[0-9]+[,.][0-9]+)\\s*·\\s*(.*)$")
+    .matcher(alert.displayTitle());
+   if(!m.matches())return;
+   location=m.group(2);headline=headlineFor(alert,location);
   }
  }
  /**
@@ -171,7 +186,7 @@ final class NewsBannerView extends View implements BannerScene {
    description.append(page.heading).append(" · ");
    if(!page.alert.targetArea.isEmpty())description.append("ÁREA MONITORADA · ")
     .append(page.alert.targetArea).append(" · ");
-   description.append(page.alert.title).append(" · ").append(page.alert.detail);
+   description.append(page.alert.displayTitle()).append(" · ").append(page.alert.detail);
    if(!page.intensity.isEmpty())
     description.append(" · Intensidade estimada no epicentro · ")
      .append(page.intensity).append(" (modelo Gen2, estimativa)");
