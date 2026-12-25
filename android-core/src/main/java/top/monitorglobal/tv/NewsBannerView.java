@@ -89,7 +89,7 @@ final class NewsBannerView extends View implements BannerScene {
    heading=headingText(demo,replay,summary,summaryDay,a.issuedAt,stateLabel);
    caption=heading;
   }
-  private static String headlineFor(Alert a,String location){
+  private String headlineFor(Alert a,String location){
    return BannerTimeline.magnitudeChanged(a)?a.revision+" · "+location
     :!a.revision.isEmpty()?(a.revision.startsWith("Nova estimativa")
      ?"NOVA ESTIMATIVA · ":"DADOS REVISADOS · ")+location:location;
