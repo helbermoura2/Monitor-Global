@@ -155,7 +155,11 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   de madrugada — "não está com sensação de 30"): a sensação do
   modelo só entra quando as outras leituras exibidas sustentam o
   salto (mais de 2° da temperatura exige ar muito úmido ou sol
-  forte para calor, vento forte para frio); sem sustentação ela
+  forte para calor, vento forte para frio); de dia, o céu exibido
+  limpo/poucas nuvens/parcialmente nublado também sustenta o
+  calor (foto 2026-12-25 10:59, 34° poucas nuvens sem sensação —
+  o rótulo vinha do código do céu e a regra só olhava a % de
+  nuvem); sem sustentação ela
   fica indisponível ("—"/omitida), nunca afirmada. Vale no cartão
   compartilhado, na tela de clima, no widget e no gráfico horário
   (`PhoneClimateForecast.displayFeels`). Rodapé do cartão: o fuso

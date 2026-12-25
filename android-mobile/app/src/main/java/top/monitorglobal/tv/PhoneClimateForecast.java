@@ -214,21 +214,29 @@ final class PhoneClimateForecast {
  // conditions support it (very humid air or strong sun for heat,
  // strong wind for cold); otherwise it is honestly unavailable
  // instead of asserted. The raw model value stays in the payload.
+ // Helber's 25/12 10:59 card then showed 34 degrees, few clouds
+ // and no sensation at all: the sky label came from the weather
+ // code while this gate only looked at the cloud-cover percent,
+ // so the two readings disagreed and the sun lost. Daytime heat
+ // is therefore also sustained by the displayed sky itself
+ // (clear / few clouds / partly cloudy) or by partial cloud
+ // cover, not only by near-clear sky.
  static double displayFeels(Current current){
   return displayFeels(current.temperature,current.feels,current.humidity,
-   current.wind,Double.NaN,current.at,current.cloudCover);
+   current.wind,Double.NaN,current.at,current.cloudCover,current.code);
  }
  static double displayFeels(Hour hour){
   return displayFeels(hour.temperature,hour.feels,hour.humidity,
-   hour.wind,hour.uv,hour.at,Double.NaN);
+   hour.wind,hour.uv,hour.at,Double.NaN,-1);
  }
  private static double displayFeels(double temperature,double feels,
-   double humidity,double wind,double uv,long at,double cloudCover){
+   double humidity,double wind,double uv,long at,double cloudCover,int code){
   if(!Double.isFinite(temperature)||!Double.isFinite(feels))return Double.NaN;
   double delta=feels-temperature;
   if(Math.abs(delta)<=2)return feels;
   if(delta>2&&(humidity>=80||uv>=6||
-   (PhoneDaylight.isDay(at)&&Double.isFinite(cloudCover)&&cloudCover<=35)))
+   (PhoneDaylight.isDay(at)&&((code>=0&&code<=2)||
+    (Double.isFinite(cloudCover)&&cloudCover<=70)))))
    return feels;
   if(delta<-2&&wind>=15)return feels;
   return Double.NaN;
