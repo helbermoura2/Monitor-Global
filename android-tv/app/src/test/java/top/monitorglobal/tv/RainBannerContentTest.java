@@ -39,10 +39,15 @@ public class RainBannerContentTest {
   assertTrue(c.amount.endsWith(" km"));assertFalse(c.amount.contains(","));
   assertTrue(c.amountLabel.startsWith("ECO MAIS PRÓXIMO"));
   assertTrue(c.rate.endsWith("/10"));
-  assertTrue(c.rateLabel.startsWith("INTENSIDADE · ÁREA "));
+  // Intensidade e area separadas e grandes (foto 2026-12-26).
+  assertEquals("INTENSIDADE",c.rateLabel);
+  assertTrue(c.areaValue.endsWith("/10"));
+  assertEquals("ÁREA DA CHUVA",c.areaLabel);
+  assertFalse(c.intensityWord.isEmpty());
+  assertFalse(c.areaWord.isEmpty());
   assertTrue(c.duration.startsWith("~"));assertTrue(c.duration.endsWith(" min"));
   assertEquals("CHEGADA ESTIMADA",c.durationCaption);
-  assertTrue(c.end.contains("Deslocamento para nordeste"));
+  assertTrue(c.end.contains("Vem para nordeste"));
   assertTrue(c.accessible.contains("intensidade "));
   assertTrue(c.accessible.contains("área "));
   assertTrue(c.accessible.contains("pode mudar, enfraquecer ou dissipar"));
@@ -56,7 +61,7 @@ public class RainBannerContentTest {
   RainBannerContent c=new RainBannerContent(summary);
   assertEquals("SOBRE A LIBERDADE",c.headline);
   assertEquals("AGORA",c.amount);assertEquals("AGORA",c.duration);
-  assertTrue(c.end.contains("Deslocamento não confiável"));
+  assertTrue(c.end.contains("Deslocamento incerto"));
   RainAlarmModel.Result none=RainAlarmModel.analyze(
    alarmGrid(200,200,1,50),null,0,false);
   assertNull(RainForecast.Summary.alarm(none,now-60000L,now));
