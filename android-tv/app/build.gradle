@@ -83,8 +83,8 @@ android {
   // Com o contexto USGS/GeoNames real, tarja e lateral dizem
   // "perto de <cidade mais proxima>"; contexto tardio troca o
   // titulo sem re-entrada/som; sem contexto, titulo da fonte.
-  versionCode 10258
-  versionName '1.0.258' // previsao premium VIP + chuva area separada
+  versionCode 10259
+  versionName '1.0.259' // chuva diagramacao rotulos sem sobreposicao
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

@@ -956,26 +956,28 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  }
  private void alarmMetric(Canvas c,int index,String value,String caption,
   String word,int score,float x,float cell,long elapsed){
-  icon(c,index==4?3:index==3?2:index,x+2,40,18);
-  primary(c,counted(value,elapsed),x+24,21,
-   effects.valueInk(foreground,0xff92e4ff,elapsed),cell-28);
-  fitted(c,caption,x+2,72,11.5f,9f,0xffd8e4ee,brand,cell-6);
+  icon(c,index==4?3:index==3?2:index,x+2,38,16);
+  // Valor e rotulo em linhas proprias: primary() centra no corpo
+  // (baseline ~68) e colidia com o rotulo em 72 (foto 26/12).
+  fitted(c,counted(value,elapsed),x+22,56,20,15,
+   effects.valueInk(foreground,0xff92e4ff,elapsed),brand,cell-26);
+  fitted(c,caption,x+2,70,11.5f,9f,0xffd8e4ee,brand,cell-6);
   if(score>=0){
    // Barra viva: cresce ate o valor real e respira com brilho
    // viajando enquanto a tarja esta na tela (FULL); OFF repousa.
    float grow=motionEnabled()?Math.min(1f,elapsed/900f):1f;
    float w=cell-10;
-   rounded(c,x+2,76,w,4.5f,0x33ffffff,2.2f);
+   rounded(c,x+2,74,w,4.5f,0x33ffffff,2.2f);
    int color=score>=8?0xffff7a59:score>=5?0xff4db8ff:0xff7fd0ff;
-   rounded(c,x+2,76,w*score/10f*grow,4.5f,color,2.2f);
+   rounded(c,x+2,74,w*score/10f*grow,4.5f,color,2.2f);
    if(motionEnabled()&&score>0){
     float phase=(elapsed%1800)/1800f;
     float sx=x+2+w*score/10f*phase;
     p.setStyle(Paint.Style.FILL);
     p.setColor(Color.argb(Math.round(140*(1-phase)),255,255,255));
-    c.drawCircle(sx,78.2f,2.6f,p);
+    c.drawCircle(sx,76.2f,2.6f,p);
    }
-   fitted(c,word,x+2,91,10.5f,8.5f,0xff9fd8ff,data,cell-6);
+   fitted(c,word,x+2,89,10.5f,8.5f,0xff9fd8ff,data,cell-6);
   }
  }
  private void drawWeather(Canvas c,long elapsed){
