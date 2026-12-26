@@ -5,6 +5,10 @@ final class RainBannerContent {
  // Rotulos dos tres metricos: previsao por minuto (padrao) ou
  // alarme por eco de radar. A estrutura da tarja nao muda.
  final String amountLabel,rateLabel,durationCaption;
+ // Alarme: intensidade e area sao metricos SEPARADOS e grandes
+ // (foto 2026-12-26: "area 1/10 nao aparece e nao sei o que
+ // significa" -- ia espremida no rotulo pequeno e cortava).
+ final String areaValue,areaLabel,intensityWord,areaWord;
  RainBannerContent(RainForecast.Summary r){
   if(r!=null&&r.alarm){
    topic="ALARME DE CHUVA";
@@ -13,18 +17,26 @@ final class RainBannerContent {
    amountLabel=r.alarmRainNow?"ECO SOBRE O BAIRRO"
     :"ECO MAIS PRÓXIMO · "+r.alarmDirection.toUpperCase(java.util.Locale.forLanguageTag("pt-BR"));
    rate=r.alarmIntensityScore+"/10";
-   rateLabel="INTENSIDADE · ÁREA "+r.alarmAreaScore+"/10";
+   rateLabel="INTENSIDADE";
+   intensityWord=RainAlarmModel.intensityLabel(r.alarmIntensityScore)
+    .toUpperCase(java.util.Locale.forLanguageTag("pt-BR"));
+   areaValue=r.alarmAreaScore+"/10";
+   areaLabel="ÁREA DA CHUVA";
+   areaWord=r.alarmAreaScore<=2?"PEQUENA":r.alarmAreaScore<=5?"MÉDIA"
+    :r.alarmAreaScore<=8?"GRANDE":"MUITO GRANDE";
    duration=r.alarmRainNow?"AGORA":r.alarmEtaMinutes>=0
     ?"~"+Math.max(5,Math.round(r.alarmEtaMinutes/5.0)*5)+" min":"—";
    durationLabel="CHEGADA ESTIMADA";durationCaption=durationLabel;
    String frame=new java.text.SimpleDateFormat("HH:mm",
     java.util.Locale.forLanguageTag("pt-BR"))
     .format(new java.util.Date(r.alarmFrameAt));
+   // Linha curta que cabe inteira (antes cortava com "..."):
+   // o texto completo segue no accessible/narracao.
    end=(r.alarmMotionDirection.isEmpty()
-     ?"Deslocamento não confiável nesta consulta"
-     :"Deslocamento para "+r.alarmMotionDirection+" a cerca de "
+     ?"Deslocamento incerto"
+     :"Vem para "+r.alarmMotionDirection+" · ~"
       +Math.round(r.alarmSpeedKmh/5.0)*5+" km/h")
-    +" · radar das "+frame+(r.alarmPartial?" · cobertura parcial":"");
+    +" · radar "+frame+(r.alarmPartial?" · parcial":"");
    accessible=r.title+" · eco mais próximo "
     +RainAlarmModel.distanceText(r.alarmDistanceKm)
     +(r.alarmDirection.isEmpty()?"":" da Liberdade, a "+r.alarmDirection)
@@ -37,6 +49,7 @@ final class RainBannerContent {
    return;
   }
   amountLabel="PRÓXIMOS 60 MIN";rateLabel="INTENSIDADE ESTIMADA";
+  areaValue="";areaLabel="";intensityWord="";areaWord="";
   if(r!=null&&r.state.equals("evidence")){
    topic=r.level.equals("gauge")?"PLUVIÔMETRO · CEMADEN":"MODELOS HORÁRIOS";
    headline=r.level.equals("gauge")?"CHUVA MEDIDA PERTO":"MODELOS INDICAM CHUVA";

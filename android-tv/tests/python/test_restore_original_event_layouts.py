@@ -49,7 +49,8 @@ class OriginalEventLayoutsTest(unittest.TestCase):
             'topic="ALARME DE CHUVA";',
             '"ECO SOBRE O BAIRRO"',
             '"ECO MAIS PRÓXIMO · "',
-            'rateLabel="INTENSIDADE · ÁREA "',
+            'rateLabel="INTENSIDADE";',
+            'areaLabel="ÁREA DA CHUVA";',
             'durationLabel="CHEGADA ESTIMADA";durationCaption=durationLabel;',
         ):
             self.assertIn(piece, RAIN_FACTS)
