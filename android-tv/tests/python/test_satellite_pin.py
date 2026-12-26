@@ -97,13 +97,13 @@ class SatellitePinTest(unittest.TestCase):
         self.assertIn(",satellite)", text)
         self.assertIn("rainViewerStorm(", text)
 
-    def test_version_is_1_0_258(self):
+    def test_version_is_1_0_259(self):
         # Lateral preta no comeco do alerta sobe a TV para 1.0.256; a guarda
         # acompanha a versao nova, mesma intencao (versao exata no gradle).
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
-        self.assertIn("versionCode 10258", gradle)
-        self.assertIn("versionName '1.0.258'", gradle)
+        self.assertIn("versionCode 10259", gradle)
+        self.assertIn("versionName '1.0.259'", gradle)
 
 
 if __name__ == "__main__":
