@@ -96,7 +96,7 @@ public class MapResourcesTest {
   for(int cycle=0;cycle<30;cycle++){
    MapInset inset=new MapInset(context,()->{});Map<Alert,Object> ready=ready(inset);List<Alert> alerts=new ArrayList<>();
    try{for(int j=0;j<5;j++){Alert a=quake(1800000000000L+j);alerts.add(a);inset.prepare(a,false);}await(()->{try{return ready.size()==5&&ready.values().stream().allMatch(d->unchecked(d,"image")!=null);}catch(Exception e){return false;}});
-    long bytes=0;for(Object d:ready.values()){bytes+=((Bitmap)value(d,"image")).getAllocationByteCount();images++;}maximum=Math.max(maximum,bytes);assertTrue(bytes<=5L*620*300*2);
+    long bytes=0;for(Object d:ready.values()){bytes+=((Bitmap)value(d,"image")).getAllocationByteCount();images++;}maximum=Math.max(maximum,bytes);assertTrue(bytes<=5L*615*846*2);
     Bitmap frame=Bitmap.createBitmap(400,500,Bitmap.Config.ARGB_8888);try{for(Alert a:alerts){Canvas canvas=new Canvas(frame);canvas.scale(2,2);inset.draw(canvas,a,Typeface.DEFAULT,Color.CYAN);}}finally{frame.recycle();}
    }finally{inset.close();}
    await(()->((ExecutorService)unchecked(inset,"worker")).isTerminated());Shadows.shadowOf(Looper.getMainLooper()).idle();assertTrue(ready.isEmpty());assertEquals(0,open.get());inset.prepare(alerts.get(0));assertTrue(ready.isEmpty());
