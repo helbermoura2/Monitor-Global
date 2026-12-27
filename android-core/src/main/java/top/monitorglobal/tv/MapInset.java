@@ -92,7 +92,7 @@ final class MapInset implements ArgosBannerMapHost {
  }
  private static void recycle(Bitmap bitmap){if(bitmap!=null&&!bitmap.isRecycled())bitmap.recycle();}
  private void loadBasemap(Alert a,Drawing value){submit(()->{
-  Bitmap image=satellite.load(value.frame);if(image==null)return;
+  Bitmap image=satellite.load(value.frame,frameWidth,frameHeight);if(image==null)return;
   main.post(()->{if(closed||ready.get(a)!=value){recycle(image);return;}
    recycle(value.image);value.image=image;
    value.note=a.kind.equals("weather")?"Mapa Esri · relevo e referências":value.tsunami?(value.cropped?"Costas além do enquadramento · consulte o boletim · Esri":value.partial?"Costas: referência parcial · Esri":"Costas citadas · não indica inundação · Esri"):"Mapa Esri · relevo e referências";invalidate.run();
