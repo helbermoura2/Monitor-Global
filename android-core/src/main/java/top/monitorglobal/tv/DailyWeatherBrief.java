@@ -258,12 +258,9 @@ final class DailyWeatherBrief {
    if(Double.isFinite(h0.wind))ticker.append(" · vento ").append(Math.round(h0.wind)).append(" km/h");
    if(h0.humidity>=0)ticker.append(" · umidade ").append(h0.humidity).append("%");
   }
-  if(!hourList.isEmpty()){
-   ticker.append(" · chuva hora a hora:");
-   int n=Math.min(8,hourList.size());
-   for(int i=0;i<n;i++){Hour h=hourList.get(i);
-    ticker.append(i==0?" ":" · ").append(h.hour).append("h ")
-     .append(h.chance).append("%");}}
+  // Sem hora a hora no ticker: ele ja mora grande nas celulas
+  // da tarja e nas linhas da lateral (foto 2026-12-27 11:31,
+  // repetido nos tres lugares). Ticker so complementa.
   if(hailHour>=0)ticker.append(" · granizo possível ~").append(hailHour)
    .append("h (").append(hailChance).append("%)");
   if(dayList.size()>1){Day d1=dayList.get(1);

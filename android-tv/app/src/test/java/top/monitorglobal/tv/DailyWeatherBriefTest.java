@@ -108,9 +108,11 @@ public class DailyWeatherBriefTest {
   assertFalse(forecast.ticker.contains(forecast.summary));
   assertFalse(forecast.ticker.contains("Mín."));
   assertFalse(forecast.ticker.contains("Maior chance de chuva"));
-  // % hora a hora no rodape/lateral; sem codigo 96/99, sem granizo.
-  assertTrue(forecast.ticker.contains("chuva hora a hora: 11h 10%"));
-  assertTrue(forecast.ticker.contains("16h 55%"));
+  // Hora a hora NAO repete no ticker (foto 2026-12-27 11:31:
+  // repetido na central, na lateral e no rodape); ele mora
+  // grande nas celulas e nas linhas da lateral.
+  assertFalse(forecast.ticker.contains("chuva hora a hora"));
+  assertFalse(forecast.ticker.contains("11h 10%"));
   assertFalse(forecast.ticker.toLowerCase().contains("granizo"));
   assertFalse(forecast.hail());
   assertTrue(forecast.detailText().contains("16h · 55% · "));
@@ -185,7 +187,7 @@ public class DailyWeatherBriefTest {
   assertEquals(69,forecast.hailChance);
   assertTrue(forecast.summary.contains("granizo por volta das 14h (69%)"));
   assertTrue(forecast.ticker.contains("granizo possível ~14h (69%)"));
-  assertTrue(forecast.ticker.contains("14h 69%"));
+  assertFalse(forecast.ticker.contains("14h 69%"));
   assertTrue(forecast.detailText().contains("14h · 69% · 31°C · granizo possível"));
   assertTrue(forecast.detailText().contains("15h · 32% ·"));
   DailyWeatherBrief.Forecast restored=

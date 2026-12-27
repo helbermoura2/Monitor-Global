@@ -1112,18 +1112,34 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   civilFadePaint.setShader(null);civilFadePaint.setXfermode(null);
   c.restoreToCount(layer);c.restore();
  }
+ /** Geometria das celulas hora a hora da previsao premium
+  *  (foto 2026-12-27 11:31, Helber: 8 horas espremidas na
+  *  central). Celula larga o bastante para hora+temperatura
+  *  grande numa linha e icone+chance grande+barra inteira na
+  *  outra, sem espremer nem cortar: largura util da tarja
+  *  (164 ate contentRight) repartida pelas horas exibidas. */
+ static final float FORECAST_CELLS_LEFT=164f;
+ static final float FORECAST_TEMP_SIZE=19f;
+ static final float FORECAST_CHANCE_SIZE=16f;
+ static final float FORECAST_ICON_SIZE=18f;
+ static float forecastCellWidth(int hours,float contentRight){
+  int n=Math.max(1,Math.min(8,hours));
+  return (contentRight-4f-FORECAST_CELLS_LEFT)/n;
+ }
  /** Hora a hora vivo: temperatura, chance (barra animada), vento/umidade
   *  na primeira hora e próximos dias — dado real Open-Meteo, fundo limpo. */
  private void drawForecastPremium(Canvas c,long elapsed){
-  // Previsao premium VIP (Helber 2026-12-25: "tem melhorar MUITO
-  // em tudo"): titulo grande, pico com pulso vivo, agora completo,
-  // hora a hora com icone animado, temperatura grande, chance em
-  // % grande, barra viva com brilho e curva de temperatura
-  // ligando as horas. Dado real Open-Meteo, fundo limpo, nada
-  // atras das letras, nenhuma informacao derrubada.
-  stagger(c,voiceTitle,170,48,23,16,foreground,brand,430,elapsed);
+  // Previsao premium VIP (Helber 2026-12-25 e foto 2026-12-27
+  // 11:31: celulas espremidas, numeros pequenos, curva atras
+  // dos numeros): titulo grande, pico com pulso vivo, agora
+  // completo e celulas GRANDES hora a hora -- hora e
+  // temperatura (19) na primeira linha, icone animado (20) e
+  // chance (16) na segunda, barra viva na largura inteira da
+  // celula. Sem curva atras das letras (fundo limpo), nenhuma
+  // informacao derrubada, nada cortado.
+  stagger(c,voiceTitle,170,46,24,16,foreground,brand,430,elapsed);
   fitted(c,counted("Mín. "+Math.round(forecast.min)+"° · máx. "
-   +Math.round(forecast.max)+"°",elapsed),612,48,20,14,0xffffd778,brand,208);
+   +Math.round(forecast.max)+"°",elapsed),612,46,20,14,0xffffd778,brand,208);
   String peak=forecast.storm?"Tempestade ~"+forecast.peakHour+"h"
    :forecast.peakChance>=30?"Chuva "+forecast.peakChance+"% às "+forecast.peakHour+"h"
    :"Baixa chance de chuva";
@@ -1134,8 +1150,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    ?.55f+.45f*(float)Math.sin(elapsed/280.0):1f;
   p.setStyle(Paint.Style.FILL);
   p.setColor(Color.argb(Math.round(255*pulse),127,208,255));
-  c.drawCircle(175,60,3.4f,p);
-  fitted(c,peak,184,64,14.5f,11f,0xffcfe6f5,data,238);
+  c.drawCircle(175,56,3.4f,p);
+  fitted(c,peak,184,60,14.5f,11f,0xffcfe6f5,data,238);
   if(!forecast.hours.isEmpty()){
    DailyWeatherBrief.Hour h0=forecast.hours.get(0);
    StringBuilder now=new StringBuilder();
@@ -1143,74 +1159,52 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    if(Double.isFinite(h0.wind))now.append(" · vento ").append(Math.round(h0.wind)).append(" km/h");
    if(Double.isFinite(h0.gust))now.append(" · rajadas ").append(Math.round(h0.gust)).append(" km/h");
    if(h0.humidity>=0)now.append(" · umidade ").append(h0.humidity).append("%");
-   fitted(c,now.toString(),430,64,13.5f,10f,0xff9fd8ff,data,390);
+   fitted(c,now.toString(),430,60,13.5f,10f,0xff9fd8ff,data,390);
   }
   int n=Math.min(8,forecast.hours.size());
   if(n<=0)return;
-  float x0=170f,cell=650f/n;
+  float x0=FORECAST_CELLS_LEFT,cell=forecastCellWidth(n,geo.contentRight);
   float grow=motionEnabled()?Math.min(1f,elapsed/900f):1f;
-  double tMin=Double.MAX_VALUE,tMax=-Double.MAX_VALUE;
-  for(int i=0;i<n;i++){double t=forecast.hours.get(i).temp;
-   tMin=Math.min(tMin,t);tMax=Math.max(tMax,t);}
-  // Curva de temperatura ligando as horas (desenha-se na entrada
-  // e fica viva com ponto viajando), atras de nenhum numero: os
-  // numeros ficam acima/abaixo da faixa da curva.
-  float curveTop=70f,curveBottom=80f;
-  float[] px=new float[n],py=new float[n];
-  for(int i=0;i<n;i++){
-   double t=forecast.hours.get(i).temp;
-   float f=tMax>tMin?(float)((t-tMin)/(tMax-tMin)):.5f;
-   px[i]=x0+i*cell+cell/2f;py[i]=curveBottom-f*(curveBottom-curveTop);
-  }
-  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2f);
-  p.setStrokeCap(Paint.Cap.ROUND);p.setColor(0x88ffd778);
-  Path curve=new Path();curve.moveTo(px[0],py[0]);
-  for(int i=1;i<n;i++){
-   float mx=(px[i-1]+px[i])/2f;
-   curve.cubicTo(mx,py[i-1],mx,py[i],px[i],py[i]);
-  }
-  c.save();c.clipRect(x0,curveTop-3,x0+650f*grow,curveBottom+3);
-  c.drawPath(curve,p);c.restore();
-  if(motionEnabled()&&n>1){
-   float phase=(elapsed%3200)/3200f;
-   float fx=x0+650f*phase;
-   int seg=Math.min(n-2,Math.max(0,(int)(phase*n)));
-   float local=Math.min(1f,Math.max(0f,phase*n-seg));
-   float fy=py[seg]+(py[seg+1]-py[seg])*local;
-   p.setStyle(Paint.Style.FILL);p.setColor(0xffffd778);
-   c.drawCircle(fx,fy,2.8f,p);
-  }
   for(int i=0;i<n;i++){
    DailyWeatherBrief.Hour h=forecast.hours.get(i);
    float x=x0+i*cell;
    boolean hailHour=h.code==96||h.code==99;
    boolean peakHour=h.hour==forecast.peakHour&&forecast.peakChance>=30;
+   if(i>0){
+    // Filete separando as celulas, sem caixa atras das letras.
+    p.setStyle(Paint.Style.FILL);p.setColor(0x33ffffff);
+    c.drawRect(x-3,64,1,28,p);
+   }
    if(peakHour){
     // Hora do pico destacada com moldura viva respirando.
     float a=motionEnabled()
      ?.35f+.3f*(float)Math.sin(elapsed/350.0):.6f;
     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.6f);
     p.setColor(Color.argb(Math.round(255*a),77,184,255));
-    c.drawRoundRect(x-2,66,x+cell-6,93,7,7,p);
+    c.drawRoundRect(x-2,62,x+cell-6,93,7,7,p);
    }
-   label(c,h.hour+"h",x,76,12,0xff8fa8ba,data,cell-4);
+   // Linha 1: hora + temperatura grande contando ate o real.
+   label(c,h.hour+"h",x,72,11.5f,0xff8fa8ba,data,30);
+   fitted(c,counted(Math.round(h.temp)+"°",elapsed),x+28,73,
+    FORECAST_TEMP_SIZE,15f,foreground,brand,cell-32);
+   // Linha 2: icone animado grande + chance grande.
    BroadcastIcons.drawAnimated(c,forecastIcon(h.code,
-     h.code==95||hailHour),x+24,64,17,
+     h.code==95||hailHour),x,74,FORECAST_ICON_SIZE,
      hailHour?0xffffc46b:0xff7fd0ff,elapsed,iconOpeningDelay,
      effects.mode(),false,0);
-   label(c,Math.round(h.temp)+"°",x+44,76,13.5f,foreground,brand,
-    Math.max(20,cell-48));
-   label(c,h.chance+"%",x,91,14,hailHour?0xffffc46b:0xff7fd0ff,brand,38);
-   rounded(c,x+40,86,cell-48,5,0x33ffffff,2.5f);
+   fitted(c,h.chance+"%",x+23,90,FORECAST_CHANCE_SIZE,12f,
+    hailHour?0xffffc46b:0xff7fd0ff,brand,cell-27);
+   // Barra viva na largura inteira da celula, embaixo de tudo.
+   rounded(c,x,91.5f,cell-8,2.5f,0x33ffffff,1.75f);
    int barColor=hailHour?0xffffb84d:h.chance>=70?0xff4db8ff
     :h.chance>=30?0xff7fd0ff:0xff3d7ea6;
-   rounded(c,x+40,86,(cell-48)*h.chance/100f*grow,5,barColor,2.5f);
+   rounded(c,x,91.5f,(cell-8)*h.chance/100f*grow,2.5f,barColor,1.75f);
    if(motionEnabled()&&h.chance>0){
     float phase=((elapsed+i*220)%1800)/1800f;
-    float sx=x+40+(cell-48)*h.chance/100f*phase;
+    float sx=x+(cell-8)*h.chance/100f*phase;
     p.setStyle(Paint.Style.FILL);
     p.setColor(Color.argb(Math.round(150*(1-phase)),255,255,255));
-    c.drawCircle(sx,88.5f,2.8f,p);
+    c.drawCircle(sx,92.75f,2f,p);
    }
   }
  }

@@ -83,8 +83,8 @@ android {
   // Com o contexto USGS/GeoNames real, tarja e lateral dizem
   // "perto de <cidade mais proxima>"; contexto tardio troca o
   // titulo sem re-entrada/som; sem contexto, titulo da fonte.
-  /* 1.0.260: mapa do sismo nitido na coluna (export Esri 3x 615x846 no tamanho real, limite de download 4MB). */ versionCode 10261
-  versionName '1.0.261' // chuva diagramacao rotulos sem sobreposicao
+  /* 1.0.260: mapa do sismo nitido na coluna (export Esri 3x 615x846 no tamanho real, limite de download 4MB). */ versionCode 10262
+  versionName '1.0.262' // previsao premium celulas grandes, lateral hora a hora
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
