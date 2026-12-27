@@ -113,10 +113,12 @@ public class DailyWeatherBriefTest {
   assertTrue(forecast.ticker.contains("16h 55%"));
   assertFalse(forecast.ticker.toLowerCase().contains("granizo"));
   assertFalse(forecast.hail());
-  assertTrue(forecast.detailText().contains("16h · 55% de chuva"));
+  assertTrue(forecast.detailText().contains("16h · 55% · "));
   // Lateral DETALHES em linhas (foto 2026-12-22 23:46): hora a
   // hora nunca vira blocao achatado atras do relogio.
-  assertTrue(forecast.detailText().contains("\nChance de chuva hora a hora:\n11h · 10% de chuva"));
+  assertTrue(forecast.detailText().startsWith("Chance de chuva hora a hora:\n11h · 10% · "));
+  assertFalse(forecast.detailText().contains(forecast.summary));
+  assertFalse(forecast.detailText().contains("Mín."));
   assertFalse(forecast.detailText().toLowerCase().contains("granizo"));
   assertTrue(forecast.validUntil>
    Instant.parse("2026-12-01T14:30:00Z").toEpochMilli());
@@ -184,8 +186,8 @@ public class DailyWeatherBriefTest {
   assertTrue(forecast.summary.contains("granizo por volta das 14h (69%)"));
   assertTrue(forecast.ticker.contains("granizo possível ~14h (69%)"));
   assertTrue(forecast.ticker.contains("14h 69%"));
-  assertTrue(forecast.detailText().contains("14h · 69% de chuva · 31 °C · granizo possível"));
-  assertTrue(forecast.detailText().contains("15h · 32% de chuva"));
+  assertTrue(forecast.detailText().contains("14h · 69% · 31°C · granizo possível"));
+  assertTrue(forecast.detailText().contains("15h · 32% ·"));
   DailyWeatherBrief.Forecast restored=
    DailyWeatherBrief.fromJson(DailyWeatherBrief.json(forecast));
   assertNotNull(restored);
