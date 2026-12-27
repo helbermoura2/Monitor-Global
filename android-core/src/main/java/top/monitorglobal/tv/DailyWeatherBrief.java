@@ -71,13 +71,16 @@ final class DailyWeatherBrief {
   /** Texto da lateral DETALHES do L: chance de chuva hora a hora
    *  (dado real Open-Meteo) e granizo so quando a fonte indica. */
   String detailText(){
-   StringBuilder out=new StringBuilder(summary);
+   // Lateral nunca repete a tarja (foto 2026-12-27 00:05: resumo
+   // repetido e cortado na coluna). So o que a tarja nao mostra:
+   // hora a hora compacto, sem quebra no meio do numero.
+   StringBuilder out=new StringBuilder();
    if(!hours.isEmpty()){
-    out.append("\nChance de chuva hora a hora:");
+    out.append("Chance de chuva hora a hora:");
     int n=Math.min(8,hours.size());
     for(int i=0;i<n;i++){Hour h=hours.get(i);
      out.append("\n").append(h.hour).append("h · ").append(h.chance)
-      .append("% de chuva · ").append(Math.round(h.temp)).append(" °C");
+      .append("% · ").append(Math.round(h.temp)).append("°C");
      if(h.code==96||h.code==99)out.append(" · granizo possível");}
    }
    if(hail())out.append("\nPossibilidade de granizo por volta das ")
