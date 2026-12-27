@@ -3,33 +3,33 @@ import android.graphics.*;import android.os.SystemClock;import java.io.*;import 
 /** Esri cartography matches the share-card basemap; fallback stays offline-safe. */
 final class SatelliteImage {
  private static final String ROOT="https://server.arcgisonline.com/ArcGIS/rest/services/";
- static final String REFERENCE="Reference/World_Boundaries_and_Places";
+ static final String REFERENCE="Reference/World_Boundaries_and_Places";/* Supersample the Esri export 3x over the real drawn image box: the side column box is 205x282, so its export is 615x846, not the old fixed-frame 262x360. */static final int EXPORT_SUPERSAMPLE=3;static int exportWidth(float areaWidth){return Math.max(1,Math.round(areaWidth*EXPORT_SUPERSAMPLE));}static int exportHeight(float areaHeight){return Math.max(1,Math.round(areaHeight*EXPORT_SUPERSAMPLE));}
  private volatile boolean closed;private volatile HttpURLConnection active;
  void close(){closed=true;HttpURLConnection c=active;if(c!=null)c.disconnect();}
- Bitmap load(MapFrame f){
+ Bitmap load(MapFrame f){return load(f,MapInset.FRAME_WIDTH,MapInset.FRAME_HEIGHT);}Bitmap load(MapFrame f,float frameWidth,float frameHeight){
   if(!f.valid()||closed)return null;
   long deadline=SystemClock.elapsedRealtime()+6500;
   // Telegram uses the Esri export basemap and the transparent city/boundary layer.
-  // A single export keeps the same labels at 620x300, rather than stitching
+  // A single export keeps the same labels at 3x the real image box (615x846 in the side column), rather than stitching
   // low-resolution tiles that can land on different zoom or boundary edges.
   if(f.west>=-180&&f.east<=180&&f.south>-85&&f.north<85){
-   Bitmap image=export("World_Imagery",f,false,deadline);
-   if(image==null)image=export("World_Topo_Map",f,false,deadline);
+   Bitmap image=export("World_Imagery",f,false,deadline,frameWidth,frameHeight);
+   if(image==null)image=export("World_Topo_Map",f,false,deadline,frameWidth,frameHeight);
    if(image!=null){
-    Bitmap labels=export(REFERENCE,f,true,deadline);
+    Bitmap labels=export(REFERENCE,f,true,deadline,frameWidth,frameHeight);
     if(labels!=null){Canvas c=new Canvas(image);Paint p=new Paint(Paint.FILTER_BITMAP_FLAG);c.drawBitmap(labels,0,0,p);labels.recycle();}
     if(!closed)return image;image.recycle();return null;
    }
   }
-  return tiles(f,deadline);
+  return tiles(f,deadline,frameWidth,frameHeight);
  }
- private Bitmap export(String layer,MapFrame f,boolean transparent,long deadline){
+ private Bitmap export(String layer,MapFrame f,boolean transparent,long deadline,float frameWidth,float frameHeight){
   String bbox=f.west+","+f.south+","+f.east+","+f.north;
-  RectF area=MapInset.mapArea(f);int width=Math.max(1,Math.round(area.width()*2)),height=Math.max(1,Math.round(area.height()*2));
+  RectF area=MapInset.mapArea(f,frameWidth,frameHeight);int width=exportWidth(area.width()),height=exportHeight(area.height());
   String url=ROOT+layer+"/MapServer/export?bbox="+bbox
     +"&bboxSR=4326&imageSR=4326&size="+width+","+height+"&dpi=144&format="+(transparent?"png32":"png")
     +"&transparent="+transparent+"&f=image";
-  return download(url,deadline,width,height,1500000);
+  return download(url,deadline,width,height,4000000);
  }
  private Bitmap download(String url,long deadline,int width,int height,int limit){
   if(closed||Thread.currentThread().isInterrupted())return null;
@@ -50,9 +50,9 @@ final class SatelliteImage {
    return BitmapFactory.decodeByteArray(payload,0,payload.length,mutable);
   }catch(IOException|RuntimeException e){return null;}finally{active=null;if(connection!=null)connection.disconnect();}
  }
- private Bitmap tiles(MapFrame f,long deadline){
+ private Bitmap tiles(MapFrame f,long deadline,float frameWidth,float frameHeight){
   List<SatellitePlan.Tile> tiles=SatellitePlan.tiles(f);if(tiles.isEmpty()||closed)return null;
-  RectF area=MapInset.mapArea(f);int width=Math.max(1,Math.round(area.width()*2)),height=Math.max(1,Math.round(area.height()*2));
+  RectF area=MapInset.mapArea(f,frameWidth,frameHeight);int width=exportWidth(area.width()),height=exportHeight(area.height());
   Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);Canvas canvas=new Canvas(result);
   canvas.scale(width/310f,height/150f);Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
   for(SatellitePlan.Tile tile:tiles){Bitmap b=fetch("World_Imagery",tile,deadline);if(b==null){result.recycle();return null;}project(canvas,b,tile,f,paint);b.recycle();}
