@@ -186,8 +186,8 @@ public class DailyWeatherBriefTest {
   assertTrue(forecast.summary.contains("granizo por volta das 14h (69%)"));
   assertTrue(forecast.ticker.contains("granizo possível ~14h (69%)"));
   assertTrue(forecast.ticker.contains("14h 69%"));
-  assertTrue(forecast.detailText().contains("14h · 69% de chuva · 31 °C · granizo possível"));
-  assertTrue(forecast.detailText().contains("15h · 32% de chuva"));
+  assertTrue(forecast.detailText().contains("14h · 69% · 31°C · granizo possível"));
+  assertTrue(forecast.detailText().contains("15h · 32% ·"));
   DailyWeatherBrief.Forecast restored=
    DailyWeatherBrief.fromJson(DailyWeatherBrief.json(forecast));
   assertNotNull(restored);
