@@ -101,4 +101,19 @@ public class ArgosInfoContentTest {
    data.withContext("Sessão regular NYMEX/CME").context);
   assertEquals("",data.withContext(null).context);
  }
+
+ @Test public void forecastCellsAreLargeAndNeverSqueezed(){
+  // Foto 2026-12-27 11:31: 8 horas espremidas na central.
+  // Celula de 8 horas na largura util real (contentRight 829)
+  // fica larga, com temperatura/chance/icone grandes.
+  float cell=TvBroadcastInfoView.forecastCellWidth(8,829f);
+  assertTrue("celula larga: "+cell,cell>=80f);
+  assertTrue(TvBroadcastInfoView.FORECAST_TEMP_SIZE>=18f);
+  assertTrue(TvBroadcastInfoView.FORECAST_CHANCE_SIZE>=15f);
+  assertTrue(TvBroadcastInfoView.FORECAST_ICON_SIZE>=18f);
+  // Menos horas, celulas ainda maiores; nunca estoura a tarja.
+  assertTrue(TvBroadcastInfoView.forecastCellWidth(4,829f)>cell);
+  assertTrue(TvBroadcastInfoView.FORECAST_CELLS_LEFT
+   +8*cell<=829f);
+ }
 }
