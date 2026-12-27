@@ -133,7 +133,7 @@ public class ArgosBannerConfigTest {
   assertEquals(200d/180d,
    (historical.east-historical.west)/(historical.north-historical.south),1e-9);
  }
- @Test public void footerTickerDetailsAppendToExistingTicker(){
+ @Test public void columnExportIsSharpAtRealSideSize(){assertEquals(615,SatelliteImage.exportWidth(MapInset.imageBoxWidth(209f,352f)));assertEquals(846,SatelliteImage.exportHeight(MapInset.imageBoxHeight(352f)));assertEquals(3,SatelliteImage.EXPORT_SUPERSAMPLE);} @Test public void footerTickerDetailsAppendToExistingTicker(){
   ArgosBannerConfig config=new ArgosBannerConfig.Builder()
    .footerTickerDetails("Validade ate 18h · Municipios: A, B").build();
   assertEquals("Validade ate 18h · Municipios: A, B",
