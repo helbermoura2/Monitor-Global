@@ -59,7 +59,7 @@ public class RainBannerContentTest {
   RainForecast.Summary summary=RainForecast.Summary.alarm(over,now-60000L,now);
   assertNotNull(summary);
   RainBannerContent c=new RainBannerContent(summary);
-  assertEquals("SOBRE A LIBERDADE",c.headline);
+  assertEquals("ECO SOBRE A LIBERDADE",c.headline);
   assertEquals("AGORA",c.amount);assertEquals("AGORA",c.duration);
   assertTrue(c.end.contains("Deslocamento incerto"));
   RainAlarmModel.Result none=RainAlarmModel.analyze(
