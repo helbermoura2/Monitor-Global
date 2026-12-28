@@ -264,7 +264,8 @@ final class DailyWeatherBrief {
   if(hailHour>=0)ticker.append(" · granizo possível ~").append(hailHour)
    .append("h (").append(hailChance).append("%)");
   if(dayList.size()>1){Day d1=dayList.get(1);
-   ticker.append(" · amanhã ").append(Math.round(d1.min)).append("–")
+   String dd=d1.date.length()>=10?d1.date.substring(8,10)+"/"+d1.date.substring(5,7):d1.date;
+   ticker.append(" · ").append(dd).append(" ").append(Math.round(d1.min)).append("–")
     .append(Math.round(d1.max)).append(" °C");
    if(d1.chance>=0)ticker.append(", chuva ").append(d1.chance).append("%");}
   long validUntil=slot.date().plusDays(1).atStartOfDay(ZONE).toInstant().toEpochMilli();
