@@ -23,6 +23,7 @@ public class ArgosBannerConfigTest {
   assertFalse(config.cinemaModeEnabled());
   assertFalse(config.brazilAlert());
   assertNull(config.frameListener());
+  assertFalse(config.forecastSideColumn());
  }
  @Test public void builderCarriesEveryHostDecision(){
   ArgosBannerConfig.MapHostFactory factory=(context,invalidate)->null;
@@ -162,5 +163,17 @@ public class ArgosBannerConfigTest {
    ArgosTarja.effectsCategory(ArgosTarja.Category.CIVIL_EXTREME));
   assertEquals(TvEffectsController.EffectsCategory.GLOBAL_M6,
    ArgosTarja.effectsCategory(ArgosTarja.Category.BREAKING_NEWS));
+ }
+ @Test public void forecastSideColumnIsExplicitHostFact(){
+  // Foto beta181 2026-12-28: lateral HORA A HORA aberta e a
+  // central repetindo as celulas, porque o L era inferido da
+  // geometria (geo.dx) e previsao sem inset nunca a mudava.
+  // Fato explicito do host, preservado no toBuilder.
+  ArgosBannerConfig config=new ArgosBannerConfig.Builder()
+   .forecastSideColumn(true).build();
+  assertTrue(config.forecastSideColumn());
+  assertTrue(config.toBuilder().build().forecastSideColumn());
+  assertFalse(config.toBuilder().forecastSideColumn(false)
+   .build().forecastSideColumn());
  }
 }
