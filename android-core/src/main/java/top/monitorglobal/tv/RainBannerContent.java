@@ -12,16 +12,16 @@ final class RainBannerContent {
  RainBannerContent(RainForecast.Summary r){
   if(r!=null&&r.alarm){
    topic="ALARME DE CHUVA";
-   headline=r.alarmRainNow?"SOBRE A LIBERDADE":"CHEGANDO À LIBERDADE";
+   headline=r.alarmRainNow?"ECO SOBRE A LIBERDADE":"CHEGANDO À LIBERDADE";
    amount=r.alarmRainNow?"AGORA":"≈"+Math.max(5,Math.round(r.alarmDistanceKm/5.0)*5)+" km";
-   amountLabel=r.alarmRainNow?"ECO SOBRE O BAIRRO"
+   amountLabel=r.alarmRainNow?"ECO NO RADAR · PODE NÃO CHOVER NO SOLO"
     :"ECO MAIS PRÓXIMO · "+r.alarmDirection.toUpperCase(java.util.Locale.forLanguageTag("pt-BR"));
    rate=r.alarmIntensityScore+"/10";
-   rateLabel="INTENSIDADE";
+   rateLabel="INTENSIDADE DO ECO";
    intensityWord=RainAlarmModel.intensityLabel(r.alarmIntensityScore)
     .toUpperCase(java.util.Locale.forLanguageTag("pt-BR"));
    areaValue=r.alarmAreaScore+"/10";
-   areaLabel="ÁREA DA CHUVA";
+   areaLabel="ÁREA DO ECO";
    areaWord=r.alarmAreaScore<=2?"PEQUENA":r.alarmAreaScore<=5?"MÉDIA"
     :r.alarmAreaScore<=8?"GRANDE":"MUITO GRANDE";
    duration=r.alarmRainNow?"AGORA":r.alarmEtaMinutes>=0
@@ -45,7 +45,7 @@ final class RainBannerContent {
     +RainForecast.number(r.alarmPeakRateMmH)+" mm/h)"
     +" · área "+r.alarmAreaScore+"/10 no raio de 50 km · "+end
     +" · "+r.stopText
-    +". Estimativa do radar; a célula pode mudar, enfraquecer ou dissipar.";
+    +". Eco de radar em altitude: pode não estar chovendo no solo. A célula pode mudar, enfraquecer ou dissipar.";
    return;
   }
   amountLabel="PRÓXIMOS 60 MIN";rateLabel="INTENSIDADE ESTIMADA";

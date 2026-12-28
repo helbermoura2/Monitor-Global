@@ -40,9 +40,9 @@ public class RainBannerContentTest {
   assertTrue(c.amountLabel.startsWith("ECO MAIS PRÓXIMO"));
   assertTrue(c.rate.endsWith("/10"));
   // Intensidade e area separadas e grandes (foto 2026-12-26).
-  assertEquals("INTENSIDADE",c.rateLabel);
+  assertEquals("INTENSIDADE DO ECO",c.rateLabel);
   assertTrue(c.areaValue.endsWith("/10"));
-  assertEquals("ÁREA DA CHUVA",c.areaLabel);
+  assertEquals("ÁREA DO ECO",c.areaLabel);
   assertFalse(c.intensityWord.isEmpty());
   assertFalse(c.areaWord.isEmpty());
   assertTrue(c.duration.startsWith("~"));assertTrue(c.duration.endsWith(" min"));
