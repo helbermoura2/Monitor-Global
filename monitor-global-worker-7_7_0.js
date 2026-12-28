@@ -7,6 +7,7 @@ import {handleWeatherBriefing,handleWeatherBriefingInObject,BRIEFING_POLICY,BRIE
 import {handleRainOutlook,handleSeismicInsight,handleSeismicInsightInObject} from "./worker/ai-science.mjs";
 import {handleTvBrent} from "./worker/tv-brent.mjs";
 import {handleTvWeather,TV_WEATHER_POLICY} from "./worker/tv-weather.mjs";
+import {handleSeisBenchProvisorios} from "./worker/seisbench-provisorios.mjs";
 import {handleTvRain,TV_RAIN_POLICY} from "./worker/tv-rain.mjs";
 import {handleTvSeismicCheckpoint} from "./worker/tv-seismic-catalog.mjs";
 import {handleTvAlerts} from "./worker/tv-alerts.mjs";
@@ -2038,6 +2039,7 @@ async function handleWorkerRequest(request,env,ctx){
         }
         if (reqUrl.pathname === '/tv-brent') return handleTvBrent(request,env);
         if (reqUrl.pathname === '/tv-weather') return handleTvWeather(request,env);
+        if (reqUrl.pathname === '/api/provisorios.json') return handleSeisBenchProvisorios(request,env);
         if (reqUrl.pathname === '/tv-rain') return handleTvRain(request,env);
         if (reqUrl.pathname === '/tv-alerts') return handleTvAlerts(request,{env:{...env,TV_WAIT_UNTIL:ctx?.waitUntil?.bind(ctx)}});
         if (reqUrl.pathname === '/tsunami-alerts') return json(await getOfficialTsunamis());
