@@ -546,12 +546,10 @@ final class TvNarration {
   if(out==null||rain==null||!rain.alarm)return new java.util.ArrayList<>();
   String level=rain.level==null?"":rain.level;
   if(rain.alarmRainNow){
-   if(level.equals("fraca"))out.add("frag_chuva_fraca");
-   else if(level.equals("moderada"))out.add("frag_chuva_moderada");
-   else if(level.equals("forte"))out.add("frag_chuva_forte_agora");
-   else if(level.equals("muito forte"))out.add("frag_chuva_muito_forte");
-   else out.add("frag_chuva_agora");
-   out.add(placeFragment("sobre a Liberdade, em São Paulo","frag_uf_sp"));
+   // Eco de radar em altitude nao e chuva confirmada no solo
+   // (foto 2026-12-28: 10/10 sobre a Liberdade sem chover).
+   String eco=level.isEmpty()?"Eco de chuva":"Eco de chuva "+level;
+   out.add(placeFragment(eco+" no radar sobre a Liberdade, em São Paulo. Pode não estar chovendo no solo","frag_uf_sp"));
   }else{
    out.add("frag_chuva_prevista");
    long km=Math.max(5,Math.round(rain.alarmDistanceKm/5.0)*5);

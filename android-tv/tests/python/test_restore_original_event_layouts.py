@@ -47,10 +47,10 @@ class OriginalEventLayoutsTest(unittest.TestCase):
             'amountLabel="PRÓXIMOS 60 MIN";rateLabel="INTENSIDADE ESTIMADA";',
             # Alarme: mesmos tres metricos, fatos do eco de radar.
             'topic="ALARME DE CHUVA";',
-            '"ECO SOBRE O BAIRRO"',
+            '"ECO NO RADAR · PODE NÃO CHOVER NO SOLO"',
             '"ECO MAIS PRÓXIMO · "',
-            'rateLabel="INTENSIDADE";',
-            'areaLabel="ÁREA DA CHUVA";',
+            'rateLabel="INTENSIDADE DO ECO";',
+            'areaLabel="ÁREA DO ECO";',
             'durationLabel="CHEGADA ESTIMADA";durationCaption=durationLabel;',
         ):
             self.assertIn(piece, RAIN_FACTS)
