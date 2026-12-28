@@ -50,7 +50,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
             '"ECO NO RADAR · PODE NÃO CHOVER NO SOLO"',
             '"ECO MAIS PRÓXIMO · "',
             'rateLabel="INTENSIDADE DO ECO";',
-            'areaLabel="ÁREA DA CHUVA";',
+            'areaLabel="ÁREA DO ECO";',
             'durationLabel="CHEGADA ESTIMADA";durationCaption=durationLabel;',
         ):
             self.assertIn(piece, RAIN_FACTS)
