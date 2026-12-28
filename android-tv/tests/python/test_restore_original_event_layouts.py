@@ -49,7 +49,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
             'topic="ALARME DE CHUVA";',
             '"ECO NO RADAR · PODE NÃO CHOVER NO SOLO"',
             '"ECO MAIS PRÓXIMO · "',
-            'rateLabel="INTENSIDADE";',
+            'rateLabel="INTENSIDADE DO ECO";',
             'areaLabel="ÁREA DA CHUVA";',
             'durationLabel="CHEGADA ESTIMADA";durationCaption=durationLabel;',
         ):
