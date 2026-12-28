@@ -163,7 +163,13 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   no calor, wind chill Environment Canada no frio e a própria
   temperatura no meio (`PhoneClimateForecast.preciseFeels`).
   Vale no cartão, tela, widget e gráfico (`displayFeels`).
-  Rodapé do cartão: fuso uma vez só.
+  Rodapé do cartão: fuso uma vez só. O mesmo padrão vale na
+  tarja da TV: o Worker `/tv-weather` (`worker/tv-weather.mjs`)
+  não usa o `apparent_temperature` do Open-Meteo nem o
+  feels-like do Rainbow — delta do MET Norway sobre a
+  temperatura exibida, reserva `preciseFeels` (foto
+  2026-12-28: 31° sensação 37° a 48% e 3 km/h ao meio-dia;
+  o certo é ~32–34°).
 - Radar AI projeta ~2 h à frente com trajetória e ETA, com honestidade
   na incerteza. GPS opcional, sem rastreamento em segundo plano.
 - Alarme de chuva mobile: distância do eco arredondada (sem decimal
