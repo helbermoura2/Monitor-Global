@@ -52,6 +52,7 @@ public final class ArgosBannerConfig {
  private final boolean weatherMapEnabled;
  private final boolean rainAmbient;
  private final boolean marketOpeningHold;
+ private final boolean forecastSideColumn;
  private final FrameListener frameListener;
 
  private ArgosBannerConfig(Builder b){
@@ -71,6 +72,7 @@ public final class ArgosBannerConfig {
   weatherMapEnabled=b.weatherMapEnabled;
   rainAmbient=b.rainAmbient;
   marketOpeningHold=b.marketOpeningHold;
+  forecastSideColumn=b.forecastSideColumn;
   frameListener=b.frameListener;
  }
 
@@ -132,6 +134,15 @@ public final class ArgosBannerConfig {
   * marketHeadline strip; every other category/route is unchanged,
   * and effects OFF still shows the static body. Default false. */
  public boolean marketOpeningHold(){return marketOpeningHold;}
+ /** Host side column already shows the forecast hour-by-hour big
+  * (Mosaico L, Helber 2026-12-27/28): the central strip then must
+  * NOT repeat the hourly cells -- it shows peak, now and next days
+  * on the black OLED plate. Explicit host fact, never inferred
+  * from strip geometry: forecast has no map inset, so the bridge
+  * never passed stripRightEdge and geo.dx stayed 0 in the L,
+  * duplicating cells central+side (foto beta181 2026-12-28).
+  * Default false: Argos TV overlay keeps the hourly cells. */
+ public boolean forecastSideColumn(){return forecastSideColumn;}
  public FrameListener frameListener(){return frameListener;}
 
  /** Copy with every field preserved, for a host deriving a per-route
@@ -148,6 +159,7 @@ public final class ArgosBannerConfig {
    .brazilBackupModel(brazilBackupModel)
    .weatherMapEnabled(weatherMapEnabled).rainAmbient(rainAmbient)
    .marketOpeningHold(marketOpeningHold)
+   .forecastSideColumn(forecastSideColumn)
    .frameListener(frameListener);
  }
 
@@ -188,6 +200,7 @@ public final class ArgosBannerConfig {
   private boolean weatherMapEnabled=true;
   private boolean rainAmbient;
   private boolean marketOpeningHold;
+  private boolean forecastSideColumn;
   private FrameListener frameListener;
 
   public Builder effectsMode(EffectsMode mode){effectsMode=mode;return this;}
@@ -213,6 +226,8 @@ public final class ArgosBannerConfig {
   public Builder rainAmbient(boolean enabled){rainAmbient=enabled;return this;}
   /** See {@link ArgosBannerConfig#marketOpeningHold()}. */
   public Builder marketOpeningHold(boolean enabled){marketOpeningHold=enabled;return this;}
+  /** See {@link ArgosBannerConfig#forecastSideColumn()}. */
+  public Builder forecastSideColumn(boolean enabled){forecastSideColumn=enabled;return this;}
   public Builder frameListener(FrameListener listener){frameListener=listener;return this;}
   public ArgosBannerConfig build(){return new ArgosBannerConfig(this);}
  }

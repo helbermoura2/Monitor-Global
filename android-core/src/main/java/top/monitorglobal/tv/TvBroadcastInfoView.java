@@ -1129,18 +1129,22 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  /** Hora a hora vivo: temperatura, chance (barra animada), vento/umidade
   *  na primeira hora e próximos dias — dado real Open-Meteo, fundo limpo. */
  private void drawForecastPremium(Canvas c,long elapsed){
-  // Foto 2026-12-27 23:46 (Helber): faixa branca central com
-  // texto branco sobre branco, titulo/resumo/celulas sobrepostos
-  // e hora a hora duplicada central+lateral+ticker. Fundo e
-  // PRETO ABSOLUTO OLED: placa preta premium sobre todo o corpo
-  // da previsao, detalhe vermelho fino, texto legivel. Linhas
-  // separadas sem sobreposicao: titulo+min/max, depois (no L,
-  // geo.dx>0, lateral ja mostra hora a hora grande) pico+agora
-  // e proximos dias; no overlay sem lateral, celulas hora a
-  // hora grandes na segunda linha.
-  p.setShader(null);p.setStyle(Paint.Style.FILL);
+  // Foto 2026-12-27 23:46 + beta181 2026-12-28 (Helber): faixa
+  // clara central com titulo branco ilegivel e hora a hora
+  // duplicada central+lateral. Causa da duplicacao: o L era
+  // inferido de geo.dx>0, mas previsao nao tem inset de mapa,
+  // entao o bridge nunca passava stripRightEdge e dx ficava 0
+  // mesmo com a lateral HORA A HORA aberta. Agora e fato
+  // explicito do host (config.forecastSideColumn). Fundo PRETO
+  // ABSOLUTO OLED: placa preta opaca sobre todo o corpo da previsao, alpha/xfermode zerados para nenhum
+  // estado de pintura anterior clarear a faixa do titulo.
+  // Linhas separadas: titulo+min/max, depois (lateral com hora
+  // a hora) pico+agora e proximos dias; overlay sem lateral
+  // mantem as celulas hora a hora grandes na segunda linha.
+  p.setShader(null);p.setXfermode(null);p.setAlpha(255);
+  p.setStyle(Paint.Style.FILL);
   p.setColor(Color.BLACK);
-  c.drawRect(158f,31f,geo.contentRight,94f,p);
+  c.drawRect(158f,30f,geo.contentRight,94f,p);
   p.setColor(0xffbf1827);
   c.drawRect(158f,31f,161f,94f,p);
   stagger(c,voiceTitle,170,50,22,15,foreground,brand,430,elapsed);
@@ -1161,7 +1165,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    if(h0.humidity>=0)b.append(" · umidade ").append(h0.humidity).append("%");
    now=b.toString();
   }
-  if(geo.dx>0){
+  if(config.forecastSideColumn()){
    float pulse=motionEnabled()
     ?.55f+.45f*(float)Math.sin(elapsed/280.0):1f;
    p.setStyle(Paint.Style.FILL);
