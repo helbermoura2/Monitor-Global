@@ -13,3 +13,50 @@ test('Open-Meteo weather_code becomes the English condition key consumers map to
   assert.equal(r.source,'Open-Meteo');assert.equal(r.current.condition,key,`code ${code}`);
  }
 });
+
+test('precise sensation: 31C/48%/3km/h midday reads about 32C, never the solar-inflated 37C',async()=>{
+ const {preciseFeels}=await import('../../worker/tv-weather.mjs');
+ assert.ok(Math.abs(preciseFeels(31,48,3)-32.2)<0.2,`got ${preciseFeels(31,48,3)}`);
+ assert.ok(preciseFeels(31,48,3)>=32&&preciseFeels(31,48,3)<=34);
+ assert.ok(Math.abs(preciseFeels(35,33,3.9)-35.3)<0.2);
+ assert.ok(Math.abs(preciseFeels(27,64,3.7)-28.4)<0.2);
+ assert.ok(preciseFeels(30,85,5)>36);
+ assert.ok(preciseFeels(5,60,30)<1);
+ assert.equal(preciseFeels(20,60,3),20);
+});
+test('Liberdade tarja regression: Open-Meteo apparent 37C is ignored, MET Norway delta leads',async()=>{
+ const time=new Date(now-3*3600000).toISOString().slice(0,16);
+ const hourStart=new Date(Math.floor(now/3600000)*3600000).toISOString();
+ let metUserAgent=null;
+ const fetchFn=async(url,options)=>{
+  if(String(url).includes('api.met.no')){
+   metUserAgent=options?.headers?.['User-Agent'];
+   return Response.json({properties:{timeseries:[{time:hourStart,data:{instant:{details:{air_temperature:30.9,apparent_air_temperature:32.7,relative_humidity:48.2,wind_speed:1.9}}}}]}});
+  }
+  assert.ok(!String(url).includes('apparent_temperature'),'solar apparent_temperature must not even be requested');
+  return Response.json({current:{time,temperature_2m:31,apparent_temperature:37,relative_humidity_2m:48,weather_code:1,wind_speed_10m:3,wind_gusts_10m:12}});
+ };
+ const h=createTvWeather({clock:()=>now,cache:()=>null,fetchFn});
+ const r=await(await h(req(),{})).json();
+ assert.equal(r.current.temperature,31);assert.equal(r.current.humidity,48);assert.equal(r.current.wind,3);
+ assert.ok(r.current.feels>=32&&r.current.feels<=34,`feels ${r.current.feels} must be 32-34, not 37`);
+ assert.equal(r.current.feels,32.8);assert.equal(r.current.feelsSource,'MET Norway');
+ assert.match(metUserAgent,/ArgosOrbis/);
+});
+test('without MET Norway the heat-index fallback still keeps 31C/48%/3km/h near 32C',async()=>{
+ const time=new Date(now-3*3600000).toISOString().slice(0,16);
+ const fetchFn=async(url)=>{
+  if(String(url).includes('api.met.no'))throw Error('offline');
+  return Response.json({current:{time,temperature_2m:31,apparent_temperature:37,relative_humidity_2m:48,weather_code:0,wind_speed_10m:3,wind_gusts_10m:12}});
+ };
+ const r=await(await createTvWeather({clock:()=>now,cache:()=>null,fetchFn})(req(),{})).json();
+ assert.ok(r.current.feels>=32&&r.current.feels<=34,`feels ${r.current.feels}`);
+ assert.equal(r.current.feelsSource,'precise-index');
+});
+test('Rainbow fallback cannot bring back an inflated provider feels-like',async()=>{
+ const d=data();d.hourly[0]={start,temperature:31,feels:37,humidity:48,wind:3,gust:12,condition:'MostlyClear'};
+ const h=createTvWeather({clock:()=>now,cache:()=>null,fetchFn:async()=>{throw Error('offline');},read:async()=>Response.json(d)});
+ const r=await(await h(req(),{})).json();
+ assert.equal(r.source,'Rainbow Weather');
+ assert.ok(r.current.feels>=32&&r.current.feels<=34,`feels ${r.current.feels}`);
+});
