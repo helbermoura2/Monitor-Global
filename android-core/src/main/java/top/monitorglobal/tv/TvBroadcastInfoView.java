@@ -1129,37 +1129,57 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  /** Hora a hora vivo: temperatura, chance (barra animada), vento/umidade
   *  na primeira hora e próximos dias — dado real Open-Meteo, fundo limpo. */
  private void drawForecastPremium(Canvas c,long elapsed){
-  // Previsao premium VIP (Helber 2026-12-25 e foto 2026-12-27
-  // 11:31: celulas espremidas, numeros pequenos, curva atras
-  // dos numeros): titulo grande, pico com pulso vivo, agora
-  // completo e celulas GRANDES hora a hora -- hora e
-  // temperatura (19) na primeira linha, icone animado (20) e
-  // chance (16) na segunda, barra viva na largura inteira da
-  // celula. Sem curva atras das letras (fundo limpo), nenhuma
-  // informacao derrubada, nada cortado.
-  stagger(c,voiceTitle,170,46,24,16,foreground,brand,430,elapsed);
+  // Foto 2026-12-27 23:46 (Helber): faixa branca central com
+  // texto branco sobre branco, titulo/resumo/celulas sobrepostos
+  // e hora a hora duplicada central+lateral+ticker. Fundo e
+  // PRETO ABSOLUTO OLED: placa preta premium sobre todo o corpo
+  // da previsao, detalhe vermelho fino, texto legivel. Linhas
+  // separadas sem sobreposicao: titulo+min/max, depois (no L,
+  // geo.dx>0, lateral ja mostra hora a hora grande) pico+agora
+  // e proximos dias; no overlay sem lateral, celulas hora a
+  // hora grandes na segunda linha.
+  p.setShader(null);p.setStyle(Paint.Style.FILL);
+  p.setColor(Color.BLACK);
+  c.drawRect(158f,31f,geo.contentRight,94f,p);
+  p.setColor(0xffbf1827);
+  c.drawRect(158f,31f,161f,94f,p);
+  stagger(c,voiceTitle,170,50,22,15,foreground,brand,430,elapsed);
   fitted(c,counted("Mín. "+Math.round(forecast.min)+"° · máx. "
-   +Math.round(forecast.max)+"°",elapsed),612,46,20,14,0xffffd778,brand,208);
+   +Math.round(forecast.max)+"°",elapsed),612,50,19,13,0xffffd778,brand,208);
   String peak=forecast.storm?"Tempestade ~"+forecast.peakHour+"h"
    :forecast.peakChance>=30?"Chuva "+forecast.peakChance+"% às "+forecast.peakHour+"h"
    :"Baixa chance de chuva";
   if(forecast.hail())peak+=" · granizo possível ~"+forecast.hailHour
    +"h ("+forecast.hailChance+"%)";
-  // Ponto vivo pulsando ao lado do pico enquanto na tela.
-  float pulse=motionEnabled()
-   ?.55f+.45f*(float)Math.sin(elapsed/280.0):1f;
-  p.setStyle(Paint.Style.FILL);
-  p.setColor(Color.argb(Math.round(255*pulse),127,208,255));
-  c.drawCircle(175,56,3.4f,p);
-  fitted(c,peak,184,60,14.5f,11f,0xffcfe6f5,data,238);
+  String now="";
   if(!forecast.hours.isEmpty()){
    DailyWeatherBrief.Hour h0=forecast.hours.get(0);
-   StringBuilder now=new StringBuilder();
-   now.append(Math.round(h0.temp)).append("°C agora");
-   if(Double.isFinite(h0.wind))now.append(" · vento ").append(Math.round(h0.wind)).append(" km/h");
-   if(Double.isFinite(h0.gust))now.append(" · rajadas ").append(Math.round(h0.gust)).append(" km/h");
-   if(h0.humidity>=0)now.append(" · umidade ").append(h0.humidity).append("%");
-   fitted(c,now.toString(),430,60,13.5f,10f,0xff9fd8ff,data,390);
+   StringBuilder b=new StringBuilder();
+   b.append(Math.round(h0.temp)).append("°C agora");
+   if(Double.isFinite(h0.wind))b.append(" · vento ").append(Math.round(h0.wind)).append(" km/h");
+   if(Double.isFinite(h0.gust))b.append(" · rajadas ").append(Math.round(h0.gust)).append(" km/h");
+   if(h0.humidity>=0)b.append(" · umidade ").append(h0.humidity).append("%");
+   now=b.toString();
+  }
+  if(geo.dx>0){
+   float pulse=motionEnabled()
+    ?.55f+.45f*(float)Math.sin(elapsed/280.0):1f;
+   p.setStyle(Paint.Style.FILL);
+   p.setColor(Color.argb(Math.round(255*pulse),127,208,255));
+   c.drawCircle(175,67,3.4f,p);
+   fitted(c,peak,184,72,16f,11f,0xffcfe6f5,data,300);
+   if(!now.isEmpty())fitted(c,now,492,72,14.5f,10f,0xff9fd8ff,data,328);
+   StringBuilder days=new StringBuilder();
+   for(int i=1;i<forecast.days.size()&&i<=3;i++){
+    DailyWeatherBrief.Day d=forecast.days.get(i);
+    if(days.length()>0)days.append("   ·   ");
+    String dd=d.date.length()>=10?d.date.substring(8,10)+"/"+d.date.substring(5,7):d.date;
+    days.append(dd).append(" ").append(Math.round(d.min)).append("–")
+     .append(Math.round(d.max)).append("°");
+    if(d.chance>=0)days.append(" chuva ").append(d.chance).append("%");
+   }
+   if(days.length()>0)fitted(c,days.toString(),170,90,14.5f,10f,0xffbdcfdd,data,650);
+   return;
   }
   int n=Math.min(8,forecast.hours.size());
   if(n<=0)return;
@@ -1171,41 +1191,30 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    boolean hailHour=h.code==96||h.code==99;
    boolean peakHour=h.hour==forecast.peakHour&&forecast.peakChance>=30;
    if(i>0){
-    // Filete separando as celulas, sem caixa atras das letras.
     p.setStyle(Paint.Style.FILL);p.setColor(0x33ffffff);
-    c.drawRect(x-3,64,1,28,p);
+    c.drawRect(x-3,58,1,32,p);
    }
    if(peakHour){
-    // Hora do pico destacada com moldura viva respirando.
     float a=motionEnabled()
      ?.35f+.3f*(float)Math.sin(elapsed/350.0):.6f;
     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.6f);
     p.setColor(Color.argb(Math.round(255*a),77,184,255));
-    c.drawRoundRect(x-2,62,x+cell-6,93,7,7,p);
+    c.drawRoundRect(x-2,56,x+cell-6,93,7,7,p);
+    p.setStyle(Paint.Style.FILL);
    }
-   // Linha 1: hora + temperatura grande contando ate o real.
-   label(c,h.hour+"h",x,72,11.5f,0xff8fa8ba,data,30);
-   fitted(c,counted(Math.round(h.temp)+"°",elapsed),x+28,73,
+   label(c,h.hour+"h",x,68,11.5f,0xff8fa8ba,data,30);
+   fitted(c,counted(Math.round(h.temp)+"°",elapsed),x+28,69,
     FORECAST_TEMP_SIZE,15f,foreground,brand,cell-32);
-   // Linha 2: icone animado grande + chance grande.
    BroadcastIcons.drawAnimated(c,forecastIcon(h.code,
-     h.code==95||hailHour),x,74,FORECAST_ICON_SIZE,
+     h.code==95||hailHour),x,70,FORECAST_ICON_SIZE,
      hailHour?0xffffc46b:0xff7fd0ff,elapsed,iconOpeningDelay,
      effects.mode(),false,0);
-   fitted(c,h.chance+"%",x+23,90,FORECAST_CHANCE_SIZE,12f,
+   fitted(c,h.chance+"%",x+23,88,FORECAST_CHANCE_SIZE,12f,
     hailHour?0xffffc46b:0xff7fd0ff,brand,cell-27);
-   // Barra viva na largura inteira da celula, embaixo de tudo.
-   rounded(c,x,91.5f,cell-8,2.5f,0x33ffffff,1.75f);
+   rounded(c,x,90f,cell-8,2.5f,0x33ffffff,1.75f);
    int barColor=hailHour?0xffffb84d:h.chance>=70?0xff4db8ff
     :h.chance>=30?0xff7fd0ff:0xff3d7ea6;
-   rounded(c,x,91.5f,(cell-8)*h.chance/100f*grow,2.5f,barColor,1.75f);
-   if(motionEnabled()&&h.chance>0){
-    float phase=((elapsed+i*220)%1800)/1800f;
-    float sx=x+(cell-8)*h.chance/100f*phase;
-    p.setStyle(Paint.Style.FILL);
-    p.setColor(Color.argb(Math.round(150*(1-phase)),255,255,255));
-    c.drawCircle(sx,92.75f,2f,p);
-   }
+   rounded(c,x,90f,(cell-8)*h.chance/100f*grow,2.5f,barColor,1.75f);
   }
  }
 

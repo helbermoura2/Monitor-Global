@@ -104,7 +104,7 @@ public class DailyWeatherBriefTest {
   assertTrue(forecast.ticker.contains("agora 21 °C"));
   assertTrue(forecast.ticker.contains("vento 12 km/h"));
   assertTrue(forecast.ticker.contains("umidade 70%"));
-  assertTrue(forecast.ticker.contains("amanhã 18–27 °C, chuva 40%"));
+  assertTrue(forecast.ticker.contains("02/12 18–27 °C, chuva 40%"));
   assertFalse(forecast.ticker.contains(forecast.summary));
   assertFalse(forecast.ticker.contains("Mín."));
   assertFalse(forecast.ticker.contains("Maior chance de chuva"));
