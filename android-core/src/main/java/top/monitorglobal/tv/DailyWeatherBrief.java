@@ -137,6 +137,29 @@ final class DailyWeatherBrief {
     d.optInt("hailChance",-1));
   }catch(JSONException e){return null;}
  }
+ /** Ticker quando a lateral HORA A HORA esta aberta: a central
+  *  ja mostra pico, agora (vento/umidade) e os proximos 3 dias;
+  *  o ticker complementa com a condicao atual e os dias
+  *  seguintes que a central nao alcanca, sem repetir nenhum
+  *  numero ja na tela. */
+ static String sideColumnTicker(Forecast f){
+  StringBuilder ticker=new StringBuilder(
+   "Liberdade · São Paulo – SP · previsão Open-Meteo");
+  if(!f.hours.isEmpty()){
+   ticker.append(" · ").append(conditionLabel(f.hours.get(0).code)
+    .toLowerCase(java.util.Locale.ROOT)).append(" agora");
+  }
+  for(int i=4;i<f.days.size();i++){
+   Day d=f.days.get(i);
+   String dd=d.date.length()>=10
+    ?d.date.substring(8,10)+"/"+d.date.substring(5,7):d.date;
+   ticker.append(" · ").append(dd).append(" ")
+    .append(Math.round(d.min)).append("–")
+    .append(Math.round(d.max)).append(" °C");
+   if(d.chance>=0)ticker.append(", chuva ").append(d.chance).append("%");
+  }
+  return ticker.toString();
+ }
  static String conditionLabel(int code){
   if(code==0)return "Céu limpo";if(code==1)return "Predomínio de céu limpo";
   if(code==2)return "Parcialmente nublado";if(code==3)return "Nublado";

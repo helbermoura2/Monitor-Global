@@ -399,7 +399,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   TvBroadcastInfoView view=weatherText(voiceStatus(c,title,forecast.summary,config),
    title,forecast.summary);
   view.forecast=forecast;
-  view.ticker=forecast.ticker;
+  // Com lateral HORA A HORA aberta (fato explicito do host), o
+  // ticker nao repete agora/proximo dia da central: complementa
+  // com condicao atual e dias que a central nao mostra.
+  view.ticker=config.forecastSideColumn()
+   ?DailyWeatherBrief.sideColumnTicker(forecast):forecast.ticker;
   view.setContentDescription(title+" · "+forecast.summary+" · "+forecast.ticker);
   return view;
  }
@@ -1122,6 +1126,9 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  static final float FORECAST_TEMP_SIZE=19f;
  static final float FORECAST_CHANCE_SIZE=16f;
  static final float FORECAST_ICON_SIZE=18f;
+ static final float FORECAST_DIVIDER_TOP=58f;
+ static final float FORECAST_DIVIDER_BOTTOM=90f;
+ static final float FORECAST_DIVIDER_WIDTH=1f;
  static float forecastCellWidth(int hours,float contentRight){
   int n=Math.max(1,Math.min(8,hours));
   return (contentRight-4f-FORECAST_CELLS_LEFT)/n;
@@ -1195,8 +1202,15 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    boolean hailHour=h.code==96||h.code==99;
    boolean peakHour=h.hour==forecast.peakHour&&forecast.peakChance>=30;
    if(i>0){
+    // Divisor fino entre celulas: drawRect recebe
+    // esquerda/topo/direita/baixo. A forma antiga
+    // drawRect(x-3,58,1,32) desenhava um retangulo
+    // translucido enorme sobre a linha do titulo, um por
+    // celula, empilhando alpha na faixa branca degradê
+    // filmada pelo Helber em 2026-12-29.
     p.setStyle(Paint.Style.FILL);p.setColor(0x33ffffff);
-    c.drawRect(x-3,58,1,32,p);
+    c.drawRect(x-3,FORECAST_DIVIDER_TOP,
+     x-3+FORECAST_DIVIDER_WIDTH,FORECAST_DIVIDER_BOTTOM,p);
    }
    if(peakHour){
     float a=motionEnabled()
