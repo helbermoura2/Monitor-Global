@@ -250,3 +250,4 @@ fila, elegibilidade, anti-repetição e narração; as telas desenham.
   valendo e isolados no seu escopo (app antigo e vínculo existente não
   quebram); código único só pareia na rota única e código antigo só na
   sua rota. Remover o vínculo apaga só os lugares com o mesmo token.
+- Argos TV 1.0.266 TESTE Alberta na TV (2026-12-28): core `AlbertaTvTest` logica pura removivel (boca Camila/piscada/zona acima do mapa sem tampar), host do L no Mosaico desenha ela inteira; chave `argos_alberta_teste`. Oficial so apos veredito dele na TV.
