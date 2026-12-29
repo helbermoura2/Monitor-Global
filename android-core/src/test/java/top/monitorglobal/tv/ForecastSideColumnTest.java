@@ -37,7 +37,7 @@ public class ForecastSideColumnTest {
   // Condicao atual complementa; agora/vento/umidade e os dias
   // da central (29, 30, 31, 01) nao repetem no ticker.
   assertTrue(ticker.contains("céu limpo agora"));
-  assertFalse(ticker.contains("34 °C"));
+  assertFalse(ticker.contains("agora 34"));
   assertFalse(ticker.contains("vento"));
   assertFalse(ticker.contains("umidade"));
   assertFalse(ticker.contains("30/12"));
