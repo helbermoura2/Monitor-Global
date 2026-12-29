@@ -1215,7 +1215,11 @@ final class Banner {
   * finished encerram sem overlay e rodam o finished do chamador; replaced
   * nao roda finished (a apresentacao continua no evento novo, como na
   * substituicao de view do overlay). Narracao continua no Argos e so comeca
-  * no ACK_SHOWING; dispensado no Mosaico, ela para e nao recomeca.
+  * na exibicao real (ACK_SHOWING ou overlay assumindo); dispensado no
+  * Mosaico, ela para e nao recomeca. Defesa 1.0.269: heartbeat
+  * watching=0 com evento aceito sem SHOWING cai para o fallback
+  * (toggle/critico como hoje, sem marcar exibido pelo Mosaico) e
+  * critico real toca o som uma vez ja na tentativa.
   */
  /** Tarjas da TV desligadas pelo celular (Fase 2): so o Mosaico exibe. */
  private boolean suppressed(){return !OverlayMode.enabled(context);}
@@ -1271,21 +1275,32 @@ final class Banner {
    if(onDisplayed!=null&&displayed.compareAndSet(false,true))onDisplayed.run();
   };
   // Som quando entrar (regra da fila serial): nem na chegada nem
-  // no envio -- so na exibicao confirmada (ACK_SHOWING do host ou
-  // overlay assumindo), inclusive severo/extremo e tsunami
-  // warning, que esperam a vez. Tarja suprimida = silencio.
+  // esperando a vez. Nao critico: so na exibicao confirmada
+  // (ACK_SHOWING do host ou overlay assumindo), como hoje; tarja
+  // suprimida = silencio junto com o visual. Critico de verdade
+  // (severo/extremo cell/CAP, tsunami warning/threat, Breaking
+  // M6+; demo/replay nunca): som imediato UMA vez ja na tentativa
+  // de exibicao, sem esperar ack -- ack nao e visibilidade
+  // (defeito "Nuvio na frente, ouve alerta, nenhuma tarja",
+  // 1.0.269). A tarja vem logo em seguida pelo caminho que
+  // confirmar (L ou overlay), a narracao so na exibicao real e a
+  // confirmacao nao toca o som de novo (playSoundOnce).
   java.util.concurrent.atomic.AtomicBoolean soundPlayed=
    new java.util.concurrent.atomic.AtomicBoolean();
   Runnable playSoundOnce=()->{
    if(sound!=null&&soundPlayed.compareAndSet(false,true))
     TvSounds.play(context,sound);
   };
+  boolean immediateSound=MosaicoProtocol.immediateCriticalSound(
+   critical,event.details.demo,event.details.replay)
+   &&OverlayMode.sound(context,critical)==OverlayMode.Sound.NOW;
   Runnable finishGate=()->{
    if(finished!=null)finished.run();
    completeGate(gateItem);
   };
   if(mode==MosaicoProtocol.Mode.NONE){
    if(attachment!=null)attachment.close();
+   if(immediateSound)playSoundOnce.run();
    // Nao redireciona nesta fase: overlay so se ligado ou critico; senao
    // suprime sem narrar nem tocar, encerrando como exibido p/ fila avancar.
    if(OverlayMode.allowsOverlay(context,critical)){
@@ -1307,6 +1322,10 @@ final class Banner {
    finishGate.run();
    return false;
   }
+  // Tentativa de exibicao na vez da fila: critico real toca o
+  // som agora, uma vez, antes de qualquer ack. Cinema explicito
+  // acima continua suprimindo sem som.
+  if(immediateSound)playSoundOnce.run();
   // Fila serial: este evento e o unico ativo; nenhum outro
   // produtor substitui nem esconde o anterior.
   mosaicoEventId=event.eventId;

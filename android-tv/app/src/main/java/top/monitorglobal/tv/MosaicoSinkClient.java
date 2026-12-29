@@ -48,6 +48,12 @@ import java.util.Map;
  * exibe no overlay atual (fallback) e o evento nao se perde -- ele ja foi
  * marcado como visto antes de exibir. ACK_DONE dismissed/finished/replaced
  * encerra sem overlay depois (anti-dupla-tarja).
+ * Defesa 1.0.269 ("Nuvio na frente, ouve alerta, nenhuma tarja"):
+ * ACK_RECEIVED e aceito, nao exibido. Se o heartbeat passar a
+ * declarar watching=0 (ou o canal vencer o TTL) com evento aceito
+ * ainda sem ACK_SHOWING, o evento cai para o fallback overlay em
+ * vez de esperar para sempre; ACK_SHOWING tardio depois do
+ * fallback e ignorado e esconde no host (anti-dupla).
  *
  * Singleton porque MonitorService, RainOverlay e StormMonitor tem Banner
  * proprios, mas o canal com o Mosaico e um so. Todo o estado vive na thread
@@ -141,7 +147,12 @@ final class MosaicoSinkClient {
    }else{
     // TTL: sem ack de heartbeat por 12 s o canal esta morto para
     // redirecionar (watching=false), mesmo com o binder ainda de pe.
-    if(lastHeartbeatAckUptime>0&&now-lastHeartbeatAckUptime>MosaicoProtocol.TTL_MS)watching=false;
+    // Evento aceito sem SHOWING nao espera para sempre num canal
+    // morto: cai para o fallback overlay (defesa 1.0.269).
+    if(lastHeartbeatAckUptime>0&&now-lastHeartbeatAckUptime>MosaicoProtocol.TTL_MS){
+     watching=false;
+     failReceivedNotShowing("heartbeat_ttl");
+    }
     send(MosaicoProtocol.HEARTBEAT,0,0,null);
    }
    main.postDelayed(this,MosaicoProtocol.HEARTBEAT_MS);
@@ -402,10 +413,12 @@ final class MosaicoSinkClient {
   entry.timeout=()->{
    if(entry.terminal||entry.fallbackSent)return;
    // Timeout e so de ACK_RECEIVED. Depois de RECEIVED, demora de
-   // ACK_SHOWING nunca cai para overlay -- com
+   // ACK_SHOWING com watching=1 nunca cai para overlay -- com
    // CAPABILITY_SERIAL_ALL_L o evento esta na fila FIFO do host
    // esperando a vez; sem o bit, idem (o host antigo exibe ao
-   // receber). Som/narracao esperam o SHOWING.
+   // receber). Som/narracao esperam o SHOWING. Se o heartbeat
+   // declarar watching=0, failReceivedNotShowing derruba para o
+   // fallback: aceito sem watching nao esta exibindo (1.0.269).
    if(MosaicoProtocol.ackTimedOut(sentUptime,SystemClock.uptimeMillis(),entry.received))
     fallback(entry,"ack_timeout");
   };
@@ -736,6 +749,11 @@ final class MosaicoSinkClient {
    case MosaicoProtocol.HEARTBEAT_ACK:
     watching=message.arg1==1;
     lastHeartbeatAckUptime=SystemClock.uptimeMillis();
+    // Host declarou que nao esta assistindo (outro app na frente):
+    // evento aceito ainda sem SHOWING nao esta na tela nem vai
+    // entrar -- fallback overlay agora, sem marcar exibido pelo
+    // Mosaico e sem esperar o SHOWING que nao vem (1.0.269).
+    if(!watching)failReceivedNotShowing("not_watching");
     return true;
    case MosaicoProtocol.ACK_RECEIVED:{
     Pending entry=entryFor(message);
@@ -748,12 +766,20 @@ final class MosaicoSinkClient {
     }
     entry.received=true;
     if(entry.timeout!=null)main.removeCallbacks(entry.timeout);
+    // Corrida: o heartbeat ja declarou watching=0 antes do
+    // RECEIVED chegar. Aceito fora da frente nao exibe: fallback.
+    if(!watching&&MosaicoProtocol.watchingLostNeedsFallback(
+        entry.received,entry.showing,entry.terminal,entry.fallbackSent))
+     fallback(entry,"not_watching");
     return true;
    }
    case MosaicoProtocol.ACK_SHOWING:{
     Pending entry=entryFor(message);
     if(entry==null)return true;
     if(entry.fallbackSent){
+     // SHOWING tardio depois do fallback: ignorado (onShowing nao
+     // roda, exibido nao marca de novo, som/narracao nao repetem)
+     // e o host esconde a copia dele -- anti-dupla-tarja.
      hide(entry.event.eventId);
      return true;
     }
@@ -787,6 +813,23 @@ final class MosaicoSinkClient {
   if(data==null)return null;
   String eventId=data.getString("eventId","");
   return eventId==null?null:pending.get(eventId);
+ }
+ /**
+  * Watching perdido (heartbeat watching=0 ou TTL do canal) com
+  * evento aceito e ainda sem ACK_SHOWING: cada um cai para o
+  * fallback overlay do chamador, que respeita toggle/critico
+  * como hoje. Quem ja esta exibindo no host nao e derrubado;
+  * quem ainda nao foi aceito segue no timeout de 1500 ms do
+  * ACK_RECEIVED. Uma vez so por evento: fallback() guarda
+  * fallbackSent e o ACK_SHOWING tardio e ignorado.
+  */
+ private void failReceivedNotShowing(String reason){
+  if(pending.isEmpty())return;
+  for(Pending entry:new ArrayList<>(pending.values())){
+   if(MosaicoProtocol.watchingLostNeedsFallback(entry.received,
+       entry.showing,entry.terminal,entry.fallbackSent))
+    fallback(entry,reason);
+  }
  }
  private void fallback(Pending entry,String reason){
   if(entry.terminal||entry.fallbackSent)return;

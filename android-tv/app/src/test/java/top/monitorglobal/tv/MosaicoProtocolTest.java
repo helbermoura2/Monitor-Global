@@ -81,6 +81,26 @@ public class MosaicoProtocolTest {
   assertTrue(MosaicoProtocol.ackTimedOut(sent,sent+1500,false));
   assertFalse(MosaicoProtocol.ackTimedOut(sent,sent+60000,true));
  }
+ @Test public void watchingLostAfterReceivedWithoutShowingFallsBack(){
+  // Defesa 1.0.269 ("Nuvio na frente, ouve alerta, nenhuma
+  // tarja"): aceito (ACK_RECEIVED) sem ACK_SHOWING e heartbeat
+  // watching=0 = nao exibiu; fallback overlay, sem esperar para
+  // sempre. Ja exibindo/terminal/em fallback nao cai de novo;
+  // ainda nao aceito segue no timeout de 1500 ms.
+  assertTrue(MosaicoProtocol.watchingLostNeedsFallback(true,false,false,false));
+  assertFalse(MosaicoProtocol.watchingLostNeedsFallback(true,true,false,false));
+  assertFalse(MosaicoProtocol.watchingLostNeedsFallback(true,false,true,false));
+  assertFalse(MosaicoProtocol.watchingLostNeedsFallback(true,false,false,true));
+  assertFalse(MosaicoProtocol.watchingLostNeedsFallback(false,false,false,false));
+ }
+ @Test public void immediateSoundOnlyForRealCritical(){
+  // Critico real toca uma vez ja na tentativa; demo/simulacao e
+  // replay nunca, mesmo com critical ligado no replay civil.
+  assertTrue(MosaicoProtocol.immediateCriticalSound(true,false,false));
+  assertFalse(MosaicoProtocol.immediateCriticalSound(true,true,false));
+  assertFalse(MosaicoProtocol.immediateCriticalSound(true,false,true));
+  assertFalse(MosaicoProtocol.immediateCriticalSound(false,false,false));
+ }
  @Test public void doneReasonsDecideFallbackVersusNoOverlay(){
   assertTrue(MosaicoProtocol.doneNeedsFallback("not_watching"));
   assertTrue(MosaicoProtocol.doneNeedsFallback("error"));

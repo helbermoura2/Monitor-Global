@@ -64,8 +64,14 @@ final class MosaicoProtocol {
   * 2026-12-18). Com o bit, ACK_RECEIVED = aceito/enfileirado (nao
   * implica exibicao), ACK_SHOWING so na exibicao real e ACK_DONE no
   * fim do tempo inteiro. O Argos NAO cai para overlay por demora de
-  * ACK_SHOWING depois de ACK_RECEIVED: o evento esta na fila do
-  * host esperando a vez, e o som/narracao esperam o SHOWING.
+  * ACK_SHOWING depois de ACK_RECEIVED enquanto o host declara
+  * watching=1: o evento esta na fila do host esperando a vez, e o
+  * som/narracao esperam o SHOWING. Excecao de defesa (1.0.269,
+  * defeito "Nuvio na frente, ouve alerta, nenhuma tarja"): se o
+  * heartbeat passar a declarar watching=0 com evento aceito ainda
+  * sem ACK_SHOWING, ele nao esta exibindo nem vai exibir -- cai
+  * para o fallback overlay em vez de esperar para sempre, e um
+  * ACK_SHOWING tardio depois do fallback e ignorado (anti-dupla).
   */
  static final int CAPABILITY_SERIAL_ALL_L=32;
  static boolean serialAllL(int capabilities){
@@ -236,6 +242,34 @@ final class MosaicoProtocol {
  /** Sem ACK_RECEIVED no prazo: fallback overlay, sem perder o evento. */
  static boolean ackTimedOut(long sentUptime,long nowUptime,boolean received){
   return !received&&nowUptime-sentUptime>=ACK_TIMEOUT_MS;
+ }
+ /**
+  * Defesa 1.0.269: heartbeat declarou watching=0 (host fora da
+  * frente/nao assistindo) com evento ja aceito (ACK_RECEIVED) e
+  * ainda sem ACK_SHOWING. Aceito nao e exibido: sem watching o
+  * SHOWING nao vem, entao o evento cai para o fallback overlay
+  * (toggle/critico decidem no Banner, como hoje) em vez de
+  * esperar para sempre com som/narracao refens do ack. Evento ja
+  * exibindo (showing), terminal ou ja em fallback nao cai de novo.
+  */
+ static boolean watchingLostNeedsFallback(boolean received,boolean showing,
+                                          boolean terminal,boolean fallbackSent){
+  return received&&!showing&&!terminal&&!fallbackSent;
+ }
+ /**
+  * Som imediato do critico real (severo/extremo cell/CAP, tsunami
+  * warning/threat, Breaking M6+): toca uma unica vez ja na
+  * tentativa de exibicao, na vez da fila serial, sem esperar o
+  * ACK_SHOWING; a tarja vem logo em seguida pelo caminho que
+  * confirmar (L ou overlay) e a narracao so na exibicao real,
+  * sem som duplicado na confirmacao. Demo/simulacao e replay
+  * nunca sao criticos de verdade para o som imediato, mesmo com
+  * event.critical ligado pelo caminho do replay civil. Nao
+  * critico: som e narracao so na exibicao confirmada, como hoje.
+  */
+ static boolean immediateCriticalSound(boolean critical,boolean demo,
+                                       boolean replay){
+  return critical&&!demo&&!replay;
  }
  /** ACK_DONE que exige fallback overlay (evento nao foi exibido no Mosaico). */
  static boolean doneNeedsFallback(String reason){

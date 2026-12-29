@@ -22,14 +22,20 @@ final class OverlayMode {
   return enabled(context)||critical;
  }
  /**
-  * Quando o som do alerta toca. Ligado ou critico: na hora, sem esperar
-  * ack (critico nunca espera). Desligado e nao critico: so quando a
-  * exibicao e confirmada (ack do Mosaico ou overlay assumindo); se a
-  * tarja for suprimida, silencio.
+  * Quando o som do alerta toca (1.0.269). Critico de verdade: na
+  * hora, ja na tentativa de exibicao na vez da fila, sem esperar
+  * ack -- o defeito "ouve alerta, nenhuma tarja" mostrou que ack
+  * nao e visibilidade. Nao critico: so quando a exibicao e
+  * confirmada (ACK_SHOWING do Mosaico ou overlay assumindo),
+  * ligado ou desligado o toggle; se a tarja for suprimida
+  * (toggle desligado, sem Mosaico), silencio junto com o visual.
+  * O parametro enabled fica na assinatura para o chamador nao
+  * fingir que o toggle decide o som do nao critico: quem decide
+  * e a exibicao confirmada.
   */
  enum Sound{NOW,ON_DISPLAY}
  static Sound sound(boolean enabled,boolean critical){
-  return enabled||critical?Sound.NOW:Sound.ON_DISPLAY;
+  return critical?Sound.NOW:Sound.ON_DISPLAY;
  }
  static Sound sound(Context context,boolean critical){
   return sound(enabled(context),critical);

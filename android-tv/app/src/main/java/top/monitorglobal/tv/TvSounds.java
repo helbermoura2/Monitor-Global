@@ -36,7 +36,15 @@ final class TvSounds {
   return cue!=null&&Prefs.get(c).getBoolean("sound",true)&&Prefs.get(c).getBoolean(cue.preference(),true)&&volume(c)>0;
  }
  static int volume(Context c){return Math.max(0,Math.min(100,Prefs.get(c).getInt("soundVolume",85)));}
- static void play(Context c,TvSoundPattern cue){request(c,cue,false);}
+ // Contador diagnostico de pedidos de som de aviso (sem preview):
+ // prova em teste que critico toca uma vez e nao critico sem
+ // exibicao confirmada nao toca nada (defesa 1.0.269).
+ private static final java.util.concurrent.atomic.AtomicInteger PLAY_REQUESTS=
+  new java.util.concurrent.atomic.AtomicInteger();
+ static int playRequests(){return PLAY_REQUESTS.get();}
+ static void play(Context c,TvSoundPattern cue){
+  PLAY_REQUESTS.incrementAndGet();request(c,cue,false);
+ }
  static void test(Context c,TvSoundPattern cue){request(c,cue,true);}
  private static void request(Context c,TvSoundPattern cue,boolean test){
   Context app=c.getApplicationContext();
