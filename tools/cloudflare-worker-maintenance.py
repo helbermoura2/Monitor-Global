@@ -1,11 +1,13 @@
 """Manual account maintenance. Never prints credentials or changes cron/bindings."""
 import datetime as dt
+import base64
 import hashlib
 import hmac
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import sys
 import time
 import urllib.error
@@ -138,6 +140,49 @@ def metrics_token(token,account):
 def provision_metrics(client,token):
     client.call(client.worker('/secrets'),'PUT',json.dumps({'name':'KV_METRICS_READ_TOKEN','type':'secret_text','text':token}).encode())
 
+# SeisBench ingest secret: generated inside the runner, stored as a Worker
+# secret and published only RSA-OAEP-encrypted for the detector machine.
+# The private key never leaves that machine; the plaintext never reaches
+# logs, artifacts or chat. Public key of the detector (safe to commit):
+SEISBENCH_DETECTOR_PUBLIC_KEY = """-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAn9rpynjGjPnB5o7b+Dfk
+wIgqvAkinDm6IvvhDQAA8Kc8kZ3QkJsZN6nKc+GLAeJDRvp4VWciotqc/c4HsCXi
+xnAqkSc//Pnvf6EguWw0kg9NZx58DBoOavouw2iI2dhVnw5CcEqsjBKrKSxLFmnj
+QyoRLyIxJy9NYCNE/cHBPo9xUxHc7m1o4nOMGs/S9G87TBEwIaTBfuMuwcRaT3MS
+pIuOfYFmMQrfX8mClDetS2DixhRALuJN22F2V4O3hZBBBgFeSEVQU0Lp/qo9lvCg
+QTSwnDEa+9uBTwOBvqDvtGhuxBS0+MjhzFx8r7025SsAdDW7qvpO46zb4DqNpZx2
+RFnK568h16bd5cMdziCz0cNqoc6u5gfgMRDl5yFeTVsF3e0KMxa2Cym/gH+eRsKy
+21aWUJ9C59B3FErpOaEV6ce/F4J1QTXWKYC75dpw4v33nriZGnGDr8HV53lyfZYH
+cvNLdI7F3pziPXjbmThLmPNcKHG45rBseIsYmIQg5mSxAgMBAAE=
+-----END PUBLIC KEY-----"""
+
+def seisbench_ingest_token():
+    return secrets.token_urlsafe(48)
+
+def encrypt_for_detector(plaintext):
+    # RSA-OAEP(SHA-256) with the detector public key, via openssl (present
+    # on the runner). Returns base64 ciphertext only.
+    import subprocess, tempfile
+    with tempfile.NamedTemporaryFile('w',suffix='.pem',delete=False) as f:
+        f.write(SEISBENCH_DETECTOR_PUBLIC_KEY); key=f.name
+    try:
+        out=subprocess.run(['openssl','pkeyutl','-encrypt','-pubin','-inkey',key,
+            '-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256',
+            '-pkeyopt','rsa_mgf1_md:sha256'],input=plaintext.encode(),
+            capture_output=True,timeout=30)
+    finally:
+        os.unlink(key)
+    if out.returncode!=0 or not out.stdout:
+        raise MaintenanceError('Detector encryption failed; secret not provisioned')
+    return base64.b64encode(out.stdout).decode()
+
+def provision_seisbench_secret(client):
+    token=seisbench_ingest_token()
+    ciphertext=encrypt_for_detector(token)
+    client.call(client.worker('/secrets'),'PUT',json.dumps(
+        {'name':'SEISBENCH_INGEST_TOKEN','type':'secret_text','text':token}).encode())
+    return ciphertext
+
 def read_usage(token,day=None):
     request=urllib.request.Request(PUBLIC+'/kv-usage'+('?day='+day if day else ''),headers={'Authorization':'Bearer '+token,'User-Agent':'MonitorGlobal-maintenance/1.0','Accept':'application/json','Cache-Control':'no-cache'})
     try:
@@ -147,7 +192,7 @@ def read_usage(token,day=None):
 
 def main():
     token,account=credentials(os.environ);client=Client(token,account);mode=os.environ.get('MAINTENANCE_MODE','inspect')
-    if mode not in ['inspect','deploy','verify']:raise MaintenanceError('Invalid maintenance mode')
+    if mode not in ['inspect','deploy','verify','seisbench-secret']:raise MaintenanceError('Invalid maintenance mode')
     settings=client.call(client.worker('/settings'));schedules=client.call(client.worker('/schedules'))
     report={'mode':mode,'worker':WORKER,'bindings':[{'name':b.get('name'),'type':b.get('type')} for b in settings.get('bindings',[])],'schedules':schedules,'compatibilityDate':settings.get('compatibility_date')}
     try:report['kv']=analytics(client)
@@ -175,6 +220,11 @@ def main():
             report['metricsReadCredentialUpdated']=True
         health=verify_public()
         report['verified']={'publicSourceRuntime':health.get('publicSourceRuntime'),'demandBudget':health.get('demandBudget'),'sourceEdgeBudget':health.get('sourceEdgeBudget'),'durableRequestBudget':health.get('durableRequestBudget'),'workerModules':health.get('workerModules'),'electionPolls':health.get('electionPolls'),'kvOptimization':health.get('kvOptimization'),'kvUsageMetrics':health.get('kvUsageMetrics'),'telegramStorage':health.get('telegramStorage'),'telegramSolutionPolicy':health.get('telegramSolutionPolicy'),'globalSeismicPolicy':health.get('globalSeismicPolicy'),'tvTargetPolicy':health.get('tvTargetPolicy'),'tvRainPolicy':health.get('tvRainPolicy'),'tvWeatherPolicy':health.get('tvWeatherPolicy'),'telegramImageStatus':health.get('telegramImageStatus'),'telegramM6ImageStyle':health.get('telegramM6ImageStyle'),'sharedSources':health.get('sharedSources'),'dailySummaryDesign':health.get('dailySummaryDesign'),'rainbowProtectedBudget':health.get('rainbowNowcast',{}).get('protectedBudget'),'bindingsPreserved':True,'schedulesPreserved':True}
+    elif mode=='seisbench-secret':
+        # Only the ingest secret changes; no redeploy, bindings preserved.
+        metadata(settings)
+        report['seisbenchIngestSecretProvisioned']=True
+        report['seisbenchIngestTokenEncryptedForDetector']=provision_seisbench_secret(client)
     else:
         # Verify compatibility now; inspection never modifies anything.
         metadata(settings)

@@ -8,7 +8,7 @@ import java.util.*; import java.io.ByteArrayOutputStream;
 /** Provisório SeisBench: nunca oficial. Só TV, rotulado, fila serial/L. */
 public final class SeisBenchProvisional {
  public static final String ROTULO="PROVISÓRIO — aguardando fonte oficial";
- public static final String URL="https://argosorbis.com.br/api/provisorios.json";
+ public static final String URL="https://black-sky-9ba0.terrestre.workers.dev/api/provisorios.json";
  private SeisBenchProvisional(){}
  public static List<Alert> fetch() throws Exception {
   HttpURLConnection c=(HttpURLConnection)new URL(URL).openConnection();
