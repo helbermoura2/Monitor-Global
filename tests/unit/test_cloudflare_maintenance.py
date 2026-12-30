@@ -98,4 +98,23 @@ class MaintenanceTests(unittest.TestCase):
             self.assertEqual(m.public_health()['electionPolls'],m.MARKER)
             request=call.call_args.args[0]
             self.assertEqual(request.get_header('User-agent'),'MonitorGlobal-maintenance/1.0')
+    def test_seisbench_secret_is_encrypted_for_detector_and_never_printed(self):
+        client=mock.Mock();client.worker.side_effect=lambda suffix='':'/worker'+suffix
+        settings=self.settings()
+        client.call.side_effect=lambda path,*args: settings if path=='/worker/settings' else []
+        env={'CLOUDFLARE_API_TOKEN':'private','CLOUDFLARE_ACCOUNT_ID':'a'*32,'MAINTENANCE_MODE':'seisbench-secret'}
+        with mock.patch.dict(m.os.environ,env,clear=True),mock.patch.object(m,'Client',return_value=client),mock.patch.object(m,'analytics',return_value={}),mock.patch.object(m,'read_usage',return_value={'available':False}),mock.patch('sys.stdout',new_callable=io.StringIO) as out:
+            m.main()
+        report=json.loads(out.getvalue())
+        self.assertTrue(report['seisbenchIngestSecretProvisioned'])
+        ciphertext=report['seisbenchIngestTokenEncryptedForDetector']
+        self.assertGreater(len(ciphertext),300)
+        puts=[c for c in client.call.call_args_list if len(c.args)>1 and c.args[1]=='PUT']
+        self.assertEqual(len(puts),1)
+        payload=json.loads(puts[0].args[2])
+        self.assertEqual(payload['name'],'SEISBENCH_INGEST_TOKEN')
+        self.assertEqual(payload['type'],'secret_text')
+        self.assertGreaterEqual(len(payload['text']),40)
+        self.assertNotIn(payload['text'],out.getvalue())
+        self.assertNotIn('private',out.getvalue())
 if __name__=='__main__':unittest.main()
