@@ -46,4 +46,24 @@ public class ForecastSideColumnTest {
   // O dia que a central nao alcanca entra no ticker.
   assertTrue(ticker.contains("02/01 22–34 °C, chuva 30%"));
  }
+ @Test public void sidePagesAlternateHourlyAndSummary(){
+  // Lateral so Alberta maior: hora a hora pagina na tarja.
+  assertEquals(0,TvBroadcastInfoView.forecastSidePage(0));
+  assertEquals(0,TvBroadcastInfoView.forecastSidePage(4499));
+  assertEquals(1,TvBroadcastInfoView.forecastSidePage(4500));
+  assertEquals(0,TvBroadcastInfoView.forecastSidePage(9000));
+ }
+ @Test public void sideTickerCarriesValidityAndSource(){
+  long valid=java.time.ZonedDateTime.of(2026,12,31,0,0,0,0,
+   java.time.ZoneId.of("America/Sao_Paulo"))
+   .toInstant().toEpochMilli();
+  DailyWeatherBrief.Forecast f=new DailyWeatherBrief.Forecast(
+   "resumo","ticker",24,37,18,0,false,
+   Arrays.asList(new DailyWeatherBrief.Hour(23,26,3,8,0,86,0)),
+   Arrays.asList(new DailyWeatherBrief.Day(
+    "2026-12-30",24,37,0,0,0)),valid);
+  String ticker=DailyWeatherBrief.sideColumnTicker(f);
+  assertTrue(ticker.contains("previsão Open-Meteo"));
+  assertTrue(ticker.contains("válido até 31/12 às 00:00"));
+ }
 }

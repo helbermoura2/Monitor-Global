@@ -137,17 +137,25 @@ final class DailyWeatherBrief {
     d.optInt("hailChance",-1));
   }catch(JSONException e){return null;}
  }
- /** Ticker quando a lateral HORA A HORA esta aberta: a central
-  *  ja mostra pico, agora (vento/umidade) e os proximos 3 dias;
-  *  o ticker complementa com a condicao atual e os dias
-  *  seguintes que a central nao alcanca, sem repetir nenhum
-  *  numero ja na tela. */
+ /** Ticker quando o L esta aberto (lateral so Alberta maior,
+  *  ordem 2026-12-29 23:53): a central pagina hora a hora e
+  *  resumo (pico, agora, proximos 3 dias); o ticker leva o
+  *  que saiu da lateral -- validade e fonte -- mais condicao
+  *  atual e dias seguintes, sem repetir numero ja na tela. */
  static String sideColumnTicker(Forecast f){
   StringBuilder ticker=new StringBuilder(
    "Liberdade · São Paulo – SP · previsão Open-Meteo");
   if(!f.hours.isEmpty()){
    ticker.append(" · ").append(conditionLabel(f.hours.get(0).code)
     .toLowerCase(java.util.Locale.ROOT)).append(" agora");
+  }
+  if(f.validUntil>0){
+   java.time.ZonedDateTime valid=java.time.Instant
+    .ofEpochMilli(f.validUntil).atZone(ZONE);
+   ticker.append(String.format(java.util.Locale.ROOT,
+    " · válido até %02d/%02d às %02d:%02d",
+    valid.getDayOfMonth(),valid.getMonthValue(),
+    valid.getHour(),valid.getMinute()));
   }
   for(int i=4;i<f.days.size();i++){
    Day d=f.days.get(i);

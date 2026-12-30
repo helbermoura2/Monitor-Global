@@ -1152,8 +1152,11 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   p.setStyle(Paint.Style.FILL);
   p.setColor(Color.BLACK);
   c.drawRect(158f,30f,geo.contentRight,94f,p);
-  p.setColor(0xffbf1827);
-  c.drawRect(158f,31f,161f,94f,p);
+  // Foto 2026-12-29 23:48 (Helber): linha vermelha vertical
+  // logo depois do sol nao deveria estar la. Causa provada:
+  // este retangulo 158..161 x 31..94 em 0xffbf1827 era o
+  // divisor entre a coluna do icone e o corpo. Removido so
+  // ele; fundo preto absoluto continua.
   stagger(c,voiceTitle,170,50,22,15,foreground,brand,430,elapsed);
   fitted(c,counted("Mín. "+Math.round(forecast.min)+"° · máx. "
    +Math.round(forecast.max)+"°",elapsed),612,50,19,13,0xffffd778,brand,208);
@@ -1173,6 +1176,16 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    now=b.toString();
   }
   if(config.forecastSideColumn()){
+   // Ordem 2026-12-29 23:53: lateral do L so com a Alberta
+   // maior; hora a hora/validade/fonte nao caem -- hora a
+   // hora mora aqui na tarja principal paginando com o
+   // resumo (pico/agora/proximos dias), validade+fonte no
+   // ticker complementar. Pagina troca a cada 4,5s, sem
+   // repetir numero entre paginas/ticker.
+   if(forecastSidePage(elapsed)==0){
+    drawForecastHours(c,elapsed,170f);
+    return;
+   }
    float pulse=motionEnabled()
     ?.55f+.45f*(float)Math.sin(elapsed/280.0):1f;
    p.setStyle(Paint.Style.FILL);
@@ -1192,9 +1205,17 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    if(days.length()>0)fitted(c,days.toString(),170,90,14.5f,10f,0xffbdcfdd,data,650);
    return;
   }
+  drawForecastHours(c,elapsed,FORECAST_CELLS_LEFT);
+ }
+ /** Pagina da previsao no L: 0=hora a hora, 1=resumo. */
+ static int forecastSidePage(long elapsed){
+  return (int)((Math.max(0L,elapsed)/4500L)%2L);
+ }
+ /** Celulas hora a hora grandes (overlay e pagina 0 do L). */
+ private void drawForecastHours(Canvas c,long elapsed,float x0){
   int n=Math.min(8,forecast.hours.size());
   if(n<=0)return;
-  float x0=FORECAST_CELLS_LEFT,cell=forecastCellWidth(n,geo.contentRight);
+  float cell=(geo.contentRight-4f-x0)/n;
   float grow=motionEnabled()?Math.min(1f,elapsed/900f):1f;
   for(int i=0;i<n;i++){
    DailyWeatherBrief.Hour h=forecast.hours.get(i);
