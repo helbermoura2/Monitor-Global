@@ -83,8 +83,8 @@ android {
   // Com o contexto USGS/GeoNames real, tarja e lateral dizem
   // "perto de <cidade mais proxima>"; contexto tardio troca o
   // titulo sem re-entrada/som; sem contexto, titulo da fonte.
-  /* 1.0.260: mapa do sismo nitido na coluna (export Esri 3x 615x846 no tamanho real, limite de download 4MB). */ versionCode 10270
-  versionName '1.0.270' // previsao L: sem linha vermelha apos o sol, hora a hora paginando na tarja, lateral so Alberta maior
+  /* 1.0.260: mapa do sismo nitido na coluna (export Esri 3x 615x846 no tamanho real, limite de download 4MB). */ versionCode 10271
+  versionName '1.0.271' // SeisBench: URL do feed provisorio pelo workers.dev (PR #994), sem outra mudanca
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.
