@@ -9,7 +9,7 @@ on:
       mode:
         description: Inspect metrics, deploy the reviewed bundle, or verify without redeploying
         type: choice
-        options: [inspect, deploy, verify]
+        options: [inspect, deploy, verify, seisbench-secret]
         default: inspect
 permissions:
   contents: read
