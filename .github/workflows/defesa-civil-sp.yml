@@ -148,5 +148,5 @@ jobs:
               remaining = deadline - time.time()
               if remaining <= 0:
                   raise SystemExit("Public CAP snapshot did not become fresh")
-          time.sleep(min(10, remaining))
+              time.sleep(min(10, remaining))
           PY
