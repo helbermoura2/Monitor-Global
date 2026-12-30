@@ -83,5 +83,8 @@ public final class PhoneWeatherBriefJob extends JobService {
   manager.notify(CHANNEL,tomorrow?2:1,new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_notification)
    .setContentTitle(slot.title()).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
    .setContentIntent(destination).setAutoCancel(true).build());
+  // Mesmo boletim no Mosaico Mobile em L como previsão do dia
+  // (igual à TV); sem Mosaico instalado falha em silêncio.
+  MosaicoMobileSinkClient.sendWeatherBrief(this,slot.key(),slot.title(),message,System.currentTimeMillis());
  }
 }
