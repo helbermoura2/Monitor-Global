@@ -25,7 +25,9 @@ final class PhoneTvAlertsPolicy {
     static final long MARKET_MS = 12_000L;
     static final long FORECAST_MS = 15_000L;
     static final long WEATHER_MS = 15_000L;
-    static final long SATELLITE_MS = 15_000L;
+    // Sem tempo de boletim de satélite solto: na TV ele nunca
+    // aparece (sequência nunca armada), então no celular também
+    // não — o mapa mora na lateral das rotas com mapa.
 
     static final double LIBERDADE_LAT = -23.555;
     static final double LIBERDADE_LON = -46.635;

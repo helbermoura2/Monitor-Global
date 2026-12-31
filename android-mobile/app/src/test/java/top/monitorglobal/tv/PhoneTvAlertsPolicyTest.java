@@ -87,6 +87,10 @@ public class PhoneTvAlertsPolicyTest {
         assertEquals("rain", PhoneTvAlertsPolicy.noticeCategory("rain"));
         assertEquals("summary",
                 PhoneTvAlertsPolicy.noticeCategory("daily"));
+        // Foto 2026-12-31 01h43: boletim de satelite solto nao
+        // existe na TV, entao nao entra no celular desse jeito;
+        // o mapa mora na lateral das rotas com mapa.
+        assertNull(PhoneTvAlertsPolicy.noticeCategory("satellite"));
     }
 
     @Test public void stormCooldownsLikeTv() {
