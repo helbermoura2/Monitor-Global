@@ -272,6 +272,23 @@ final class PhoneTvAlertsPolicy {
                 "%+.2f%%", percent);
     }
 
+    /**
+     * Categoria da TV para aviso push legado encaminhado ao
+     * Mosaico Mobile; null = não encaminhar. O boletim horário
+     * de temperatura (kind weather) NÃO vai pelo push: ele não
+     * carrega os campos weather* estruturados e caía na tarja
+     * PREVISÃO (daily_weather) sem temperatura — foto do Helber
+     * em 2026-12-31 à 01h00. Quem produz a tarja TEMPERATURA
+     * igual à da TV é o produtor local estruturado
+     * (PhoneTvAlertsJob.weatherHourly, mesma fonte tv-weather);
+     * a notificação push continua saindo normalmente.
+     */
+    static String noticeCategory(String kind) {
+        if ("rain".equals(kind)) return "rain";
+        if ("daily".equals(kind)) return "summary";
+        return null;
+    }
+
     /** ACK que confirma exibição inteira; os demais não marcam dedupe. */
     static boolean ackConfirmed(String reason) {
         return "finished".equals(reason) || "dismissed".equals(reason)

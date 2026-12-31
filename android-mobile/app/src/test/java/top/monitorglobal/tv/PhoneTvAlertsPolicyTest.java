@@ -2,6 +2,7 @@ package top.monitorglobal.tv;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.json.JSONArray;
@@ -75,6 +76,17 @@ public class PhoneTvAlertsPolicyTest {
         assertFalse(PhoneTvAlertsPolicy.cgeAnyAbove(states));
         assertEquals("CGE · São Paulo volta à observação",
                 PhoneTvAlertsPolicy.cgeTitle(states));
+    }
+
+    @Test public void hourlyWeatherPushNeverBecomesForecastTarja() {
+        // Foto 2026-12-31 01h00: push horario sem campos
+        // weather* virava PREVISAO sem temperatura.
+        assertNull(PhoneTvAlertsPolicy.noticeCategory("weather"));
+        assertNull(PhoneTvAlertsPolicy.noticeCategory("desconhecido"));
+        assertNull(PhoneTvAlertsPolicy.noticeCategory(null));
+        assertEquals("rain", PhoneTvAlertsPolicy.noticeCategory("rain"));
+        assertEquals("summary",
+                PhoneTvAlertsPolicy.noticeCategory("daily"));
     }
 
     @Test public void stormCooldownsLikeTv() {

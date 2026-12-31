@@ -201,7 +201,11 @@ public final class PhoneTvAlertsJob extends JobService {
         b.putLong("durationMs", durationMs);
         b.putLong("issuedAtEpochMs", now);
         b.putLong("eventTimeEpochMs", now);
-        b.putLong("expiresAtEpochMs", now + durationMs);
+        // Sem expiresAtEpochMs genérico: validade é do dado, não
+        // do tempo de tela. Nascer vencendo em durationMs matava
+        // o aviso esperando na fila serial do host (nada se
+        // perde na fila, igual à TV); quem tem validade real
+        // grava a dele (civil, previsão, temperatura, satélite).
         return b;
     }
 
@@ -409,7 +413,8 @@ public final class PhoneTvAlertsJob extends JobService {
         b.putBoolean("fromPhone", true);
         b.putLong("issuedAtEpochMs", observedAt > 0 ? observedAt : now);
         b.putLong("eventTimeEpochMs", observedAt > 0 ? observedAt : now);
-        b.putLong("expiresAtEpochMs", now + PhoneTvAlertsPolicy.CELL_MS);
+        // Sem validade inventada: cell severo/extremo sempre
+        // aparece uma vez só, mesmo esperando na fila serial.
         b.putString("ticker", text);
         if (!IN_FLIGHT.add("cell:" + fingerprint)) return;
         MosaicoMobileSinkClient.sendEvent(
@@ -1060,6 +1065,7 @@ public final class PhoneTvAlertsJob extends JobService {
         b.putString("weatherConditionKey", summary.conditionKey);
         b.putBoolean("weatherStormForecast", summary.stormForecast);
         b.putLong("weatherExpiresEpochMs", summary.expiresAt);
+        b.putLong("expiresAtEpochMs", summary.expiresAt);
         b.putLong("weatherGeneratedAtEpochMs", summary.generatedAt);
         b.putLong("weatherReferenceAtEpochMs", summary.referenceAt);
         b.putLong("validUntilEpochMs", summary.expiresAt);

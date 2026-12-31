@@ -104,6 +104,12 @@ final class MosaicoMobileSinkClient {
 
     static void sendNotice(Context context, PhoneNotice notice) {
         if (context == null || notice == null) return;
+        // Temperatura horária não vai pelo push (sem campos
+        // weather* ela virava tarja PREVISÃO sem temperatura);
+        // quem produz é o job local estruturado, igual à TV.
+        if (PhoneTvAlertsPolicy.noticeCategory(notice.kind) == null) {
+            return;
+        }
         dispatch(context.getApplicationContext(), buildNoticeBundle(notice));
     }
 
@@ -111,29 +117,6 @@ final class MosaicoMobileSinkClient {
         if (context == null || alert == null
                 || alert.id == null || alert.id.isEmpty()) return;
         dispatch(context.getApplicationContext(), buildAlertBundle(alert));
-    }
-
-    /** Boletim de hoje/amanhã como previsão do dia da TV. */
-    static void sendWeatherBrief(Context context, String slotKey,
-                                 String title, String message, long now) {
-        if (context == null || title == null || title.isEmpty()
-                || message == null || message.isEmpty()) return;
-        Bundle b = new Bundle();
-        b.putString("eventId", "weather-brief-" + slotKey);
-        b.putString("kind", "weather");
-        b.putString("category", "daily_weather");
-        b.putString("title", title);
-        b.putString("detail", message);
-        b.putString("infoKind", "daily_weather");
-        b.putString("infoTitle", title);
-        b.putString("infoDetail", message);
-        b.putString("displayMode", "L");
-        if (now > 0) {
-            b.putLong("issuedAtEpochMs", now);
-            b.putLong("eventTimeEpochMs", now);
-        }
-        b.putLong("durationMs", DURATION_MS);
-        dispatch(context.getApplicationContext(), b);
     }
 
     /** Previsão completa com forecastJson, igual à TV (15 s). */
@@ -247,22 +230,19 @@ final class MosaicoMobileSinkClient {
         b.putString("eventId", n.id != null && !n.id.isEmpty()
                 ? n.id : "notice-" + n.issuedAt);
         b.putString("kind", n.kind != null && !n.kind.isEmpty() ? n.kind : "weather");
-        // Categoria da TV para o aviso: chuva vai para a tarja de
-        // chuva, tempo sem campos weather* vira a info fiel de
-        // previsão do dia e resumo diário vai para a rota summary.
-        String category = "rain".equals(n.kind) ? "rain"
-                : "daily".equals(n.kind) ? "summary" : "daily_weather";
+        // Categoria da TV para o aviso: chuva vai para a tarja
+        // de chuva e resumo diário para a rota summary. Tempo
+        // (weather) nunca entra aqui: sem campos weather* ele
+        // virava PREVISÃO sem temperatura (foto 2026-12-31
+        // 01h00); a tarja TEMPERATURA é do produtor local.
+        String category = PhoneTvAlertsPolicy.noticeCategory(n.kind);
+        if (category == null) category = "summary";
         b.putString("category", category);
         b.putString("displayMode", "L");
         if (n.version != null) b.putString("version", n.version);
         if (n.title != null) b.putString("title", n.title);
         if (n.body != null) b.putString("detail", n.body);
         if (n.kind != null) b.putString("state", n.kind);
-        if ("daily_weather".equals(category)) {
-            b.putString("infoKind", "daily_weather");
-            if (n.title != null) b.putString("infoTitle", n.title);
-            if (n.body != null) b.putString("infoDetail", n.body);
-        }
         if ("rain".equals(category) && n.title != null) {
             b.putString("rainTitle", n.title);
         }
