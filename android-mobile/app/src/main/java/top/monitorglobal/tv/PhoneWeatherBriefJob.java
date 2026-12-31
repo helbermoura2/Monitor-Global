@@ -37,17 +37,32 @@ public final class PhoneWeatherBriefJob extends JobService {
   }
  }
  private static void schedule(Context c,long time){
+  if(!enabled(c))return;
+  // Alarme exato no slot 11h30/23h45, igual à TV: o job com
+  // minimumLatency era inexato e a previsão entrava fora da
+  // hora. O job fica só como rede de segurança.
+  PhoneTvAlertsAlarm.scheduleAt(c,Math.max(time,System.currentTimeMillis()),true);
   JobScheduler scheduler=c.getSystemService(JobScheduler.class);
-  if(scheduler==null||!enabled(c))return;
+  if(scheduler==null)return;
   scheduler.schedule(new JobInfo.Builder(JOB,new ComponentName(c,PhoneWeatherBriefJob.class))
    .setMinimumLatency(Math.max(0,time-System.currentTimeMillis()))
    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(false).build());
+ }
+ /** Despertar do alarme exato no slot da previsão. */
+ static void runNow(Context c){
+  PhoneWeatherBriefJob job=new PhoneWeatherBriefJob();
+  job.attachBaseContext(c.getApplicationContext());
+  if(!enabled(job))return;
+  job.execute();
  }
  @Override public boolean onStartJob(JobParameters params){
   if(!enabled(this))return false;
   ExecutorService work=Executors.newSingleThreadExecutor();
   executor=work;
-  work.execute(()->{
+  work.execute(()->{execute();jobFinished(params,false);work.shutdown();});
+  return true;
+ }
+ private void execute(){
    long now=System.currentTimeMillis();
    long next=DailyWeatherBrief.next(now);
    DailyWeatherBrief.Slot slot=DailyWeatherBrief.due(now);
@@ -68,11 +83,8 @@ public final class PhoneWeatherBriefJob extends JobService {
     DailyWeatherBrief.Slot retrySlot=DailyWeatherBrief.due(retry);
     if(slot!=null&&retrySlot!=null&&slot.key().equals(retrySlot.key()))next=retry;
    }finally{
-    if(!Thread.currentThread().isInterrupted()){jobFinished(params,false);schedule(this,next);}
-    work.shutdown();
+    if(!Thread.currentThread().isInterrupted())schedule(this,next);
    }
-  });
-  return true;
  }
  @Override public boolean onStopJob(JobParameters params){if(executor!=null)executor.shutdownNow();return enabled(this);}
  private void post(DailyWeatherBrief.Slot slot,String message,

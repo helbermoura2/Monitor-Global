@@ -5,6 +5,9 @@
  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <!-- Tarjas na hora igual à TV: alarme exato na virada do minuto do slot (temperatura :00, cotações :15, previsão 11h30/23h45). Sem ele o Android adia o JobScheduler e a tarja entra minutos depois. -->
+ <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+ <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
  <queries>
   <package android:name="br.com.mosaicotv.mobile"/>
@@ -21,6 +24,13 @@
   <service android:name="top.monitorglobal.tv.PhoneBackgroundAlerts" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
   <service android:name="top.monitorglobal.tv.PhonePlaceAlerts" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
   <service android:name="top.monitorglobal.tv.PhoneTvAlertsJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
+  <receiver android:name="top.monitorglobal.tv.PhoneTvAlertsAlarm" android:exported="false">
+   <intent-filter>
+    <action android:name="android.intent.action.BOOT_COMPLETED"/>
+    <action android:name="android.intent.action.TIME_SET"/>
+    <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+   </intent-filter>
+  </receiver>
   <service android:name="top.monitorglobal.tv.PhoneMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>
   <activity android:name="top.monitorglobal.tv.AlertProbeDiagnostics" android:exported="false"/>
   <service android:name="top.monitorglobal.tv.AlertProbeDiagnostics$WindowCapture"
