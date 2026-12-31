@@ -14,5 +14,9 @@ public class MosaicoMobileSinkClientTest {
         assertEquals(1, MosaicoMobileSinkClient.MSG_HELLO);
         assertEquals(3, MosaicoMobileSinkClient.MSG_SHOW_EVENT);
         assertEquals(5, MosaicoMobileSinkClient.MSG_BYE);
+        assertEquals(6, MosaicoMobileSinkClient.MSG_EVENT_FRAME);
+        assertEquals(103, MosaicoMobileSinkClient.MSG_ACK_RECEIVED);
+        assertEquals(104, MosaicoMobileSinkClient.MSG_ACK_SHOWING);
+        assertEquals(105, MosaicoMobileSinkClient.MSG_ACK_DONE);
     }
 }

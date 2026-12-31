@@ -198,7 +198,7 @@ public final class PhoneRainAlarmJob extends JobService {
    PhoneRainAlarmModel.Result result=PhoneRainAlarmModel.analyze(
     current.grid,olderGrid,intervalMinutes,partial);
    JSONObject saved=saveResult(place,gps,latest,result,now);
-   if(enabled(context))maybeNotify(place,result,now,saved);
+   if(enabled(context))maybeNotify(place,result,now,saved,latest.timeMs);
    return true;
   }
 
@@ -249,7 +249,7 @@ public final class PhoneRainAlarmJob extends JobService {
   }
 
   private void maybeNotify(PhoneLocalWeather.City place,PhoneRainAlarmModel.Result result,
-                           long now,JSONObject saved)throws JSONException{
+                           long now,JSONObject saved,long frameAt)throws JSONException{
    long episode=saved.optLong("episodeStartedAt",0);
    long lastNotified=saved.optLong("lastNotifiedAt",0);
    double lastDistance=saved.has("lastDistanceKm")?saved.optDouble("lastDistanceKm",Double.NaN):Double.NaN;
@@ -257,7 +257,7 @@ public final class PhoneRainAlarmJob extends JobService {
    boolean notify=PhoneRainAlarmModel.shouldNotify(result,now,episode,lastNotified,
     lastDistance,lastEta,saved.optInt("lastIntensityScore",0),saved.optBoolean("lastRainNow",false));
    if(!notify)return;
-   if(post(place,result,now)){
+   if(post(place,result,now,frameAt)){
     if(episode<=0)saved.put("episodeStartedAt",now);
     saved.put("lastNotifiedAt",now);
     saved.put("lastDistanceKm",result.nearestKm);
@@ -270,7 +270,7 @@ public final class PhoneRainAlarmJob extends JobService {
   }
 
   @android.annotation.SuppressLint("MissingPermission")
-  private boolean post(PhoneLocalWeather.City place,PhoneRainAlarmModel.Result result,long now){
+  private boolean post(PhoneLocalWeather.City place,PhoneRainAlarmModel.Result result,long now,long frameAt){
    if(!enabled(context))return false;
    NotificationManager manager=context.getSystemService(NotificationManager.class);
    if(manager==null)return false;
@@ -293,6 +293,10 @@ public final class PhoneRainAlarmJob extends JobService {
      .setStyle(new Notification.BigTextStyle().bigText(body))
      .setContentIntent(tap).setAutoCancel(true).setOnlyAlertOnce(true)
      .setCategory(Notification.CATEGORY_STATUS).setWhen(now).build());
+    // Mesmo aviso no Mosaico Mobile em L, com os fatos rainAlarm*
+    // reais do eco (igual ao alarme da TV); sem Mosaico instalado
+    // o cliente falha em silêncio e a notificação já saiu.
+    MosaicoMobileSinkClient.sendRainAlarm(context,place.title(),result,body,now,frameAt);
     return true;
    }catch(SecurityException ignored){return false;}
   }
