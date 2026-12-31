@@ -25,8 +25,13 @@ assert gradient is not None and gradient.get(android+"type")=="radial"
 colors=[item.get(android+"color") for item in gradient.findall("item")]
 assert "#010304" in colors and "#084746" in colors, "Missing black and teal colors from approved icon option 3"
 print(next(line for line in badging.splitlines() if line.startswith("package:")))
-for unwanted in ["SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE", "RECEIVE_BOOT_COMPLETED", "ACCESS_BACKGROUND_LOCATION", "FOREGROUND_SERVICE_LOCATION"]:
+for unwanted in ["SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE", "ACCESS_BACKGROUND_LOCATION", "FOREGROUND_SERVICE_LOCATION"]:
     assert unwanted not in permissions, unwanted
+# Tarjas na hora igual a TV (ordem do Helber em 2026-12-31, temperatura
+# das 04h00 aparecendo as 04h09): alarme exato na virada do minuto do
+# slot e retomada apos reinicio, senao o JobScheduler inexato adia.
+for required in ("USE_EXACT_ALARM", "RECEIVE_BOOT_COMPLETED"):
+    assert "android.permission." + required in permissions, required
 # Foreground location is an explicitly requested weather-map feature.
 for required in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"):
     assert "android.permission." + required in permissions, required
