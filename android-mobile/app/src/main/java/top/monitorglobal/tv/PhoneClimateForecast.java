@@ -36,10 +36,13 @@ final class PhoneClimateForecast {
  }
  static final class Hour {
   final long at;
-  final double temperature,feels,rainChance,humidity,wind,uv;
+  final double temperature,feels,rainChance,rainAmount,humidity,wind,uv;
   Hour(long at,double temperature,double feels,double rainChance,double humidity,double wind,double uv){
+   this(at,temperature,feels,rainChance,Double.NaN,humidity,wind,uv);
+  }
+  Hour(long at,double temperature,double feels,double rainChance,double rainAmount,double humidity,double wind,double uv){
    this.at=at;this.temperature=temperature;this.feels=feels;this.rainChance=rainChance;
-   this.humidity=humidity;this.wind=wind;this.uv=uv;
+   this.rainAmount=rainAmount;this.humidity=humidity;this.wind=wind;this.uv=uv;
   }
  }
  static final class Day {
@@ -70,7 +73,7 @@ final class PhoneClimateForecast {
  static Forecast fetch(PhoneLocalWeather.City city)throws Exception{
   String url="https://api.open-meteo.com/v1/forecast?latitude="+city.lat+"&longitude="+city.lon+
    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation,cloud_cover"+
-   "&hourly=temperature_2m,apparent_temperature,precipitation_probability,relative_humidity_2m,wind_speed_10m,uv_index"+
+   "&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,relative_humidity_2m,wind_speed_10m,uv_index"+
    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max"+
    "&timezone=auto&timeformat=unixtime&forecast_days=16";
   HttpURLConnection connection=(HttpURLConnection)new URL(url).openConnection();
@@ -116,8 +119,13 @@ final class PhoneClimateForecast {
   JSONArray times=hourly.getJSONArray("time");
   JSONArray temperature=hourly.getJSONArray("temperature_2m"),feels=hourly.getJSONArray("apparent_temperature");
   JSONArray rain=hourly.getJSONArray("precipitation_probability"),humidity=hourly.getJSONArray("relative_humidity_2m");
+  // Optional for cached payloads from before the volume existed: an
+  // absent, short or wrong-unit series stays NaN, never invented.
+  JSONArray rainAmount=hourly.optJSONArray("precipitation");
   JSONArray wind=hourly.getJSONArray("wind_speed_10m"),uv=hourly.getJSONArray("uv_index");
   int length=times.length();
+  boolean rainAmountValid=rainAmount!=null&&rainAmount.length()==length&&
+   "mm".equals(hourlyUnits.optString("precipitation"));
   if(length<24||length>400||temperature.length()!=length||feels.length()!=length||rain.length()!=length||
     humidity.length()!=length||wind.length()!=length||uv.length()!=length)
    throw new JSONException("Série horária inválida");
@@ -133,6 +141,7 @@ final class PhoneClimateForecast {
      bounded(humidity.optDouble(i,Double.NaN),0,100),
      bounded(wind.optDouble(i,Double.NaN),0,300)),
     bounded(rain.optDouble(i,Double.NaN),0,100),
+    bounded(rainAmountValid?rainAmount.optDouble(i,Double.NaN):Double.NaN,0,500),
     bounded(humidity.optDouble(i,Double.NaN),0,100),
     bounded(wind.optDouble(i,Double.NaN),0,300),
     bounded(uv.optDouble(i,Double.NaN),0,25)));
@@ -300,13 +309,25 @@ final class PhoneClimateForecast {
    Double delta=deltaByHour.get(h.at);
    if(delta!=null&&Double.isFinite(h.temperature)){
     double feels=bounded(h.temperature+delta,-90,75);
-    hours.add(new Hour(h.at,h.temperature,feels,h.rainChance,h.humidity,h.wind,h.uv));
+    hours.add(new Hour(h.at,h.temperature,feels,h.rainChance,h.rainAmount,h.humidity,h.wind,h.uv));
     applied|=Double.isFinite(feels);
    }else hours.add(h);
   }
   if(!applied)throw new IOException("MET Norway sem hora correspondente");
   return new Forecast(forecast.cityId,forecast.checkedAt,current,
    List.copyOf(hours),forecast.days,forecast.raw,true);
+ }
+ // Estimated rain volume of the displayed 24 hours, summed from the
+ // same Open-Meteo hourly precipitation. Any missing hour makes the
+ // total unavailable instead of inventing the rest.
+ static double rainVolume24h(List<Hour> hours){
+  if(hours==null||hours.size()!=24)return Double.NaN;
+  double total=0;
+  for(Hour hour:hours){
+   if(!Double.isFinite(hour.rainAmount))return Double.NaN;
+   total+=hour.rainAmount;
+  }
+  return total;
  }
  static String number(double value){
   if(!Double.isFinite(value))return "—";

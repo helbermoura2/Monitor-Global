@@ -1,3 +1,8 @@
+# Argos Orbis Celular · 0.1.128 — Chuva nas próximas 24 horas
+
+- Na tela Clima, o gráfico Chuva das próximas 24 horas continua em porcentagem de probabilidade do Open-Meteo, agora com o símbolo % no eixo e nos pontos rotulados, para ninguém confundir 82% de chance com 82 mm.
+- A linha de resumo abaixo do gráfico ganha o volume estimado em mm das 24 horas, da mesma estimativa do Open-Meteo; se o dado de volume não vier, nenhum número é inventado.
+
 # Argos Orbis Celular · 0.1.115 — Alarme de chuva
 
 - Novo cartão em Clima e aviso local quando um eco de chuva está a caminho do município escolhido ou do GPS opcional.

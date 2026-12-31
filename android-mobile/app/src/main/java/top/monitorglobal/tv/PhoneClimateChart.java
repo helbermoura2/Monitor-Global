@@ -60,7 +60,7 @@ final class PhoneClimateChart extends View {
    paint.setColor(0x334d6b7a);
    canvas.drawLine(left,y,right,y,paint);
    paint.setColor(PhoneActivity.MUTED);
-   String text=PhoneClimateForecast.rounded(value);
+   String text=PhoneClimateForecast.rounded(value)+("%".equals(unit)?"%":"");
    canvas.drawText(text,left-paint.measureText(text)-5*density,y+4*density,paint);
   }
   Path line=new Path(),area=new Path();
@@ -98,7 +98,7 @@ final class PhoneClimateChart extends View {
     paint.setColor(PhoneActivity.MUTED);
     float tx=Math.max(0,Math.min(getWidth()-paint.measureText(time),x-paint.measureText(time)/2));
     canvas.drawText(time,tx,getHeight()-5*density,paint);
-    String value=PhoneClimateForecast.rounded(values[i]);
+    String value=PhoneClimateForecast.rounded(values[i])+("%".equals(unit)?"%":"");
     paint.setColor(PhoneActivity.TEXT);
     float vx=Math.max(left,Math.min(right-paint.measureText(value),x-paint.measureText(value)/2));
     canvas.drawText(value,vx,Math.max(11*density,y-7*density),paint);
