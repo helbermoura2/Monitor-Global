@@ -841,9 +841,9 @@ final class MosaicoEventDetails {
   if(point==null)return out;
   out.issuedAtEpochMs=point.at;out.source=point.models;out.issuer=point.models;
   out.originLatitude=point.lat;out.originLongitude=point.lon;
-  out.stormMode="forecast";out.stormTitle="POTENCIAL SEVERO";
+  out.stormMode="forecast";out.stormTitle="AMBIENTE FAVORÁVEL A TEMPESTADE FORTE";
   out.stormModels=point.models;out.stormRadarPresent=radarPresent;
-  out.ticker=localizedForecastTicker("POTENCIAL SEVERO",
+  out.ticker=localizedForecastTicker("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE",
    point.lat,point.lon,point.models,point.at,radarPresent);
   return out;
  }

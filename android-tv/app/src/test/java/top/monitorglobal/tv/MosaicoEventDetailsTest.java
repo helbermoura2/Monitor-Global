@@ -313,7 +313,7 @@ public class MosaicoEventDetailsTest {
   NationalStormClient.Potential point=new NationalStormClient.Potential(
    -23.6,-46.7,1700000000000L,"ICON");
   MosaicoEventDetails potential=MosaicoEventDetails.stormPotential(point,true).sanitized();
-  assertTrue(potential.ticker.contains("POTENCIAL SEVERO"));
+  assertTrue(potential.ticker.contains("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE"));
   assertFalse(potential.ticker.contains("Sem radar recente"));
   NationalStormClient.Observation observation=new NationalStormClient.Observation(
    -46.63,-23.55,1700000000000L,1700000600000L,7,sp,

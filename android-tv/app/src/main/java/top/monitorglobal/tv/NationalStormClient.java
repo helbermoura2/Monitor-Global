@@ -243,9 +243,14 @@ final class NationalStormClient implements AutoCloseable {
   final String models;
   Potential(double lat,double lon,long at,String models){this.lat=lat;this.lon=lon;this.at=at;this.models=models;}
   boolean nearTerm(long now){return at>now-3600000L&&at<=now+3600000L;}
-  String label(){return "POTENCIAL SEVERO · MODELO "+models+" · "+BrDates.time(at);}
+  String label(){return "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · MODELO "+models+" · "+BrDates.time(at);}
  }
- private static void addPotential(List<Potential> out,JSONArray periods,double lat,double lon,long now){
+ // Ambiente favoravel (2026-12-31): um modelo so, com CAPE e
+ // cisalhamento raspando e sem sinal de tempestade, assustava mais
+ // que o dado ("POTENCIAL SEVERO PARA A LIBERDADE"). Agora exige
+ // dois modelos concordando OU sinal de tempestade junto no ponto;
+ // a palavra severo fica para nucleo observado ou alerta oficial.
+ private static void addPotential(List<Potential> out,JSONArray periods,JSONArray signals,double lat,double lon,long now){
   for(int i=0;periods!=null&&i<Math.min(6,periods.length());i++){
    JSONObject period=periods.optJSONObject(i);if(period==null)continue;
    long at=period.optLong("at",0);
@@ -256,9 +261,17 @@ final class NationalStormClient implements AutoCloseable {
     String model=profile.optString("model");
     if(!"icon_seamless".equals(model)&&!"ncep_gfs_seamless".equals(model))continue;
     double cape=profile.optDouble("cape"),shear=profile.optDouble("shear850500");
-    if(Double.isFinite(cape)&&cape>=1000&&Double.isFinite(shear)&&shear>=15)models.put(model);
+    if(Double.isFinite(cape)&&cape>=1000&&Double.isFinite(shear)&&shear>=15
+     &&!modelNames(models).contains(model.equals("icon_seamless")?"ICON":"GFS"))models.put(model);
    }
-   if(models.length()>0)out.add(new Potential(lat,lon,at,modelNames(models)));
+   boolean stormSignal=false;
+   for(int j=0;signals!=null&&j<signals.length();j++){
+    JSONObject signal=signals.optJSONObject(j);if(signal==null)continue;
+    int code=signal.optInt("code",-1);
+    if((code==95||code==96||code==99)&&Math.abs(signal.optLong("at",0)-at)<=3600000L)stormSignal=true;
+   }
+   if(models.length()>=2||models.length()==1&&stormSignal)
+    out.add(new Potential(lat,lon,at,modelNames(models)));
   }
  }
  static final class Forecast {
@@ -294,7 +307,7 @@ final class NationalStormClient implements AutoCloseable {
    JSONObject p=samples.optJSONObject(i);if(p==null)continue;
    double lat=p.optDouble("lat",Double.NaN),lon=p.optDouble("lon",Double.NaN);
    if(!Double.isFinite(lat)||!Double.isFinite(lon)||lat< -35||lat>6||lon< -75||lon> -28)continue;
-   addPotential(potential,p.optJSONArray("potential"),lat,lon,now);
+   addPotential(potential,p.optJSONArray("potential"),p.optJSONArray("signals"),lat,lon,now);
    if(p.optInt("validHours",0)<=0)continue;
    valid++;JSONArray signals=p.optJSONArray("signals");if(signals==null||signals.length()>12)continue;
    Risk best=null;

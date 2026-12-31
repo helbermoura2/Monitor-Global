@@ -55,12 +55,25 @@ public class NationalStormPriorityTest {
   NationalStormClient.Potential close=forecast.nearbyPotential(-25.4,-49.1,NOW);
   assertNotNull(close);
   assertEquals("ICON",close.models);
-  assertTrue(close.label().contains("POTENCIAL SEVERO · MODELO ICON"));
+  assertTrue(close.label().contains("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · MODELO ICON"));
   assertNull(forecast.nearbyPotential(-23.5,-46.6,NOW));
   assertNull(forecast.nearbyPotential(-25.4,-49.1,NOW+2*3600000L));
   profile.put("shear850500",14);
   NationalStormClient.Forecast weak=NationalStormClient.forecast(root(NOW-1000,new JSONArray().put(point)),NOW);
   assertNull(weak.nearbyPotential(-25.4,-49.1,NOW));
+  // Um modelo so, sem sinal de tempestade junto, nao entra mais
+  // (2026-12-31): era a tarja que assustava sem dado observado.
+  profile.put("shear850500",19);
+  JSONObject noSignal=sample(-25.5,-49.2,61,NOW+3600000,"single").put("potential",new JSONArray().put(hour));
+  assertNull(NationalStormClient.forecast(root(NOW-1000,new JSONArray().put(noSignal)),NOW)
+   .nearbyPotential(-25.4,-49.1,NOW));
+  // Dois modelos concordando entram mesmo sem sinal junto.
+  JSONObject gfs=new JSONObject().put("model","ncep_gfs_seamless").put("cape",1500).put("shear850500",18);
+  hour.put("profiles",new JSONArray().put(profile).put(gfs));
+  NationalStormClient.Potential both=NationalStormClient.forecast(
+   root(NOW-1000,new JSONArray().put(noSignal)),NOW).nearbyPotential(-25.4,-49.1,NOW);
+  assertNotNull(both);
+  assertEquals("ICON + GFS",both.models);
  }
  @Test public void imminentHailBeatsLaterOrThunderOnlyForecasts()throws Exception{
   JSONObject point=sample(-25.5,-49.2,96,NOW+3600000,"single");

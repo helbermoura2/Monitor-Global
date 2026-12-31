@@ -923,11 +923,15 @@ public final class PhoneTvAlertsJob extends JobService {
             double lon = sample.optDouble("lon", Double.NaN);
             if (!PhoneTvAlertsPolicy.inLiberdade(lat, lon)) continue;
             JSONArray signals = sample.optJSONArray("signals");
+            java.util.List<Long> stormSignalAt = new java.util.ArrayList<>();
             for (int j = 0; signals != null && j < signals.length(); j++) {
                 JSONObject signal = signals.optJSONObject(j);
                 if (signal == null) continue;
                 long time = signal.optLong("at", 0);
                 int code = signal.optInt("code", -1);
+                if (code == 95 || code == 96 || code == 99) {
+                    stormSignalAt.add(time);
+                }
                 if ((code == 96 || code == 99)
                         && time > now - 3600_000L
                         && time <= now + 3600_000L
@@ -959,11 +963,24 @@ public final class PhoneTvAlertsJob extends JobService {
                     double cape = profile.optDouble("cape");
                     double shear = profile.optDouble("shear850500");
                     if (Double.isFinite(cape) && cape >= 1000
-                            && Double.isFinite(shear) && shear >= 15) {
+                            && Double.isFinite(shear) && shear >= 15
+                            && !modelNames(models).contains(
+                                    model.equals("icon_seamless")
+                                            ? "ICON" : "GFS")) {
                         models.put(model);
                     }
                 }
-                if (models.length() > 0
+                // Ambiente favoravel (2026-12-31): dois modelos
+                // concordando OU sinal de tempestade junto; um
+                // modelo so nao assusta mais com "severo".
+                boolean stormSignal = false;
+                for (long signalAt : stormSignalAt) {
+                    if (Math.abs(signalAt - time) <= 3600_000L) {
+                        stormSignal = true;
+                    }
+                }
+                if ((models.length() >= 2
+                        || models.length() == 1 && stormSignal)
                         && (potentialAt == 0 || time < potentialAt)) {
                     potentialAt = time;
                     potLat = lat;
@@ -995,8 +1012,8 @@ public final class PhoneTvAlertsJob extends JobService {
         }
         if (potentialAt > 0 && PhoneTvAlertsPolicy.stormCanNotify(now, 0,
                 p.getLong("stormPotentialAt:" + uf, 0))) {
-            String title = "STORM TRACKER · POTENCIAL SEVERO";
-            String detail = "POTENCIAL SEVERO · MODELO " + potentialModels
+            String title = "STORM TRACKER · AMBIENTE FAVORÁVEL A TEMPESTADE FORTE";
+            String detail = "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · MODELO " + potentialModels
                     + " · " + WeatherForecast.time(potentialAt)
                     + " · Liberdade · São Paulo – SP";
             Bundle b = base("storm_potential:" + uf + "-" + potentialAt,
