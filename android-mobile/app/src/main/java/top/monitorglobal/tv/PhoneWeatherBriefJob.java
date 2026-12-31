@@ -54,10 +54,12 @@ public final class PhoneWeatherBriefJob extends JobService {
    SharedPreferences prefs=PhonePush.prefs(this);
    try{
     if(slot!=null&&!slot.key().equals(prefs.getString("weatherBriefSent",""))){
-     String detail=DailyWeatherBrief.read(slot,now);
+     DailyWeatherBrief.Forecast forecast=
+      DailyWeatherBrief.readForecast(slot,now);
+     String detail=forecast.summary;
      DailyWeatherBrief.Slot current=DailyWeatherBrief.due(System.currentTimeMillis());
      if(enabled(this)&&!Thread.currentThread().isInterrupted()&&current!=null&&current.key().equals(slot.key())){
-      post(slot,detail);
+      post(slot,detail,forecast);
       prefs.edit().putString("weatherBriefSent",slot.key()).apply();
      }
     }
@@ -73,7 +75,8 @@ public final class PhoneWeatherBriefJob extends JobService {
   return true;
  }
  @Override public boolean onStopJob(JobParameters params){if(executor!=null)executor.shutdownNow();return enabled(this);}
- private void post(DailyWeatherBrief.Slot slot,String message){
+ private void post(DailyWeatherBrief.Slot slot,String message,
+                   DailyWeatherBrief.Forecast forecast){
   NotificationManager manager=getSystemService(NotificationManager.class);
   manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Boletins de hoje e amanhã",NotificationManager.IMPORTANCE_DEFAULT));
   Intent open=new Intent(this,PhoneActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -83,8 +86,9 @@ public final class PhoneWeatherBriefJob extends JobService {
   manager.notify(CHANNEL,tomorrow?2:1,new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_notification)
    .setContentTitle(slot.title()).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
    .setContentIntent(destination).setAutoCancel(true).build());
-  // Mesmo boletim no Mosaico Mobile em L como previsão do dia
-  // (igual à TV); sem Mosaico instalado falha em silêncio.
-  MosaicoMobileSinkClient.sendWeatherBrief(this,slot.key(),slot.title(),message,System.currentTimeMillis());
+  // Previsão completa no Mosaico Mobile em L com forecastJson,
+  // igual à TV; sem Mosaico instalado falha em silêncio.
+  MosaicoMobileSinkClient.sendForecast(this,slot.key(),slot.title(),
+   forecast,System.currentTimeMillis(),null,null);
  }
 }

@@ -25,10 +25,13 @@ import java.util.ArrayList;
  * mapa, identidade, companion e resumos reais do Alert), chuva/
  * tempo/resumo de aviso, alarme de chuva local com os fatos
  * rainAlarm* do eco de radar e boletim do dia como previsão.
- * Categoria que o Argos celular não produz (Defesa Civil/cell,
- * CGE, storm, cotações, satélite, voz) não é inventada aqui: o
- * host do Mosaico Mobile já aceita e desenha todas elas quando
- * o Argos mandar, igual à TV.
+ * Todas as categorias da TV são produzidas no celular sem voz
+ * (ordem do Helber em 2026-12-30: "Quero tudo, não precisa de
+ * voz"): Defesa Civil/cell, CGE, tempestade/granizo, cotações,
+ * satélite, resumo estruturado e previsão completa, nos tempos
+ * firmados da TV e com dedupe marcado só na exibição confirmada
+ * (callback de ACK_DONE). Frame de satélite real viaja em
+ * EVENT_FRAME só com a capacidade anunciada no HELLO_ACK.
  *
  * Acks de verdade, como na TV: cada envio leva replyTo e a
  * ligação fica aberta até o ACK_DONE (ou duplicate/
@@ -50,7 +53,52 @@ final class MosaicoMobileSinkClient {
     static final int MSG_ACK_RECEIVED = 103;
     static final int MSG_ACK_SHOWING = 104;
     static final int MSG_ACK_DONE = 105;
+    static final int MSG_HELLO_ACK = 101;
+    static final int CAP_RADAR_FRAME = 16;
     static final long DURATION_MS = 25_000L;
+
+    /** Fim do evento no host; reason do ACK_DONE. */
+    interface DoneCallback {
+        void onDone(String reason);
+    }
+
+    /** Frame real de satélite/radar para a lateral do L. */
+    static final class Frame {
+        final byte[] jpeg;
+        final int width, height;
+        final long atEpochMs;
+        final String source, scopeName, credit;
+        final double west, south, east, north;
+        final long satelliteAtEpochMs;
+
+        Frame(byte[] jpeg, int width, int height, long atEpochMs,
+              String source, String scopeName, String credit,
+              double west, double south, double east, double north,
+              long satelliteAtEpochMs) {
+            this.jpeg = jpeg;
+            this.width = width;
+            this.height = height;
+            this.atEpochMs = atEpochMs;
+            this.source = source;
+            this.scopeName = scopeName;
+            this.credit = credit;
+            this.west = west;
+            this.south = south;
+            this.east = east;
+            this.north = north;
+            this.satelliteAtEpochMs = satelliteAtEpochMs;
+        }
+    }
+
+    /** Envio genérico estruturado dos produtores da TV no celular. */
+    static void sendEvent(Context context, Bundle bundle, Frame frame,
+                          DoneCallback callback) {
+        if (context == null || bundle == null) {
+            if (callback != null) callback.onDone("error");
+            return;
+        }
+        dispatch(context.getApplicationContext(), bundle, frame, callback);
+    }
 
     private MosaicoMobileSinkClient() {}
 
@@ -86,6 +134,46 @@ final class MosaicoMobileSinkClient {
         }
         b.putLong("durationMs", DURATION_MS);
         dispatch(context.getApplicationContext(), b);
+    }
+
+    /** Previsão completa com forecastJson, igual à TV (15 s). */
+    static void sendForecast(Context context, String slotKey, String title,
+                             DailyWeatherBrief.Forecast forecast, long now,
+                             Frame frame, DoneCallback callback) {
+        if (context == null || forecast == null) {
+            if (callback != null) callback.onDone("error");
+            return;
+        }
+        Bundle b = new Bundle();
+        b.putString("eventId", "weather-brief-" + slotKey);
+        b.putString("kind", "daily_weather");
+        b.putString("category", "daily_weather");
+        b.putString("title", title);
+        b.putString("detail", forecast.summary);
+        b.putString("infoKind", "daily_weather");
+        b.putString("infoTitle", title);
+        b.putString("infoDetail", forecast.detailText());
+        b.putString("ticker", DailyWeatherBrief.sideColumnTicker(forecast));
+        b.putString("source", "Open-Meteo");
+        b.putString("issuer", "Open-Meteo");
+        try {
+            b.putString("forecastJson", DailyWeatherBrief.json(forecast));
+        } catch (org.json.JSONException ignored) {
+            // Sem JSON válido vai o texto fiel; nada inventado.
+        }
+        b.putString("displayMode", "L");
+        if (now > 0) {
+            b.putLong("issuedAtEpochMs", now);
+            b.putLong("eventTimeEpochMs", now);
+        }
+        if (forecast.validUntil > 0) {
+            b.putLong("validUntilEpochMs", forecast.validUntil);
+            b.putLong("expiresAtEpochMs", forecast.validUntil);
+        }
+        b.putDouble("originLatitude", PhoneTvAlertsPolicy.LIBERDADE_LAT);
+        b.putDouble("originLongitude", PhoneTvAlertsPolicy.LIBERDADE_LON);
+        b.putLong("durationMs", PhoneTvAlertsPolicy.FORECAST_MS);
+        dispatch(context.getApplicationContext(), b, frame, callback);
     }
 
     /**
@@ -291,20 +379,48 @@ final class MosaicoMobileSinkClient {
         if (value != null && !value.isEmpty()) b.putString(key, value);
     }
 
+    private static void putFrameMeta(Bundle b, Frame frame) {
+        b.putBoolean("framePresent", true);
+        b.putBoolean("frameExpected", true);
+        if (frame.atEpochMs > 0) {
+            b.putLong("frameAtEpochMs", frame.atEpochMs);
+        }
+        putText(b, "frameSource", frame.source);
+        putText(b, "frameScopeName", frame.scopeName);
+        putText(b, "frameCredit", frame.credit);
+        b.putDouble("frameScopeWest", frame.west);
+        b.putDouble("frameScopeSouth", frame.south);
+        b.putDouble("frameScopeEast", frame.east);
+        b.putDouble("frameScopeNorth", frame.north);
+        if (frame.satelliteAtEpochMs > 0) {
+            b.putString("satelliteBase", "GOES-East ABI Band 13");
+            b.putLong("satelliteAt", frame.satelliteAtEpochMs);
+        }
+    }
+
     private static void dispatch(Context appContext, Bundle eventBundle) {
+        dispatch(appContext, eventBundle, null, null);
+    }
+
+    private static void dispatch(Context appContext, Bundle eventBundle,
+                                 Frame frame, DoneCallback callback) {
         Intent intent = new Intent(ACTION);
         intent.setPackage(TARGET_PACKAGE);
         try {
             if (appContext.getPackageManager().resolveService(intent, 0) == null) {
+                if (callback != null) callback.onDone("not_watching");
                 return;
             }
         } catch (Throwable ignored) {
+            if (callback != null) callback.onDone("error");
             return;
         }
 
         Handler mainHandler = new Handler(Looper.getMainLooper());
         ServiceConnection conn = new ServiceConnection() {
             private boolean closed;
+            private boolean sent;
+            private int capabilities;
 
             @Override
             public void onServiceConnected(ComponentName name, IBinder service) {
@@ -314,26 +430,69 @@ final class MosaicoMobileSinkClient {
                 // inteiro, duplicate, not_watching ou error).
                 Messenger replyTo = new Messenger(new Handler(
                         Looper.getMainLooper(), message -> {
-                            if (message.what == MSG_ACK_DONE) close();
+                            if (message.what == MSG_HELLO_ACK) {
+                                capabilities = message.arg2;
+                                sendShow(remote, replyTo);
+                            } else if (message.what == MSG_ACK_DONE) {
+                                String reason = message.getData() == null
+                                        ? "" : message.getData()
+                                        .getString("reason", "");
+                                close();
+                                if (callback != null) {
+                                    callback.onDone(reason);
+                                }
+                            }
                             return true;
                         }));
                 try {
                     Message hello = Message.obtain(null, MSG_HELLO, PROTOCOL_VERSION, 0);
                     hello.replyTo = replyTo;
                     remote.send(hello);
-
-                    Message show = Message.obtain(null, MSG_SHOW_EVENT);
-                    show.replyTo = replyTo;
-                    show.setData(eventBundle);
-                    remote.send(show);
+                    // Host antigo sem HELLO_ACK: mostra sem frame.
+                    mainHandler.postDelayed(
+                            () -> sendShow(remote, replyTo), 800L);
                 } catch (RemoteException ignored) {
                     close();
+                    if (callback != null) callback.onDone("error");
                     return;
                 }
                 // Teto de sanidade da ligação: fila serial longa
                 // não segura o bind para sempre; o aviso continua
                 // no host mesmo se a ligação fechar aqui.
                 mainHandler.postDelayed(this::close, 30L * 60_000L);
+            }
+
+            private void sendShow(Messenger remote, Messenger replyTo) {
+                if (sent || closed) return;
+                sent = true;
+                try {
+                    if (frame != null) putFrameMeta(eventBundle, frame);
+                    Message show = Message.obtain(null, MSG_SHOW_EVENT);
+                    show.replyTo = replyTo;
+                    show.setData(eventBundle);
+                    remote.send(show);
+                    // Frame só com capacidade anunciada; sem o bit,
+                    // o evento vai sem imagem, nunca com caixa vazia.
+                    if (frame != null && frame.jpeg != null
+                            && frame.jpeg.length > 0
+                            && frame.jpeg.length <= 262_144
+                            && (capabilities & CAP_RADAR_FRAME) != 0) {
+                        Bundle data = new Bundle(eventBundle);
+                        data.putBoolean("framePresent", true);
+                        data.putString("frameMime", "image/jpeg");
+                        data.putInt("frameWidth", frame.width);
+                        data.putInt("frameHeight", frame.height);
+                        data.putByteArray("frameBytes", frame.jpeg);
+                        Message eventFrame = Message.obtain(
+                                null, MSG_EVENT_FRAME);
+                        eventFrame.replyTo = replyTo;
+                        eventFrame.setData(data);
+                        remote.send(eventFrame);
+                    }
+                } catch (RemoteException ignored) {
+                    close();
+                    if (callback != null) callback.onDone("error");
+                }
             }
 
             @Override

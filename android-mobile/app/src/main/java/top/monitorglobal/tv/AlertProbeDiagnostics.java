@@ -127,7 +127,13 @@ public final class AlertProbeDiagnostics extends Activity {
   // Encaminhar não é gated pelo diagnóstico: quem decide é o dedupe
   // com ack do relay. Se o envio falhou ou o envio estava desligado,
   // a releitura ainda entrega; se já foi consumido, o relay ignora.
-  if("SISTEMA".equals(kind))PhoneCivilRelay.forward(c,safe,source,pkg,observedAt);
+  if("SISTEMA".equals(kind)){
+   PhoneCivilRelay.forward(c,safe,source,pkg,observedAt);
+   // Mesmo cell broadcast no Mosaico Mobile em L, 20 s, uma vez
+   // só (ordem do Helber: todos os alertas da TV no celular).
+   PhoneTvAlertsJob.sendCellBroadcast(c,safe,
+    PhoneCivilRelayPolicy.severity(safe),observedAt);
+  }
  }
  public static final class WindowCapture extends AccessibilityService {
   private final android.os.Handler handler=
