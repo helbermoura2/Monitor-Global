@@ -1,3 +1,9 @@
+# Argos Orbis Celular · 0.1.130 — Todos os alertas da TV no celular, sem voz
+
+- O Argos celular agora produz todos os alertas que a TV produz, para o Mosaico Mobile desenhar em L igual à TV e sem narração: Defesa Civil/CAP nacional e INMET com validade até 6 horas, cell broadcast capturado no próprio aparelho em 20 segundos uma vez só, CGE São Paulo todos e só quando o estado muda, tempestade e granizo da Liberdade com os cooldowns da TV, cotações dólar/Brent no minuto 15 com fechado rotulado, resumo diário estruturado depois da meia-noite, previsão completa com forecastJson nos slots das 11h30 e 23h45, boletim horário e boletim de satélite GOES com frame real.
+- Mesmas fontes e regras da TV, sem inventar dado: municipal só onde você está, severo/extremo uma vez só, tempos firmados da TV em cada categoria e dedupe marcado só depois da exibição confirmada no Mosaico Mobile, para nada se perder nem repetir.
+- Sem o Mosaico Mobile assistindo, o aviso não é marcado como exibido e a próxima consulta tenta de novo; o Android pode atrasar verificações em segundo plano.
+
 # Argos Orbis Celular · 0.1.129 — Alertas no Mosaico Mobile iguais aos da TV
 
 - Os avisos do Argos celular chegam ao Mosaico Mobile em L com a categoria da TV: sismo e tsunami com origem, magnitude e mapa quando a fonte traz, e chuva, tempo e resumo diário pela rota de cada um, sem inventar campo que o celular não tem.
