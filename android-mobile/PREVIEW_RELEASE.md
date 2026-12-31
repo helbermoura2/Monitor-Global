@@ -1,3 +1,9 @@
+# Argos Orbis Celular · 0.1.129 — Alertas no Mosaico Mobile iguais aos da TV
+
+- Os avisos do Argos celular chegam ao Mosaico Mobile em L com a categoria da TV: sismo e tsunami com origem, magnitude e mapa quando a fonte traz, e chuva, tempo e resumo diário pela rota de cada um, sem inventar campo que o celular não tem.
+- A confirmação de exibição é de verdade, como na TV: o aviso só conta como exibido no primeiro quadro em primeiro plano, quem espera a vez na fila não vira aviso duplicado e o segundo aviso aguarda sem atropelar o primeiro.
+- O alarme de chuva local e o boletim de hoje e amanhã também vão ao Mosaico Mobile em L, com os fatos reais do eco de radar; sem o Mosaico Mobile instalado, o envio falha em silêncio e a notificação do Argos continua valendo.
+
 # Argos Orbis Celular · 0.1.128 — Chuva nas próximas 24 horas
 
 - Na tela Clima, o gráfico Chuva das próximas 24 horas continua em porcentagem de probabilidade do Open-Meteo, agora com o símbolo % no eixo e nos pontos rotulados, para ninguém confundir 82% de chance com 82 mm.
