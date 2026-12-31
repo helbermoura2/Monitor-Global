@@ -60,11 +60,18 @@ public final class PhoneTvAlertsJob extends JobService {
     private static final Set<String> IN_FLIGHT =
             Collections.synchronizedSet(new HashSet<>());
     private ExecutorService executor;
-    private final java.util.Map<String,
-            MosaicoMobileSinkClient.Frame> cachedFrames =
-            new java.util.HashMap<>();
-    private final java.util.Set<String> framesTried =
-            new java.util.HashSet<>();
+    private Context ctx;
+    // Frame de satélite composto fica em cache entre execuções
+    // (igual à pré-carga de 10 min da TV): compor na hora do
+    // slot atrasava a tarja; cache velho além de 10 min refaz
+    // em paralelo, nunca segurando a rota de horário.
+    private static final java.util.Map<String,
+            MosaicoMobileSinkClient.Frame> CACHED_FRAMES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Long> FRAME_AT =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> FRAME_BUSY =
+            Collections.synchronizedSet(new HashSet<>());
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("phone-tv-alerts", MODE_PRIVATE);
@@ -81,22 +88,24 @@ public final class PhoneTvAlertsJob extends JobService {
                     .setPeriodic(15 * 60_000L, 5 * 60_000L)
                     .setPersisted(false).build());
         }
-        scheduleChain(context, 1_000L);
-    }
-
-    private static void scheduleChain(Context context, long delayMs) {
-        JobScheduler scheduler =
-                context.getSystemService(JobScheduler.class);
-        if (scheduler == null
-                || scheduler.getPendingJob(CHAIN_JOB) != null) return;
-        scheduler.schedule(new JobInfo.Builder(CHAIN_JOB,
-                new ComponentName(context, PhoneTvAlertsJob.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setMinimumLatency(Math.max(0L, delayMs))
-                .setPersisted(false).build());
+        // Relógio exato igual ao da TV (MonitorService.dailyTick
+        // acorda no instante do slot): alarme exato na virada de
+        // cada minuto. JobScheduler é inexato por desenho —
+        // minimumLatency e periodic com flex são agrupados e
+        // adiados pelo Android (standby/doze), e foi isso que
+        // fez a temperatura das 04h00 só aparecer às 04h09 na
+        // foto do Helber em 2026-12-31. Todos os slots da TV
+        // caem em virada de minuto (temperatura :00 e 00h05,
+        // cotações :15, previsão 11h30/23h45, resumo à
+        // meia-noite) e as consultas civil/CGE/tempestade têm
+        // cadência de 1/3/5 min, então um despertar exato por
+        // minuto iguala todas as rotas. O job periódico de
+        // 15 min fica só como rede de segurança.
+        PhoneTvAlertsAlarm.scheduleNext(context);
     }
 
     @Override public boolean onStartJob(JobParameters params) {
+        ctx = getApplicationContext();
         ExecutorService work = Executors.newSingleThreadExecutor();
         executor = work;
         work.execute(() -> {
@@ -108,7 +117,7 @@ public final class PhoneTvAlertsJob extends JobService {
             } finally {
                 if (!Thread.currentThread().isInterrupted()) {
                     jobFinished(params, false);
-                    scheduleChain(this, 60_000L);
+                    PhoneTvAlertsAlarm.scheduleNext(ctx);
                 }
                 work.shutdown();
             }
@@ -121,15 +130,50 @@ public final class PhoneTvAlertsJob extends JobService {
         return true;
     }
 
+    /** Despertar do alarme exato: roda já, sem JobScheduler. */
+    static void runNow(Context context) {
+        PhoneTvAlertsJob job = new PhoneTvAlertsJob();
+        job.ctx = context.getApplicationContext();
+        job.runAll();
+    }
+
     private void runAll() {
         long now = System.currentTimeMillis();
-        civil(now);
-        cge(now);
-        storm(now);
-        market(now);
-        summary(now);
-        forecast(now);
-        weatherHourly(now);
+        // Rotas de horário primeiro e em paralelo com as de
+        // consulta: antes era tudo em fila única com a
+        // temperatura por último, atrás de Defesa Civil, CGE,
+        // tempestade, cotações, resumo e previsão — cada fonte
+        // com timeout de rede próprio — então mesmo acordando
+        // na hora a tarja das :00 saía minutos depois. Na TV
+        // cada monitor tem executor próprio. Fila serial de
+        // exibição, dedupe e tempos firmados não mudam: quem
+        // ordena a tela continua sendo o host.
+        Thread timed = new Thread(() -> {
+            weatherHourly(now);
+            market(now);
+            forecast(now);
+            summary(now);
+        }, "argos-tarjas-horario");
+        Thread polls = new Thread(() -> {
+            civil(now);
+            cge(now);
+            storm(now);
+            refreshFrames(now);
+        }, "argos-tarjas-consultas");
+        timed.start();
+        polls.start();
+        try {
+            timed.join();
+            polls.join();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Pré-carga do frame da lateral, igual à TV (10 min). */
+    private void refreshFrames(long now) {
+        satelliteFrame(now, true, true);
+        satelliteFrame(now, false, true);
     }
 
     // ---------- utilidades ----------
@@ -216,7 +260,7 @@ public final class PhoneTvAlertsJob extends JobService {
                       MosaicoMobileSinkClient.Frame frame,
                       Runnable onConfirmed) {
         if (!IN_FLIGHT.add(flightKey)) return;
-        MosaicoMobileSinkClient.sendEvent(this, bundle, frame, reason -> {
+        MosaicoMobileSinkClient.sendEvent(ctx, bundle, frame, reason -> {
             IN_FLIGHT.remove(flightKey);
             if (PhoneTvAlertsPolicy.ackConfirmed(reason)
                     && onConfirmed != null) {
@@ -258,17 +302,41 @@ public final class PhoneTvAlertsJob extends JobService {
      */
     private MosaicoMobileSinkClient.Frame satelliteFrame(
             long now, boolean hourly) {
+        return satelliteFrame(now, hourly, false);
+    }
+
+    private MosaicoMobileSinkClient.Frame satelliteFrame(
+            long now, boolean hourly, boolean refresh) {
         InfraredPlan.Scope scope = hourly ? HOURLY_SCOPE : REGION_SCOPE;
-        if (framesTried.contains(scope.name)) {
-            return cachedFrames.get(scope.name);
+        MosaicoMobileSinkClient.Frame cached =
+                CACHED_FRAMES.get(scope.name);
+        long cachedAt = FRAME_AT.getOrDefault(scope.name, 0L);
+        if (cached != null && now - cachedAt < 10 * 60_000L) {
+            return cached;
         }
-        framesTried.add(scope.name);
+        if (!refresh && cached != null
+                && now - cached.at <= InfraredPlan.MAX_AGE) {
+            // Na hora do slot usa o frame válido em cache e
+            // refaz em segundo plano: compor (baixar Esri + IR)
+            // nunca segura a tarja de horário.
+            if (FRAME_BUSY.add(scope.name)) {
+                new Thread(() -> {
+                    try {
+                        satelliteFrame(System.currentTimeMillis(),
+                                hourly, true);
+                    } finally {
+                        FRAME_BUSY.remove(scope.name);
+                    }
+                }, "argos-frame").start();
+            }
+            return cached;
+        }
         try {
             String xml = httpText(InfraredPlan.domains(now), 131_072);
             List<Long> frames = InfraredPlan.frames(xml, now);
-            if (frames.isEmpty()) return null;
+            if (frames.isEmpty()) return cached != null && now - cached.at <= InfraredPlan.MAX_AGE ? cached : null;
             long at = frames.get(frames.size() - 1);
-            if (now - at > InfraredPlan.MAX_AGE) return null;
+            if (now - at > InfraredPlan.MAX_AGE) return cached != null && now - cached.at <= InfraredPlan.MAX_AGE ? cached : null;
             byte[] png = httpBytes(InfraredPlan.image(scope, at),
                     1_800_000);
             Bitmap infrared = BitmapFactory.decodeByteArray(
@@ -318,12 +386,16 @@ public final class PhoneTvAlertsJob extends JobService {
                                     + InfraredPlan.timing(at, now),
                             scope.west, scope.south, scope.east,
                             scope.north, 0L);
-            cachedFrames.put(scope.name, frame);
+            CACHED_FRAMES.put(scope.name, frame);
+            FRAME_AT.put(scope.name, now);
             return frame;
         } catch (Exception unavailable) {
-            // Sem frame real, o evento vai sem imagem: ausência
-            // honesta, nunca caixa vazia nem horário inventado.
-            return null;
+            // Sem frame novo, vale o último bom dentro do teto
+            // de frescor; sem nenhum, ausência honesta, nunca
+            // caixa vazia nem horário inventado.
+            return cached != null
+                    && now - cached.at <= InfraredPlan.MAX_AGE
+                    ? cached : null;
         }
     }
 
@@ -514,9 +586,9 @@ public final class PhoneTvAlertsJob extends JobService {
             // Uma fonte falhando, a outra continua valendo.
         }
         PhoneLocalWeather.City manual = PhoneLocalWeather.restore(
-                PhoneGpsLocation.prefs(this).getString("homeCity", ""));
+                PhoneGpsLocation.prefs(ctx).getString("homeCity", ""));
         PhoneLocalWeather.City home =
-                PhoneGpsLocation.effectiveCity(this, manual);
+                PhoneGpsLocation.effectiveCity(ctx, manual);
         if ("3550308".equals(home.id)) {
             try {
                 DefesaCivilSp local = DefesaCivilSp.read();
@@ -528,7 +600,7 @@ public final class PhoneTvAlertsJob extends JobService {
             } catch (Exception ignored) {
             }
         }
-        SharedPreferences p = prefs(this);
+        SharedPreferences p = prefs(ctx);
         Set<String> shown = new HashSet<>(
                 p.getStringSet("civilShown", Collections.emptySet()));
         Set<String> seenThisRun = new HashSet<>();
@@ -575,7 +647,7 @@ public final class PhoneTvAlertsJob extends JobService {
             b.putString("ticker", n.issuer + " · " + n.area
                     + " · " + n.message);
             send("civil:" + key, b, satelliteFrame(now, false), () -> {
-                Set<String> updated = new HashSet<>(prefs(this)
+                Set<String> updated = new HashSet<>(prefs(ctx)
                         .getStringSet("civilShown",
                                 Collections.emptySet()));
                 long cutoff = System.currentTimeMillis()
@@ -590,7 +662,7 @@ public final class PhoneTvAlertsJob extends JobService {
                     }
                 });
                 updated.add(key);
-                prefs(this).edit()
+                prefs(ctx).edit()
                         .putStringSet("civilShown", updated).apply();
             });
         }
@@ -641,7 +713,7 @@ public final class PhoneTvAlertsJob extends JobService {
     // ---------- 2. CGE São Paulo, todos, só quando muda ----------
 
     private void cge(long now) {
-        SharedPreferences p = prefs(this);
+        SharedPreferences p = prefs(ctx);
         if (now - p.getLong("cgeCheckedAt", 0) < 3 * 60_000L) return;
         p.edit().putLong("cgeCheckedAt", now).apply();
         JSONObject data;
@@ -682,13 +754,13 @@ public final class PhoneTvAlertsJob extends JobService {
         if (!json.isEmpty()) b.putString("cgeJson", json);
         b.putString("ticker", detail.replace('\n', ' '));
         send("cge:" + key, b, satelliteFrame(now, true), () ->
-                prefs(this).edit().putString("cgeStateKey", key).apply());
+                prefs(ctx).edit().putString("cgeStateKey", key).apply());
     }
 
     // ---------- 3. Tempestade / granizo da Liberdade ----------
 
     private void storm(long now) {
-        SharedPreferences p = prefs(this);
+        SharedPreferences p = prefs(ctx);
         if (now - p.getLong("stormScanAt", 0) < 5 * 60_000L) return;
         p.edit().putLong("stormScanAt", now).apply();
         long lastGlobal = p.getLong("stormNoticeAt", 0);
@@ -809,7 +881,7 @@ public final class PhoneTvAlertsJob extends JobService {
         send("storm-obs:" + bestKind + ":" + bestEnd, b,
                 satelliteFrame(now, false), () -> {
                     long at = System.currentTimeMillis();
-                    prefs(this).edit()
+                    prefs(ctx).edit()
                             .putLong("stormNoticeAt", at)
                             .putLong("stormObservationAt:" + uf, at)
                             .putLong("stormObservationAtSource:" + uf,
@@ -914,7 +986,7 @@ public final class PhoneTvAlertsJob extends JobService {
                     hailLat, hailLon, hailAt, 0, false, true);
             send("storm-hail:" + hailAt, b, satelliteFrame(now, false), () -> {
                 long shownAt = System.currentTimeMillis();
-                prefs(this).edit()
+                prefs(ctx).edit()
                         .putLong("stormNoticeAt", shownAt)
                         .putLong("stormHailForecastAt:" + uf, shownAt)
                         .apply();
@@ -937,7 +1009,7 @@ public final class PhoneTvAlertsJob extends JobService {
             send("storm-potential:" + potentialAt, b,
                     satelliteFrame(now, false), () -> {
                         long shownAt = System.currentTimeMillis();
-                        prefs(this).edit()
+                        prefs(ctx).edit()
                                 .putLong("stormNoticeAt", shownAt)
                                 .putLong("stormPotentialAt:" + uf, shownAt)
                                 .apply();
@@ -989,7 +1061,7 @@ public final class PhoneTvAlertsJob extends JobService {
     // ---------- 4. Cotações dólar / Brent, minuto 15 ----------
 
     private void market(long now) {
-        SharedPreferences p = prefs(this);
+        SharedPreferences p = prefs(ctx);
         long slot = BrentQuote.slot(now);
         if (now < slot || now >= slot + 45 * 60_000L) return;
         if (p.getLong("marketShownSlot", 0) == slot) return;
@@ -1110,14 +1182,14 @@ public final class PhoneTvAlertsJob extends JobService {
         b.putLong("validUntilEpochMs", asOf);
         b.putString("ticker", MarketState.brazilDollarContext(now));
         send("market:" + slot, b, null, () ->
-                prefs(this).edit().putLong("marketShownSlot", slot)
+                prefs(ctx).edit().putLong("marketShownSlot", slot)
                         .apply());
     }
 
     // ---------- 5. Resumo diário estruturado ----------
 
     private void summary(long now) {
-        SharedPreferences p = prefs(this);
+        SharedPreferences p = prefs(ctx);
         String yesterday = Instant.ofEpochMilli(now)
                 .atZone(WeatherForecast.ZONE).toLocalDate()
                 .minusDays(1).toString();
@@ -1192,7 +1264,7 @@ public final class PhoneTvAlertsJob extends JobService {
         b.putString("source", "USGS · EMSC · GEOFON");
         b.putString("issuer", "USGS · EMSC · GEOFON");
         send("summary:" + yesterday, b, null, () ->
-                prefs(this).edit()
+                prefs(ctx).edit()
                         .putString("summaryDeliveredDay", yesterday)
                         .apply());
     }
@@ -1202,7 +1274,7 @@ public final class PhoneTvAlertsJob extends JobService {
     private void forecast(long now) {
         DailyWeatherBrief.Slot slot = DailyWeatherBrief.due(now);
         if (slot == null) return;
-        SharedPreferences p = prefs(this);
+        SharedPreferences p = prefs(ctx);
         if (slot.key().equals(p.getString("forecastShownSlot", ""))) {
             return;
         }
@@ -1212,12 +1284,12 @@ public final class PhoneTvAlertsJob extends JobService {
         try {
             DailyWeatherBrief.Forecast forecast =
                     DailyWeatherBrief.readForecast(slot, now);
-            MosaicoMobileSinkClient.sendForecast(this, slot.key(),
+            MosaicoMobileSinkClient.sendForecast(ctx, slot.key(),
                     slot.title(), forecast, now, satelliteFrame(now, true),
                     reason -> {
                         IN_FLIGHT.remove("forecast:" + slot.key());
                         if (PhoneTvAlertsPolicy.ackConfirmed(reason)) {
-                            prefs(this).edit().putString(
+                            prefs(ctx).edit().putString(
                                     "forecastShownSlot", slot.key())
                                     .apply();
                         }
@@ -1231,7 +1303,7 @@ public final class PhoneTvAlertsJob extends JobService {
     // ---------- 7. Boletim horário + satélite ----------
 
     private void weatherHourly(long now) {
-        SharedPreferences p = prefs(this);
+        SharedPreferences p = prefs(ctx);
         long slot = WeatherForecast.slot(now);
         if (!WeatherForecast.due(p.getLong("weatherShownSlot", 0), now)) {
             return;
@@ -1282,7 +1354,7 @@ public final class PhoneTvAlertsJob extends JobService {
         b.putString("ticker", summary.timing);
         MosaicoMobileSinkClient.Frame frame = satelliteFrame(now, true);
         send("weather:" + slot, b, frame, () -> {
-            prefs(this).edit().putLong("weatherShownSlot", slot).apply();
+            prefs(ctx).edit().putLong("weatherShownSlot", slot).apply();
             // Sem boletim de satélite solto depois do boletim do
             // tempo: na TV essa sequência nunca é armada
             // (WeatherSatelliteSequence.start sem chamada de

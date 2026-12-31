@@ -127,4 +127,21 @@ public class PhoneTvAlertsPolicyTest {
                 new double[]{5.1, 5.2}));
         assertEquals("", PhoneTvAlertsPolicy.marketChange(null));
     }
+
+    @Test public void exactAlarmWakesOnMinuteBoundaryOfEverySlot() {
+        // Temperatura :00, cotações :15, previsão 11h30/23h45 e
+        // resumo à meia-noite caem em virada de minuto: o
+        // despertar exato tem que ser a próxima virada, nunca
+        // minutos depois como o JobScheduler fazia (04h00
+        // aparecendo às 04h09).
+        long slot = NOW - NOW % 60_000L;
+        assertEquals(slot + 60_000L,
+                PhoneTvAlertsAlarm.nextMinute(slot));
+        assertEquals(slot + 60_000L,
+                PhoneTvAlertsAlarm.nextMinute(slot + 1));
+        assertEquals(slot + 60_000L,
+                PhoneTvAlertsAlarm.nextMinute(slot + 59_999L));
+        assertEquals(slot + 120_000L,
+                PhoneTvAlertsAlarm.nextMinute(slot + 60_000L));
+    }
 }
