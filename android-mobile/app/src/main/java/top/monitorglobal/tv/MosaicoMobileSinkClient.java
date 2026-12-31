@@ -373,7 +373,11 @@ final class MosaicoMobileSinkClient {
         b.putDouble("frameScopeEast", frame.east);
         b.putDouble("frameScopeNorth", frame.north);
         if (frame.satelliteAtEpochMs > 0) {
-            b.putString("satelliteBase", "GOES-East ABI Band 13");
+            // satelliteBase é booleano no fio da TV (o host lê
+            // com flag()); String virava false e o composto
+            // perdia a base. Só composto radar+base grava; o
+            // mapa de satélite puro vai sem satelliteAt.
+            b.putBoolean("satelliteBase", true);
             b.putLong("satelliteAt", frame.satelliteAtEpochMs);
         }
     }

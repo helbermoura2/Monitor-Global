@@ -41,8 +41,8 @@ import org.json.JSONObject;
  * tempestade/granizo da Liberdade com cooldowns da TV,
  * cotações dólar/Brent no minuto 15, resumo diário estruturado
  * depois da meia-noite, previsão completa com forecastJson nos
- * slots das 11h30/23h45, boletim horário e boletim de satélite
- * GOES com frame real. Cell broadcast entra pela captura que
+ * slots das 11h30/23h45, boletim horário com o mapa de satélite
+ * composto igual ao da TV na lateral. Cell broadcast entra pela captura que
  * já existe (AlertProbeDiagnostics) direto no Mosaico Mobile.
  *
  * Fila serial é do host; aqui cada produtor só marca dedupe,
@@ -60,8 +60,11 @@ public final class PhoneTvAlertsJob extends JobService {
     private static final Set<String> IN_FLIGHT =
             Collections.synchronizedSet(new HashSet<>());
     private ExecutorService executor;
-    private MosaicoMobileSinkClient.Frame cachedFrame;
-    private boolean frameTried;
+    private final java.util.Map<String,
+            MosaicoMobileSinkClient.Frame> cachedFrames =
+            new java.util.HashMap<>();
+    private final java.util.Set<String> framesTried =
+            new java.util.HashSet<>();
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("phone-tv-alerts", MODE_PRIVATE);
@@ -224,48 +227,253 @@ public final class PhoneTvAlertsJob extends JobService {
 
     // ---------- frame de satélite GOES real ----------
 
-    private MosaicoMobileSinkClient.Frame satelliteFrame(long now) {
-        if (frameTried) return cachedFrame;
-        frameTried = true;
+    // Escopos iguais aos da TV (WeatherSatelliteSequence):
+    // horário/previsão/CGE no recorte da Liberdade, civil e
+    // tempestade na região SP/RJ. Nunca o Sudeste inteiro.
+    private static final InfraredPlan.Scope HOURLY_SCOPE =
+            new InfraredPlan.Scope("SÃO PAULO",
+                    RainForecast.LONGITUDE - .65,
+                    RainForecast.LATITUDE - .65,
+                    RainForecast.LONGITUDE + .65,
+                    RainForecast.LATITUDE + .65);
+    private static final InfraredPlan.Scope REGION_SCOPE =
+            new InfraredPlan.Scope("SP/RJ", -50, -27, -40, -18);
+
+    /**
+     * Mapa da lateral composto igual ao da TV
+     * (WeatherSatelliteClient.frame): imagem de satélite Esri
+     * World Imagery do escopo por baixo, infravermelho GOES-East
+     * banda 13 translúcido por cima, fundo azul-marinho no que
+     * sobra transparente, contorno dos estados e cidades/pin
+     * reais. Causa provada da lateral preta (foto do Helber em
+     * 2026-12-31 à 01h43, legenda NASA · SUDESTE sobre preto):
+     * o celular mandava o PNG infravermelho cru, que nasce
+     * TRANSPARENT=TRUE e só pinta nuvem fria; convertido para
+     * JPEG, o transparente virava preto e céu limpo era uma
+     * caixa preta com legenda. A TV nunca mostra esse cru: ela
+     * compõe sobre a imagem de satélite. Sem imagem Esri, o
+     * infravermelho segue sobre o fundo azul-marinho com
+     * contorno/cidades, nunca preto. Frame velho além do teto
+     * da TV (90 min) não entra.
+     */
+    private MosaicoMobileSinkClient.Frame satelliteFrame(
+            long now, boolean hourly) {
+        InfraredPlan.Scope scope = hourly ? HOURLY_SCOPE : REGION_SCOPE;
+        if (framesTried.contains(scope.name)) {
+            return cachedFrames.get(scope.name);
+        }
+        framesTried.add(scope.name);
         try {
-            SharedPreferences p = prefs(this);
-            long cachedAt = p.getLong("satFrameAt", 0);
             String xml = httpText(InfraredPlan.domains(now), 131_072);
             List<Long> frames = InfraredPlan.frames(xml, now);
             if (frames.isEmpty()) return null;
             long at = frames.get(frames.size() - 1);
             if (now - at > InfraredPlan.MAX_AGE) return null;
-            InfraredPlan.Scope scope = InfraredPlan.SOUTHEAST;
             byte[] png = httpBytes(InfraredPlan.image(scope, at),
-                    4 * 1024 * 1024);
-            Bitmap bitmap = BitmapFactory.decodeByteArray(png, 0, png.length);
-            if (bitmap == null) return null;
-            int width = Math.min(512, bitmap.getWidth());
-            int height = Math.max(1,
-                    bitmap.getHeight() * width / bitmap.getWidth());
-            Bitmap scaled = Bitmap.createScaledBitmap(
-                    bitmap, width, height, true);
+                    1_800_000);
+            Bitmap infrared = BitmapFactory.decodeByteArray(
+                    png, 0, png.length);
+            if (infrared == null) return null;
+            Bitmap imagery = null;
+            try {
+                byte[] bytes = httpBytes(imageryUrl(scope), 2_500_000);
+                imagery = BitmapFactory.decodeByteArray(
+                        bytes, 0, bytes.length);
+                if (imagery != null
+                        && (imagery.getWidth() != InfraredPlan.WIDTH
+                        || imagery.getHeight() != scope.height)) {
+                    imagery.recycle();
+                    imagery = null;
+                }
+            } catch (Exception unavailable) {
+                imagery = null;
+            }
+            boolean blended = imagery != null;
+            Bitmap composed = composeMap(scope, infrared, imagery,
+                    hourly);
+            infrared.recycle();
+            if (imagery != null) imagery.recycle();
+            if (composed == null) return null;
+            int width = composed.getWidth();
+            int height = composed.getHeight();
             byte[] jpeg = null;
-            for (int quality : new int[]{80, 70, 60, 45}) {
+            for (int quality : new int[]{82, 70, 58, 46, 36, 28}) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
-                scaled.compress(Bitmap.CompressFormat.JPEG, quality, out);
+                composed.compress(Bitmap.CompressFormat.JPEG,
+                        quality, out);
                 jpeg = out.toByteArray();
                 if (jpeg.length <= 262_144) break;
             }
-            if (jpeg == null || jpeg.length > 262_144) return null;
-            p.edit().putLong("satFrameAt", at).apply();
-            cachedFrame = new MosaicoMobileSinkClient.Frame(
-                    jpeg, width, height,
-                    at, "NASA", scope.name,
-                    "GOES-East ABI Band 13 · NASA GIBS · "
-                            + InfraredPlan.timing(at, now),
-                    scope.west, scope.south, scope.east, scope.north, at);
-            return cachedFrame;
+            composed.recycle();
+            if (jpeg == null || jpeg.length == 0
+                    || jpeg.length > 262_144) return null;
+            MosaicoMobileSinkClient.Frame frame =
+                    new MosaicoMobileSinkClient.Frame(jpeg, width,
+                            height, at, "NASA", scope.name,
+                            (blended
+                                    ? "Satélite Esri + infravermelho "
+                                            + "GOES-East · "
+                                    : "GOES-East · ")
+                                    + "NASA GIBS / NOAA · "
+                                    + InfraredPlan.timing(at, now),
+                            scope.west, scope.south, scope.east,
+                            scope.north, 0L);
+            cachedFrames.put(scope.name, frame);
+            return frame;
         } catch (Exception unavailable) {
             // Sem frame real, o evento vai sem imagem: ausência
             // honesta, nunca caixa vazia nem horário inventado.
             return null;
         }
+    }
+
+    /** Mesma URL de imagem de satélite que a TV usa por escopo. */
+    private static String imageryUrl(InfraredPlan.Scope scope) {
+        double r = 6378137;
+        return "https://server.arcgisonline.com/ArcGIS/rest/services/"
+                + "World_Imagery/MapServer/export?bbox="
+                + String.format(Locale.US, "%.2f,%.2f,%.2f,%.2f",
+                        r * Math.toRadians(scope.west),
+                        r * InfraredPlan.merc(scope.south),
+                        r * Math.toRadians(scope.east),
+                        r * InfraredPlan.merc(scope.north))
+                + "&bboxSR=3857&imageSR=3857&size="
+                + InfraredPlan.WIDTH + "," + scope.height
+                + "&format=png&transparent=false&f=image";
+    }
+
+    /**
+     * Composição do mapa igual à da TV em 512 de largura:
+     * imagem de satélite, infravermelho translúcido (alfa 158
+     * com base, inteiro sem base), fundo azul-marinho
+     * 0xff0a2438 no transparente, contorno dos estados do
+     * asset que o celular já tem e cidades/pin reais do escopo.
+     */
+    private Bitmap composeMap(InfraredPlan.Scope scope,
+                              Bitmap infrared, Bitmap imagery,
+                              boolean hourly) {
+        int width = 512;
+        int height = Math.max(1, (int) Math.round(
+                (double) scope.height * width / InfraredPlan.WIDTH));
+        Bitmap output = Bitmap.createBitmap(width, height,
+                Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas =
+                new android.graphics.Canvas(output);
+        canvas.scale((float) width / InfraredPlan.WIDTH,
+                (float) width / InfraredPlan.WIDTH);
+        android.graphics.Paint paint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG
+                        | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        android.graphics.RectF box = new android.graphics.RectF(
+                0, 0, InfraredPlan.WIDTH, scope.height);
+        if (imagery != null) {
+            canvas.drawBitmap(imagery, null, box, paint);
+        }
+        paint.setAlpha(imagery != null ? 158 : 255);
+        canvas.drawBitmap(infrared, null, box, paint);
+        paint.setAlpha(255);
+        canvas.drawColor(0xff0a2438,
+                android.graphics.PorterDuff.Mode.DST_OVER);
+        drawStateOutlines(canvas, scope, paint);
+        paint.setStyle(android.graphics.Paint.Style.FILL);
+        paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        paint.setTextSize((hourly ? 18 : 15)
+                * InfraredPlan.WIDTH / 512f);
+        paint.setShadowLayer(3, 0, 1, android.graphics.Color.BLACK);
+        if (hourly) {
+            drawCity(canvas, paint, scope, RainForecast.LONGITUDE,
+                    RainForecast.LATITUDE, "Liberdade");
+        } else {
+            drawCity(canvas, paint, scope, -46.63, -23.55,
+                    "São Paulo");
+            drawCity(canvas, paint, scope, -43.20, -22.90,
+                    "Rio de Janeiro");
+            drawCity(canvas, paint, scope, -43.94, -19.92,
+                    "Belo Horizonte");
+        }
+        return output;
+    }
+
+    /** Contorno dos estados do asset do celular, sem inventar. */
+    private void drawStateOutlines(android.graphics.Canvas canvas,
+                                   InfraredPlan.Scope scope,
+                                   android.graphics.Paint paint) {
+        try (InputStream in = getAssets().open(
+                "data/br-states.geojson")) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                bytes.write(buffer, 0, read);
+            }
+            JSONArray features = new JSONObject(
+                    bytes.toString(StandardCharsets.UTF_8.name()))
+                    .optJSONArray("features");
+            if (features == null) return;
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(1.1f * InfraredPlan.WIDTH / 512f);
+            paint.setColor(0xaae7f5ff);
+            for (int i = 0; i < features.length(); i++) {
+                JSONObject feature = features.optJSONObject(i);
+                JSONObject geometry = feature == null ? null
+                        : feature.optJSONObject("geometry");
+                if (geometry == null) continue;
+                JSONArray coords = geometry.optJSONArray("coordinates");
+                if (coords == null) continue;
+                if ("Polygon".equals(geometry.optString("type"))) {
+                    drawRings(canvas, scope, paint, coords);
+                } else if ("MultiPolygon".equals(
+                        geometry.optString("type"))) {
+                    for (int j = 0; j < coords.length(); j++) {
+                        JSONArray rings = coords.optJSONArray(j);
+                        if (rings != null) {
+                            drawRings(canvas, scope, paint, rings);
+                        }
+                    }
+                }
+            }
+        } catch (Exception unavailable) {
+            // Sem contorno o mapa composto continua de pé.
+        }
+    }
+
+    private static void drawRings(android.graphics.Canvas canvas,
+                                  InfraredPlan.Scope scope,
+                                  android.graphics.Paint paint,
+                                  JSONArray rings) {
+        for (int i = 0; i < rings.length(); i++) {
+            JSONArray ring = rings.optJSONArray(i);
+            if (ring == null || ring.length() < 2) continue;
+            android.graphics.Path path = new android.graphics.Path();
+            for (int j = 0; j < ring.length(); j++) {
+                JSONArray point = ring.optJSONArray(j);
+                if (point == null || point.length() < 2) continue;
+                float x = scope.x(point.optDouble(0));
+                float y = scope.y(point.optDouble(1));
+                if (j == 0) path.moveTo(x, y); else path.lineTo(x, y);
+            }
+            path.close();
+            canvas.drawPath(path, paint);
+        }
+    }
+
+    /** Cidade/pin como a TV desenha sobre o mapa composto. */
+    private static void drawCity(android.graphics.Canvas canvas,
+                                 android.graphics.Paint paint,
+                                 InfraredPlan.Scope scope, double lon,
+                                 double lat, String name) {
+        float x = scope.x(lon), y = scope.y(lat);
+        float scale = InfraredPlan.WIDTH / 512f;
+        if (x < 8 * scale || y < 8 * scale
+                || x > InfraredPlan.WIDTH - 8 * scale
+                || y > scope.height - 8 * scale) return;
+        paint.setColor(android.graphics.Color.WHITE);
+        canvas.drawCircle(x, y, 3 * scale, paint);
+        float text = Math.min(
+                InfraredPlan.WIDTH - paint.measureText(name) - 5 * scale,
+                x + 7 * scale);
+        canvas.drawText(name, Math.max(5 * scale, text),
+                y - 7 * scale, paint);
     }
 
     // ---------- 1. Defesa Civil / CAP nacional + INMET ----------
@@ -366,7 +574,7 @@ public final class PhoneTvAlertsJob extends JobService {
             b.putBoolean("fromPhone", false);
             b.putString("ticker", n.issuer + " · " + n.area
                     + " · " + n.message);
-            send("civil:" + key, b, satelliteFrame(now), () -> {
+            send("civil:" + key, b, satelliteFrame(now, false), () -> {
                 Set<String> updated = new HashSet<>(prefs(this)
                         .getStringSet("civilShown",
                                 Collections.emptySet()));
@@ -473,7 +681,7 @@ public final class PhoneTvAlertsJob extends JobService {
                 title, states, data.optLong("consultedAt", 0));
         if (!json.isEmpty()) b.putString("cgeJson", json);
         b.putString("ticker", detail.replace('\n', ' '));
-        send("cge:" + key, b, satelliteFrame(now), () ->
+        send("cge:" + key, b, satelliteFrame(now, true), () ->
                 prefs(this).edit().putString("cgeStateKey", key).apply());
     }
 
@@ -599,7 +807,7 @@ public final class PhoneTvAlertsJob extends JobService {
                 "hail".equals(bestKind));
         final long endFinal = bestEnd;
         send("storm-obs:" + bestKind + ":" + bestEnd, b,
-                satelliteFrame(now), () -> {
+                satelliteFrame(now, false), () -> {
                     long at = System.currentTimeMillis();
                     prefs(this).edit()
                             .putLong("stormNoticeAt", at)
@@ -704,7 +912,7 @@ public final class PhoneTvAlertsJob extends JobService {
                     PhoneTvAlertsPolicy.STORM_MS, now);
             putStormFields(b, "forecast", title, uf, "", hailModels,
                     hailLat, hailLon, hailAt, 0, false, true);
-            send("storm-hail:" + hailAt, b, satelliteFrame(now), () -> {
+            send("storm-hail:" + hailAt, b, satelliteFrame(now, false), () -> {
                 long shownAt = System.currentTimeMillis();
                 prefs(this).edit()
                         .putLong("stormNoticeAt", shownAt)
@@ -727,7 +935,7 @@ public final class PhoneTvAlertsJob extends JobService {
                     false, false);
             b.putString("stormSeverePotential", detail);
             send("storm-potential:" + potentialAt, b,
-                    satelliteFrame(now), () -> {
+                    satelliteFrame(now, false), () -> {
                         long shownAt = System.currentTimeMillis();
                         prefs(this).edit()
                                 .putLong("stormNoticeAt", shownAt)
@@ -1005,7 +1213,7 @@ public final class PhoneTvAlertsJob extends JobService {
             DailyWeatherBrief.Forecast forecast =
                     DailyWeatherBrief.readForecast(slot, now);
             MosaicoMobileSinkClient.sendForecast(this, slot.key(),
-                    slot.title(), forecast, now, satelliteFrame(now),
+                    slot.title(), forecast, now, satelliteFrame(now, true),
                     reason -> {
                         IN_FLIGHT.remove("forecast:" + slot.key());
                         if (PhoneTvAlertsPolicy.ackConfirmed(reason)) {
@@ -1072,35 +1280,18 @@ public final class PhoneTvAlertsJob extends JobService {
         b.putString("source", "Open-Meteo");
         b.putString("issuer", "Open-Meteo");
         b.putString("ticker", summary.timing);
-        MosaicoMobileSinkClient.Frame frame = satelliteFrame(now);
+        MosaicoMobileSinkClient.Frame frame = satelliteFrame(now, true);
         send("weather:" + slot, b, frame, () -> {
             prefs(this).edit().putLong("weatherShownSlot", slot).apply();
-            satelliteBulletin(slot, frame);
+            // Sem boletim de satélite solto depois do boletim do
+            // tempo: na TV essa sequência nunca é armada
+            // (WeatherSatelliteSequence.start sem chamada de
+            // produção), então a tarja "Radar e satélite" nunca
+            // aparece na TV. Igual à TV, o mapa de satélite do
+            // celular mora na lateral das rotas que a TV mostra
+            // com mapa (temperatura, previsão, CGE, civil,
+            // tempestade), nunca como tarja própria — foto e
+            // ordem do Helber em 2026-12-31 à 01h43.
         });
-    }
-
-    /** Boletim de satélite depois do boletim do tempo, 15 s. */
-    private void satelliteBulletin(long slot,
-                                   MosaicoMobileSinkClient.Frame frame) {
-        if (frame == null) return;
-        SharedPreferences p = prefs(this);
-        if (p.getLong("satelliteShownSlot", 0) == slot) return;
-        long now = System.currentTimeMillis();
-        String title = "Radar e satélite · Sudeste";
-        String detail = frame.credit;
-        Bundle b = base("satellite:" + slot, "satellite", title, detail,
-                "", PhoneTvAlertsPolicy.SATELLITE_MS, now);
-        b.putString("infoKind", "satellite");
-        b.putString("infoTitle", title);
-        b.putString("infoDetail", detail);
-        b.putString("source", "NASA GIBS · GOES-East");
-        b.putString("issuer", "NASA GIBS · GOES-East");
-        b.putLong("issuedAtEpochMs", frame.atEpochMs);
-        b.putLong("validUntilEpochMs",
-                frame.atEpochMs + InfraredPlan.MAX_AGE);
-        b.putString("ticker", detail);
-        send("satellite:" + slot, b, frame, () ->
-                prefs(this).edit().putLong("satelliteShownSlot", slot)
-                        .apply());
     }
 }
