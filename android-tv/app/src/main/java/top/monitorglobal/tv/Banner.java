@@ -1051,7 +1051,7 @@ final class Banner {
  }
  private boolean showPotentialForecastNow(NationalStormClient.Potential point,BrazilGeoStates.State state,InfraredPlan.Scope scope,WeatherSatelliteClient.Frame radar,long duration,Runnable finished,Runnable onDisplayed){
   String phrase=TvNarration.category("Storm Tracker.",false,false);
-  java.util.List<String> summary=TvNarration.stormPointSummary(context,"frag_potencial_severo",state,point.lat,point.lon,phrase);
+  java.util.List<String> summary=TvNarration.stormPointSummary(context,"frag_chuva_modelos",state,point.lat,point.lon,phrase);
   java.util.function.BooleanSupplier overlay=()->{
    TvBroadcastInfoView view=TvBroadcastInfoView.potentialForecast(context,point.lat,point.lon,point.models,point.at,scope,ArgosMapFrames.from(radar),TvBannerHost.config(context));
    view.forecastStateLines(WeatherBroadcastCartography.stateLines(context,scope));
@@ -1062,7 +1062,7 @@ final class Banner {
   MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   if(attachment==null)details.framePresent=false;
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("storm_potential",state.uf+"-"+point.at),
-   "Storm Tracker · potencial severo",state.name+"/"+state.uf+" · "+point.label(),
+   "Storm Tracker · ambiente favorável a tempestade forte",state.name+"/"+state.uf+" · "+point.label(),
    "severe_potential","storm_potential",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
    details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,

@@ -430,7 +430,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  }
  static TvBroadcastInfoView potentialForecast(Context c,double lat,double lon,String models,long at,
                                               InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
-  return localizedForecast(c,"POTENCIAL SEVERO",lat,lon,models,at,scope,radar,config);
+  return localizedForecast(c,"AMBIENTE FAVORÁVEL A TEMPESTADE FORTE",lat,lon,models,at,scope,radar,config);
  }
  static TvBroadcastInfoView localizedForecastPublic(Context c,String title,double lat,double lon,
                                                        String models,long at,boolean radarPresent,
