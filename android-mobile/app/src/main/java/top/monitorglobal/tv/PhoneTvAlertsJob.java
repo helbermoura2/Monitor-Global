@@ -315,7 +315,7 @@ public final class PhoneTvAlertsJob extends JobService {
             return cached;
         }
         if (!refresh && cached != null
-                && now - cached.at <= InfraredPlan.MAX_AGE) {
+                && now - cached.atEpochMsEpochMs <= InfraredPlan.MAX_AGE) {
             // Na hora do slot usa o frame válido em cache e
             // refaz em segundo plano: compor (baixar Esri + IR)
             // nunca segura a tarja de horário.
@@ -334,9 +334,9 @@ public final class PhoneTvAlertsJob extends JobService {
         try {
             String xml = httpText(InfraredPlan.domains(now), 131_072);
             List<Long> frames = InfraredPlan.frames(xml, now);
-            if (frames.isEmpty()) return cached != null && now - cached.at <= InfraredPlan.MAX_AGE ? cached : null;
+            if (frames.isEmpty()) return cached != null && now - cached.atEpochMsEpochMs <= InfraredPlan.MAX_AGE ? cached : null;
             long at = frames.get(frames.size() - 1);
-            if (now - at > InfraredPlan.MAX_AGE) return cached != null && now - cached.at <= InfraredPlan.MAX_AGE ? cached : null;
+            if (now - at > InfraredPlan.MAX_AGE) return cached != null && now - cached.atEpochMsEpochMs <= InfraredPlan.MAX_AGE ? cached : null;
             byte[] png = httpBytes(InfraredPlan.image(scope, at),
                     1_800_000);
             Bitmap infrared = BitmapFactory.decodeByteArray(
@@ -394,7 +394,7 @@ public final class PhoneTvAlertsJob extends JobService {
             // de frescor; sem nenhum, ausência honesta, nunca
             // caixa vazia nem horário inventado.
             return cached != null
-                    && now - cached.at <= InfraredPlan.MAX_AGE
+                    && now - cached.atEpochMsEpochMs <= InfraredPlan.MAX_AGE
                     ? cached : null;
         }
     }
