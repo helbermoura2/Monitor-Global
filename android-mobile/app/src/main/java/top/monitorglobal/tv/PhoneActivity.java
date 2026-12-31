@@ -521,9 +521,17 @@ public class PhoneActivity extends Activity {
    climateTab>=2,labels[climateTab]);
   LinearLayout.LayoutParams chartParams=new LinearLayout.LayoutParams(-1,dp(172));chartParams.topMargin=dp(12);
   body.addView(chart,chartParams);
-  if(Double.isFinite(min))space(body,text(labels[climateTab]+" · mín "+
-   PhoneClimateForecast.number(min)+" "+units[climateTab]+" · máx "+
-   PhoneClimateForecast.number(max)+" "+units[climateTab]+" · horários de Brasília",13,MUTED,3),6);
+  if(Double.isFinite(min)){
+   String summary=labels[climateTab]+" · mín "+
+    PhoneClimateForecast.number(min)+" "+units[climateTab]+" · máx "+
+    PhoneClimateForecast.number(max)+" "+units[climateTab];
+   if(climateTab==2){
+    double volume=PhoneClimateForecast.rainVolume24h(climateForecast.hours);
+    if(Double.isFinite(volume))summary+=" · volume estimado "+
+     PhoneClimateForecast.number(volume)+" mm nas 24 horas";
+   }
+   space(body,text(summary+" · horários de Brasília",13,MUTED,3),6);
+  }
   footer(panel,"Open-Meteo · estimativa hora a hora para "+homeCity.title());
  }
  private void climateDailyCard(LinearLayout page){

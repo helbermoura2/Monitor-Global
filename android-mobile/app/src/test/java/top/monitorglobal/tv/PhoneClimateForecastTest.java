@@ -8,11 +8,11 @@ import static org.junit.Assert.*;
 public class PhoneClimateForecastTest {
  private JSONObject payload(long start)throws Exception{
   JSONArray hourTimes=new JSONArray(),temperature=new JSONArray(),feels=new JSONArray(),rain=new JSONArray();
-  JSONArray humidity=new JSONArray(),wind=new JSONArray(),uv=new JSONArray();
+  JSONArray humidity=new JSONArray(),wind=new JSONArray(),uv=new JSONArray(),amount=new JSONArray();
   for(int i=0;i<360;i++){
    hourTimes.put(start/1000+i*3600L);
    temperature.put(20+i%10);feels.put(21+i%10);rain.put(i%101);
-   humidity.put(60);wind.put(8);uv.put(i%12);
+   humidity.put(60);wind.put(8);uv.put(i%12);amount.put(0.5);
   }
   JSONArray dayTimes=new JSONArray(),codes=new JSONArray(),max=new JSONArray(),min=new JSONArray();
   JSONArray dayRain=new JSONArray(),dayWind=new JSONArray();
@@ -29,9 +29,10 @@ public class PhoneClimateForecastTest {
     .put("relative_humidity_2m","%").put("wind_speed_10m","km/h"))
    .put("hourly",new JSONObject().put("time",hourTimes).put("temperature_2m",temperature)
     .put("apparent_temperature",feels).put("precipitation_probability",rain)
+    .put("precipitation",amount)
     .put("relative_humidity_2m",humidity).put("wind_speed_10m",wind).put("uv_index",uv))
    .put("hourly_units",new JSONObject().put("temperature_2m","°C")
-    .put("precipitation_probability","%").put("wind_speed_10m","km/h"))
+    .put("precipitation_probability","%").put("precipitation","mm").put("wind_speed_10m","km/h"))
    .put("daily",new JSONObject().put("time",dayTimes).put("weather_code",codes)
     .put("temperature_2m_max",max).put("temperature_2m_min",min)
     .put("precipitation_probability_max",dayRain).put("wind_speed_10m_max",dayWind))
@@ -76,6 +77,25 @@ public class PhoneClimateForecastTest {
     PhoneClimateForecast.displayFeels(forecast.current),.01);
    assertFalse(forecast.metFeels);
   }catch(Exception e){fail(e.toString());}
+ }
+
+ @Test public void rainVolume24hSumsOnlyRealHourlyAmounts()throws Exception{
+  long start=1_800_000_000_000L/86_400_000L*86_400_000L;
+  var forecast=PhoneClimateForecast.parse(payload(start),PhoneLocalWeather.DEFAULT,start+1_800_000,start,"{}");
+  // 24 hours at 0,5 mm each, from the same Open-Meteo payload.
+  assertEquals(12.0,PhoneClimateForecast.rainVolume24h(forecast.hours),.01);
+  // Cached payload without hourly precipitation: no invented volume,
+  // and the forecast itself still parses.
+  JSONObject legacy=payload(start);
+  legacy.getJSONObject("hourly").remove("precipitation");
+  legacy.getJSONObject("hourly_units").remove("precipitation");
+  var cached=PhoneClimateForecast.parse(legacy,PhoneLocalWeather.DEFAULT,start+1_800_000,start,"{}");
+  assertTrue(Double.isNaN(PhoneClimateForecast.rainVolume24h(cached.hours)));
+  // One missing hour also makes the total unavailable.
+  JSONObject partial=payload(start);
+  partial.getJSONObject("hourly").getJSONArray("precipitation").put(3,JSONObject.NULL);
+  var incomplete=PhoneClimateForecast.parse(partial,PhoneLocalWeather.DEFAULT,start+1_800_000,start,"{}");
+  assertTrue(Double.isNaN(PhoneClimateForecast.rainVolume24h(incomplete.hours)));
  }
 
  @Test public void rejectsWrongCoordinates()throws Exception{
