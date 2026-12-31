@@ -428,11 +428,12 @@ final class MosaicoMobileSinkClient {
                 // replyTo de verdade: os acks voltam por aqui e a
                 // ligação só fecha no ACK_DONE (fim do tempo
                 // inteiro, duplicate, not_watching ou error).
+                Messenger[] replyHolder = new Messenger[1];
                 Messenger replyTo = new Messenger(new Handler(
                         Looper.getMainLooper(), message -> {
                             if (message.what == MSG_HELLO_ACK) {
                                 capabilities = message.arg2;
-                                sendShow(remote, replyTo);
+                                sendShow(remote, replyHolder[0]);
                             } else if (message.what == MSG_ACK_DONE) {
                                 String reason = message.getData() == null
                                         ? "" : message.getData()
@@ -444,6 +445,7 @@ final class MosaicoMobileSinkClient {
                             }
                             return true;
                         }));
+                replyHolder[0] = replyTo;
                 try {
                     Message hello = Message.obtain(null, MSG_HELLO, PROTOCOL_VERSION, 0);
                     hello.replyTo = replyTo;
