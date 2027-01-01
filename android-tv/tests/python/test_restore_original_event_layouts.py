@@ -79,7 +79,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         for piece in (
             'eventCategory(c,"SATÉLITE","GOES-EAST")',
             'stagger(c,frame==null?(mapLoading()?"CONSULTANDO FONTES":"IMAGEM INDISPONÍVEL"):"GOES-EAST · "+frame.scope.name,142,',
-            'eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ")',
+            'eventCategory(c,modelIngredient?"MODELO":dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ")',
             'stagger(c,voiceTitle,170,',
             'label(c,voiceDetail,170,88,16,',
         ):
@@ -109,7 +109,7 @@ class OriginalEventLayoutsTest(unittest.TestCase):
         self.assertIn("EVENT_CENTER_X=68f,EVENT_MAGNITUDE_BASELINE=72f", CHROME)
         self.assertIn('BroadcastVisuals.eventCategory(c,p,brand,title,caption', WEATHER)
         self.assertIn('BroadcastVisuals.eventCategory(c,paint,brand,"TSUNAMI"', SEISMIC)
-        for phrase in ('eventCategory(c,"TEMPO"', 'eventCategory(c,"SATÉLITE"', 'eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA"', 'eventCategory(c,facts.topic,'):
+        for phrase in ('eventCategory(c,"TEMPO"', 'eventCategory(c,"SATÉLITE"', 'eventCategory(c,modelIngredient?"MODELO":dailyWeatherText!=null?"PREVISÃO":"CONSULTA"', 'eventCategory(c,facts.topic,'):
             self.assertIn(phrase, WEATHER)
         self.assertIn("YAHOO · USD/BRL · CÂMBIO", WEATHER)
         self.assertNotIn("MarketDOLWidget", WEATHER)

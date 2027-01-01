@@ -89,4 +89,26 @@ public class WeatherTarjaContentTest {
   assertEquals(rain.title,hostedRain.title);
   assertEquals(rain.arrivalMinutes,hostedRain.arrivalMinutes);
  }
+ @Test public void modelIngredientOpeningSaysWhatItIs()throws Exception{
+  // Helber (2026-12-31): nao pode colocar BOLETIM DO TEMPO; a
+  // abertura da tarja tambem diz o que de fato e, ingrediente de
+  // modelo na capital, sem bairro e sem parecer tempestade
+  // observada. Titulo antigo de produtor tambem entra assim.
+  Context c=RuntimeEnvironment.getApplication();
+  TvBroadcastInfoView view=TvBroadcastInfoView.potentialForecast(
+   c,-23.55,-46.63,"ICON+GFS",System.currentTimeMillis(),null,null,
+   ArgosBannerConfig.defaults());
+  assertEquals("INGREDIENTE DE MODELO",view.bannerHeadline());
+  assertEquals("INGREDIENTE DE MODELO",view.openingHeadline());
+  String ticker=(String)field(view,"ticker");
+  assertTrue(ticker.startsWith("INGREDIENTE DE MODELO · AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL"));
+  assertTrue(ticker.contains("não é tempestade observada"));
+  assertFalse(ticker.contains("Liberdade"));
+  assertFalse(ticker.contains("BOLETIM DO TEMPO"));
+  TvBroadcastInfoView old=TvBroadcastInfoView.localizedForecastPublic(
+   c,"POTENCIAL SEVERO",-23.55,-46.63,"ICON",System.currentTimeMillis(),
+   true,ArgosBannerConfig.defaults());
+  assertEquals("INGREDIENTE DE MODELO",old.openingHeadline());
+  assertFalse(((String)field(old,"ticker")).contains("Liberdade"));
+ }
 }

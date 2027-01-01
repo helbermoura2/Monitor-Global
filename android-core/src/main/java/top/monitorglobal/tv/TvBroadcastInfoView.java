@@ -381,6 +381,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private InfraredPlan.Scope forecastScope;
  private boolean satelliteLightning;
  private String severePotential="";
+ // Ingrediente de modelo (2026-12-31, Helber): a tarja de ambiente
+ // favoravel nao e boletim do tempo nem tempestade observada; o
+ // nome do que de fato e vai na abertura, no corpo e no ticker.
+ private boolean modelIngredient;
  void showPotential(String potentialLabel){
   if(potentialLabel==null||potentialLabel.isEmpty())return;
   // Defesa em profundidade (2026-12-31): rotulo pronto de produtor
@@ -424,8 +428,22 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   *  severo; severo so nucleo observado ou alerta oficial, que nao
   *  passam por aqui). Resto do titulo intacto. */
  static String downgradeModelSevere(String value){
-  return value==null?"":value.replaceAll("(?i)potencial severo",
-   "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE");
+  if(value==null)return "";
+  return value.replaceAll("(?i)potencial severo",
+    "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO")
+   .replace("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · Liberdade",
+    "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO")
+   .replace("INGREDIENTE DE MODELO · Liberdade ·",
+    "INGREDIENTE DE MODELO ·")
+   .replace("Liberdade · São Paulo – SP · ponto do modelo",
+    "São Paulo, capital · ponto do modelo")
+   .replace("· Liberdade · São Paulo – SP","· São Paulo, capital");
+ }
+ static boolean isModelIngredientTitle(String title){
+  if(title==null)return false;
+  String t=title.toUpperCase(java.util.Locale.ROOT);
+  return t.contains("AMBIENTE FAVORÁVEL")||t.contains("POTENCIAL SEVERO")
+   ||t.contains("INGREDIENTE DE MODELO");
  }
  static TvBroadcastInfoView stormForecast(Context c,String title,String detail,
                                          InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
@@ -449,7 +467,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   // No map frame crosses to the host: radarPresent only keeps the
   // "Sem radar recente" wording honest, as in the overlay.
   TvBroadcastInfoView view=localizedForecast(c,title,lat,lon,models,at,null,null,config);
-  if(radarPresent){
+  if(radarPresent&&!view.modelIngredient){
    String detail="Liberdade · São Paulo – SP · ponto do modelo "
     +String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon)
     +"\n"+models+" · "+BrDates.time(at);
@@ -462,11 +480,22 @@ final class TvBroadcastInfoView extends View implements BannerScene {
                                                        double lat,double lon,String models,long at,
                                                        InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
   String coordinates=String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon);
-  String detail="Liberdade · São Paulo – SP · ponto do modelo "+coordinates
-   +"\n"+models+" · "+BrDates.time(at)+(radar==null?" · Sem radar recente":"");
+  boolean ingredient=isModelIngredientTitle(title);
+  // Ingrediente de modelo: capital, sem bairro, e dizendo que nao
+  // e tempestade observada (o ponto e amostra da capital inteira).
+  String detail=ingredient
+   ?"São Paulo, capital · ponto do modelo "+coordinates
+    +"\n"+models+" · "+BrDates.time(at)+" BRT · não é tempestade observada"
+    +(radar==null?" · sem radar recente":"")
+   :"Liberdade · São Paulo – SP · ponto do modelo "+coordinates
+    +"\n"+models+" · "+BrDates.time(at)+(radar==null?" · Sem radar recente":"");
   TvBroadcastInfoView view=new TvBroadcastInfoView(c,POTENTIAL_FORECAST,null,null,null,null,radar,null,false,config);
+  view.modelIngredient=ingredient;
   if(radar!=null)view.forecastScope=scope;
-  weatherText(view,downgradeModelSevere(title)+" · Liberdade",detail);
+  weatherText(view,ingredient
+   ?"AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL"
+   :downgradeModelSevere(title)+" · Liberdade",detail);
+  if(ingredient)view.ticker="INGREDIENTE DE MODELO · "+view.ticker;
   view.setContentDescription(view.ticker+(radar==null?" · Sem radar recente na área":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
   return view;
  }
@@ -764,6 +793,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  String bannerHeadline(){
   if(kind==CGE&&cge!=null)return cge.headline();
   if(kind==CIVIL_ALERT)return civilNotice.level().toUpperCase(java.util.Locale.ROOT);
+  if(modelIngredient)return "INGREDIENTE DE MODELO";
   if(dailyWeatherText!=null)return "BOLETIM DO TEMPO";
   if(kind==STORM_FORECAST||kind==WEATHER_OBSERVATION||kind==POTENTIAL_FORECAST)return voiceTitle;
   return BannerOpening.title(effects.category);
@@ -1426,7 +1456,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  }
  private void drawVoiceStatus(Canvas c,long elapsed){
   if(kind==WEATHER_OBSERVATION)eventCategory(c,"OBSERVADO",satelliteLightning?"GOES-19":"METAR");
-  else eventCategory(c,dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
+  else eventCategory(c,modelIngredient?"MODELO":dailyWeatherText!=null?"PREVISÃO":"CONSULTA",dailyWeatherText!=null?"OPEN-METEO":"POR VOZ");
   // One animated icon in the free column before the title, FULL
   // continuo em todas as categorias (tarjas vivas); voice bars move
   // only while narration really plays.

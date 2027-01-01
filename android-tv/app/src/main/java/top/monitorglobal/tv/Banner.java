@@ -1062,7 +1062,7 @@ final class Banner {
   MosaicoFrameCodec.Attachment attachment=attachFrame(details,radar);
   if(attachment==null)details.framePresent=false;
   MosaicoProtocol.Event event=new MosaicoProtocol.Event(eventId("storm_potential",state.uf+"-"+point.at),
-   "Storm Tracker · ambiente favorável a tempestade forte",state.name+"/"+state.uf+" · "+point.label(),
+   "Ingrediente de modelo · ambiente favorável a tempestade forte · capital",point.label(),
    "severe_potential","storm_potential",MosaicoProtocol.stormMode(),duration,System.currentTimeMillis()+duration,
    details);
   return redirect(event,MosaicoProtocol.stormMode(),phrase,summary,finished,null,false,overlay,
