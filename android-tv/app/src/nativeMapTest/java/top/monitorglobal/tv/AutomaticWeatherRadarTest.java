@@ -29,7 +29,7 @@ public class AutomaticWeatherRadarTest {
   WeatherSatelliteClient.Frame f=null;
   try{
    Bitmap b=RadarMapRender.render(client,
-    WeatherSatelliteSequence.RADAR_REGION,grid::sample);
+    WeatherSatelliteSequence.RADAR_REGION,grid::sample,Bitmap.createBitmap(1024,WeatherSatelliteSequence.RADAR_REGION.height,Bitmap.Config.ARGB_8888),Collections.emptyList());
    f=WeatherSatelliteClient.Frame.rainViewer(b,at,
     WeatherSatelliteSequence.RADAR_REGION);
    assertTrue(f.isRadar());assertTrue(f.credit().contains("RainViewer"));
