@@ -87,7 +87,7 @@ public class AutomaticWeatherRadarTest {
   try{
    Bitmap map=available.frameAt(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,base(scope,stamp.at),Collections.emptyList()).image;
    try{assertEquals(InfraredPlan.WIDTH,map.getWidth());assertEquals(scope.height,map.getHeight());int colored=0;for(int y=20;y<map.getHeight();y+=20)for(int x=20;x<map.getWidth();x+=20)if(map.getPixel(x,y)==0xff3388ff)colored++;assertTrue("Observed color survives cartography",colored>100);}finally{map.recycle();}
-   try{uncovered.frameAt(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,base(scope,stamp.at),Collections.emptyList()).image;fail("Uncovered radar must not appear as observed rain");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Cobertura"));}
+   try{uncovered.frameAt(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,base(scope,stamp.at),Collections.emptyList());fail("Uncovered radar must not appear as observed rain");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Cobertura"));}
   }finally{available.close();uncovered.close();geography.close();}
  }
  @Test public void infraredFallbackRetainsSeparateIdentity(){
