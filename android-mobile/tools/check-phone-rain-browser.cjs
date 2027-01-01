@@ -48,8 +48,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   assert.equal(await page.locator('.map-panel .admin-boundary-controls:not([open])').count(),1,'state boundary selector starts collapsed');
   assert.equal(await page.locator('.rain-map-label').innerText(),'CHUVA AGORA\nLiberdade · São Paulo');
   const cartography=await page.evaluate(()=>__map.getStyle());
-  assert.match(cartography.sources.base.tiles[0],/World_Dark_Gray_Base/);
-  assert.match(cartography.sources.labels.tiles[0],/World_Dark_Gray_Reference/);
+  assert.match(cartography.sources.base.tiles[0],/World_Imagery/);assert.match(cartography.sources.relief.tiles[0],/World_Shaded_Relief/);assert.doesNotMatch(JSON.stringify(cartography.sources),/World_Dark_Gray/);
+  assert.match(cartography.sources.labels.tiles[0],/World_Boundaries_and_Places/);
   const precipitationLayer=cartography.layers.findIndex(layer=>layer.id.startsWith('phone-rain-'));
   assert.ok(precipitationLayer>=0&&cartography.layers.findIndex(layer=>layer.id==='labels')>precipitationLayer,'place names render above the precipitation');
   assert.equal(await page.evaluate(()=>!!document.querySelector('.maplibregl-canvas').getContext('webgl2')),true);

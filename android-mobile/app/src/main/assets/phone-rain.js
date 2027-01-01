@@ -129,16 +129,22 @@ $('play').addEventListener('click',()=>{if(playing){halt();return;}if(!active||!
 $('latest').addEventListener('click',()=>{halt();showFrame(frames.findIndex(f=>f.offset===0));});$('forecast-details').addEventListener('click',event=>{if(event.target.closest('summary'))detailsChosen=true;});$('refresh').addEventListener('click',()=>load(true));$('recenter').addEventListener('click',()=>{if(map)map.jumpTo({center:CENTER,zoom:7.2});});
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());window.addEventListener('pagehide',close);
 try{
- const canvas='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
- const tiles=name=>[canvas+name+'/MapServer/tile/{z}/{y}/{x}'];
+ // Mapa real novo em tudo (QGIS aprovado, 2027-01-01): a base
+ // cinza escura (World_Dark_Gray) era o mapa cinza da chuva.
+ // Agora satelite Esri + relevo sombreado a 32% + limites e
+ // lugares; o eco de chuva entra entre o relevo e os nomes.
+ const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
+ const tiles=name=>[esri+name+'/MapServer/tile/{z}/{y}/{x}'];
  map=new maplibregl.Map({container:'rain-map',center:CENTER,zoom:7.2,minZoom:3,maxZoom:9,maxBounds:[[-77,-36],[-29,7]],
   renderWorldCopies:false,pixelRatio:Math.min(window.devicePixelRatio||1,1.25),maxTileCacheSize:48,fadeDuration:0,attributionControl:false,
   style:{version:8,sources:{
-   base:{type:'raster',tiles:tiles('World_Dark_Gray_Base'),tileSize:256,maxzoom:16,attribution:'Mapa © Esri e colaboradores'},
-   labels:{type:'raster',tiles:tiles('World_Dark_Gray_Reference'),tileSize:256,maxzoom:16}
+   base:{type:'raster',tiles:tiles('World_Imagery'),tileSize:256,maxzoom:19,attribution:'Imagens © Esri, Maxar, Earthstar Geographics e GIS User Community'},
+   relief:{type:'raster',tiles:tiles('World_Shaded_Relief'),tileSize:256,maxzoom:13,attribution:'Relevo © Esri e colaboradores'},
+   labels:{type:'raster',tiles:tiles('Reference/World_Boundaries_and_Places'),tileSize:256,maxzoom:19}
   },layers:[
-   {id:'base',type:'raster',source:'base',paint:{'raster-contrast':.12,'raster-hue-rotate':200}},
-   {id:'labels',type:'raster',source:'labels',paint:{'raster-opacity':.86}}
+   {id:'base',type:'raster',source:'base',paint:{'raster-fade-duration':0,'raster-saturation':.12}},
+   {id:'relief',type:'raster',source:'relief',paint:{'raster-fade-duration':0,'raster-opacity':.32,'raster-saturation':.12}},
+   {id:'labels',type:'raster',source:'labels',paint:{'raster-fade-duration':0,'raster-opacity':.9}}
   ]}
  });
  map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right');

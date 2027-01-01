@@ -79,7 +79,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
   String radarSource(){return "RAINVIEWER";}
   String radarUnits(){return isRainViewer()?"Refletividade · escala RainViewer · cobertura variável":"Refletividade dBZ, não mm/h";}
   boolean validAt(long now){if(satelliteBase&&(satelliteAt<=0||satelliteAt>now||now-satelliteAt>InfraredPlan.MAX_AGE))return false;if(isStorm())return storm.fresh(now);return at>0&&at<=now&&now-at<=(isRadar()?60*60000L:InfraredPlan.MAX_AGE);}
-  String credit(){String base=isRadar()?radarCredit:(imageryBase?"Satélite Esri + infravermelho GOES-East · ":"GOES-East · ")+(source==Source.REALEARTH?"SSEC RealEarth / NOAA":"NASA GIBS / NOAA");return sequenceLabel==null||sequenceLabel.isEmpty()||base.contains(sequenceLabel)?base:base+" · "+sequenceLabel;}
+  String credit(){String base=isRadar()?radarCredit:(imageryBase?Satélite+relevo Esri + topos frios infravermelhos GOES-East · ":"GOES-East · ")+(source==Source.REALEARTH?"SSEC RealEarth / NOAA":"NASA GIBS / NOAA");return sequenceLabel==null||sequenceLabel.isEmpty()||base.contains(sequenceLabel)?base:base+" · "+sequenceLabel;}
   String legendDescription(){return source==Source.REALEARTH?"Legenda original infravermelha SSEC RealEarth":"Legenda original de temperatura infravermelha NASA";}
   public void close(){if(alternate!=null){alternate.close();alternate=null;}if(previousObserved!=null){previousObserved.close();previousObserved=null;}if(!image.isRecycled())image.recycle();if(legend!=null&&!legend.isRecycled())legend.recycle();}
  }
@@ -281,17 +281,27 @@ final class WeatherSatelliteClient implements AutoCloseable {
   try{if(fresh)bytes=reader.read(provider==Source.REALEARTH?RealEarthPlan.image(scope,at):InfraredPlan.image(scope,at),1800000,deadline);if(closed)return null;BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);if(bounds.outWidth!=InfraredPlan.WIDTH||bounds.outHeight!=scope.height)return null;BitmapFactory.Options decode=new BitmapFactory.Options();decode.inSampleSize=Math.max(1,InfraredPlan.WIDTH/Math.max(1,targetWidth));decoded=BitmapFactory.decodeByteArray(bytes,0,bytes.length,decode);if(decoded==null)return null;
    Path outline=outline(scope);int outWidth=Math.min(InfraredPlan.WIDTH,Math.max(1,targetWidth)),outHeight=Math.max(1,(int)Math.round((double)scope.height*outWidth/InfraredPlan.WIDTH));output=Bitmap.createBitmap(outWidth,outHeight,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(output);canvas.scale((float)outWidth/InfraredPlan.WIDTH,(float)outWidth/InfraredPlan.WIDTH);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);canvas.save();canvas.clipPath(outline);canvas.drawColor(Color.WHITE);canvas.restore();int[] pixels=new int[output.getWidth()*output.getHeight()];output.getPixels(pixels,0,output.getWidth(),0,0,output.getWidth(),output.getHeight());int expected=0;for(int i=0;i<pixels.length;i+=97)if(Color.alpha(pixels[i])>0)expected++;
    canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);canvas.save();canvas.clipPath(outline);canvas.drawBitmap(decoded,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),paint);canvas.restore();output.getPixels(pixels,0,output.getWidth(),0,0,output.getWidth(),output.getHeight());int covered=0;for(int i=0;i<pixels.length;i+=97)if(Color.alpha(pixels[i])>0)covered++;if(expected<20||covered<expected*.98){rejected.add(key);output.recycle();output=null;return null;}
-   // Infravermelho sobre o satelite (sistema que o Helber pediu em
-   // tudo): imagem Esri World Imagery do mesmo escopo por baixo e o
-   // IR GOES translucido por cima. Sem imagem, IR puro honesto.
-   Bitmap imagery=imagery(scope,deadline);boolean blended=imagery!=null;
+   // Mapa real novo em tudo (QGIS aprovado, 2027-01-01):
+   // satelite Esri + relevo sombreado a 32% por baixo e o
+   // infravermelho GOES RECORTADO por cima. O PNG IR e 100%
+   // opaco e cinza acima de -20 C (provado na imagem real);
+   // com alfa fixo ele lavava a base e o mapa da chuva
+   // ficava cinza. O recorte (SatelliteMapBase) mantem so
+   // topo frio colorido/branco; sem base, IR puro honesto.
+   Bitmap imagery=imagery(scope,deadline,SatelliteMapBase.IMAGERY);
+   Bitmap relief=imagery==null?null:imagery(scope,deadline,SatelliteMapBase.RELIEF);
+   boolean blended=imagery!=null;
    canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);
-   if(imagery!=null)canvas.drawBitmap(imagery,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),paint);
+   RectF box=new RectF(0,0,InfraredPlan.WIDTH,scope.height);
+   if(imagery!=null)SatelliteMapBase.drawBase(canvas,imagery,relief,box,paint);
    canvas.save();canvas.clipPath(outline);
-   paint.setAlpha(imagery!=null?158:255);
-   canvas.drawBitmap(decoded,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),paint);
-   paint.setAlpha(255);canvas.restore();
+   if(imagery!=null){
+    Bitmap keyed=SatelliteMapBase.keyedInfrared(decoded);
+    if(keyed!=null){canvas.drawBitmap(keyed,null,box,paint);keyed.recycle();}
+   }else canvas.drawBitmap(decoded,null,box,paint);
+   canvas.restore();
    if(imagery!=null)imagery.recycle();
+   if(relief!=null)relief.recycle();
    canvas.drawColor(0xff0a2438,PorterDuff.Mode.DST_OVER);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.1f*InfraredPlan.WIDTH/512f);paint.setColor(0xaae7f5ff);canvas.drawPath(outline,paint);if(scope==WeatherSatelliteSequence.RADAR_REGION)WeatherBroadcastCartography.states(context,canvas,scope);paint.setStyle(Paint.Style.FILL);paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize((scope==InfraredPlan.SOUTHEAST?18:15)*InfraredPlan.WIDTH/512f);paint.setShadowLayer(3,0,1,Color.BLACK);city(canvas,paint,scope,-46.63,-23.55,"São Paulo");if(scope!=InfraredPlan.BRAZIL){city(canvas,paint,scope,-43.20,-22.90,"Rio de Janeiro");city(canvas,paint,scope,-43.94,-19.92,"Belo Horizonte");}
    if(fresh){synchronized(cache){if(!closed){cache.put(key,bytes);cacheBytes+=bytes.length;while(cache.size()>6||cacheBytes>4194304){String oldest=cache.keySet().iterator().next();cacheBytes-=cache.remove(oldest).length;}}}}
    String legendUrl=provider==Source.REALEARTH?RealEarthPlan.LEGEND:InfraredPlan.LEGEND;
@@ -300,10 +310,10 @@ final class WeatherSatelliteClient implements AutoCloseable {
    if(closed){if(scale!=null)scale.recycle();output.recycle();output=null;return null;}List<Long> usable=new ArrayList<>();for(long time:provider==Source.REALEARTH?realTimes:nasaTimes)if(!rejected.contains(key(scope,time)))usable.add(time);Frame result=new Frame(output,scale,at,scope,usable,provider);result.imageryBase=blended;output=null;return result;
   }finally{if(decoded!=null)decoded.recycle();if(output!=null&&!output.isRecycled())output.recycle();}
  }
- /** Imagem de satelite (Esri World Imagery) do escopo, cacheada;
+ /** Camada Esri do escopo (satelite ou relevo), cacheada;
   *  null = sem base, o IR segue puro e rotulado como tal. */
- private Bitmap imagery(InfraredPlan.Scope scope,long deadline){
-  String key=scope.name+"@"+scope.west+","+scope.south+","+scope.east+","+scope.north;
+ private Bitmap imagery(InfraredPlan.Scope scope,long deadline,String layer){
+  String key=layer+"@"+scope.name+"@"+scope.west+","+scope.south+","+scope.east+","+scope.north;
   byte[] bytes;synchronized(imageryCache){bytes=imageryCache.get(key);}
   try{
    if(bytes==null){
@@ -315,7 +325,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
      +"&bboxSR=3857&imageSR=3857&size="+InfraredPlan.WIDTH+","+scope.height
      +"&format=png&transparent=false&f=image";
     bytes=reader.read(url,2500000,deadline);
-    synchronized(imageryCache){if(imageryCache.size()>4)imageryCache.clear();imageryCache.put(key,bytes);}
+    synchronized(imageryCache){if(imageryCache.size()>8)imageryCache.clear();imageryCache.put(key,bytes);}
    }
    BitmapFactory.Options b=new BitmapFactory.Options();b.inJustDecodeBounds=true;
    BitmapFactory.decodeByteArray(bytes,0,bytes.length,b);
