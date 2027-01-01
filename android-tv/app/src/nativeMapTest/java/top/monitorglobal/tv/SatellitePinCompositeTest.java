@@ -189,4 +189,34 @@ public class SatellitePinCompositeTest {
    .contains("/512/7/1/2/2/1_0.png"));
   assertTrue(RadarMapRender.PIN_TEXT_SIZE>=54f);
  }
+
+ @Test public void ecoWithoutBaseIsRefusedNeverDarkBlue()
+     throws Exception{
+  // Regressao foto Defesa Civil PR 2027-01-01 15:29: eco
+  // RainViewer 15:10 sobre fundo azul escuro porque a base
+  // satelite+relevo nao entrou e o frame sem base foi
+  // aceito. Sem base, o render recusa; a lateral fica so
+  // com texto e a tarja nao muda.
+  Context c=RuntimeEnvironment.getApplication();
+  WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
+  try{
+   try{
+    RadarMapRender.render(geography,SCOPE,(lat,lon)->40f,null,
+     Collections.emptyList());
+    fail("eco sem base tinha que ser recusado");
+   }catch(java.io.IOException expected){
+    assertTrue(expected.getMessage().contains("sem base"));
+   }
+   Bitmap recycled=Bitmap.createBitmap(8,8,
+    Bitmap.Config.ARGB_8888);
+   recycled.recycle();
+   try{
+    RadarMapRender.render(geography,SCOPE,(lat,lon)->40f,
+     recycled,Collections.emptyList());
+    fail("base reciclada tinha que ser recusada");
+   }catch(java.io.IOException expected){
+    assertTrue(expected.getMessage().contains("sem base"));
+   }
+  }finally{geography.close();}
+ }
 }

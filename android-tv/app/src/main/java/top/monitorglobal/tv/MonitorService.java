@@ -806,23 +806,17 @@ public final class MonitorService extends Service {
   WeatherSatelliteClient.Frame satellite=null;
   try(WeatherSatelliteClient geography=new WeatherSatelliteClient(this)) {
    long now=System.currentTimeMillis();
-   try{
-    satellite=geography.latest(scope,now,4500);
-    if(satellite!=null&&System.currentTimeMillis()-satellite.at
-        >20*60000L){satellite.close();satellite=null;}
-   }catch(Exception|OutOfMemoryError unavailable){satellite=null;}
-   // Mapa novo nao depende do GOES (foto Cerro Negro SC
-   // 2027-01-01 02:52): satelite null/vencido nao pode
-   // deixar o eco sobre fundo escuro/cinza. Sem GOES, a
-   // base satelite+relevo Esri entra reservando tempo
-   // para o radar; credito nomeia Esri, nunca finge GOES.
-   if(satellite==null&&!destroyed
-       &&!Thread.currentThread().isInterrupted()){
-    long baseDeadline=Math.min(deadline-4000,
-     SystemClock.elapsedRealtime()+3500);
-    if(baseDeadline>SystemClock.elapsedRealtime())
-     satellite=geography.imageryBase(scope,baseDeadline);
-   }
+   // Base satelite+relevo primeiro, GOES fresco depois, com
+   // 4 s reservados ao radar dentro dos mesmos 12 s (foto
+   // Defesa Civil PR 2027-01-01 15:29: GOES primeiro gastou
+   // o orcamento, a base Esri do escopo unico nao entrou e
+   // o eco 15:10 foi aceito sobre fundo azul escuro). GOES
+   // com mais de 20 min nao entra; sem base e sem GOES,
+   // satellite null e o render recusa o eco -- lateral so
+   // com texto, tarja/fila/tempos intactos.
+   if(!destroyed&&!Thread.currentThread().isInterrupted())
+    satellite=geography.latestOrImageryBase(scope,now,8000,
+     20*60000L);
    long remaining=deadline-SystemClock.elapsedRealtime();
    if(!destroyed&&!Thread.currentThread().isInterrupted()&&remaining>0){
     try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){

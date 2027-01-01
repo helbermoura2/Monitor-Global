@@ -6,26 +6,22 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Mapa da lateral: satelite GOES do mesmo escopo como base, eco de
- * radar translucido por cima e pins das cidades do aviso. Sem base
- * de satelite, fundo escuro premium (oceano profundo + terra azul
- * noite) -- nunca a caixa cinza vazia: sem dado e abaixo
- * da escala sao transparentes (RadarIntensity.pixel), entao o que
- * nao tem eco mostra o satelite, nao hatch cinza.
+ * Mapa da lateral: base satelite+relevo do mesmo escopo, eco de
+ * radar translucido por cima e pins das cidades do aviso. Eco
+ * nunca sem base (foto Defesa Civil PR 2027-01-01 15:29: eco
+ * sobre fundo azul escuro porque a base nao entrou e o frame
+ * sem base foi aceito): sem base o render recusa e a lateral
+ * fica so com texto. Sem dado e abaixo da escala sao
+ * transparentes (RadarIntensity.pixel).
  */
 final class RadarMapRender {
  static int color(float v,int x,int y){return RadarIntensity.pixel(v,x,y);}
  interface Sampler {float sample(double lat,double lon);}
 
- static Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,
-                      Sampler sampler)throws Exception{
-  return render(geography,scope,sampler,null,Collections.emptyList());
- }
-
  /**
-  * Composicao completa. base = bitmap do satelite ja georreferenciado
-  * no mesmo escopo (WeatherSatelliteClient.latest(scope)); pode ser
-  * null. pins = cidades do aviso (cap em StormLocation.MAX_PINS);
+  * Composicao completa. base = bitmap satelite+relevo ja
+  * georreferenciado no mesmo escopo; null/reciclada recusa o
+  * eco. pins = cidades do aviso (cap em StormLocation.MAX_PINS);
   * vazio mantem as capitais de referencia SP/Rio/BH.
   */
  static Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,
@@ -40,6 +36,9 @@ final class RadarMapRender {
                       Sampler sampler,Bitmap base,List<StormLocation> pins,
                       int targetWidth)
      throws Exception{
+  if(base==null||base.isRecycled())
+   throw new java.io.IOException(
+    "Eco de radar sem base satelite+relevo");
   int w=Math.min(InfraredPlan.WIDTH,Math.max(1,targetWidth));
   int h=Math.max(1,(int)Math.round((double)scope.height*w/InfraredPlan.WIDTH));
   int[] pixels=new int[w*h];
@@ -59,18 +58,10 @@ final class RadarMapRender {
    canvas.scale(scale,scale);
    Path outline=geography.outline(scope);
    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-   if(base!=null&&!base.isRecycled()){
-    // Satelite inteiro como base (inclui oceano e watermark da
-    // fonte); o eco translucido entra por cima, sem apagar nuvens.
-    canvas.drawBitmap(base,null,
-     new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);
-   }else{
-    // Sem satelite: oceano profundo em gradiente + terra azul
-    // noite premium. Honesto pelo rotulo; nunca cinza claro.
-    p.setShader(new LinearGradient(0,0,0,scope.height,0xff07131f,0xff03080f,Shader.TileMode.CLAMP));
-    canvas.drawRect(0,0,InfraredPlan.WIDTH,scope.height,p);p.setShader(null);
-    p.setColor(0xff0e2233);canvas.drawPath(outline,p);
-   }
+   // Base satelite+relevo inteira; o eco translucido entra
+   // por cima, sem apagar nuvens.
+   canvas.drawBitmap(base,null,
+    new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);
    Bitmap overlay=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
    try{p.setShader(null);canvas.drawBitmap(overlay,null,
     new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);}

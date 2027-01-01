@@ -29,7 +29,8 @@ final class WeatherSatelliteClient implements AutoCloseable {
   static String compositeCredit(Frame satellite,String radarCredit){
    if(satellite==null)return radarCredit;
    if(satellite.imageryOnly)
-    return "Satélite+relevo Esri + radar "+radarCredit;
+    return (satellite.reliefBase?"Satélite+relevo Esri + radar "
+     :"Satélite Esri + radar ")+radarCredit;
    String provider=satellite.source==Source.REALEARTH
     ?"GOES-East · SSEC RealEarth / NOAA":"GOES-East · NASA GIBS / NOAA";
    if(satellite.imageryBase)
@@ -215,6 +216,10 @@ final class WeatherSatelliteClient implements AutoCloseable {
     Frame base=frame(scope,slot.satelliteAt,now,deadline,
      MapSequencePlan.WIDTH);
     if(base==null)continue;
+    // Eco da sequencia nunca sem base satelite+relevo: slot
+    // com infravermelho puro (Esri falhou) cai, nao vira
+    // composto cinza (foto PR 2027-01-01 15:29).
+    if(slot.composite()&&!base.imageryBase){base.close();continue;}
     if(slot.composite()){
      Echo echo=null;
      try{echo=echoSource==null?null:echoSource.echo(slot.echoAt);}
@@ -329,14 +334,41 @@ final class WeatherSatelliteClient implements AutoCloseable {
   *  no orcamento (foto Cerro Negro SC 2027-01-01). */
  Frame latestOrImageryBase(InfraredPlan.Scope scope,long now,
      long budgetMs){
-  long deadline=SystemClock.elapsedRealtime()
-   +Math.max(1000,budgetMs);
+  return latestOrImageryBase(scope,now,budgetMs,0);
+ }
+ /** Base primeiro, GOES depois (foto Defesa Civil PR
+  *  2027-01-01 15:29): a ordem antiga gastava 4,5 s no GOES
+  *  e deixava so ~3,5 s para a base Esri de um escopo civil
+  *  unico (sem cache), que nao coube/falhou; o eco nasceu
+  *  sobre fundo azul escuro e foi aceito. A base e atemporal
+  *  e cacheada: busca-la primeiro aquece o cache que o frame
+  *  GOES reusa, e ela fica de reserva se o GOES vencer
+  *  (maxSatelliteAgeMs, 0 = sem teto extra), falhar ou vier
+  *  sem a camada satelite+relevo. null so sem base e sem
+  *  GOES; quem chama nao compoe eco sem base. */
+ Frame latestOrImageryBase(InfraredPlan.Scope scope,long now,
+     long budgetMs,long maxSatelliteAgeMs){
+  long start=SystemClock.elapsedRealtime();
+  long deadline=start+Math.max(1000,budgetMs);
+  long baseDeadline=Math.min(deadline,
+   start+Math.min(4000,Math.max(1500,budgetMs-3000)));
+  Frame base=imageryBase(scope,baseDeadline);
   Frame satellite=null;
-  try{satellite=latest(scope,now,
-   Math.max(1500,budgetMs-2500));}
-  catch(Exception|OutOfMemoryError unavailable){satellite=null;}
-  if(satellite!=null)return satellite;
-  return imageryBase(scope,deadline);
+  long remaining=deadline-SystemClock.elapsedRealtime();
+  if(remaining>=1000){
+   try{satellite=latest(scope,now,remaining);}
+   catch(Exception|OutOfMemoryError unavailable){satellite=null;}
+  }
+  if(satellite!=null&&(maxSatelliteAgeMs>0
+      &&System.currentTimeMillis()-satellite.at>maxSatelliteAgeMs
+      ||base!=null&&!satellite.imageryBase)){
+   satellite.close();satellite=null;
+  }
+  if(satellite!=null){
+   if(base!=null)base.close();
+   return satellite;
+  }
+  return base;
  }
  /** Base do mapa novo sem depender do GOES: satelite Esri
   *  + relevo sombreado do escopo, contorno e cidades, para
