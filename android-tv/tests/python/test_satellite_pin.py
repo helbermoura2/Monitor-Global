@@ -103,7 +103,7 @@ class SatellitePinTest(unittest.TestCase):
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
         inset = source("MapInset.java"); satellite = source("SatelliteImage.java"); self.assertIn("satellite.load(value.frame,frameWidth,frameHeight)", inset); self.assertIn("EXPORT_SUPERSAMPLE=3", satellite); self.assertIn("615x846", satellite); self.assertIn("4000000", satellite); self.assertIn("versionCode 10276", gradle)
-        self.assertIn("versionName '1.0.275'", gradle)
+        self.assertIn("versionName '1.0.276'", gradle)
 
 
 if __name__ == "__main__":

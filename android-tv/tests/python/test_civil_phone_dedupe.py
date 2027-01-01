@@ -81,7 +81,7 @@ class CivilPhoneDedupeTest(unittest.TestCase):
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
         self.assertIn("versionCode 10276", gradle)
-        self.assertIn("versionName '1.0.275'", gradle)
+        self.assertIn("versionName '1.0.276'", gradle)
 
 
 if __name__ == "__main__":
