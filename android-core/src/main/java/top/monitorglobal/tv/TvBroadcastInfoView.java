@@ -383,7 +383,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
  private String severePotential="";
  void showPotential(String potentialLabel){
   if(potentialLabel==null||potentialLabel.isEmpty())return;
-  severePotential=potentialLabel;
+  // Defesa em profundidade (2026-12-31): rotulo pronto de produtor
+  // antigo ("POTENCIAL SEVERO" de modelo) rebaixa na porta do
+  // desenho; o nucleo observado em volta nao muda.
+  severePotential=downgradeModelSevere(potentialLabel);
   setContentDescription(getContentDescription()+" · "+severePotential);
  }
  private Path forecastStateLines;
@@ -416,11 +419,19 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   if(code>=71&&code<=77)return BroadcastIcons.Icon.SNOW;
   return BroadcastIcons.Icon.CLOUD;
  }
+ /** Titulo pronto de previsao de modelo vindo de produtor antigo:
+  *  "POTENCIAL SEVERO" rebaixa antes de desenhar (modelo nao e
+  *  severo; severo so nucleo observado ou alerta oficial, que nao
+  *  passam por aqui). Resto do titulo intacto. */
+ static String downgradeModelSevere(String value){
+  return value==null?"":value.replaceAll("(?i)potencial severo",
+   "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE");
+ }
  static TvBroadcastInfoView stormForecast(Context c,String title,String detail,
                                          InfraredPlan.Scope scope,ArgosMapFrame radar,ArgosBannerConfig config){
   TvBroadcastInfoView view=new TvBroadcastInfoView(c,STORM_FORECAST,null,null,null,null,radar,null,false,config);
   view.forecastScope=scope;
-  weatherText(view,title,detail);
+  weatherText(view,downgradeModelSevere(title),detail);
   view.setContentDescription(view.ticker+(radar==null?" · Sem imagem recente no ponto":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
   return view;
  }
@@ -442,7 +453,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    String detail="Liberdade · São Paulo – SP · ponto do modelo "
     +String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f°, %.2f°",lat,lon)
     +"\n"+models+" · "+BrDates.time(at);
-   weatherText(view,title+" · Liberdade",detail);
+   weatherText(view,downgradeModelSevere(title)+" · Liberdade",detail);
    view.setContentDescription(view.ticker);
   }
   return view;
@@ -455,7 +466,7 @@ final class TvBroadcastInfoView extends View implements BannerScene {
    +"\n"+models+" · "+BrDates.time(at)+(radar==null?" · Sem radar recente":"");
   TvBroadcastInfoView view=new TvBroadcastInfoView(c,POTENTIAL_FORECAST,null,null,null,null,radar,null,false,config);
   if(radar!=null)view.forecastScope=scope;
-  weatherText(view,title+" · Liberdade",detail);
+  weatherText(view,downgradeModelSevere(title)+" · Liberdade",detail);
   view.setContentDescription(view.ticker+(radar==null?" · Sem radar recente na área":" · Radar observado RainViewer · "+BrDates.time(radar.at)));
   return view;
  }
@@ -476,6 +487,10 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   return view;
  }
  private static TvBroadcastInfoView weatherText(TvBroadcastInfoView view,String title,String detail){
+  // Porta comum do titulo/ticker destas tarjas (previsao/observacao):
+  // rotulo antigo de modelo rebaixa aqui tambem. Alerta oficial
+  // civil nao usa weatherText e nao muda.
+  title=downgradeModelSevere(title);
   view.voiceTitle=title;
   android.text.TextPaint text=new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
   text.setColor(0xffbdcfdd);text.setTypeface(view.data);text.setTextSize(14);

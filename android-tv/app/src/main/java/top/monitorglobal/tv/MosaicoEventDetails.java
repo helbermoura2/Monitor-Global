@@ -290,9 +290,33 @@ final class MosaicoEventDetails {
   }
   out.stormMode="observed".equals(stormMode)||"forecast".equals(stormMode)
    ||"observation".equals(stormMode)?stormMode:"";
-  out.stormTitle=str(stormTitle);out.stormStateUf=str(stormStateUf);
+  // Defesa em profundidade (2026-12-31): produtor antigo (TV <=1.0.271,
+  // celular antigo ou fila persistida) ainda gera "POTENCIAL SEVERO"
+  // de modelo. Modelo nunca e severo: o rotulo rebaixa aqui, na
+  // ultima porta antes do host Mosaico, mesmo vindo pronto de fora.
+  // Alerta oficial Defesa Civil/CAP (message do Notice, sem
+  // stormMode) nao muda uma letra; nucleo observado tambem nao --
+  // so o rotulo de modelo grudado nele (stormSeverePotential e o
+  // prefixo do ticker) rebaixa, o texto do nucleo fica intacto.
+  boolean officialCivil=!str(message).isEmpty()&&out.stormMode.isEmpty();
+  if(!officialCivil){
+   out.stormTitle=downgradeModelSevere(str(stormTitle));
+   out.stormSeverePotential=downgradeModelSevere(str(stormSeverePotential));
+   boolean modelTicker="forecast".equals(out.stormMode)
+    ||"observation".equals(out.stormMode)
+    ||"observed".equals(out.stormMode)
+    ||containsModelSevere(str(stormTitle))
+    ||containsModelSevere(str(stormSeverePotential))
+    ||str(ticker).contains("Previsão Open-Meteo")
+    ||str(ticker).contains("ponto do modelo");
+   if(modelTicker)out.ticker=downgradeModelSevere(out.ticker);
+  }else{
+   out.stormTitle=str(stormTitle);
+   out.stormSeverePotential=str(stormSeverePotential);
+  }
+  out.stormStateUf=str(stormStateUf);
   out.stormStation=str(stormStation);out.stormModels=str(stormModels);
-  out.stormSeverePotential=str(stormSeverePotential);out.stormPlace=str(stormPlace);
+  out.stormPlace=str(stormPlace);
   out.stormMovement=str(stormMovement);out.stormRadarSource=str(stormRadarSource);
   out.stormPeakDbz=range(stormPeakDbz,0,100);
   out.stormPreviousAtEpochMs=epoch(stormPreviousAtEpochMs);
@@ -371,12 +395,28 @@ final class MosaicoEventDetails {
   out.infoKind=token(infoKind);
   out.infoTitle=text(infoTitle,240);
   out.infoDetail=textLines(infoDetail,1200);
+  // Info generica de tempestade vinda de produtor antigo: mesmo
+  // rebaixamento do rotulo de modelo (oficial civil nao passa aqui,
+  // infoKind dele e vazio).
+  if(out.infoKind.contains("storm")||out.infoKind.contains("potential")){
+   out.infoTitle=downgradeModelSevere(out.infoTitle);
+   out.infoDetail=downgradeModelSevere(out.infoDetail);
+   out.ticker=downgradeModelSevere(out.ticker);
+  }
   out.forecastJson=summaryJson(forecastJson,4000);
   out.cgeJson=summaryJson(cgeJson,4000);
   out.validUntilEpochMs=epoch(validUntilEpochMs);
   return out;
  }
  private static String str(String value){return value==null?"":value;}
+ /** Rotulo antigo de modelo rebaixado; resto do texto intacto. */
+ private static String downgradeModelSevere(String value){
+  return value.replaceAll("(?i)potencial severo",
+   "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE");
+ }
+ private static boolean containsModelSevere(String value){
+  return value.toLowerCase(Locale.ROOT).contains("potencial severo");
+ }
  /** JSON do resumo: array/objeto dentro do teto, senao ausencia. */
  private static String summaryJson(String value,int max){
   if(value==null)return "";
