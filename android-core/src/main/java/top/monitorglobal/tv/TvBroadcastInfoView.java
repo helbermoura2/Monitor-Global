@@ -433,6 +433,8 @@ final class TvBroadcastInfoView extends View implements BannerScene {
     "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO")
    .replace("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · Liberdade",
     "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO")
+   .replace("INGREDIENTE DE MODELO · Liberdade ·",
+    "INGREDIENTE DE MODELO ·")
    .replace("Liberdade · São Paulo – SP · ponto do modelo",
     "São Paulo, capital · ponto do modelo")
    .replace("· Liberdade · São Paulo – SP","· São Paulo, capital");
