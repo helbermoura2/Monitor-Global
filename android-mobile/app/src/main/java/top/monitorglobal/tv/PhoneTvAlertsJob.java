@@ -302,9 +302,11 @@ public final class PhoneTvAlertsJob extends JobService {
      * TRANSPARENT=TRUE e só pinta nuvem fria; convertido para
      * JPEG, o transparente virava preto e céu limpo era uma
      * caixa preta com legenda. A TV nunca mostra esse cru: ela
-     * compõe sobre a imagem de satélite. Sem imagem Esri, o
-     * infravermelho segue sobre o fundo azul-marinho com
-     * contorno/cidades, nunca preto. Frame velho além do teto
+     * compõe sobre a imagem de satélite. Sem imagem Esri e
+     * sem base em cache, não há mapa novo: vale o último
+     * frame bom ou ausência honesta, nunca o infravermelho
+     * cinza puro (foto Defesa Civil PR 2027-01-01 15:29 na
+     * TV; mesma classe no celular). Frame velho além do teto
      * da TV (90 min) não entra.
      */
     private MosaicoMobileSinkClient.Frame satelliteFrame(
@@ -383,6 +385,13 @@ public final class PhoneTvAlertsJob extends JobService {
                 }
             } catch (Exception unavailable) {
                 imagery = null;
+            }
+            if (imagery == null) {
+                infrared.recycle();
+                return cached != null
+                        && now - cached.atEpochMs
+                                <= InfraredPlan.MAX_AGE
+                        ? cached : null;
             }
             Bitmap relief = null;
             if (imagery != null) {

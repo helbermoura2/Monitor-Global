@@ -59,10 +59,13 @@ class SatellitePinTest(unittest.TestCase):
         # Eco so RainViewer sobre a base (Helber, 2026-12-22):
         # satelite primeiro, depois radar.regional com pins, e o
         # gate de frescor civil de 20 min nos dois.
-        self.assertLess(civil.index("geography.latest(scope,now,4500)"),
-                        civil.index("radar.regional(geography,scope,"))
+        # Base primeiro (foto PR 2027-01-01 15:29): GOES primeiro
+        # gastava o orcamento e a base Esri nao entrava.
+        self.assertLess(
+            civil.index("geography.latestOrImageryBase(scope,now,8000,"),
+            civil.index("radar.regional(geography,scope,"))
         self.assertIn("Math.min(7000,remaining),satellite,pins", civil)
-        self.assertIn(">20*60000L", civil)
+        self.assertIn("20*60000L", civil)
         self.assertIn("<=20*60000L", civil)
         self.assertIn("goes.withPins(pins)", civil)
 
@@ -102,8 +105,8 @@ class SatellitePinTest(unittest.TestCase):
         # acompanha a versao nova, mesma intencao (versao exata no gradle).
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
-        inset = source("MapInset.java"); satellite = source("SatelliteImage.java"); self.assertIn("satellite.load(value.frame,frameWidth,frameHeight)", inset); self.assertIn("EXPORT_SUPERSAMPLE=3", satellite); self.assertIn("615x846", satellite); self.assertIn("4000000", satellite); self.assertIn("versionCode 10276", gradle)
-        self.assertIn("versionName '1.0.276'", gradle)
+        inset = source("MapInset.java"); satellite = source("SatelliteImage.java"); self.assertIn("satellite.load(value.frame,frameWidth,frameHeight)", inset); self.assertIn("EXPORT_SUPERSAMPLE=3", satellite); self.assertIn("615x846", satellite); self.assertIn("4000000", satellite); self.assertIn("versionCode 10277", gradle)
+        self.assertIn("versionName '1.0.277'", gradle)
 
 
 if __name__ == "__main__":

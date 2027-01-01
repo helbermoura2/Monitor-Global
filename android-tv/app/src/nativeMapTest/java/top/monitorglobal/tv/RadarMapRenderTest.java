@@ -36,8 +36,11 @@ public class RadarMapRenderTest {
   Context c=RuntimeEnvironment.getApplication();
   WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
   Bitmap bitmap=null;
+  Bitmap base=Bitmap.createBitmap(InfraredPlan.WIDTH,
+   InfraredPlan.SOUTHEAST.height,Bitmap.Config.ARGB_8888);
+  base.eraseColor(0xff204060);
   try{
-   bitmap=RadarMapRender.render(geography,InfraredPlan.SOUTHEAST,grid::sample);
+   bitmap=RadarMapRender.render(geography,InfraredPlan.SOUTHEAST,grid::sample,base,java.util.Collections.emptyList());
    assertEquals(1024,bitmap.getWidth());
    assertEquals(InfraredPlan.SOUTHEAST.height,bitmap.getHeight());
    // Fora da grade: indisponivel, nunca zero inventado.
@@ -51,7 +54,7 @@ public class RadarMapRenderTest {
     if(Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b))>65)colored++;
    }
    assertTrue("Observed radar echoes visible",colored>50);
-  }finally{if(bitmap!=null)bitmap.recycle();geography.close();}
+  }finally{if(bitmap!=null)bitmap.recycle();base.recycle();geography.close();}
  }
  @Test public void rainViewerFrameKeepsOwnIdentityAndValidity(){
   long now=System.currentTimeMillis();

@@ -40,6 +40,26 @@ public class WeatherSatelliteTest {
   WeatherSatelliteClient client=new WeatherSatelliteClient(c,(url,limit,deadline)->{if(url.contains("arcgisonline"))return imagery;throw new IOException("GOES indisponivel no teste");});
   try{WeatherSatelliteClient.Frame frame=client.latestOrImageryBase(InfraredPlan.SOUTHEAST,now,4500);assertNotNull(frame);assertTrue(frame.imageryOnly);assertTrue(frame.satelliteBase);String credit=WeatherSatelliteClient.Frame.compositeCredit(frame,"RainViewer");assertTrue(credit,credit.contains("Satélite+relevo Esri"));assertFalse(credit,credit.contains("GOES"));int px=frame.image.getPixel((int)InfraredPlan.SOUTHEAST.x(-50),(int)InfraredPlan.SOUTHEAST.y(-20));assertTrue("base colorida sem cinza: "+Integer.toHexString(px),Color.blue(px)-Color.red(px)>=40);frame.close();}finally{client.close();}
  }
+ @Test public void staleGoesFallsBackToImageryBaseFirst()throws Exception{
+  // Regressao foto Defesa Civil PR 2027-01-01 15:29: base
+  // buscada primeiro e GOES vencido (>20 min civil) nao
+  // derruba a base; o composto nomeia Esri, nunca GOES, e
+  // sem relevo o credito nao promete relevo.
+  long at=now/600000*600000-40*60000L;
+  Bitmap base=Bitmap.createBitmap(InfraredPlan.WIDTH,InfraredPlan.SOUTHEAST.height,Bitmap.Config.ARGB_8888);base.eraseColor(0xff204060);ByteArrayOutputStream out=new ByteArrayOutputStream();base.compress(Bitmap.CompressFormat.PNG,100,out);base.recycle();byte[] imagery=out.toByteArray(),ir=png(InfraredPlan.WIDTH,InfraredPlan.SOUTHEAST.height,false);
+  WeatherSatelliteClient client=new WeatherSatelliteClient(c,(url,limit,deadline)->{
+   if(url.contains("arcgisonline"))return imagery;
+   if(url.contains("DescribeDomains"))return xml(at).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+   if(url.equals(InfraredPlan.LEGEND))return png(420,95,false);
+   return ir;});
+  try{WeatherSatelliteClient.Frame frame=client.latestOrImageryBase(InfraredPlan.SOUTHEAST,now,8000,20*60000L);
+   assertNotNull(frame);assertTrue(frame.imageryOnly);assertTrue(frame.imageryBase);
+   String credit=WeatherSatelliteClient.Frame.compositeCredit(frame,"RainViewer");
+   assertTrue(credit,credit.contains("Esri"));assertFalse(credit,credit.contains("GOES"));
+   frame.reliefBase=false;
+   assertFalse(WeatherSatelliteClient.Frame.compositeCredit(frame,"RainViewer").contains("relevo"));
+   frame.close();}finally{client.close();}
+ }
  @Test public void sequenceWaitsForWeatherAndCancellationPreventsLateWindow()throws Exception{AtomicBoolean allowed=new AtomicBoolean(true);WeatherSatelliteSequence sequence=new WeatherSatelliteSequence(c,allowed::get,()->new WeatherSatelliteSequence.Loader(){public WeatherSatelliteClient.Frame load(){return example();}public void close(){}});try{sequence.start();for(int i=0;i<200&&field(sequence,"frame")==null;i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}assertNotNull("Valid timestamped image accepted before presentation",field(sequence,"frame"));assertTrue(((WeatherSatelliteClient.Frame)field(sequence,"frame")).validAt(now));assertNull(field(sequence,"current"));Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(12999));assertNull(field(sequence,"current"));Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1));assertNotNull("Satellite window appears after weather interval",field(sequence,"current"));WindowManager.LayoutParams p=(WindowManager.LayoutParams)((View)field(sequence,"current")).getLayoutParams();assertTrue((p.flags&WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)!=0);sequence.cancel();assertFalse(sequence.pending());assertNull(field(sequence,"current"));Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(40));assertNull(field(sequence,"current"));}finally{sequence.close();}}
  @Test public void lossOfPriorityAndLateNetworkCompletionCannotCoverAnAlert()throws Exception{AtomicBoolean allowed=new AtomicBoolean(false);CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);WeatherSatelliteClient.Frame old=example();WeatherSatelliteSequence sequence=new WeatherSatelliteSequence(c,allowed::get,()->new WeatherSatelliteSequence.Loader(){public WeatherSatelliteClient.Frame load()throws Exception{entered.countDown();release.await(3,TimeUnit.SECONDS);return old;}public void close(){release.countDown();}});sequence.start();assertTrue(entered.await(3,TimeUnit.SECONDS));sequence.cancel();for(int i=0;i<100&&!old.image.isRecycled();i++){Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();}assertTrue(old.image.isRecycled());Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(35));assertNull(field(sequence,"current"));sequence.close();}
  @Test public void remoteViewerPausesPlaybackAndReleasesItsFrameOnStop()throws Exception{

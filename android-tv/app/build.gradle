@@ -83,8 +83,8 @@ android {
   // Com o contexto USGS/GeoNames real, tarja e lateral dizem
   // "perto de <cidade mais proxima>"; contexto tardio troca o
   // titulo sem re-entrada/som; sem contexto, titulo da fonte.
-  /* 1.0.260: mapa do sismo nitido na coluna (export Esri 3x 615x846 no tamanho real, limite de download 4MB). */ versionCode 10276
-  versionName '1.0.276' // Eco de radar nunca sem mapa novo: sem GOES, base satelite+relevo Esri (foto Cerro Negro SC 2027-01-01)
+  /* 1.0.260: mapa do sismo nitido na coluna (export Esri 3x 615x846 no tamanho real, limite de download 4MB). */ versionCode 10277
+  versionName '1.0.277' // Eco de radar nunca sem base: base Esri primeiro e render recusa eco sem satelite+relevo (foto Defesa Civil PR 2027-01-01 15:29)
   // Revalidar assinatura após publicação do catálogo nacional CAP no main.
   // Revalidação de publicação após a implantação do Worker de origem dos celulares.
   // TSUNAMI: estado único; ticker complementar e descrições regionais acessíveis validadas.

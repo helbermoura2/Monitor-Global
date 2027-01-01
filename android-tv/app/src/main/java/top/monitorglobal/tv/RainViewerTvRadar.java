@@ -21,7 +21,6 @@ final class RainViewerTvRadar implements AutoCloseable {
  static final class Stamp {final long at;final String path;Stamp(long at,String path){this.at=at;this.path=path;}}
  private final Reader reader;
  private volatile boolean closed;
- private static Bitmap cached;private static long cachedAt,cachedQuery,lastAttempt;private static final Object LOCK=new Object();
  RainViewerTvRadar(Context ignored){this(new Network());}
  RainViewerTvRadar(Reader reader){this.reader=reader;}
  static Stamp newest(String json,long now)throws JSONException{
@@ -84,11 +83,6 @@ final class RainViewerTvRadar implements AutoCloseable {
   if(opts.outWidth!=size||opts.outHeight!=size)throw new IOException("Dimensão de radar inválida");
   Bitmap b=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(b==null)throw new IOException("Radar inválido");return b;
  }
- private static WeatherSatelliteClient.Frame cached(long now,InfraredPlan.Scope scope,boolean recentOnly){
-  synchronized(LOCK){if(cached==null||cached.isRecycled()||cachedAt>now||now-cachedAt>MAX_AGE){if(cached!=null)cached.recycle();cached=null;return null;}
-   if(recentOnly&&now-cachedQuery>CACHE_TTL)return null;
-   Bitmap copy=cached.copy(Bitmap.Config.ARGB_8888,false);return copy==null?null:WeatherSatelliteClient.Frame.rainViewer(copy,cachedAt,scope);}
- }
  WeatherSatelliteClient.Frame latest(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget,
                                      WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins)throws Exception{
   if(scope!=WeatherSatelliteSequence.RADAR_REGION)throw new IOException("Região alternativa não validada");
@@ -101,18 +95,12 @@ final class RainViewerTvRadar implements AutoCloseable {
   return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope,satellite);
  }
  WeatherSatelliteClient.Frame latest(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
-  if(scope!=WeatherSatelliteSequence.RADAR_REGION)throw new IOException("Região alternativa não validada");
-  long now=System.currentTimeMillis(),deadline=SystemClock.elapsedRealtime()+budget;check(deadline);
-  WeatherSatelliteClient.Frame recent=cached(now,scope,true);if(recent!=null)return recent;
-  synchronized(LOCK){if(now-lastAttempt<120000)return cached(now,scope,false);lastAttempt=now;}
-  try{
-   Stamp stamp=newest(new String(reader.read(META,30000,deadline),StandardCharsets.UTF_8),now);if(stamp==null)throw new IOException("Sem quadros recentes RainViewer");
-   Bitmap image=render(geography,scope,stamp,deadline);
-   if(closed){image.recycle();return null;}
-   if(System.currentTimeMillis()-stamp.at>MAX_AGE){image.recycle();return null;}
-   synchronized(LOCK){if(cached!=null)cached.recycle();cached=image.copy(Bitmap.Config.ARGB_8888,false);cachedAt=stamp.at;cachedQuery=System.currentTimeMillis();}
-   return WeatherSatelliteClient.Frame.rainViewer(image,stamp.at,scope);
-  }catch(Exception failure){if(closed||Thread.currentThread().isInterrupted())throw failure;WeatherSatelliteClient.Frame prior=cached(System.currentTimeMillis(),scope,false);if(prior!=null)return prior;throw failure;}
+  // Eco nunca sem base (foto Defesa Civil PR 2027-01-01 15:29:
+  // eco 15:10 sobre fundo azul escuro porque a base Esri nao
+  // coube/falhou e o frame sem base foi aceito). Sem o frame
+  // satelite+relevo de quem chama, nao ha eco para mostrar:
+  // a lateral fica com texto e a tarja nao muda.
+  throw new IOException("Eco de radar sem base satelite+relevo");
  }
  Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline)throws Exception{
   return render(geography,scope,stamp,deadline,false,null,java.util.Collections.emptyList());
@@ -173,6 +161,10 @@ final class RainViewerTvRadar implements AutoCloseable {
        WeatherSatelliteClient.Frame satelliteFrame=base==null?null
         :new WeatherSatelliteClient.Frame(base,null,echoAt,scope,
           Collections.singletonList(echoAt));
+       // A base da sequencia so entra no composto com a camada
+       // satelite+relevo (gate em latestSequence); o frame
+       // sintetico carrega essa prova para o gate do render.
+       if(satelliteFrame!=null)satelliteFrame.imageryBase=true;
        Bitmap image=render(geography,scope,stamp,deadline,false,
         satelliteFrame,pins,MapSequencePlan.WIDTH,base);
        return image;
@@ -189,6 +181,14 @@ final class RainViewerTvRadar implements AutoCloseable {
  private Bitmap render(WeatherSatelliteClient geography,InfraredPlan.Scope scope,Stamp stamp,long deadline,boolean local,
                        WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins,
                        int targetWidth,Bitmap baseImage)throws Exception{
+  // Gate da classe do erro (foto PR 2027-01-01 15:29): eco
+  // sem base satelite+relevo nunca nasce, nem sobre fundo
+  // azul escuro nem sobre infravermelho cinza puro. Quem
+  // chama mostra a lateral so com texto; tarja, fila serial
+  // e tempos nao mudam.
+  if(baseImage==null||baseImage.isRecycled()
+      ||satellite==null||!satellite.imageryBase)
+   throw new IOException("Eco de radar sem base satelite+relevo");
   int z=zoomFor(scope);
   int left=(int)Math.floor(worldX(scope.west,z)/TILE),right=(int)Math.floor(worldX(scope.east,z)/TILE);
   int top=(int)Math.floor(worldY(scope.north,z)/TILE),bottom=(int)Math.floor(worldY(scope.south,z)/TILE);
@@ -220,14 +220,8 @@ final class RainViewerTvRadar implements AutoCloseable {
   try{Canvas canvas=new Canvas(out);Path outline=geography.outline(scope);
    float scale=(float)w/InfraredPlan.WIDTH;canvas.scale(scale,scale);
    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-   if(baseImage!=null&&!baseImage.isRecycled()){
-    canvas.drawBitmap(baseImage,null,
-     new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);
-   }else{
-    p.setShader(new LinearGradient(0,0,0,scope.height,0xff07131f,0xff03080f,Shader.TileMode.CLAMP));
-    canvas.drawRect(0,0,InfraredPlan.WIDTH,scope.height,p);p.setShader(null);
-    p.setColor(0xff0e2233);canvas.drawPath(outline,p);
-   }
+   canvas.drawBitmap(baseImage,null,
+    new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);
    Bitmap layer=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);try{p.setShader(null);canvas.drawBitmap(layer,null,new RectF(0,0,InfraredPlan.WIDTH,scope.height),p);}finally{layer.recycle();}
    p.setStyle(Paint.Style.STROKE);p.setColor(0xccf2d492);p.setStrokeWidth(2);canvas.drawPath(outline,p);WeatherBroadcastCartography.states(geography.contextForMap(),canvas,scope);
    p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(36);p.setShadowLayer(3,0,1,Color.BLACK);
