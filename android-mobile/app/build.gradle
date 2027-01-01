@@ -14,8 +14,8 @@ android {
   applicationId 'top.monitorglobal.mobile'
   minSdk 28
   targetSdk 35
-  versionCode 184
-  versionName '0.1.134' // ambiente favoravel a tempestade forte, sem severo de modelo (2026-12-31)
+  versionCode 185
+  versionName '0.1.135' // ingrediente de modelo na capital, sem bairro nem tempestade observada (2026-12-31)
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11; coreLibraryDesugaringEnabled true }
  buildFeatures { buildConfig true }
@@ -39,7 +39,7 @@ android {
 // The stable channel must be a strictly newer install than the current preview APK.
 androidComponents {
  onVariants(selector().all()) { variant ->
-  if (variant.name == 'stable') variant.outputs.each { output -> output.versionCode.set(185) }
+  if (variant.name == 'stable') variant.outputs.each { output -> output.versionCode.set(186) }
  }
 }
 tasks.register('prepareGoesReader', Exec) {

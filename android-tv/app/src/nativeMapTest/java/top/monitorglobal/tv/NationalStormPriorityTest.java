@@ -55,7 +55,7 @@ public class NationalStormPriorityTest {
   NationalStormClient.Potential close=forecast.nearbyPotential(-25.4,-49.1,NOW);
   assertNotNull(close);
   assertEquals("ICON",close.models);
-  assertTrue(close.label().contains("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · MODELO ICON"));
+  assertTrue(close.label().contains("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO ICON"));
   assertNull(forecast.nearbyPotential(-23.5,-46.6,NOW));
   assertNull(forecast.nearbyPotential(-25.4,-49.1,NOW+2*3600000L));
   profile.put("shear850500",14);

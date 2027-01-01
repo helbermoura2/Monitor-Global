@@ -1012,10 +1012,11 @@ public final class PhoneTvAlertsJob extends JobService {
         }
         if (potentialAt > 0 && PhoneTvAlertsPolicy.stormCanNotify(now, 0,
                 p.getLong("stormPotentialAt:" + uf, 0))) {
-            String title = "STORM TRACKER · AMBIENTE FAVORÁVEL A TEMPESTADE FORTE";
-            String detail = "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · MODELO " + potentialModels
-                    + " · " + WeatherForecast.time(potentialAt)
-                    + " · Liberdade · São Paulo – SP";
+            String title = "INGREDIENTE DE MODELO · AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL";
+            String detail = title + " · São Paulo, capital · modelo "
+                    + potentialModels + " · "
+                    + WeatherForecast.time(potentialAt)
+                    + " BRT · não é tempestade observada";
             Bundle b = base("storm_potential:" + uf + "-" + potentialAt,
                     "storm_potential", title, detail, "severe_potential",
                     PhoneTvAlertsPolicy.STORM_MS, now);

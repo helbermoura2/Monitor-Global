@@ -411,8 +411,15 @@ final class MosaicoEventDetails {
  private static String str(String value){return value==null?"":value;}
  /** Rotulo antigo de modelo rebaixado; resto do texto intacto. */
  private static String downgradeModelSevere(String value){
+  // Ingrediente de modelo (2026-12-31, Helber): sem bairro e com o
+  // nome do que de fato e, mesmo vindo de produtor antigo.
   return value.replaceAll("(?i)potencial severo",
-   "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE");
+    "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO")
+   .replace("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · Liberdade",
+    "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO")
+   .replace("Liberdade · São Paulo – SP · ponto do modelo",
+    "São Paulo, capital · ponto do modelo")
+   .replace("· Liberdade · São Paulo – SP","· São Paulo, capital");
  }
  private static boolean containsModelSevere(String value){
   return value.toLowerCase(Locale.ROOT).contains("potencial severo");
@@ -881,10 +888,16 @@ final class MosaicoEventDetails {
   if(point==null)return out;
   out.issuedAtEpochMs=point.at;out.source=point.models;out.issuer=point.models;
   out.originLatitude=point.lat;out.originLongitude=point.lon;
-  out.stormMode="forecast";out.stormTitle="AMBIENTE FAVORÁVEL A TEMPESTADE FORTE";
+  out.stormMode="forecast";
+  out.stormTitle="INGREDIENTE DE MODELO · AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL";
   out.stormModels=point.models;out.stormRadarPresent=radarPresent;
-  out.ticker=localizedForecastTicker("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE",
-   point.lat,point.lon,point.models,point.at,radarPresent);
+  String coordinates=String.format(Locale.forLanguageTag("pt-BR"),
+   "%.2f°, %.2f°",point.lat,point.lon);
+  out.ticker="INGREDIENTE DE MODELO · AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL"
+   +" · São Paulo, capital · ponto do modelo "+coordinates
+   +"\n"+point.models+" · "+BrDates.time(point.at)
+   +" BRT · não é tempestade observada"
+   +(radarPresent?"":" · sem radar recente")+" · Previsão Open-Meteo";
   return out;
  }
  /** Mesmo titulo/detalhe/ticker de TvBroadcastInfoView.localizedForecast. */

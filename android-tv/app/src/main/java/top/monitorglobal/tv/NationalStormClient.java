@@ -243,7 +243,7 @@ final class NationalStormClient implements AutoCloseable {
   final String models;
   Potential(double lat,double lon,long at,String models){this.lat=lat;this.lon=lon;this.at=at;this.models=models;}
   boolean nearTerm(long now){return at>now-3600000L&&at<=now+3600000L;}
-  String label(){return "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · MODELO "+models+" · "+BrDates.time(at);}
+  String label(){return "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO "+models+" · "+BrDates.time(at)+" BRT";}
  }
  // Ambiente favoravel (2026-12-31): um modelo so, com CAPE e
  // cisalhamento raspando e sem sinal de tempestade, assustava mais

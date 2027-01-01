@@ -313,8 +313,11 @@ public class MosaicoEventDetailsTest {
   NationalStormClient.Potential point=new NationalStormClient.Potential(
    -23.6,-46.7,1700000000000L,"ICON");
   MosaicoEventDetails potential=MosaicoEventDetails.stormPotential(point,true).sanitized();
-  assertTrue(potential.ticker.contains("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE"));
-  assertFalse(potential.ticker.contains("Sem radar recente"));
+  assertTrue(potential.ticker.contains("INGREDIENTE DE MODELO · AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL"));
+  assertTrue(potential.ticker.contains("não é tempestade observada"));
+  assertFalse(potential.ticker.contains("Liberdade"));
+  assertFalse(potential.ticker.contains("BOLETIM DO TEMPO"));
+  assertFalse(potential.ticker.contains("sem radar recente"));
   NationalStormClient.Observation observation=new NationalStormClient.Observation(
    -46.63,-23.55,1700000000000L,1700000600000L,7,sp,
    NationalStormClient.Phenomenon.LIGHTNING,"");
@@ -636,7 +639,7 @@ public class MosaicoEventDetailsTest {
   // antigo de modelo rebaixa no sanitized (defesa em profundidade).
   MosaicoEventDetails d=MosaicoEventDetails.weatherObservation(
    null,"POTENCIAL SEVERO").sanitized();
-  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE",
+  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO",
    d.stormSeverePotential);
   assertEquals("",MosaicoEventDetails.weatherObservation(null)
    .sanitized().stormSeverePotential);
@@ -653,13 +656,15 @@ public class MosaicoEventDetailsTest {
    +" · ponto do modelo -23,55°, -46,63° · ICON · 21:00:00 BRT"
    +" · Previsão Open-Meteo";
   MosaicoEventDetails d=raw.sanitized();
-  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE",d.stormTitle);
-  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE"
+  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO",d.stormTitle);
+  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO"
    +" · MODELO ICON · 21:00:00 BRT",d.stormSeverePotential);
   assertTrue(d.ticker.startsWith(
-   "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · Liberdade"));
+   "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO"));
   assertTrue(d.ticker.contains("ICON · 21:00:00 BRT"));
   assertFalse(d.ticker.contains("POTENCIAL SEVERO"));
+  assertFalse(d.ticker.contains("Liberdade"));
+  assertTrue(d.ticker.contains("São Paulo, capital · ponto do modelo"));
   // Nucleo observado: so o rotulo de modelo grudado rebaixa; o
   // texto do nucleo (pico/lugar/movimento) nao muda uma letra.
   MosaicoEventDetails observed=new MosaicoEventDetails();
@@ -668,7 +673,7 @@ public class MosaicoEventDetailsTest {
   observed.ticker="POTENCIAL SEVERO · MODELO ICON"
    +" · NÚCLEO INTENSO OBSERVADO · Liberdade · Pico 55 dBZ";
   MosaicoEventDetails o=observed.sanitized();
-  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · MODELO ICON",
+  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · CAPITAL · INGREDIENTE DE MODELO · MODELO ICON",
    o.stormSeverePotential);
   assertTrue(o.ticker.endsWith(
    "NÚCLEO INTENSO OBSERVADO · Liberdade · Pico 55 dBZ"));
