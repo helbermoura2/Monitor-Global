@@ -7,7 +7,14 @@ final class WeatherSatelliteClient implements AutoCloseable {
  static final class Frame implements AutoCloseable {
   final Bitmap image,legend;final long at;final InfraredPlan.Scope scope;final List<Long> times;final Source source;final String radarCredit;final boolean partialRadarCoverage;SatelliteMotion.Result motion;StormTrack storm;String stormPlace="";Frame alternate,previousObserved;
   /** Composto: base satelite sob o eco; satelliteAt = horario da base (at = radar). */
-  boolean satelliteBase;long satelliteAt;boolean imageryBase;
+  boolean satelliteBase;long satelliteAt;boolean imageryBase;boolean reliefBase;
+  /** Base so satelite+relevo Esri (sem infravermelho GOES):
+   *  o mapa novo nao pode depender da busca do GOES caber
+   *  no orcamento curto do alerta civil (foto Cerro Negro
+   *  SC 2027-01-01 02:52: eco sobre fundo escuro/cinza,
+   *  rotulo ECO DE RADAR OBSERVADO, porque o satelite
+   *  voltou null e o radar nasceu sem base). */
+  boolean imageryOnly;
   /** Rotulo honesto da fase (raios/janela) anexado ao credito. */
   String sequenceLabel="";
   Frame(Bitmap image,Bitmap legend,long at,InfraredPlan.Scope scope,List<Long> times){this(image,legend,at,scope,times,Source.NASA);}
@@ -21,8 +28,14 @@ final class WeatherSatelliteClient implements AutoCloseable {
    *  nem satelite puro como radar. */
   static String compositeCredit(Frame satellite,String radarCredit){
    if(satellite==null)return radarCredit;
+   if(satellite.imageryOnly)
+    return "Satélite+relevo Esri + radar "+radarCredit;
    String provider=satellite.source==Source.REALEARTH
     ?"GOES-East · SSEC RealEarth / NOAA":"GOES-East · NASA GIBS / NOAA";
+   if(satellite.imageryBase)
+    provider=(satellite.reliefBase
+     ?"Satélite+relevo Esri + topos frios "
+     :"Satélite Esri + topos frios ")+provider;
    return provider+" (satélite "+clock(satellite.at)+" BRT) + radar "+radarCredit;
   }
   static String clock(long at){
@@ -79,11 +92,11 @@ final class WeatherSatelliteClient implements AutoCloseable {
   String radarSource(){return "RAINVIEWER";}
   String radarUnits(){return isRainViewer()?"Refletividade · escala RainViewer · cobertura variável":"Refletividade dBZ, não mm/h";}
   boolean validAt(long now){if(satelliteBase&&(satelliteAt<=0||satelliteAt>now||now-satelliteAt>InfraredPlan.MAX_AGE))return false;if(isStorm())return storm.fresh(now);return at>0&&at<=now&&now-at<=(isRadar()?60*60000L:InfraredPlan.MAX_AGE);}
-  String credit(){String base=isRadar()?radarCredit:(imageryBase?"Satélite+relevo Esri + topos frios infravermelhos GOES-East · ":"GOES-East · ")+(source==Source.REALEARTH?"SSEC RealEarth / NOAA":"NASA GIBS / NOAA");return sequenceLabel==null||sequenceLabel.isEmpty()||base.contains(sequenceLabel)?base:base+" · "+sequenceLabel;}
+  String credit(){String base=isRadar()?radarCredit:(imageryBase?(reliefBase?"Satélite+relevo Esri + topos frios infravermelhos GOES-East · ":"Satélite Esri + topos frios infravermelhos GOES-East · "):"GOES-East · ")+(source==Source.REALEARTH?"SSEC RealEarth / NOAA":"NASA GIBS / NOAA");return sequenceLabel==null||sequenceLabel.isEmpty()||base.contains(sequenceLabel)?base:base+" · "+sequenceLabel;}
   String legendDescription(){return source==Source.REALEARTH?"Legenda original infravermelha SSEC RealEarth":"Legenda original de temperatura infravermelha NASA";}
   public void close(){if(alternate!=null){alternate.close();alternate=null;}if(previousObserved!=null){previousObserved.close();previousObserved=null;}if(!image.isRecycled())image.recycle();if(legend!=null&&!legend.isRecycled())legend.recycle();}
  }
- private final Context context;private final Reader reader;private volatile boolean closed;private final LinkedHashMap<String,byte[]> cache=new LinkedHashMap<>();private int cacheBytes;private final Map<Source,byte[]> legends=new EnumMap<>(Source.class);private final Map<String,byte[]> imageryCache=new HashMap<>();private List<Long> times=new ArrayList<>(),nasaTimes=new ArrayList<>(),realTimes=new ArrayList<>();private long queried;private final Set<String> rejected=new HashSet<>();
+ private final Context context;private final Reader reader;private volatile boolean closed;private final LinkedHashMap<String,byte[]> cache=new LinkedHashMap<>();private int cacheBytes;private final Map<Source,byte[]> legends=new EnumMap<>(Source.class);private static final Map<String,byte[]> imageryCache=new HashMap<>();private List<Long> times=new ArrayList<>(),nasaTimes=new ArrayList<>(),realTimes=new ArrayList<>();private long queried;private final Set<String> rejected=new HashSet<>();
  WeatherSatelliteClient(Context c){this(c,new Network());}WeatherSatelliteClient(Context c,Reader r){context=c.getApplicationContext();reader=r;}
  List<Long> available(long now,boolean force)throws Exception{
   return available(now,force,SystemClock.elapsedRealtime()+8000);
@@ -109,7 +122,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
  Frame latest(InfraredPlan.Scope scope,long now,long budgetMs)throws Exception{
   long deadline=SystemClock.elapsedRealtime()+Math.max(1000,budgetMs);available(now,false,deadline);TreeSet<Long> candidates=new TreeSet<>(nasaTimes);candidates.addAll(realTimes);int tried=0;
   for(Iterator<Long> it=candidates.descendingIterator();it.hasNext()&&!closed&&tried<6&&SystemClock.elapsedRealtime()<deadline;tried++){
-   long at=it.next();try{Frame f=frame(scope,at,now,deadline);if(f!=null){int index=f.times.indexOf(f.at);if(index>0&&SystemClock.elapsedRealtime()<deadline){Frame previous=null;try{previous=frame(scope,f.times.get(index-1),now,Math.min(deadline,SystemClock.elapsedRealtime()+4500));if(previous!=null&&previous.source==f.source)f.motion=rawMotion(previous,f,scope,Math.min(deadline,SystemClock.elapsedRealtime()+4500));}catch(Exception ignored){}finally{if(previous!=null)previous.close();}}return f;}}catch(IOException error){if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)break;rejected.add(key(scope,at));}
+   long at=it.next();try{Frame f=frame(scope,at,now,deadline);if(f!=null){int index=f.times.indexOf(f.at);if(budgetMs>=8000&&index>0&&SystemClock.elapsedRealtime()<deadline){Frame previous=null;try{previous=frame(scope,f.times.get(index-1),now,Math.min(deadline,SystemClock.elapsedRealtime()+4500));if(previous!=null&&previous.source==f.source)f.motion=rawMotion(previous,f,scope,Math.min(deadline,SystemClock.elapsedRealtime()+4500));}catch(Exception ignored){}finally{if(previous!=null)previous.close();}}return f;}}catch(IOException error){if(closed||Thread.currentThread().isInterrupted()||SystemClock.elapsedRealtime()>=deadline)break;rejected.add(key(scope,at));}
   }return null;
  }
  /** Eco de um instante para o composto da sequencia (RainViewer
@@ -290,7 +303,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
    // topo frio colorido/branco; sem base, IR puro honesto.
    Bitmap imagery=imagery(scope,deadline,SatelliteMapBase.IMAGERY);
    Bitmap relief=imagery==null?null:imagery(scope,deadline,SatelliteMapBase.RELIEF);
-   boolean blended=imagery!=null;
+   boolean blended=imagery!=null;boolean reliefOk=relief!=null;
    canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);
    RectF box=new RectF(0,0,InfraredPlan.WIDTH,scope.height);
    if(imagery!=null)SatelliteMapBase.drawBase(canvas,imagery,relief,box,paint);
@@ -307,14 +320,82 @@ final class WeatherSatelliteClient implements AutoCloseable {
    String legendUrl=provider==Source.REALEARTH?RealEarthPlan.LEGEND:InfraredPlan.LEGEND;
    if(targetWidth>=InfraredPlan.WIDTH&&!legends.containsKey(provider)&&!closed)try{byte[] fetched=reader.read(legendUrl,150000,deadline);if(!closed)legends.put(provider,fetched);}catch(Exception ignored){}
    Bitmap scale=null;byte[] scaleBytes=targetWidth>=InfraredPlan.WIDTH?legends.get(provider):null;if(scaleBytes!=null){BitmapFactory.Options b=new BitmapFactory.Options();b.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(scaleBytes,0,scaleBytes.length,b);boolean valid=provider==Source.REALEARTH?b.outWidth==320&&b.outHeight>0&&b.outHeight<=200:b.outWidth==420&&b.outHeight==95;if(valid)scale=BitmapFactory.decodeByteArray(scaleBytes,0,scaleBytes.length);}
-   if(closed){if(scale!=null)scale.recycle();output.recycle();output=null;return null;}List<Long> usable=new ArrayList<>();for(long time:provider==Source.REALEARTH?realTimes:nasaTimes)if(!rejected.contains(key(scope,time)))usable.add(time);Frame result=new Frame(output,scale,at,scope,usable,provider);result.imageryBase=blended;output=null;return result;
+   if(closed){if(scale!=null)scale.recycle();output.recycle();output=null;return null;}List<Long> usable=new ArrayList<>();for(long time:provider==Source.REALEARTH?realTimes:nasaTimes)if(!rejected.contains(key(scope,time)))usable.add(time);Frame result=new Frame(output,scale,at,scope,usable,provider);result.imageryBase=blended;result.reliefBase=reliefOk;output=null;return result;
   }finally{if(decoded!=null)decoded.recycle();if(output!=null&&!output.isRecycled())output.recycle();}
+ }
+ /** GOES fresco se couber; senao base satelite+relevo
+  *  Esri. Eco nunca nasce sobre fundo escuro/cinza so
+  *  porque o infravermelho falhou, venceu ou nao coube
+  *  no orcamento (foto Cerro Negro SC 2027-01-01). */
+ Frame latestOrImageryBase(InfraredPlan.Scope scope,long now,
+     long budgetMs){
+  long deadline=SystemClock.elapsedRealtime()
+   +Math.max(1000,budgetMs);
+  Frame satellite=null;
+  try{satellite=latest(scope,now,
+   Math.max(1500,budgetMs-2500));}
+  catch(Exception|OutOfMemoryError unavailable){satellite=null;}
+  if(satellite!=null)return satellite;
+  return imageryBase(scope,deadline);
+ }
+ /** Base do mapa novo sem depender do GOES: satelite Esri
+  *  + relevo sombreado do escopo, contorno e cidades, para
+  *  o eco RainViewer compor por cima quando o infravermelho
+  *  nao coube no orcamento, falhou ou passou do teto de
+  *  frescor civil. null so sem rede para a propria base;
+  *  credito nomeia Esri, nunca finge GOES. */
+ Frame imageryBase(InfraredPlan.Scope scope,long deadline){
+  if(closed)return null;
+  Bitmap imagery=imagery(scope,deadline,SatelliteMapBase.IMAGERY);
+  if(imagery==null)return null;
+  Bitmap relief=imagery(scope,deadline,SatelliteMapBase.RELIEF);
+  Bitmap output=Bitmap.createBitmap(InfraredPlan.WIDTH,scope.height,
+   Bitmap.Config.ARGB_8888);
+  try{
+   Canvas canvas=new Canvas(output);
+   Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG
+    |Paint.FILTER_BITMAP_FLAG);
+   RectF box=new RectF(0,0,InfraredPlan.WIDTH,scope.height);
+   SatelliteMapBase.drawBase(canvas,imagery,relief,box,paint);
+   canvas.drawColor(0xff0a2438,PorterDuff.Mode.DST_OVER);
+   Path outline=outline(scope);
+   paint.setStyle(Paint.Style.STROKE);
+   paint.setStrokeWidth(1.1f*InfraredPlan.WIDTH/512f);
+   paint.setColor(0xaae7f5ff);canvas.drawPath(outline,paint);
+   if(scope==WeatherSatelliteSequence.RADAR_REGION)
+    WeatherBroadcastCartography.states(context,canvas,scope);
+   paint.setStyle(Paint.Style.FILL);
+   paint.setTypeface(Typeface.DEFAULT_BOLD);
+   paint.setTextSize((scope==InfraredPlan.SOUTHEAST?18:15)
+    *InfraredPlan.WIDTH/512f);
+   paint.setShadowLayer(3,0,1,Color.BLACK);
+   city(canvas,paint,scope,-46.63,-23.55,"São Paulo");
+   if(scope!=InfraredPlan.BRAZIL){
+    city(canvas,paint,scope,-43.20,-22.90,"Rio de Janeiro");
+    city(canvas,paint,scope,-43.94,-19.92,"Belo Horizonte");
+   }
+   long now=System.currentTimeMillis();
+   Frame result=new Frame(output,null,now,scope,
+    Collections.singletonList(now),Source.NASA);
+   result.imageryBase=true;result.reliefBase=relief!=null;result.imageryOnly=true;
+   result.satelliteBase=true;result.satelliteAt=now;
+   output=null;return result;
+  }catch(Exception|OutOfMemoryError unavailable){
+   return null;
+  }finally{
+   imagery.recycle();if(relief!=null)relief.recycle();
+   if(output!=null&&!output.isRecycled())output.recycle();
+  }
  }
  /** Camada Esri do escopo (satelite ou relevo), cacheada;
   *  null = sem base, o IR segue puro e rotulado como tal. */
  private Bitmap imagery(InfraredPlan.Scope scope,long deadline,String layer){
   String key=layer+"@"+scope.name+"@"+scope.west+","+scope.south+","+scope.east+","+scope.north;
-  byte[] bytes;synchronized(imageryCache){bytes=imageryCache.get(key);}
+  // Cache compartilhado so na rede real: leitor de teste
+  // nao pode herdar base de outro caso.
+  boolean shared=reader instanceof Network;
+  byte[] bytes=null;
+  if(shared)synchronized(imageryCache){bytes=imageryCache.get(key);}
   try{
    if(bytes==null){
     if(SystemClock.elapsedRealtime()>=deadline)return null;
@@ -325,7 +406,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
      +"&bboxSR=3857&imageSR=3857&size="+InfraredPlan.WIDTH+","+scope.height
      +"&format=png&transparent=false&f=image";
     bytes=reader.read(url,2500000,deadline);
-    synchronized(imageryCache){if(imageryCache.size()>8)imageryCache.clear();imageryCache.put(key,bytes);}
+    if(shared)synchronized(imageryCache){if(imageryCache.size()>8)imageryCache.clear();imageryCache.put(key,bytes);}
    }
    BitmapFactory.Options b=new BitmapFactory.Options();b.inJustDecodeBounds=true;
    BitmapFactory.decodeByteArray(bytes,0,bytes.length,b);

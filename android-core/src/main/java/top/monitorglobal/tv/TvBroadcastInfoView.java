@@ -1730,13 +1730,13 @@ final class TvBroadcastInfoView extends View implements BannerScene {
   fill(c,0,footerTop,fw,46,Color.BLACK);
   if(radar&&displayed.isStorm()){
    label(c,stormMovement(displayed)+" · "+Math.round(displayed.stormPeakDbz)+" dBZ",8,footerTop+13,10,Color.WHITE,data,textWidth);
-   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL":displayed.satelliteBase?"ECO SOBRE SATÉLITE GOES":"SEM DADO FORA DA COBERTURA",8,footerTop+28,8,0xffd3d7da,data,textWidth);
+   label(c,displayed.hasHailSignal()?"GRANIZO POSSÍVEL":displayed.satelliteBase?"ECO SOBRE SATÉLITE+RELEVO":"SEM DADO FORA DA COBERTURA",8,footerTop+28,8,0xffd3d7da,data,textWidth);
   }else if(forecastScope!=null){
    label(c,kind==WEATHER_OBSERVATION?(satelliteLightning?"CÍRCULO · RAIOS NA ÁREA":"CÍRCULO · ESTAÇÃO METAR"):"CÍRCULO · PONTO DA PREVISÃO",8,footerTop+13,9,0xffffd778,data,textWidth);
    label(c,radar?"RADAR OBSERVADO · RainViewer":"Sem imagem recente no ponto",8,footerTop+28,9,0xffd3d7da,data,textWidth);
   }else if(radar&&kind==CIVIL_ALERT){
    if(displayed.isRainViewer()){
-    label(c,displayed.satelliteBase?"ECO SOBRE SATÉLITE GOES":"ECO DE RADAR OBSERVADO",8,footerTop+13,9,Color.WHITE,data,textWidth);
+    label(c,displayed.satelliteBase?"ECO SOBRE SATÉLITE+RELEVO":"ECO DE RADAR OBSERVADO",8,footerTop+13,9,Color.WHITE,data,textWidth);
     label(c,"RADAR REGIONAL · RainViewer",8,footerTop+28,9,0xffd3d7da,data,textWidth);
    }else{
     label(c,displayed.partialRadarCoverage?"COBERTURA PARCIAL DO RADAR":displayed.satelliteBase?"SATÉLITE + RADAR · dBZ":"REFLETIVIDADE · dBZ",8,footerTop+13,8,Color.WHITE,data,textWidth);

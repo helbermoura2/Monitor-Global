@@ -72,6 +72,13 @@ public final class PhoneTvAlertsJob extends JobService {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<String> FRAME_BUSY =
             Collections.synchronizedSet(new HashSet<>());
+    // Base do mapa novo (satelite+relevo Esri) cacheada entre
+    // execucoes: falha de rede numa rodada nao pode derrubar
+    // a base e voltar o infravermelho cinza puro (mesma
+    // classe da foto Cerro Negro SC na TV, 2027-01-01).
+    private static final java.util.Map<String, byte[]>
+            IMAGERY_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("phone-tv-alerts", MODE_PRIVATE);
@@ -335,16 +342,37 @@ public final class PhoneTvAlertsJob extends JobService {
             String xml = httpText(InfraredPlan.domains(now), 131_072);
             List<Long> frames = InfraredPlan.frames(xml, now);
             if (frames.isEmpty()) return cached != null && now - cached.atEpochMs <= InfraredPlan.MAX_AGE ? cached : null;
-            long at = frames.get(frames.size() - 1);
-            if (now - at > InfraredPlan.MAX_AGE) return cached != null && now - cached.atEpochMs <= InfraredPlan.MAX_AGE ? cached : null;
-            byte[] png = httpBytes(InfraredPlan.image(scope, at),
-                    1_800_000);
-            Bitmap infrared = BitmapFactory.decodeByteArray(
-                    png, 0, png.length);
-            if (infrared == null) return null;
+            // NASA anuncia horario cujo pixel ainda nao existe
+            // (PNG 100% transparente medido 2027-01-01): confere
+            // cobertura e cai para o frame anterior real, nunca
+            // carimba horario sem dado.
+            long at = 0;
+            Bitmap infrared = null;
+            for (int i = frames.size() - 1;
+                    i >= 0 && i >= frames.size() - 3; i--) {
+                long candidate = frames.get(i);
+                if (now - candidate > InfraredPlan.MAX_AGE) break;
+                byte[] png = httpBytes(
+                        InfraredPlan.image(scope, candidate),
+                        1_800_000);
+                Bitmap decoded = BitmapFactory.decodeByteArray(
+                        png, 0, png.length);
+                if (decoded == null) continue;
+                if (decoded.getWidth() != InfraredPlan.WIDTH
+                        || decoded.getHeight() != scope.height
+                        || !hasCoverage(decoded)) {
+                    decoded.recycle();
+                    continue;
+                }
+                at = candidate;
+                infrared = decoded;
+                break;
+            }
+            if (infrared == null) return cached != null && now - cached.atEpochMs <= InfraredPlan.MAX_AGE ? cached : null;
             Bitmap imagery = null;
             try {
-                byte[] bytes = httpBytes(imageryUrl(scope), 2_500_000);
+                byte[] bytes = imageryBytes(scope,
+                        SatelliteMapBase.IMAGERY);
                 imagery = BitmapFactory.decodeByteArray(
                         bytes, 0, bytes.length);
                 if (imagery != null
@@ -359,9 +387,8 @@ public final class PhoneTvAlertsJob extends JobService {
             Bitmap relief = null;
             if (imagery != null) {
                 try {
-                    byte[] bytes = httpBytes(
-                            imageryUrl(scope, SatelliteMapBase.RELIEF),
-                            2_500_000);
+                    byte[] bytes = imageryBytes(scope,
+                            SatelliteMapBase.RELIEF);
                     relief = BitmapFactory.decodeByteArray(
                             bytes, 0, bytes.length);
                     if (relief != null
@@ -398,7 +425,9 @@ public final class PhoneTvAlertsJob extends JobService {
                     new MosaicoMobileSinkClient.Frame(jpeg, width,
                             height, at, "NASA", scope.name,
                             (blended
-                                    ? "Satélite+relevo Esri + topos frios "
+                                    ? (relief != null
+                                            ? "Satélite+relevo Esri + topos frios "
+                                            : "Satélite Esri + topos frios ")
                                             + "infravermelhos GOES-East · "
                                     : "GOES-East · ")
                                     + "NASA GIBS / NOAA · "
@@ -415,6 +444,39 @@ public final class PhoneTvAlertsJob extends JobService {
             return cached != null
                     && now - cached.atEpochMs <= InfraredPlan.MAX_AGE
                     ? cached : null;
+        }
+    }
+
+    /** Cobertura real do infravermelho: amostra de pixels
+     *  com alfa; PNG transparente anunciado nao conta. */
+    private static boolean hasCoverage(Bitmap bitmap) {
+        int covered = 0;
+        int sampled = 0;
+        for (int y = 0; y < bitmap.getHeight(); y += 16) {
+            for (int x = 0; x < bitmap.getWidth(); x += 16) {
+                sampled++;
+                if (android.graphics.Color.alpha(
+                        bitmap.getPixel(x, y)) > 0) covered++;
+            }
+        }
+        return sampled > 0 && covered > sampled / 4;
+    }
+
+    /** Bytes da camada Esri com cache: rede falhou, vale a
+     *  ultima base boa do escopo (imagem atemporal). */
+    private byte[] imageryBytes(InfraredPlan.Scope scope,
+            String layer) throws Exception {
+        String key = layer + "@" + scope.name;
+        try {
+            byte[] bytes = httpBytes(imageryUrl(scope, layer),
+                    2_500_000);
+            if (IMAGERY_CACHE.size() > 8) IMAGERY_CACHE.clear();
+            IMAGERY_CACHE.put(key, bytes);
+            return bytes;
+        } catch (Exception unavailable) {
+            byte[] cached = IMAGERY_CACHE.get(key);
+            if (cached != null) return cached;
+            throw unavailable;
         }
     }
 

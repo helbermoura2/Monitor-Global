@@ -51,8 +51,8 @@ final class WeatherSatelliteSequence implements AutoCloseable {
     InfraredPlan.Scope scope=hourly?HOURLY_SCOPE:RADAR_REGION;
     java.util.List<StormLocation> pins=hourly?hourlyPins():regionPins();
     WeatherSatelliteClient.Frame satellite=null;
-    try{satellite=satelliteClient.latest(scope,System.currentTimeMillis(),
-     hourly?7000:12000);}
+    try{satellite=satelliteClient.latestOrImageryBase(scope,
+     System.currentTimeMillis(),hourly?7000:12000);}
     catch(Exception|OutOfMemoryError unavailable){satellite=null;}
     if(stopped){if(satellite!=null)satellite.close();return null;}
     try{
@@ -66,7 +66,9 @@ final class WeatherSatelliteSequence implements AutoCloseable {
     }catch(Exception|OutOfMemoryError failure){
      if(!stopped)android.util.Log.w("ArgosRadar","RainViewer indisponível",failure);
     }
-    if(satellite!=null)return deliver(satellite.withPins(pins));
+    if(satellite!=null&&!satellite.imageryOnly)
+     return deliver(satellite.withPins(pins));
+    if(satellite!=null)satellite.close();
     return null;
    }
    private WeatherSatelliteClient.Frame deliver(WeatherSatelliteClient.Frame frame){
