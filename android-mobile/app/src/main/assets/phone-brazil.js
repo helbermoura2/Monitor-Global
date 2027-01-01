@@ -309,7 +309,7 @@ function createMarker(){
 function initMap(){
  try{
   if(!window.maplibregl)throw Error('MapLibre indisponível');
-  map=new maplibregl.Map({container:'brazil-map',center:[-53,-15],zoom:2.65,minZoom:2,maxZoom:10,renderWorldCopies:false,pixelRatio:Math.min(window.devicePixelRatio||1,1.25),maxTileCacheSize:96,fadeDuration:0,attributionControl:false,style:{version:8,sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagens © Esri, Maxar, Earthstar Geographics e GIS User Community'}},layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-fade-duration':0}}]}});
+  map=new maplibregl.Map({container:'brazil-map',center:[-53,-15],zoom:2.65,minZoom:2,maxZoom:10,renderWorldCopies:false,pixelRatio:Math.min(window.devicePixelRatio||1,1.25),maxTileCacheSize:96,fadeDuration:0,attributionControl:false,style:{version:8,sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagens © Esri, Maxar, Earthstar Geographics e GIS User Community'},relief:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:13,attribution:'Relevo © Esri e colaboradores'},labels:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19}},layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-fade-duration':0,'raster-saturation':.12}},{id:'relief',type:'raster',source:'relief',paint:{'raster-fade-duration':0,'raster-opacity':.32,'raster-saturation':.12}},{id:'labels',type:'raster',source:'labels',paint:{'raster-fade-duration':0,'raster-opacity':.9}}]}});
   if(typeof ResizeObserver==='function')mapSize=new ResizeObserver(()=>map?.resize()),mapSize.observe($('brazil-map'));
   map.on('load',()=>{
    ready=true;createMarker();
@@ -528,7 +528,7 @@ function setSevere(next){
  document.body.classList.toggle('severe-mode',severeOn);
  if(map.getLayer('imagery')){
   map.setPaintProperty('imagery','raster-brightness-max',severeOn ? .57 : 1);
-  map.setPaintProperty('imagery','raster-saturation',severeOn ? -.46 : 0);
+  map.setPaintProperty('imagery','raster-saturation',severeOn ? -.46 : .12);
  }
  if(severeOn&&!radar.enabled)radar.toggle(true);
  if(!severeOn&&radar.enabled&&satellite?.state.enabled)satelliteCheckbox()?.click();

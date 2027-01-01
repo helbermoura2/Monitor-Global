@@ -356,11 +356,30 @@ public final class PhoneTvAlertsJob extends JobService {
             } catch (Exception unavailable) {
                 imagery = null;
             }
+            Bitmap relief = null;
+            if (imagery != null) {
+                try {
+                    byte[] bytes = httpBytes(
+                            imageryUrl(scope, SatelliteMapBase.RELIEF),
+                            2_500_000);
+                    relief = BitmapFactory.decodeByteArray(
+                            bytes, 0, bytes.length);
+                    if (relief != null
+                            && (relief.getWidth() != InfraredPlan.WIDTH
+                            || relief.getHeight() != scope.height)) {
+                        relief.recycle();
+                        relief = null;
+                    }
+                } catch (Exception unavailable) {
+                    relief = null;
+                }
+            }
             boolean blended = imagery != null;
             Bitmap composed = composeMap(scope, infrared, imagery,
-                    hourly);
+                    relief, hourly);
             infrared.recycle();
             if (imagery != null) imagery.recycle();
+            if (relief != null) relief.recycle();
             if (composed == null) return null;
             int width = composed.getWidth();
             int height = composed.getHeight();
@@ -379,8 +398,8 @@ public final class PhoneTvAlertsJob extends JobService {
                     new MosaicoMobileSinkClient.Frame(jpeg, width,
                             height, at, "NASA", scope.name,
                             (blended
-                                    ? "Satélite Esri + infravermelho "
-                                            + "GOES-East · "
+                                    ? "Satélite+relevo Esri + topos frios "
+                                            + "infravermelhos GOES-East · "
                                     : "GOES-East · ")
                                     + "NASA GIBS / NOAA · "
                                     + InfraredPlan.timing(at, now),
@@ -399,11 +418,16 @@ public final class PhoneTvAlertsJob extends JobService {
         }
     }
 
-    /** Mesma URL de imagem de satélite que a TV usa por escopo. */
     private static String imageryUrl(InfraredPlan.Scope scope) {
+        return imageryUrl(scope, SatelliteMapBase.IMAGERY);
+    }
+
+    /** Mesma URL de camada Esri que a TV usa por escopo. */
+    private static String imageryUrl(InfraredPlan.Scope scope,
+                                     String layer) {
         double r = 6378137;
         return "https://server.arcgisonline.com/ArcGIS/rest/services/"
-                + "World_Imagery/MapServer/export?bbox="
+                + layer + "/MapServer/export?bbox="
                 + String.format(Locale.US, "%.2f,%.2f,%.2f,%.2f",
                         r * Math.toRadians(scope.west),
                         r * InfraredPlan.merc(scope.south),
@@ -416,14 +440,14 @@ public final class PhoneTvAlertsJob extends JobService {
 
     /**
      * Composição do mapa igual à da TV em 512 de largura:
-     * imagem de satélite, infravermelho translúcido (alfa 158
-     * com base, inteiro sem base), fundo azul-marinho
+     * satélite+relevo (mapa novo QGIS), infravermelho
+     * recortado com base (inteiro sem base), fundo azul-marinho
      * 0xff0a2438 no transparente, contorno dos estados do
      * asset que o celular já tem e cidades/pin reais do escopo.
      */
     private Bitmap composeMap(InfraredPlan.Scope scope,
                               Bitmap infrared, Bitmap imagery,
-                              boolean hourly) {
+                              Bitmap relief, boolean hourly) {
         int width = 512;
         int height = Math.max(1, (int) Math.round(
                 (double) scope.height * width / InfraredPlan.WIDTH));
@@ -439,11 +463,18 @@ public final class PhoneTvAlertsJob extends JobService {
         android.graphics.RectF box = new android.graphics.RectF(
                 0, 0, InfraredPlan.WIDTH, scope.height);
         if (imagery != null) {
-            canvas.drawBitmap(imagery, null, box, paint);
+            // Mapa novo igual ao da TV: satélite+relevo e IR
+            // recortado (cinza quente opaco some; topo frio fica).
+            SatelliteMapBase.drawBase(canvas, imagery, relief,
+                    box, paint);
+            Bitmap keyed = SatelliteMapBase.keyedInfrared(infrared);
+            if (keyed != null) {
+                canvas.drawBitmap(keyed, null, box, paint);
+                keyed.recycle();
+            }
+        } else {
+            canvas.drawBitmap(infrared, null, box, paint);
         }
-        paint.setAlpha(imagery != null ? 158 : 255);
-        canvas.drawBitmap(infrared, null, box, paint);
-        paint.setAlpha(255);
         canvas.drawColor(0xff0a2438,
                 android.graphics.PorterDuff.Mode.DST_OVER);
         drawStateOutlines(canvas, scope, paint);

@@ -157,13 +157,15 @@ final class PhoneMapView extends FrameLayout {
  static boolean mainPage(Uri uri){return localAsset(uri)&&(ASSET_PREFIX+"phone-map.html").equals(uri.getPath())&&uri.getQuery()==null;}
  static boolean localAsset(Uri uri){return "https".equalsIgnoreCase(uri.getScheme())&&"appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getPath()!=null&&uri.getPath().startsWith(ASSET_PREFIX);}
  static boolean rainBaseResource(Uri uri){
-  return "https".equalsIgnoreCase(uri.getScheme())&&"server.arcgisonline.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getEncodedPath()!=null&&uri.getEncodedPath().matches("/ArcGIS/rest/services/Canvas/World_Dark_Gray_(Base|Reference)/MapServer/tile/[0-9]{1,2}/[0-9]{1,8}/[0-9]{1,8}");
+  // Mapa novo: satelite + relevo + limites/lugares. A base
+  // cinza escura antiga nao entra mais em nenhuma tela.
+  return "https".equalsIgnoreCase(uri.getScheme())&&"server.arcgisonline.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getEncodedPath()!=null&&uri.getEncodedPath().matches("/ArcGIS/rest/services/(World_Imagery|World_Shaded_Relief|Reference/World_Boundaries_and_Places)/MapServer/tile/[0-9]{1,2}/[0-9]{1,8}/[0-9]{1,8}");
  }
  static boolean rainHourlyResource(Uri uri){
   return "https".equalsIgnoreCase(uri.getScheme())&&"api.open-meteo.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getFragment()==null&&"/v1/forecast".equals(uri.getPath())&&"latitude=-23.555&longitude=-46.635&hourly=precipitation&timezone=GMT&timeformat=unixtime&forecast_days=2".equals(uri.getEncodedQuery());
  }
  static boolean streetResource(Uri uri){return "https".equalsIgnoreCase(uri.getScheme())&&"server.arcgisonline.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getPath()!=null&&uri.getPath().startsWith("/ArcGIS/rest/services/World_Street_Map/MapServer/tile/");}
- static boolean tileResource(Uri uri){return "https".equalsIgnoreCase(uri.getScheme())&&"server.arcgisonline.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getPath()!=null&&uri.getPath().startsWith("/ArcGIS/rest/services/World_Imagery/MapServer/tile/");}
+ static boolean tileResource(Uri uri){return "https".equalsIgnoreCase(uri.getScheme())&&"server.arcgisonline.com".equalsIgnoreCase(uri.getHost())&&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null&&uri.getEncodedPath()!=null&&uri.getEncodedPath().matches("/ArcGIS/rest/services/(World_Imagery|World_Shaded_Relief|Reference/World_Boundaries_and_Places)/MapServer/tile/[0-9]{1,2}/[0-9]{1,8}/[0-9]{1,8}");}
  static boolean goesVaporResource(Uri uri){
   if(!"https".equalsIgnoreCase(uri.getScheme())||!"data.inpe.br".equalsIgnoreCase(uri.getHost())||uri.getUserInfo()!=null||uri.getPort()!=-1||uri.getFragment()!=null||uri.getPath()==null)return false;
   if(uri.getQuery()==null)return uri.getPath().matches("/bdc/data/GOES19-L2-CMI/ch(08|09|10)/[0-9]{4}/(0[1-9]|1[0-2])/[A-Za-z0-9_-]{1,100}[.]nc");

@@ -47,7 +47,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
    const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.png':'image/png'}[path.extname(file)]||'application/octet-stream';
    return route.fulfill({status:200,contentType:mime,body:fs.readFileSync(file)});
   }
-  if(u.origin==='https://server.arcgisonline.com'&&u.pathname.startsWith('/ArcGIS/rest/services/World_Imagery/MapServer/tile/')){tiles++;return route.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:png});}
+  if(u.origin==='https://server.arcgisonline.com'&&/^\/ArcGIS\/rest\/services\/(World_Imagery|World_Shaded_Relief|Reference\/World_Boundaries_and_Places)\/MapServer\/tile\//.test(u.pathname)){tiles++;return route.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:png});}
   // PB2002 plates are an optional external layer in the app (failure only
   // hides the layer). Serve a local fixture so this check never depends on
   // raw.githubusercontent.com being reachable from CI.

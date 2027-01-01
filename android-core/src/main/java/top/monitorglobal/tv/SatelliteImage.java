@@ -1,6 +1,8 @@
 package top.monitorglobal.tv;
 import android.graphics.*;import android.os.SystemClock;import java.io.*;import java.net.*;import java.util.*;
-/** Esri cartography matches the share-card basemap; fallback stays offline-safe. */
+/** Mapa real novo em tudo (QGIS aprovado): satelite Esri +
+ *  relevo sombreado a 32% + limites/lugares por cima.
+ *  Fallback continua seguro sem rede. */
 final class SatelliteImage {
  private static final String ROOT="https://server.arcgisonline.com/ArcGIS/rest/services/";
  static final String REFERENCE="Reference/World_Boundaries_and_Places";/* Supersample the Esri export 3x over the real drawn image box: the side column box is 205x282, so its export is 615x846, not the old fixed-frame 262x360. */static final int EXPORT_SUPERSAMPLE=3;static int exportWidth(float areaWidth){return Math.max(1,Math.round(areaWidth*EXPORT_SUPERSAMPLE));}static int exportHeight(float areaHeight){return Math.max(1,Math.round(areaHeight*EXPORT_SUPERSAMPLE));}
@@ -13,11 +15,14 @@ final class SatelliteImage {
   // A single export keeps the same labels at 3x the real image box (615x846 in the side column), rather than stitching
   // low-resolution tiles that can land on different zoom or boundary edges.
   if(f.west>=-180&&f.east<=180&&f.south>-85&&f.north<85){
-   Bitmap image=export("World_Imagery",f,false,deadline,frameWidth,frameHeight);
+   Bitmap image=export(SatelliteMapBase.IMAGERY,f,false,deadline,frameWidth,frameHeight);
    if(image==null)image=export("World_Topo_Map",f,false,deadline,frameWidth,frameHeight);
    if(image!=null){
+    Canvas c=new Canvas(image);Paint p=new Paint(Paint.FILTER_BITMAP_FLAG);
+    Bitmap relief=export(SatelliteMapBase.RELIEF,f,false,deadline,frameWidth,frameHeight);
+    if(relief!=null){p.setAlpha(SatelliteMapBase.RELIEF_ALPHA);p.setColorFilter(SatelliteMapBase.enhance());c.drawBitmap(relief,0,0,p);p.setAlpha(255);p.setColorFilter(null);relief.recycle();}
     Bitmap labels=export(REFERENCE,f,true,deadline,frameWidth,frameHeight);
-    if(labels!=null){Canvas c=new Canvas(image);Paint p=new Paint(Paint.FILTER_BITMAP_FLAG);c.drawBitmap(labels,0,0,p);labels.recycle();}
+    if(labels!=null){c.drawBitmap(labels,0,0,p);labels.recycle();}
     if(!closed)return image;image.recycle();return null;
    }
   }
@@ -55,7 +60,10 @@ final class SatelliteImage {
   RectF area=MapInset.mapArea(f,frameWidth,frameHeight);int width=exportWidth(area.width()),height=exportHeight(area.height());
   Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);Canvas canvas=new Canvas(result);
   canvas.scale(width/310f,height/150f);Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
-  for(SatellitePlan.Tile tile:tiles){Bitmap b=fetch("World_Imagery",tile,deadline);if(b==null){result.recycle();return null;}project(canvas,b,tile,f,paint);b.recycle();}
+  for(SatellitePlan.Tile tile:tiles){Bitmap b=fetch(SatelliteMapBase.IMAGERY,tile,deadline);if(b==null){result.recycle();return null;}project(canvas,b,tile,f,paint);b.recycle();}
+  paint.setAlpha(SatelliteMapBase.RELIEF_ALPHA);paint.setColorFilter(SatelliteMapBase.enhance());
+  for(SatellitePlan.Tile tile:tiles){Bitmap b=fetch(SatelliteMapBase.RELIEF,tile,deadline);if(b==null)break;project(canvas,b,tile,f,paint);b.recycle();}
+  paint.setAlpha(255);paint.setColorFilter(null);
   for(SatellitePlan.Tile tile:tiles){Bitmap b=fetch(REFERENCE,tile,deadline);if(b==null)break;project(canvas,b,tile,f,paint);b.recycle();}
   if(closed){result.recycle();return null;}return result;
  }
