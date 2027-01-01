@@ -319,7 +319,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
    if(bytes==null){
     if(SystemClock.elapsedRealtime()>=deadline)return null;
     double r=6378137;
-    String url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox="
+    String url="https://server.arcgisonline.com/ArcGIS/rest/services/"+layer+"/MapServer/export?bbox="
      +String.format(Locale.US,"%.2f,%.2f,%.2f,%.2f",r*Math.toRadians(scope.west),
       r*InfraredPlan.merc(scope.south),r*Math.toRadians(scope.east),r*InfraredPlan.merc(scope.north))
      +"&bboxSR=3857&imageSR=3857&size="+InfraredPlan.WIDTH+","+scope.height
