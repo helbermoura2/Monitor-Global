@@ -15,7 +15,7 @@ android {
   minSdk 28
   targetSdk 35
   versionCode 187
-  versionName '0.1.137' // base satelite+relevo cacheada: falha de rede nao volta o infravermelho cinza (2027-01-01)
+  versionName '0.1.137' // base satelite+relevo cacheada e IR transparente conferido: falha de rede nao volta o cinza (2027-01-01)
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11; coreLibraryDesugaringEnabled true }
  buildFeatures { buildConfig true }
