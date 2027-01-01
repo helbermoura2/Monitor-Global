@@ -102,8 +102,8 @@ class SatellitePinTest(unittest.TestCase):
         # acompanha a versao nova, mesma intencao (versao exata no gradle).
         gradle = (ROOT / "android-tv/app/build.gradle").read_text(
             encoding="utf-8")
-        inset = source("MapInset.java"); satellite = source("SatelliteImage.java"); self.assertIn("satellite.load(value.frame,frameWidth,frameHeight)", inset); self.assertIn("EXPORT_SUPERSAMPLE=3", satellite); self.assertIn("615x846", satellite); self.assertIn("4000000", satellite); self.assertIn("versionCode 10272", gradle)
-        self.assertIn("versionName '1.0.272'", gradle)
+        inset = source("MapInset.java"); satellite = source("SatelliteImage.java"); self.assertIn("satellite.load(value.frame,frameWidth,frameHeight)", inset); self.assertIn("EXPORT_SUPERSAMPLE=3", satellite); self.assertIn("615x846", satellite); self.assertIn("4000000", satellite); self.assertIn("versionCode 10273", gradle)
+        self.assertIn("versionName '1.0.273'", gradle)
 
 
 if __name__ == "__main__":

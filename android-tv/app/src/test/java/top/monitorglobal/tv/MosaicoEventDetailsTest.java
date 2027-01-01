@@ -632,11 +632,60 @@ public class MosaicoEventDetailsTest {
  }
  @Test public void weatherObservationPacksSeverePotentialLabel(){
   // O overlay mostra o rotulo junto (showPotential); sem ele a
-  // observacao no L perdia o rotulo do corpo e do ticker.
+  // observacao no L perdia o rotulo do corpo e do ticker. Rotulo
+  // antigo de modelo rebaixa no sanitized (defesa em profundidade).
   MosaicoEventDetails d=MosaicoEventDetails.weatherObservation(
    null,"POTENCIAL SEVERO").sanitized();
-  assertEquals("POTENCIAL SEVERO",d.stormSeverePotential);
+  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE",
+   d.stormSeverePotential);
   assertEquals("",MosaicoEventDetails.weatherObservation(null)
    .sanitized().stormSeverePotential);
+ }
+ @Test public void sanitizedDowngradesOldModelSevereLabel(){
+  // Produtor antigo (TV <=1.0.271/celular antigo/fila): titulo,
+  // rotulo e ticker de previsao de modelo com "POTENCIAL SEVERO"
+  // rebaixam antes do host; o resto do texto fica intacto.
+  MosaicoEventDetails raw=new MosaicoEventDetails();
+  raw.stormMode="forecast";
+  raw.stormTitle="POTENCIAL SEVERO";
+  raw.stormSeverePotential="POTENCIAL SEVERO · MODELO ICON · 21:00:00 BRT";
+  raw.ticker="POTENCIAL SEVERO · Liberdade · Liberdade · São Paulo – SP"
+   +" · ponto do modelo -23,55°, -46,63° · ICON · 21:00:00 BRT"
+   +" · Previsão Open-Meteo";
+  MosaicoEventDetails d=raw.sanitized();
+  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE",d.stormTitle);
+  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE"
+   +" · MODELO ICON · 21:00:00 BRT",d.stormSeverePotential);
+  assertTrue(d.ticker.startsWith(
+   "AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · Liberdade"));
+  assertTrue(d.ticker.contains("ICON · 21:00:00 BRT"));
+  assertFalse(d.ticker.contains("POTENCIAL SEVERO"));
+  // Nucleo observado: so o rotulo de modelo grudado rebaixa; o
+  // texto do nucleo (pico/lugar/movimento) nao muda uma letra.
+  MosaicoEventDetails observed=new MosaicoEventDetails();
+  observed.stormMode="observed";
+  observed.stormSeverePotential="POTENCIAL SEVERO · MODELO ICON";
+  observed.ticker="POTENCIAL SEVERO · MODELO ICON"
+   +" · NÚCLEO INTENSO OBSERVADO · Liberdade · Pico 55 dBZ";
+  MosaicoEventDetails o=observed.sanitized();
+  assertEquals("AMBIENTE FAVORÁVEL A TEMPESTADE FORTE · MODELO ICON",
+   o.stormSeverePotential);
+  assertTrue(o.ticker.endsWith(
+   "NÚCLEO INTENSO OBSERVADO · Liberdade · Pico 55 dBZ"));
+  assertFalse(o.ticker.contains("POTENCIAL SEVERO"));
+ }
+ @Test public void sanitizedKeepsOfficialCivilAlertUntouched(){
+  // Alerta oficial Defesa Civil/CAP: a frase dentro da mensagem
+  // oficial nao e rotulo de modelo e nao muda.
+  long now=1700003600000L;
+  String message="Potencial severo de alagamento na Zona Sul."
+   +" Emergência: 193.";
+  DefesaCivilSp.Notice notice=new DefesaCivilSp.Notice("cap-2",
+   "Defesa Civil de São Paulo (SP)",message,"Severe",
+   now-600000,now+3600000,"Zona Sul");
+  MosaicoEventDetails d=MosaicoEventDetails
+   .civil(notice,false,false,false,now).sanitized();
+  assertEquals(message,d.message);
+  assertTrue(d.ticker.endsWith(message));
  }
 }
