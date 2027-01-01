@@ -71,10 +71,10 @@ public class AutomaticWeatherRadarTest {
    TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),ArgosMapFrames.from(f),"");assertTrue(v.getContentDescription().toString().contains("RainViewer"));assertFalse(v.getContentDescription().toString().contains("INPE"));
   }finally{f.close();}
  }
- private static WeatherSatelliteClient.Frame base(WeatherSatelliteClient.Scope scope,long at){return new WeatherSatelliteClient.Frame(Bitmap.createBitmap(1024,scope.height,Bitmap.Config.ARGB_8888),null,at,scope,Collections.singletonList(at));} private static byte[] tilePng(int color)throws Exception{
+ private static WeatherSatelliteClient.Frame base(InfraredPlan.Scope scope,long at){return new WeatherSatelliteClient.Frame(Bitmap.createBitmap(1024,scope.height,Bitmap.Config.ARGB_8888),null,at,scope,Collections.singletonList(at));} private static byte[] tilePng(int color)throws Exception{
   // Render le tile 512 em zoom nativo; a fixture acompanha o
   // tamanho real da fonte (asserts de cobertura/cor intactos).
-  Bitmap b=Bitmap.createBitmap(RainViewerTvRadar.TILE,RainViewerTvRadar.TILE,Bitmap.Config.ARGB_8888);b.eraseColor(color);
+  private static byte[] tilePng(int color)throws Exception{Bitmap b=Bitmap.createBitmap(RainViewerTvRadar.TILE,RainViewerTvRadar.TILE,Bitmap.Config.ARGB_8888);b.eraseColor(color);
   try(java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));return out.toByteArray();}finally{b.recycle();}
  }
  @Test public void rainViewerRenderRequiresCoverageAndPreservesScope()throws Exception{
