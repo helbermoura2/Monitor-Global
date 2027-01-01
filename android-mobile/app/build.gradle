@@ -14,8 +14,8 @@ android {
   applicationId 'top.monitorglobal.mobile'
   minSdk 28
   targetSdk 35
-  versionCode 188
-  versionName '0.1.138' // sem base satelite+relevo nao nasce mapa cinza: ultimo frame bom ou ausencia honesta (foto PR 2027-01-01)
+  versionCode 189
+  versionName '0.1.139' // marcador [publish-mobile-stable] no titulo da PR publica o canal estavel no merge
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11; coreLibraryDesugaringEnabled true }
  buildFeatures { buildConfig true }
@@ -39,7 +39,7 @@ android {
 // The stable channel must be a strictly newer install than the current preview APK.
 androidComponents {
  onVariants(selector().all()) { variant ->
-  if (variant.name == 'stable') variant.outputs.each { output -> output.versionCode.set(189) }
+  if (variant.name == 'stable') variant.outputs.each { output -> output.versionCode.set(190) }
  }
 }
 tasks.register('prepareGoesReader', Exec) {
