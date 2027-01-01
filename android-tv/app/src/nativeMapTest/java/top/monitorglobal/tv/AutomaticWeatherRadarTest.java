@@ -85,9 +85,9 @@ public class AutomaticWeatherRadarTest {
   RainViewerTvRadar available=new RainViewerTvRadar((url,limit,deadline)->url.contains("/coverage/")?empty:echo);
   RainViewerTvRadar uncovered=new RainViewerTvRadar((url,limit,deadline)->url.contains("/coverage/")?opaque:echo);
   try{
-   Bitmap map=available.render(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,base(scope,stamp.at));
+   Bitmap map=available.render(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,true,base(scope,stamp.at),Collections.emptyList());
    try{assertEquals(InfraredPlan.WIDTH,map.getWidth());assertEquals(scope.height,map.getHeight());int colored=0;for(int y=20;y<map.getHeight();y+=20)for(int x=20;x<map.getWidth();x+=20)if(map.getPixel(x,y)==0xff3388ff)colored++;assertTrue("Observed color survives cartography",colored>100);}finally{map.recycle();}
-   try{uncovered.render(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,base(scope,stamp.at));fail("Uncovered radar must not appear as observed rain");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Cobertura"));}
+   try{uncovered.render(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,true,base(scope,stamp.at),Collections.emptyList());fail("Uncovered radar must not appear as observed rain");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Cobertura"));}
   }finally{available.close();uncovered.close();geography.close();}
  }
  @Test public void infraredFallbackRetainsSeparateIdentity(){
@@ -104,7 +104,7 @@ public class AutomaticWeatherRadarTest {
   try(WeatherSatelliteClient geography=new WeatherSatelliteClient(c);
       RainViewerTvRadar available=new RainViewerTvRadar((url,limit,deadline)->url.equals(RainViewerTvRadar.META)?metadata:url.contains("/coverage/")?transparent:echo);
       RainViewerTvRadar unavailable=new RainViewerTvRadar((url,limit,deadline)->url.equals(RainViewerTvRadar.META)?metadata:url.contains("/coverage/")?missing:echo)){
-   try(WeatherSatelliteClient.Frame radar=available.local(geography,scope,30000,base(scope,at*1000))){
+   try(WeatherSatelliteClient.Frame radar=available.local(geography,scope,30000,base(scope,at*1000),Collections.emptyList())){
     assertNotNull(radar);assertSame(scope,radar.scope);assertEquals(at*1000,radar.at);
     TvBroadcastInfoView observed=TvBroadcastInfoView.stormForecast(c,"GRANIZO POSSÍVEL","Previsão ICON",scope,ArgosMapFrames.from(radar),ArgosBannerConfig.defaults(c));
     TvBroadcastInfoView forecastOnly=TvBroadcastInfoView.stormForecast(c,"GRANIZO POSSÍVEL","Previsão ICON",scope,null,ArgosBannerConfig.defaults(c));
@@ -112,7 +112,7 @@ public class AutomaticWeatherRadarTest {
     assertTrue(observed.getContentDescription().toString().contains("Radar observado RainViewer"));
     assertTrue(forecastOnly.getContentDescription().toString().contains("Sem imagem recente no ponto"));
    }
-   try{unavailable.local(geography,scope,30000,base(scope,at*1000));fail("Radar sem cobertura do ponto");}
+   try{unavailable.local(geography,scope,30000,base(scope,at*1000),Collections.emptyList());fail("Radar sem cobertura do ponto");}
    catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Ponto fora da cobertura"));}
   }
  }
