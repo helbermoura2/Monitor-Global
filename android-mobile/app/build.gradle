@@ -15,7 +15,7 @@ android {
   minSdk 28
   targetSdk 35
   versionCode 189
-  versionName '0.1.139' // publicacao estavel automatica no merge: canal mobile-stable nunca fica atras do build.gradle
+  versionName '0.1.139' // marcador [publish-mobile-stable] no titulo da PR publica o canal estavel no merge
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11; coreLibraryDesugaringEnabled true }
  buildFeatures { buildConfig true }
