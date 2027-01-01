@@ -79,7 +79,7 @@ final class WeatherSatelliteClient implements AutoCloseable {
   String radarSource(){return "RAINVIEWER";}
   String radarUnits(){return isRainViewer()?"Refletividade · escala RainViewer · cobertura variável":"Refletividade dBZ, não mm/h";}
   boolean validAt(long now){if(satelliteBase&&(satelliteAt<=0||satelliteAt>now||now-satelliteAt>InfraredPlan.MAX_AGE))return false;if(isStorm())return storm.fresh(now);return at>0&&at<=now&&now-at<=(isRadar()?60*60000L:InfraredPlan.MAX_AGE);}
-  String credit(){String base=isRadar()?radarCredit:(imageryBase?Satélite+relevo Esri + topos frios infravermelhos GOES-East · ":"GOES-East · ")+(source==Source.REALEARTH?"SSEC RealEarth / NOAA":"NASA GIBS / NOAA");return sequenceLabel==null||sequenceLabel.isEmpty()||base.contains(sequenceLabel)?base:base+" · "+sequenceLabel;}
+  String credit(){String base=isRadar()?radarCredit:(imageryBase?"Satélite+relevo Esri + topos frios infravermelhos GOES-East · ":"GOES-East · ")+(source==Source.REALEARTH?"SSEC RealEarth / NOAA":"NASA GIBS / NOAA");return sequenceLabel==null||sequenceLabel.isEmpty()||base.contains(sequenceLabel)?base:base+" · "+sequenceLabel;}
   String legendDescription(){return source==Source.REALEARTH?"Legenda original infravermelha SSEC RealEarth":"Legenda original de temperatura infravermelha NASA";}
   public void close(){if(alternate!=null){alternate.close();alternate=null;}if(previousObserved!=null){previousObserved.close();previousObserved=null;}if(!image.isRecycled())image.recycle();if(legend!=null&&!legend.isRecycled())legend.recycle();}
  }
