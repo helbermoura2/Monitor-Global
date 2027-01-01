@@ -194,9 +194,16 @@ final class StormMonitor implements AutoCloseable {
   int ticket=generation;
   worker.execute(()->{
    WeatherSatelliteClient.Frame result=null;
+   WeatherSatelliteClient.Frame satellite=null;
    try(WeatherSatelliteClient geography=new WeatherSatelliteClient(c)){
-    result=operation.local(geography,scope,8000);
-   }catch(Exception|OutOfMemoryError unavailable){}finally{operation.close();}
+    // Mapa novo em tudo: eco local sobre satelite+relevo,
+    // nunca fundo escuro/cinza por construcao.
+    satellite=geography.latestOrImageryBase(scope,
+     System.currentTimeMillis(),6000);
+    result=operation.local(geography,scope,8000,satellite,
+     java.util.Collections.emptyList());
+   }catch(Exception|OutOfMemoryError unavailable){}
+   finally{if(satellite!=null)satellite.close();operation.close();}
    WeatherSatelliteClient.Frame ready=result;
    main.post(()->{
     if(localRadar==operation){localRadar=null;busy=false;}

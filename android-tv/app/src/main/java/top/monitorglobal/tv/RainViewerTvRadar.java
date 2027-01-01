@@ -120,6 +120,12 @@ final class RainViewerTvRadar implements AutoCloseable {
  WeatherSatelliteClient.Frame local(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
   return regional(geography,scope,budget,true,null,java.util.Collections.emptyList());
  }
+ /** Local sobre a base satelite+relevo: granizo/potencial/
+  *  observacao nasciam sem base sempre (2027-01-01). */
+ WeatherSatelliteClient.Frame local(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget,
+                                    WeatherSatelliteClient.Frame satellite,java.util.List<StormLocation> pins)throws Exception{
+  return regional(geography,scope,budget,true,satellite,pins);
+ }
  WeatherSatelliteClient.Frame regional(WeatherSatelliteClient geography,InfraredPlan.Scope scope,long budget)throws Exception{
   return regional(geography,scope,budget,false,null,java.util.Collections.emptyList());
  }

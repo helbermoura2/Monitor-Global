@@ -32,10 +32,10 @@ public final class WeatherSatelliteActivity extends Activity {
     for(RainViewerTvRadar.Stamp st:stamps)if(latest||st.at==target){stamp=st;break;}
     if(stamp!=null){
      WeatherSatelliteClient.Frame satellite=null;
-     try{satellite=geography.latest(WeatherSatelliteSequence.RADAR_REGION,now,6000);}catch(Exception|OutOfMemoryError unavailable){satellite=null;}
-     if(satellite!=null&&Math.abs(satellite.at-stamp.at)>45*60000L){satellite.close();satellite=null;}
+     try{satellite=geography.latestOrImageryBase(WeatherSatelliteSequence.RADAR_REGION,now,6000);}catch(Exception|OutOfMemoryError unavailable){satellite=null;}
+     if(satellite!=null&&!satellite.imageryOnly&&Math.abs(satellite.at-stamp.at)>45*60000L){satellite.close();satellite=geography.imageryBase(WeatherSatelliteSequence.RADAR_REGION,android.os.SystemClock.elapsedRealtime()+3000);}
      result=alternative.frameAt(geography,WeatherSatelliteSequence.RADAR_REGION,stamp,14000,satellite,WeatherSatelliteSequence.regionPins());
-     if(result==null&&satellite!=null)result=satellite.withPins(WeatherSatelliteSequence.regionPins());
+     if(result==null&&satellite!=null&&!satellite.imageryOnly)result=satellite.withPins(WeatherSatelliteSequence.regionPins());
      else if(satellite!=null)satellite.close();
      try{grid=alternative.gridAt(stamp,14000);}catch(Exception|OutOfMemoryError ignored){grid=null;}
     }

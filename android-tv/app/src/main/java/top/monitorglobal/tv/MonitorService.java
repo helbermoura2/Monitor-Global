@@ -811,6 +811,18 @@ public final class MonitorService extends Service {
     if(satellite!=null&&System.currentTimeMillis()-satellite.at
         >20*60000L){satellite.close();satellite=null;}
    }catch(Exception|OutOfMemoryError unavailable){satellite=null;}
+   // Mapa novo nao depende do GOES (foto Cerro Negro SC
+   // 2027-01-01 02:52): satelite null/vencido nao pode
+   // deixar o eco sobre fundo escuro/cinza. Sem GOES, a
+   // base satelite+relevo Esri entra reservando tempo
+   // para o radar; credito nomeia Esri, nunca finge GOES.
+   if(satellite==null&&!destroyed
+       &&!Thread.currentThread().isInterrupted()){
+    long baseDeadline=Math.min(deadline-4000,
+     SystemClock.elapsedRealtime()+3500);
+    if(baseDeadline>SystemClock.elapsedRealtime())
+     satellite=geography.imageryBase(scope,baseDeadline);
+   }
    long remaining=deadline-SystemClock.elapsedRealtime();
    if(!destroyed&&!Thread.currentThread().isInterrupted()&&remaining>0){
     try(RainViewerTvRadar radar=new RainViewerTvRadar(this)){
@@ -826,10 +838,11 @@ public final class MonitorService extends Service {
    }
    // Sem eco confirmado: satelite puro com os pins do aviso,
    // rotulado como satelite (fonte/meta NASA/REALEARTH).
-   if(satellite!=null){
+   if(satellite!=null&&!satellite.imageryOnly){
     WeatherSatelliteClient.Frame goes=satellite;satellite=null;
     return goes.withPins(pins);
    }
+   if(satellite!=null)satellite.close();
    return null;
   }catch(Exception|OutOfMemoryError unavailable){
    if(satellite!=null)satellite.close();

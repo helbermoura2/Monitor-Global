@@ -74,12 +74,13 @@ final class RainViewerStormTrack {
      InfraredPlan.Scope scope=new InfraredPlan.Scope(state.uf,track.lon-1.15,track.lat-1,track.lon+1.15,track.lat+1);
      try(WeatherSatelliteClient geography=new WeatherSatelliteClient(context)){
       // Base satelite do mesmo escopo sob o eco; sem GOES
-      // fresco, fundo escuro premium -- nunca cinza.
+      // fresco, base satelite+relevo Esri -- nunca fundo
+      // escuro/cinza (foto Cerro Negro SC 2027-01-01).
       WeatherSatelliteClient.Frame satellite=null;
       long left=deadline-SystemClock.elapsedRealtime();
       if(left>1500){
-       try{satellite=geography.latest(scope,System.currentTimeMillis(),
-        Math.min(6000,left-1000));}
+       try{satellite=geography.latestOrImageryBase(scope,
+        System.currentTimeMillis(),Math.min(6000,left-1000));}
        catch(Exception|OutOfMemoryError unavailable){satellite=null;}
       }
       Bitmap image;
