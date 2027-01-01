@@ -3,14 +3,20 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 // Regression: celular 0.1.138 merged to main (PR #1009) but never appeared on
-// the phone, because publish-stable required a '[publish-mobile-stable]'
-// marker in the head commit message and the squash merge did not carry it.
-// Only the preview channel was updated; the app reads mobile-stable, whose
-// manifest stayed at 0.1.137 (versionCode 188), so PhoneUpdater correctly
-// reported "Versão atualizada". A version bump merged to main must publish
-// the stable channel without depending on a commit-message marker.
+// the phone. The app reads only the mobile-stable manifest
+// (PhoneUpdateChannel), and publish-stable is a manual protected step: it
+// runs on workflow_dispatch with publish_stable=true, or on a push whose head
+// commit message carries '[publish-mobile-stable]'. The squash merge carried
+// neither, so only mobile-preview updated and the stable manifest stayed at
+// 0.1.137 (versionCode 188); PhoneUpdater then correctly reported the phone
+// as up to date. These tests pin the gate and its documentation so a merge
+// is never again mistaken for a stable publication.
 const workflow = readFileSync(
   new URL('../../.github/workflows/android-mobile-preview.yml', import.meta.url),
+  'utf8',
+);
+const readme = readFileSync(
+  new URL('../../android-mobile/README.md', import.meta.url),
   'utf8',
 );
 const gradle = readFileSync(
@@ -18,20 +24,18 @@ const gradle = readFileSync(
   'utf8',
 );
 
-test('publish-stable runs on push to main without a commit-message marker', () => {
-  assert.ok(!workflow.includes('[publish-mobile-stable]'),
-    'stable publication must not depend on a forgotten commit-message marker');
+test('publish-stable gate is dispatch or explicit marker, never merge alone', () => {
   const job = workflow.slice(workflow.indexOf('\n  publish-stable:'));
-  assert.match(job, /github\.event_name == 'push'/);
-  assert.match(job, /inputs\.publish_stable == true/,
-    'manual workflow_dispatch publication stays available');
+  assert.match(job, /inputs\.publish_stable == true/);
+  assert.match(job, /contains\(github\.event\.head_commit\.message, '\[publish-mobile-stable\]'\)/);
+  assert.match(job, /releases\/download\/mobile-stable\/mobile-update\.json|channel':'mobile-stable'/);
 });
 
-test('publish-stable only uploads when the channel is behind build.gradle', () => {
-  const job = workflow.slice(workflow.indexOf('\n  publish-stable:'));
-  assert.match(job, /releases\/download\/mobile-stable\/mobile-update\.json/);
-  assert.match(job, /code>int\(published\['versionCode'\]\)/);
-  assert.match(job, /steps\.gate\.outputs\.publish == 'true'/);
+test('README documents both publication routes and manifest verification', () => {
+  assert.match(readme, /O merge sozinho não faz a atualização aparecer no celular/);
+  assert.match(readme, /publish_stable/);
+  assert.match(readme, /\[publish-mobile-stable\]/);
+  assert.match(readme, /mobile-stable\/mobile-update\.json/);
 });
 
 test('stable versionCode is exactly one above the preview versionCode', () => {
