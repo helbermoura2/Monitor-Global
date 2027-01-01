@@ -85,11 +85,11 @@ public final class WeatherSatelliteActivity extends Activity {
      List<WeatherPredictionMap.Echo> echoes=latest==null||older==null?new ArrayList<>()
       :WeatherPredictionMap.derive(source.gridAt(older,12000),source.gridAt(latest,12000),older.at,latest.at);
      if(!echoes.isEmpty()&&echoes.get(0).motion.usable(lead,now)){
-      bitmap=RadarMapRender.render(geography,WeatherSatelliteSequence.RADAR_REGION,(lat,lon)->WeatherPredictionMap.sample(echoes,lat,lon,lead,now));
+      WeatherSatelliteClient.Frame satellite=null;try{satellite=geography.latestOrImageryBase(WeatherSatelliteSequence.RADAR_REGION,now,6000);}catch(Exception ignored){}if(satellite==null)description="Radar indisponível: sem base de satélite/relevo para a previsão.";else{try{bitmap=RadarMapRender.render(geography,WeatherSatelliteSequence.RADAR_REGION,(lat,lon)->WeatherPredictionMap.sample(echoes,lat,lon,lead,now),satellite.image,Collections.emptyList());}finally{satellite.close();}}
       expires=latest.at+lead*60000L;
       List<String> credits=new ArrayList<>();for(WeatherPredictionMap.Echo e:echoes)credits.add(e.radar+" ("+e.motion.matched+" blocos)");
-      description="NOWCAST EXPERIMENTAL · ecos estimados em dBZ, não mm/h · RainViewer "+String.join(", ",credits)+" · base "+WeatherPredictionMap.hour(latest.at)+" · válido "+WeatherPredictionMap.hour(expires)+" · não prevê formação ou dissipação";
-     }else description="Nowcast indisponível · base defasada ou deslocamento sem coerência suficiente";
+      if(bitmap!=null)description="NOWCAST EXPERIMENTAL · ecos estimados em dBZ, não mm/h · RainViewer "+String.join(", ",credits)+" · base "+WeatherPredictionMap.hour(latest.at)+" · válido "+WeatherPredictionMap.hour(expires)+" · não prevê formação ou dissipação";
+     }else if(bitmap!=null)description="NOWCAST indisponível · base defasada ou deslocamento sem coerência suficiente";
     }else{
      int h=selection-2;
      if(forecastCache==null||now-forecastCache.retrievedAt>=10*60000L){
