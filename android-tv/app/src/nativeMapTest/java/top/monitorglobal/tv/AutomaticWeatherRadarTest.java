@@ -71,7 +71,7 @@ public class AutomaticWeatherRadarTest {
    TvBroadcastInfoView v=TvBroadcastInfoView.satellite(RuntimeEnvironment.getApplication(),ArgosMapFrames.from(f),"");assertTrue(v.getContentDescription().toString().contains("RainViewer"));assertFalse(v.getContentDescription().toString().contains("INPE"));
   }finally{f.close();}
  }
- private static WeatherSatelliteClient.Frame base(InfraredPlan.Scope scope,long at){return new WeatherSatelliteClient.Frame(Bitmap.createBitmap(1024,scope.height,Bitmap.Config.ARGB_8888),null,at,scope,Collections.singletonList(at));}
+ private static WeatherSatelliteClient.Frame base(InfraredPlan.Scope scope,long at){WeatherSatelliteClient.Frame f=new WeatherSatelliteClient.Frame(Bitmap.createBitmap(1024,scope.height,Bitmap.Config.ARGB_8888),null,at,scope,Collections.singletonList(at));f.imageryBase=true;return f;}
   // Render le tile 512 em zoom nativo; a fixture acompanha o
   // tamanho real da fonte (asserts de cobertura/cor intactos).
   private static byte[] tilePng(int color)throws Exception{Bitmap b=Bitmap.createBitmap(RainViewerTvRadar.TILE,RainViewerTvRadar.TILE,Bitmap.Config.ARGB_8888);b.eraseColor(color);
@@ -85,9 +85,9 @@ public class AutomaticWeatherRadarTest {
   RainViewerTvRadar available=new RainViewerTvRadar((url,limit,deadline)->url.contains("/coverage/")?empty:echo);
   RainViewerTvRadar uncovered=new RainViewerTvRadar((url,limit,deadline)->url.contains("/coverage/")?opaque:echo);
   try{
-   Bitmap map=available.render(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,true,base(scope,stamp.at),Collections.emptyList());
+   Bitmap map=available.frameAt(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,base(scope,stamp.at),Collections.emptyList()).image;
    try{assertEquals(InfraredPlan.WIDTH,map.getWidth());assertEquals(scope.height,map.getHeight());int colored=0;for(int y=20;y<map.getHeight();y+=20)for(int x=20;x<map.getWidth();x+=20)if(map.getPixel(x,y)==0xff3388ff)colored++;assertTrue("Observed color survives cartography",colored>100);}finally{map.recycle();}
-   try{uncovered.render(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,true,base(scope,stamp.at),Collections.emptyList());fail("Uncovered radar must not appear as observed rain");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Cobertura"));}
+   try{uncovered.frameAt(geography,scope,stamp,android.os.SystemClock.elapsedRealtime()+30000,base(scope,stamp.at),Collections.emptyList()).image;fail("Uncovered radar must not appear as observed rain");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Cobertura"));}
   }finally{available.close();uncovered.close();geography.close();}
  }
  @Test public void infraredFallbackRetainsSeparateIdentity(){
